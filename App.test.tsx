@@ -93,3 +93,18 @@ test("disconnecting forgets the token in the keychain and the address", async ()
   expect(store.saved).toEqual({});
   expect(app.storage()["talari.connection"]).toBe(undefined);
 });
+
+test("searching with the sidebar hidden shows it and puts the typing in its search", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+b");
+  await app.waitFor("label:Show sidebar");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("label:Hide sidebar");
+  await app.keyboard.press("a");
+  expect(app.value("label:Search conversations")).toBe("a");
+});

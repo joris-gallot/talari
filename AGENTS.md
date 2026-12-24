@@ -17,7 +17,7 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage
 components/      Sidebar, Conversation, ChatRows (app-aware pieces)
 store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands),
-                 updates (checks against the GitHub releases)
+                 updates (checks against the GitHub releases), workspace (sidebar and search, for the menu bar)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
@@ -69,7 +69,7 @@ stapled app's archives, `latest.json` signed with the update key, and patches fr
 changelog link after them on the release page. Apps read `releases/latest/download/latest.json`.
 
 It needs the Developer ID certificate and a notarytool profile in the keychain (`talari-notary`, from an App Store
-Connect API key of its own, or another one named by `NOTARY_PROFILE`), the update key (`~/.nsh/keys/talari-update.secret`
-or `UPDATE_KEY`, whose public half is `updater.publicKey` in `nsh.json`), and [uv](https://docs.astral.sh/uv/) for the
-DMG's layout. The update key is not in the repository and has no other copy: lost, installed apps cannot take a new
-version until their users download it by hand.
+Connect API key of its own, or another one named by `NOTARY_PROFILE`), the update key
+(`~/.nsh/keys/talari-update.secret` or `UPDATE_KEY`, whose public half is `updater.publicKey` in `nsh.json`), and
+[uv](https://docs.astral.sh/uv/) for the DMG's layout. The update key is not in the repository and has no other copy:
+lost, installed apps cannot take a new version until their users download it by hand.

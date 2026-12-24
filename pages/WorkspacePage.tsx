@@ -1,5 +1,5 @@
 // The connected app: the conversations beside the open one.
-import { keymap, LayoutAnimation, signal, Text, View } from "nsh";
+import { keymap, signal, Text, View } from "nsh";
 import { Conversation } from "../components/Conversation";
 import { ConversationMenuItems, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { Sidebar } from "../components/Sidebar";
@@ -7,27 +7,25 @@ import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
 import { findSession, sessionTitle } from "../store/sessions";
+import { searchConversations, sidebarShown, toggleSidebar } from "../store/workspace";
 import { Button, IconButton, MenuButton, StatusDot, type StatusTone, WindowBar } from "../ui";
 
 export function WorkspacePage() {
-  const sidebar = signal(true);
-  const toggleSidebar = () => {
-    LayoutAnimation.configureNext({ duration: 240 });
-    sidebar.update((shown) => !shown);
-  };
+  // The menu bar shows the same shortcuts; these bindings come before its items.
   keymap.bind("mod+b", toggleSidebar);
   keymap.bind("mod+n", newConversation);
+  keymap.bind("mod+k", searchConversations);
   const rename = signal<RenameDraft | null>(null);
   const startRename = (session: SessionSummary) => rename.set({ session, title: sessionTitle(session) });
 
   return (
     <View class="flex-1 flex-row bg-background">
-      <If when={sidebar()}>
+      <If when={sidebarShown()}>
         <Sidebar onHide={toggleSidebar} onRename={startRename} />
       </If>
       <View class="flex-1 min-w-0">
         <WindowBar bordered>
-          <If when={!sidebar()}>
+          <If when={!sidebarShown()}>
             <IconButton icon="panel-left" label="Show sidebar" shortcut={keymap.label("mod+b")} onPress={toggleSidebar} />
             <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
           </If>

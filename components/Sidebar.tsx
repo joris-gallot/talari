@@ -1,5 +1,5 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
-import { cleanup, computed, type InputRef, keymap, List, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
 import { disconnect } from "../store/connection";
@@ -32,6 +32,7 @@ import {
   toggleArchivedSection,
   undoArchive,
 } from "../store/sessions";
+import { provideSearchField } from "../store/workspace";
 import { Button, ContextMenu, IconButton, ListItem, ListSection, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
 
@@ -91,8 +92,8 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
   cleanup(() => clearInterval(tick));
   const searching = computed(() => !!searchQuery().trim());
   const list = computed(() => (searching() ? resultRows(searchResults()) : groupedRows(allSessions(), now())));
-  let searchInput: InputRef | undefined;
-  keymap.bind("mod+k", () => searchInput?.focus());
+  let releaseSearch: (() => void) | undefined;
+  cleanup(() => releaseSearch?.());
   // The last change of the open conversation: the row it went to, and where that row's fill comes from.
   let previous: string | null = untracked(currentSessionId);
   const selectionEntry = computed<(SelectionEntry & { to: string }) | null>(() => {
@@ -116,7 +117,10 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
       </WindowBar>
       <View class="px-2 pb-2">
         <SearchField
-          ref={(input) => (searchInput = input)}
+          ref={(input) => {
+            releaseSearch?.();
+            releaseSearch = provideSearchField(() => input.focus());
+          }}
           value={searchQuery()}
           onChange={setSearchQuery}
           label="Search conversations"

@@ -1,13 +1,21 @@
 // The menu bar, laid out as a Mac app's (DESIGN.md, App menu and updates).
-import { openUrl } from "nsh";
+import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
+import { newConversation } from "./store/chat";
+import { connectionSettings } from "./store/connection";
 import { checkForUpdates } from "./store/updates";
+import { searchConversations, sidebarShown, toggleSidebar } from "./store/workspace";
 
 const repository = "https://github.com/joris-gallot/talari";
 const separator: MenuItem = { type: "separator" };
 
+/** Sets the menu bar, and keeps its labels and enabled states in step with the app. */
 export function setAppMenu(): void {
-  Menu.setApplicationMenu([
+  effect(() => Menu.setApplicationMenu(items(!!connectionSettings(), sidebarShown())));
+}
+
+function items(workspace: boolean, sidebar: boolean): MenuItem[] {
+  return [
     {
       label: "Talari",
       submenu: [
@@ -21,11 +29,29 @@ export function setAppMenu(): void {
         { role: "quit" },
       ],
     },
+    { label: "File", submenu: [{ label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: newConversation }] },
     {
       label: "Edit",
-      submenu: [{ role: "undo" }, { role: "redo" }, separator, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        separator,
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+        separator,
+        { label: "Search Conversations", shortcut: "mod+k", disabled: !workspace, onSelect: searchConversations },
+      ],
     },
-    { label: "View", submenu: [{ role: "toggleFullScreen" }] },
+    {
+      label: "View",
+      submenu: [
+        { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: "mod+b", disabled: !workspace, onSelect: toggleSidebar },
+        separator,
+        { role: "toggleFullScreen" },
+      ],
+    },
     { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }, separator, { role: "close" }] },
     {
       label: "Help",
@@ -34,5 +60,5 @@ export function setAppMenu(): void {
         { label: "Report an Issue", onSelect: () => void openUrl(`${repository}/issues/new`) },
       ],
     },
-  ]);
+  ];
 }

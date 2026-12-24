@@ -155,8 +155,10 @@ reopened conversation.
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Check for Updates…, Hide, Hide Others, Show All,
-Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select All), View (Enter Full Screen), Window (Minimize, Zoom, Close) and
-Help (Talari on GitHub, Report an Issue). Updates come from the GitHub releases, signed: a quiet check at startup and
-once a day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the
-app quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own,
-in its fixed look; development runs never see it.
+Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K), View
+(Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Close) and Help (Talari on GitHub, Report
+an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
+the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a
+day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the app
+quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own, in its
+fixed look; development runs never see it.
