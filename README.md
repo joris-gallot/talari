@@ -58,14 +58,6 @@ To work on the UI without a real gateway, run the fake one and connect to `http:
 python3 dev/mock-gateway.py
 ```
 
-### Release
-
-`scripts/release.sh` builds the version in `nsh.json` (bump it first): a universal app under the release id, signed
-with Developer ID, notarized and stapled, in a DMG, all in `.nsh/release/<version>`. `--publish` then creates the GitHub
-release `v<version>` from a clean, pushed `HEAD`. It needs the Developer ID certificate and a notarytool profile in the
-keychain (`talari-notary`, from an App Store Connect API key of its own, or another one named by `NOTARY_PROFILE`), and
-[uv](https://docs.astral.sh/uv/) for the DMG's layout.
-
 ## License
 
 MIT. The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`.

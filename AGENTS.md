@@ -44,7 +44,7 @@ brand/           the logo and the app icon (Talari.icon), all drawn by brand/mak
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and
   the gateway's origin; the app's storage keeps the origin.
 - The `id` in `nsh.json` is the development one (`dev.jorisgallot.talari.dev`), so `nsh run` keeps its data apart from
-  the installed app's. A release is packaged with `--id dev.jorisgallot.talari` by `scripts/release.sh` (see the README).
+  the installed app's. A release is packaged with `--id dev.jorisgallot.talari` by `scripts/release.sh` (see Releases).
 
 ## Verify
 
@@ -56,3 +56,12 @@ nsh check && nsh build && nsh test
 `app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
 holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark. That token moves to the dev app's
 real keychain on the first run, under the mock's origin only; headless tests stub `talari-native` (`modules`) instead.
+
+## Releases
+
+`scripts/release.sh` builds the version in `nsh.json` (bump it first): a universal app under the release id, signed with
+Developer ID, notarized and stapled, in a DMG, all in `.nsh/release/<version>`. `--publish` then creates the GitHub
+release `v<version>` from a clean, pushed `HEAD`, with the notes of `--notes <file>` (a few short lines for users;
+GitHub adds the changelog link after them). It needs the Developer ID certificate and a notarytool profile in the
+keychain (`talari-notary`, from an App Store Connect API key of its own, or another one named by `NOTARY_PROFILE`), and
+[uv](https://docs.astral.sh/uv/) for the DMG's layout.

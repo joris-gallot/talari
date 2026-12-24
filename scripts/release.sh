@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a release of the version in nsh.json: packages the app under its release id, universal and signed with
 # Developer ID, notarizes and staples it and its DMG. Everything lands in .nsh/release/<version>. With --publish, also
-# creates the GitHub release v<version>.
+# creates the GitHub release v<version>; --notes <file> gives its notes, which GitHub follows with the changelog link.
 #
 # Needs a Rust toolchain with both macOS targets, the Developer ID certificate and the notarytool profile
 # $NOTARY_PROFILE (default talari-notary) in the keychain, and uv for dmgbuild.
@@ -13,11 +13,17 @@ readonly NOTARY_PROFILE="${NOTARY_PROFILE:-talari-notary}"
 readonly REPO=joris-gallot/talari
 
 publish=false
-case "${1:-}" in
-  --publish) publish=true ;;
-  "") ;;
-  *) echo "usage: scripts/release.sh [--publish]" >&2; exit 2 ;;
-esac
+notes=""
+usage() { echo "usage: scripts/release.sh [--publish] [--notes <file>]" >&2; exit 2; }
+while (($#)); do
+  case "$1" in
+    --publish) publish=true ;;
+    --notes) [[ -n "${2:-}" ]] || usage; notes="$2"; shift ;;
+    *) usage ;;
+  esac
+  shift
+done
+[[ -z "$notes" || -f "$notes" ]] || { echo "error: no notes file at $notes" >&2; exit 1; }
 
 version=$(plutil -extract version raw nsh.json)
 name=$(plutil -extract name raw nsh.json)
@@ -69,6 +75,7 @@ spctl --assess --type execute --verbose "$app"
 
 publish_command=(gh release create "$tag" "$dmg" --repo "$REPO" --target "$(git rev-parse HEAD)" --title "$name $version"
   --generate-notes)
+[[ -z "$notes" ]] || publish_command+=(--notes-file "$notes")
 if $publish; then
   "${publish_command[@]}"
 else
