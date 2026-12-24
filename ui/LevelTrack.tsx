@@ -182,7 +182,7 @@ export function LevelTrack(props: {
         <View class="gap-0.5">
           <Text class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{props.name}</Text>
           <View class="flex-row items-center gap-1">
-            <Text style={{ color: color() }} class="text-sm font-semibold transition-colors duration-180 ease-out motion-reduce:transition-none">
+            <Text style={{ color: color() }} class="text-xs font-semibold transition-colors duration-180 ease-out motion-reduce:transition-none">
               {props.label}
             </Text>
             <If when={current()?.costly && !props.resting}>
