@@ -84,6 +84,8 @@ export function IconButton(props: {
   shortcut?: string;
   /** Where the tooltip opens: `top` for controls along the window's bottom edge. */
   tooltipPlacement?: "top" | "bottom";
+  /** Shows the label as a tooltip (default true); off where the symbol says it all, or while its menu is open. */
+  tooltip?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
@@ -95,7 +97,11 @@ export function IconButton(props: {
       disabled={props.disabled}
       selected={props.selected}
       accessibilityLabel={props.label}
-      tooltip={<TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />}
+      tooltip={
+        props.tooltip === false ? undefined : (
+          <TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />
+        )
+      }
       class={`items-center justify-center ${square[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
       {props.children ?? <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />}

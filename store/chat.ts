@@ -3,7 +3,7 @@ import { batch, signal } from "nsh";
 import type { AdmissionStatus, ApprovalChoice, GatewayEvent, SessionSnapshot } from "../gateway/protocol";
 import { applyEvent, type ChatItem, fromRows, withPendingPrompt } from "../gateway/transcript";
 import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
-import { addSession } from "./sessions";
+import { addSession, onSessionLeaving, onSessionRenamed } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -156,6 +156,25 @@ function onEvent(event: GatewayEvent) {
 }
 
 onGatewayEvent(onEvent);
+
+// The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
+// gateway (it refuses to delete a session that is still live), stopping its turn first.
+onSessionLeaving(async (id, reason) => {
+  if (storedId() !== id) return;
+  const client = gateway();
+  const live = liveId();
+  const wasRunning = running();
+  const turn = generation;
+  newConversation();
+  if (reason !== "delete" || !client || !live) return;
+  // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
+  if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
+  await client.request("session.close", { session_id: live }).catch(() => {});
+});
+
+onSessionRenamed((id, next) => {
+  if (storedId() === id) title.set(next);
+});
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {

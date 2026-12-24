@@ -1,0 +1,90 @@
+// The Webapp's REST routes for stored conversations: list, search, and the fenced rename, archive and delete.
+import {
+  type SessionListResult,
+  type SessionMutationIdentity,
+  type SessionMutationSnapshot,
+  type SessionSearchResult,
+  sessionSearchUrl,
+  sessionsUrl,
+  sessionTokenHeader,
+  sessionUrl,
+} from "./protocol";
+
+/** The `fetch` the routes go through (tests give a scripted one). */
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}>;
+
+/** A route that answered with an error status; `detail` is the gateway's reason (`revision_conflict`, `session_busy`...). */
+export class RestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string | null,
+  ) {
+    super(detail ? `${detail} (HTTP ${status})` : `HTTP ${status}`);
+  }
+}
+
+export class SessionsApi {
+  constructor(
+    private readonly origin: string,
+    private readonly token: string,
+    private readonly fetchFn: Fetch = fetch as unknown as Fetch,
+  ) {}
+
+  list(offset: number): Promise<SessionListResult> {
+    return this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset));
+  }
+
+  search(query: string): Promise<SessionSearchResult> {
+    return this.call<SessionSearchResult>("GET", sessionSearchUrl(this.origin, query));
+  }
+
+  rename(id: string, title: string): Promise<unknown> {
+    return this.patch(id, { title });
+  }
+
+  /** Archiving also unpins, as the Hermes desktop does: a pin keeps a conversation out of auto-archive. */
+  setArchived(id: string, archived: boolean): Promise<unknown> {
+    return this.patch(id, archived ? { archived, pinned: false } : { archived });
+  }
+
+  async remove(id: string): Promise<unknown> {
+    const identity = await this.identity(id);
+    // A DELETE has no body: the fence rides the query.
+    const query = Object.entries(identity)
+      .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
+      .join("&");
+    return this.call("DELETE", `${sessionUrl(this.origin, id)}?${query}`);
+  }
+
+  private async patch(id: string, change: Record<string, unknown>): Promise<unknown> {
+    const identity = await this.identity(id);
+    return this.call("PATCH", sessionUrl(this.origin, id), { ...change, ...identity });
+  }
+
+  /** Every write names the revision it read: the gateway refuses it (409) if the conversation changed since. */
+  private async identity(id: string): Promise<SessionMutationIdentity> {
+    const snapshot = await this.call<SessionMutationSnapshot>("GET", `${sessionUrl(this.origin, id)}/mutation-snapshot`);
+    if (!snapshot.exists) throw new RestError(404, "not_found");
+    return {
+      request_id: crypto.randomUUID(),
+      expected_revision: snapshot.runtime_revision,
+      ...(typeof snapshot.runtime_generation === "number" ? { expected_generation: snapshot.runtime_generation } : {}),
+    };
+  }
+
+  private async call<T>(method: string, url: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await this.fetchFn(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = (payload as { detail?: unknown } | null)?.detail;
+      throw new RestError(response.status, typeof detail === "string" ? detail : null);
+    }
+    return payload as T;
+  }
+}

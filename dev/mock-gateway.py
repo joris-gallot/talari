@@ -1,8 +1,10 @@
-"""A fake Hermes gateway for UI work (stdlib only): the session list route, the handshake, a resume and one streamed turn.
+"""A fake Hermes gateway for UI work (stdlib only): the session routes (pages, search, fenced rename, archive and
+delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
-import base64, hashlib, json, socket, struct, sys, threading, time
+import base64, hashlib, json, re, socket, struct, sys, threading, time
+from urllib.parse import parse_qs, unquote, urlparse
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 19777
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -14,7 +16,18 @@ SESSIONS = [
     {"id": "s3", "title": "Summarize the open issues", "last_active": NOW - 86400 - 3600, "message_count": 6},
     {"id": "s4", "title": "Draft a Renovate config", "last_active": NOW - 86400 * 4, "message_count": 6},
     {"id": "s5", "title": "Postgres vacuum settings", "last_active": NOW - 86400 * 20, "message_count": 6},
+    {"id": "s6", "title": "Locked deploy", "last_active": NOW - 86400 * 25, "message_count": 6},
+    {"id": "s7", "title": "Old deploy runbook", "last_active": NOW - 86400 * 40, "message_count": 6, "archived": True},
+] + [
+    # Enough older rows for a second page.
+    {"id": f"n{i}", "title": f"Notes on build {i}", "last_active": NOW - 86400 * (50 + i), "message_count": 2}
+    for i in range(1, 126)
 ]
+for row in SESSIONS:
+    row.setdefault("archived", False)
+    row["preview"] = row["title"].lower()
+REVISIONS = {row["id"]: 1 for row in SESSIONS}
+LOCK = threading.Lock()
 
 MESSAGES = [
     {"role": "user", "text": "Why is the backup timer failing on the server?", "row_id": 1},
@@ -80,19 +93,91 @@ def turn(conn, text):
                                      "description": "Edits a system file with sudo.", "choices": ["once", "session", "deny"]})
 
 
+def reply(conn, status, payload):
+    body = json.dumps(payload).encode()
+    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, len(body)) + body)
+    conn.close()
+
+
+def find(sid):
+    return next((row for row in SESSIONS if row["id"] == sid), None)
+
+
+def fenced(identity, sid):
+    """The owner's checks of a session write: an identity is required, and it must name the current revision."""
+    if identity.get("request_id") is None or identity.get("expected_revision") is None:
+        return 409, {"detail": "mutation_identity_required"}
+    if int(identity["expected_revision"]) != REVISIONS.get(sid):
+        return 409, {"detail": "revision_conflict"}
+    return None
+
+
+def sessions_route(conn, method, url, body):
+    path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    with LOCK:
+        if method == "GET" and path == "/api/sessions":
+            limit, offset = min(int(query.get("limit", 20)), 100), int(query.get("offset", 0))
+            listed = [row for row in SESSIONS if not row["archived"]]
+            listed.sort(key=lambda row: -row["last_active"])
+            return reply(conn, 200, {"sessions": listed[offset:offset + limit], "total": len(listed), "limit": limit,
+                                     "offset": offset, "storage": {}})
+        if method == "GET" and path == "/api/sessions/search":
+            q = query.get("q", "").strip().lower()
+            results = []
+            for row in SESSIONS:
+                if q and q in row["title"].lower():
+                    at = row["title"].lower().index(q)
+                    snippet = row["title"][:at] + ">>>" + row["title"][at:at + len(q)] + "<<<" + row["title"][at + len(q):]
+                    results.append({"session_id": row["id"], "id": row["id"], "title": row["title"], "preview": row["preview"],
+                                    "snippet": "...we talked about " + snippet + "...", "role": "user", "source": "gui",
+                                    "model": None, "session_started": row["last_active"], "last_active": row["last_active"],
+                                    "archived": row["archived"], "lineage_root": row["id"]})
+            time.sleep(0.4)
+            return reply(conn, 200, {"results": results[:int(query.get("limit", 20))]})
+        m = re.fullmatch(r"/api/sessions/([^/]+)(/mutation-snapshot)?", path)
+        if not m:
+            return reply(conn, 404, {"detail": "Not Found"})
+        sid, snapshot = unquote(m.group(1)), m.group(2)
+        row = find(sid)
+        if method == "GET" and snapshot:
+            return reply(conn, 200, {"session_id": sid, "exists": row is not None, "runtime_revision": REVISIONS.get(sid, 0),
+                                     "runtime_generation": 1 if row else None, "project_id": None})
+        if row is None:
+            return reply(conn, 404, {"detail": "not_found"})
+        if method == "PATCH":
+            change = json.loads(body or b"{}")
+            refused = fenced(change, sid)
+            if refused:
+                return reply(conn, *refused)
+            for key in ("title", "archived"):
+                if key in change:
+                    row[key] = change[key]
+            REVISIONS[sid] += 1
+            return reply(conn, 200, {"ok": True, "revision": REVISIONS[sid]})
+        if method == "DELETE":
+            refused = fenced(query, sid)
+            if refused:
+                return reply(conn, *refused)
+            if row["title"] == "Locked deploy":
+                return reply(conn, 409, {"detail": "session_busy"})
+            SESSIONS.remove(row)
+            return reply(conn, 200, {"ok": True, "deleted_ids": [sid]})
+    return reply(conn, 405, {"detail": "Method Not Allowed"})
+
+
 def handle(conn):
     req = b""
     while b"\r\n\r\n" not in req:
         req += conn.recv(4096)
-    if req.startswith(b"GET /api/sessions"):
-        if b"\r\nx-hermes-session-token: " not in req.lower():
-            conn.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-            conn.close()
-            return
-        body = json.dumps({"sessions": SESSIONS, "total": len(SESSIONS)}).encode()
-        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
-        conn.close()
-        return
+    head, _, body = req.partition(b"\r\n\r\n")
+    method, url = head.split(b" ")[0].decode(), head.split(b" ")[1].decode()
+    if url.startswith("/api/sessions"):
+        if b"\r\nx-hermes-session-token: " not in head.lower():
+            return reply(conn, 401, {"detail": "Unauthorized"})
+        length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))
+        while len(body) < length:
+            body += conn.recv(4096)
+        return sessions_route(conn, method, url, body)
     key = [l.split(":", 1)[1].strip() for l in req.decode().split("\r\n") if l.lower().startswith("sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
@@ -110,6 +195,8 @@ def handle(conn):
                       "execution_generation": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == params["session_id"]), None)}}
         elif method == "session.create":
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1}
+        elif method == "session.close":
+            result = {"closed": True}
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
             threading.Thread(target=turn, args=(conn, params["text"]), daemon=True).start()

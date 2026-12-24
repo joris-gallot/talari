@@ -23,10 +23,43 @@ export interface SessionSummary {
   started_at?: number | null;
   last_active?: number | null;
   message_count?: number;
+  archived?: boolean;
 }
 
 export interface SessionListResult {
   sessions: SessionSummary[];
+  /** How many rows the same filters match, across every page. */
+  total: number;
+}
+
+/** A hit of `GET /api/sessions/search`; `session_id` is the live tip of the matched lineage, the id to resume. */
+export interface SessionSearchHit {
+  session_id: string;
+  title?: string | null;
+  preview?: string | null;
+  /** The matched text, its terms between `>>>` and `<<<`. */
+  snippet: string;
+  last_active?: number | null;
+  session_started?: number | null;
+  archived?: boolean;
+}
+
+export interface SessionSearchResult {
+  results: SessionSearchHit[];
+}
+
+/** `GET /api/sessions/{id}/mutation-snapshot`: the counters a rename, archive or delete is fenced on. */
+export interface SessionMutationSnapshot {
+  exists: boolean;
+  runtime_revision: number;
+  runtime_generation: number | null;
+}
+
+/** What a fenced session write carries, from its snapshot. */
+export interface SessionMutationIdentity {
+  request_id: string;
+  expected_revision: number;
+  expected_generation?: number;
 }
 
 /** A stored message row of a snapshot or a transcript page. */
@@ -83,18 +116,36 @@ export function parseAddress(input: string): ParsedAddress {
   return { ok: true, origin: `${scheme}//${url.host}` };
 }
 
-/** The gateway socket of an origin from `parseAddress`. */
 /** The header the Webapp's REST routes read the session token from. */
 export const sessionTokenHeader = "X-Hermes-Session-Token";
+
+/** The most rows `GET /api/sessions` returns at once. */
+export const sessionPageSize = 100;
 
 // Sources the Hermes desktop keeps out of its recents: background runs, not conversations.
 const backgroundSources = ["acp", "cron", "kanban", "oneshot", "subagent", "tool"];
 
-/** The conversations with at least one message, most recently active first, as the Hermes sidebar lists them. */
-export function sessionsUrl(origin: string, limit: number): string {
-  return `${origin}/api/sessions?limit=${limit}&offset=0&min_messages=1&archived=exclude&order=recent&exclude_sources=${backgroundSources.join(",")}`;
+/** A page of the conversations with at least one message, most recently active first, as the Hermes sidebar lists them. */
+export function sessionsUrl(origin: string, offset: number, limit = sessionPageSize): string {
+  return `${origin}/api/sessions?limit=${limit}&offset=${offset}&min_messages=1&archived=exclude&order=recent&exclude_sources=${backgroundSources.join(",")}`;
 }
 
+/** Searches every stored conversation (archived ones too) by id, title and message text. */
+export function sessionSearchUrl(origin: string, query: string, limit = 50): string {
+  return `${origin}/api/sessions/search?q=${encodeURIComponent(query)}&limit=${limit}&exclude_sources=${backgroundSources.join(",")}`;
+}
+
+/** One stored conversation: `PATCH` renames or archives it, `DELETE` deletes it. */
+export function sessionUrl(origin: string, id: string): string {
+  return `${origin}/api/sessions/${encodeURIComponent(id)}`;
+}
+
+/** A search hit's text without the gateway's match markers. */
+export function plainSnippet(snippet: string): string {
+  return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();
+}
+
+/** The gateway socket of an origin from `parseAddress`. */
 export function socketUrl(origin: string, token: string): string {
   const ws = origin.replace(/^http/, "ws");
   return `${ws}/api/ws?token=${encodeURIComponent(token)}`;

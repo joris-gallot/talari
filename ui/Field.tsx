@@ -14,6 +14,8 @@ export function Field(props: {
   masked?: boolean;
   keyboardType?: "default" | "url";
   returnKeyType?: "next" | "done";
+  /** The whole text is selected when the field takes the focus (a rename). */
+  selectOnFocus?: boolean;
   onSubmit?: () => void;
   ref?: (input: InputRef) => void;
 }) {
@@ -35,6 +37,7 @@ export function Field(props: {
         autoComplete={props.masked ? "current-password" : undefined}
         keyboardType={props.keyboardType}
         returnKeyType={props.returnKeyType}
+        selectTextOnFocus={props.selectOnFocus}
         class={`h-8 rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 ${
           props.error ? "border-destructive" : "border-input focus:border-ring"
         }`}

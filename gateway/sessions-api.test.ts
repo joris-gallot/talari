@@ -1,0 +1,81 @@
+import { expect, test } from "nsh/test";
+import { plainSnippet } from "./protocol";
+import { type Fetch, RestError, SessionsApi } from "./sessions-api";
+
+interface Sent {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/** The Webapp's routes, answered by `route` with a status and a JSON body. */
+function scripted(route: (method: string, url: string) => [number, unknown]): { fetch: Fetch; sent: Sent[] } {
+  const sent: Sent[] = [];
+  const fetch: Fetch = async (url, init) => {
+    const method = init?.method ?? "GET";
+    sent.push({ method, url, headers: init?.headers ?? {}, body: init?.body ? JSON.parse(init.body) : undefined });
+    const [status, payload] = route(method, url);
+    return { ok: status < 400, status, json: async () => payload };
+  };
+  return { fetch, sent };
+}
+
+const snapshot = { session_id: "s1", exists: true, runtime_revision: 7, runtime_generation: 3, project_id: null };
+
+test("a rename reads the revision first and names it, with a fresh request id", async () => {
+  const gateway = scripted((method, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
+  await new SessionsApi("http://gw", "tok", gateway.fetch).rename("s1", "Release notes");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
+    "GET http://gw/api/sessions/s1/mutation-snapshot",
+    "PATCH http://gw/api/sessions/s1",
+  ]);
+  expect(gateway.sent[1].body).toMatchObject({ title: "Release notes", expected_revision: 7, expected_generation: 3 });
+  expect(typeof (gateway.sent[1].body as { request_id: unknown }).request_id).toBe("string");
+  expect(gateway.sent.every((r) => r.headers["X-Hermes-Session-Token"] === "tok")).toBe(true);
+});
+
+test("archiving unpins, unarchiving leaves the pin alone", async () => {
+  const gateway = scripted((_, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
+  const api = new SessionsApi("http://gw", "tok", gateway.fetch);
+  await api.setArchived("s1", true);
+  await api.setArchived("s1", false);
+  expect(gateway.sent[1].body).toMatchObject({ archived: true, pinned: false });
+  expect((gateway.sent[3].body as Record<string, unknown>).pinned).toBeUndefined();
+});
+
+test("a delete carries its fence in the query, having no body", async () => {
+  const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
+  await new SessionsApi("http://gw", "tok", gateway.fetch).remove("a b");
+  const [read, write] = gateway.sent;
+  expect(read.url).toBe("http://gw/api/sessions/a%20b/mutation-snapshot");
+  expect(write.method).toBe("DELETE");
+  expect(write.url).toMatch(/^http:\/\/gw\/api\/sessions\/a%20b\?request_id=[^&]+&expected_revision=7&expected_generation=3$/);
+  expect(write.body).toBeUndefined();
+});
+
+test("a refusal surfaces the gateway's reason, and a missing session is not written to", async () => {
+  const busy = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [409, { detail: "session_busy" }]));
+  const error = await new SessionsApi("http://gw", "tok", busy.fetch).remove("s1").catch((e: unknown) => e);
+  expect(error instanceof RestError && error.status === 409 && error.detail === "session_busy").toBe(true);
+
+  const gone = scripted(() => [200, { ...snapshot, exists: false, runtime_generation: null }]);
+  const missing = await new SessionsApi("http://gw", "tok", gone.fetch).rename("s1", "x").catch((e: unknown) => e);
+  expect(missing instanceof RestError && missing.detail === "not_found").toBe(true);
+  expect(gone.sent).toHaveLength(1);
+});
+
+test("pages and searches ask for the sidebar's conversations only", async () => {
+  const gateway = scripted(() => [200, { sessions: [], total: 0, results: [] }]);
+  const api = new SessionsApi("http://gw", "tok", gateway.fetch);
+  await api.list(100);
+  await api.search("deploy key");
+  expect(gateway.sent[0].url).toMatch(/[?&]offset=100&/);
+  expect(gateway.sent[0].url).toMatch(/[?&]archived=exclude&/);
+  expect(gateway.sent[1].url).toMatch(/^http:\/\/gw\/api\/sessions\/search\?q=deploy%20key&/);
+  expect(gateway.sent[1].url).toMatch(/exclude_sources=acp,cron/);
+});
+
+test("a hit's text loses the match markers", () => {
+  expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
+});

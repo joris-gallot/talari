@@ -1,5 +1,7 @@
 // One icon family (Lucide, ISC: ui/icons/LICENSE), drawn as template SVGs tinted from the theme.
 import { Image } from "nsh";
+import archive from "./icons/archive.svg";
+import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import brain from "./icons/brain.svg";
@@ -7,16 +9,22 @@ import check from "./icons/check.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
+import ellipsis from "./icons/ellipsis.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import panelLeft from "./icons/panel-left.svg";
+import pencil from "./icons/pencil.svg";
 import plus from "./icons/plus.svg";
+import search from "./icons/search.svg";
 import settings from "./icons/settings.svg";
 import square from "./icons/square.svg";
+import trash2 from "./icons/trash-2.svg";
 import unplug from "./icons/unplug.svg";
 import wrench from "./icons/wrench.svg";
 import x from "./icons/x.svg";
 
 const icons = {
+  "archive": archive,
+  "archive-restore": archiveRestore,
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
   "brain": brain,
@@ -24,11 +32,15 @@ const icons = {
   "chevron-right": chevronRight,
   "circle-alert": circleAlert,
   "copy": copy,
+  "ellipsis": ellipsis,
   "loader-circle": loaderCircle,
   "panel-left": panelLeft,
+  "pencil": pencil,
   "plus": plus,
+  "search": search,
   "settings": settings,
   "square": square,
+  "trash-2": trash2,
   "unplug": unplug,
   "wrench": wrench,
   "x": x,

@@ -1,15 +1,40 @@
-// The gateway's stored conversations, for the sidebar.
-import { signal } from "nsh";
-import { type SessionListResult, type SessionSummary, sessionsUrl, sessionTokenHeader } from "../gateway/protocol";
+// The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
+import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { plainSnippet, type SessionSearchHit, type SessionSummary, sessionPageSize } from "../gateway/protocol";
+import { RestError, SessionsApi } from "../gateway/sessions-api";
+import { duration } from "../ui/motion";
 import { connectionSettings, onGatewayEvent, onGatewayReady } from "./connection";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
+export type SearchState = "idle" | "searching" | "done" | "failed";
+
+/** A row of search results: the conversation, and the text that matched when the gateway found it by content. */
+export interface SearchResult {
+  session: SessionSummary;
+  snippet: string | null;
+}
 
 const sessions = signal<SessionSummary[]>([]);
 const listState = signal<ListState>("idle");
+const total = signal(0);
+const loadingMore = signal(false);
+const query = signal("");
+const hits = signal<SearchResult[] | null>(null);
+const searchState = signal<SearchState>("idle");
+const actionError = signal<string | null>(null);
+
 // Started here and not listed yet: the list skips a conversation until its first message is stored.
 const unlisted = new Map<string, SessionSummary>();
+// Writes in flight, applied over every list that loads meanwhile.
+const leaving = new Set<string>();
+const renaming = new Map<string, string>();
+const leavingListeners = new Set<(id: string, reason: LeaveReason) => Promise<void> | void>();
+const renamedListeners = new Set<(id: string, title: string) => void>();
 let revision = 0;
+let searchRevision = 0;
+let searchTimer: number | undefined;
+
+const searchDelayMs = 200;
 
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
@@ -17,33 +42,190 @@ export const allSessions = () => sessions();
 /** Whether the list loaded (tracked where it is read). */
 export const sessionListState = () => listState();
 
-/** Loads the list again; a slower, older load never replaces a newer one. */
+/** Whether the gateway has older conversations than those listed (tracked where it is read). */
+export const hasMoreSessions = () => listedCount(sessions()) < total();
+
+/** Whether the next page is loading (tracked where it is read). */
+export const loadingMoreSessions = () => loadingMore();
+
+/** What the sidebar searches for, as typed (tracked where it is read). */
+export const searchQuery = () => query();
+
+/** Where the gateway's search stands (tracked where it is read). */
+export const sessionSearchState = () => searchState();
+
+/** Why the last command on a conversation failed, until the next one (tracked where it is read). */
+export const sessionActionError = () => actionError();
+
+/** The search's results: the gateway's ranked hits once they came, then the listed conversations that match and it did not return. */
+export function searchResults(): SearchResult[] {
+  const text = query().trim();
+  return text ? mergeSearchResults(sessions(), text, hits()) : [];
+}
+
+/** Loads the first page again, keeping the older pages already loaded; a slower, older load never replaces a newer one. */
 export async function refreshSessions() {
-  const settings = connectionSettings();
-  if (!settings) return;
+  const client = api();
+  if (!client) return;
   const mine = ++revision;
   if (!sessions().length) listState.set("loading");
   try {
-    const response = await fetch(sessionsUrl(settings.origin, 100), { headers: { [sessionTokenHeader]: settings.token } });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const result = (await response.json()) as SessionListResult;
+    const page = await client.list(0);
     if (mine !== revision) return;
-    sessions.set(withUnlisted(result.sessions));
-    listState.set("ready");
+    batch(() => {
+      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(page.sessions), listedOnly(previous), sessionPageSize)));
+      total.set(page.total);
+      listState.set("ready");
+    });
   } catch {
     if (mine === revision) listState.set("failed");
   }
 }
 
-function withUnlisted(listed: SessionSummary[]): SessionSummary[] {
-  for (const session of listed) unlisted.delete(session.id);
-  return [...unlisted.values(), ...listed];
+/** Loads the page after the listed conversations. */
+export async function loadMoreSessions() {
+  const client = api();
+  if (!client || loadingMore() || query().trim() || !hasMoreSessions()) return;
+  const mine = revision;
+  loadingMore.set(true);
+  try {
+    const page = await client.list(listedCount(sessions()));
+    // A refresh started meanwhile: the offset it was asked at may be stale.
+    if (mine !== revision) return;
+    batch(() => {
+      sessions.update((current) => appendPage(current, pending(page.sessions)));
+      total.set(page.total);
+    });
+  } catch {
+    // The next scroll to the end asks again.
+  } finally {
+    loadingMore.set(false);
+  }
 }
 
 /** Puts a conversation the user just started at the top, before the list includes it. */
 export function addSession(session: SessionSummary) {
   unlisted.set(session.id, session);
   sessions.update((list) => [session, ...list.filter((s) => s.id !== session.id)]);
+}
+
+/** Searches as the user types: the listed conversations at once, the gateway's whole store a moment later. */
+export function setSearchQuery(text: string) {
+  clearTimeout(searchTimer);
+  const mine = ++searchRevision;
+  const trimmed = text.trim();
+  batch(() => {
+    query.set(text);
+    hits.set(null);
+    searchState.set(trimmed ? "searching" : "idle");
+  });
+  const client = api();
+  if (!trimmed || !client) return;
+  searchTimer = setTimeout(async () => {
+    try {
+      const result = await client.search(trimmed);
+      if (mine !== searchRevision) return;
+      batch(() => {
+        hits.set(result.results.filter((hit) => !leaving.has(hit.session_id)).map(fromHit));
+        searchState.set("done");
+      });
+    } catch {
+      if (mine === searchRevision) searchState.set("failed");
+    }
+  }, searchDelayMs);
+}
+
+export type LeaveReason = "archive" | "delete";
+
+/** Runs before a conversation is archived or deleted, so the open conversation can let go of it first. */
+export function onSessionLeaving(listener: (id: string, reason: LeaveReason) => Promise<void> | void): () => void {
+  leavingListeners.add(listener);
+  return () => leavingListeners.delete(listener);
+}
+
+/** Hears each rename the gateway accepted. */
+export function onSessionRenamed(listener: (id: string, title: string) => void): () => void {
+  renamedListeners.add(listener);
+  return () => renamedListeners.delete(listener);
+}
+
+/** Renames a conversation, showing the new title at once; it goes back if the gateway refuses it. */
+export async function renameSession(session: SessionSummary, title: string): Promise<void> {
+  const client = api();
+  const next = title.trim();
+  if (!client || !next || next === sessionTitle(session)) return;
+  const previous = session.title ?? null;
+  actionError.set(null);
+  renaming.set(session.id, next);
+  retitle(session.id, next);
+  try {
+    await client.rename(session.id, next);
+    for (const listener of renamedListeners) listener(session.id, next);
+  } catch (error) {
+    retitle(session.id, previous);
+    actionError.set(failure("rename", session, error));
+  } finally {
+    renaming.delete(session.id);
+  }
+}
+
+/** Archives a conversation: it leaves the list at once, and comes back if the gateway refuses. */
+export function archiveSession(session: SessionSummary): Promise<void> {
+  return removeSession(session, "archive", (client) => client.setArchived(session.id, true));
+}
+
+/** Deletes a conversation and its messages from the gateway. Ask the user first: it cannot be undone. */
+export function deleteSession(session: SessionSummary): Promise<void> {
+  return removeSession(session, "delete", (client) => client.remove(session.id));
+}
+
+/** Brings an archived conversation (found by search) back to the list. */
+export async function unarchiveSession(session: SessionSummary): Promise<void> {
+  const client = api();
+  if (!client) return;
+  actionError.set(null);
+  try {
+    await client.setArchived(session.id, false);
+    hits.update((list) => list?.map((hit) => (hit.session.id === session.id ? { ...hit, session: { ...hit.session, archived: false } } : hit)) ?? null);
+    await refreshSessions();
+  } catch (error) {
+    actionError.set(failure("unarchive", session, error));
+  }
+}
+
+/** Hides the last failure. */
+export function dismissSessionError() {
+  actionError.set(null);
+}
+
+async function removeSession(session: SessionSummary, reason: LeaveReason, write: (client: SessionsApi) => Promise<unknown>) {
+  const client = api();
+  if (!client || leaving.has(session.id)) return;
+  actionError.set(null);
+  leaving.add(session.id);
+  const listIndex = sessions().findIndex((s) => s.id === session.id);
+  const hitIndex = hits()?.findIndex((hit) => hit.session.id === session.id) ?? -1;
+  const hit = hitIndex >= 0 ? hits()![hitIndex] : null;
+  animateLayout();
+  batch(() => {
+    sessions.update((list) => list.filter((s) => s.id !== session.id));
+    hits.update((list) => list?.filter((h) => h.session.id !== session.id) ?? null);
+  });
+  try {
+    for (const listener of leavingListeners) await listener(session.id, reason);
+    await write(client);
+    unlisted.delete(session.id);
+    if (listIndex >= 0) total.update((n) => Math.max(0, n - 1));
+  } catch (error) {
+    animateLayout();
+    batch(() => {
+      if (listIndex >= 0) sessions.update((list) => insertAt(list, listIndex, session));
+      if (hit) hits.update((list) => (list ? insertAt(list, hitIndex, hit) : list));
+    });
+    actionError.set(failure(reason, session, error));
+  } finally {
+    leaving.delete(session.id);
+  }
 }
 
 /** A conversation's title, or a fallback from its first words. */
@@ -53,6 +235,49 @@ export function sessionTitle(session: SessionSummary): string {
 
 /** When the conversation was last active, in epoch milliseconds (0 when unknown). */
 export const lastActive = (session: SessionSummary) => (session.last_active || session.started_at || 0) * 1000;
+
+/**
+ * The first page just loaded, then the older pages already loaded. An older row missing from the new first page while
+ * more recent than its last row was deleted or archived elsewhere, and goes.
+ */
+export function mergeFirstPage(page: readonly SessionSummary[], previous: readonly SessionSummary[], pageSize: number): SessionSummary[] {
+  if (page.length < pageSize) return [...page];
+  const ids = new Set(page.map((s) => s.id));
+  const boundary = lastActive(page[page.length - 1]);
+  return [...page, ...previous.filter((s) => !ids.has(s.id) && lastActive(s) <= boundary)];
+}
+
+/** The list with a later page after it; a row that moved up between the two loads stays where it is. */
+export function appendPage(current: readonly SessionSummary[], page: readonly SessionSummary[]): SessionSummary[] {
+  const ids = new Set(current.map((s) => s.id));
+  return [...current, ...page.filter((s) => !ids.has(s.id))];
+}
+
+/** Ranked hits first (a listed conversation stands for its hit: its title is the freshest), then listed matches. */
+export function mergeSearchResults(listed: readonly SessionSummary[], text: string, ranked: readonly SearchResult[] | null): SearchResult[] {
+  const needle = text.toLowerCase();
+  const local = listed.filter((s) => sessionTitle(s).toLowerCase().includes(needle) || !!s.preview?.toLowerCase().includes(needle));
+  if (!ranked) return local.map((session) => ({ session, snippet: null }));
+  const byId = new Map(listed.map((s) => [s.id, s]));
+  const out = ranked.map((hit) => ({ session: byId.get(hit.session.id) ?? hit.session, snippet: hit.snippet }));
+  const seen = new Set(out.map((r) => r.session.id));
+  for (const session of local) if (!seen.has(session.id)) out.push({ session, snippet: null });
+  return out;
+}
+
+function fromHit(hit: SessionSearchHit): SearchResult {
+  const snippet = plainSnippet(hit.snippet ?? "");
+  return {
+    session: {
+      id: hit.session_id,
+      title: hit.title,
+      preview: hit.preview,
+      last_active: hit.last_active ?? hit.session_started,
+      archived: hit.archived,
+    },
+    snippet: snippet && snippet !== hit.preview?.trim() ? snippet : null,
+  };
+}
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -88,6 +313,70 @@ export function sessionGroup(session: SessionSummary, now: number): SessionGroup
   if (at >= startOfToday.getTime() - day) return "yesterday";
   if (at >= startOfToday.getTime() - 7 * day) return "week";
   return "older";
+}
+
+type Action = LeaveReason | "rename" | "unarchive";
+
+const actionVerb: Record<Action, string> = {
+  rename: "rename",
+  archive: "archive",
+  unarchive: "unarchive",
+  delete: "delete",
+};
+
+// The gateway's refusals a user can act on; anything else reads as the plain failure.
+const refusalReason: Record<string, string> = {
+  session_busy: "it is running a turn",
+  revision_conflict: "it changed elsewhere, try again",
+  stale_generation: "it changed elsewhere, try again",
+  not_found: "it no longer exists",
+  storage_unavailable: "the gateway's storage is busy",
+};
+
+function failure(action: Action, session: SessionSummary, error: unknown): string {
+  const detail = error instanceof RestError && error.detail ? refusalReason[error.detail] : undefined;
+  return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
+}
+
+function api(): SessionsApi | null {
+  const settings = connectionSettings();
+  return settings ? new SessionsApi(settings.origin, settings.token) : null;
+}
+
+function retitle(id: string, title: string | null) {
+  const apply = (s: SessionSummary) => (s.id === id ? { ...s, title } : s);
+  batch(() => {
+    sessions.update((list) => list.map(apply));
+    hits.update((list) => list?.map((hit) => ({ ...hit, session: apply(hit.session) })) ?? null);
+  });
+}
+
+/** A loaded page, with the writes in flight applied over it. */
+function pending(page: readonly SessionSummary[]): SessionSummary[] {
+  return page.filter((s) => !leaving.has(s.id)).map((s) => (renaming.has(s.id) ? { ...s, title: renaming.get(s.id)! } : s));
+}
+
+function listedOnly(list: readonly SessionSummary[]) {
+  return list.filter((s) => !unlisted.has(s.id));
+}
+
+function listedCount(list: readonly SessionSummary[]) {
+  return listedOnly(list).length;
+}
+
+function withUnlisted(listed: SessionSummary[]): SessionSummary[] {
+  for (const session of listed) unlisted.delete(session.id);
+  return [...unlisted.values(), ...listed];
+}
+
+function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
+  const at = Math.min(index, list.length);
+  return [...list.slice(0, at), item, ...list.slice(at)];
+}
+
+/** Rows leaving or coming back: the rows around them glide into place. */
+function animateLayout() {
+  if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
 }
 
 onGatewayReady(() => void refreshSessions());

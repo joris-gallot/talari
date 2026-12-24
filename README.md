@@ -12,10 +12,12 @@ Early. What works today:
 
 - connecting to a gateway with its address and session token, reconnecting when the connection drops
 - listing stored conversations, grouped by date, opening one, starting a new one
+- searching conversations, archived ones included, and paging through long lists
+- renaming, archiving and deleting a conversation
 - streaming replies with Markdown and code, reasoning, tool calls
 - answering command approvals, stopping a running turn
 
-Not yet: attachments, model and profile pickers, clarify prompts, rename and delete, settings, packaged releases.
+Not yet: attachments, model and profile pickers, clarify prompts, settings, packaged releases.
 
 ## Connect to your gateway
 
