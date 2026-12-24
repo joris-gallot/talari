@@ -1,0 +1,27 @@
+// The app shell: one window, the connect page until a gateway accepted us, then the workspace.
+import { mount, View } from "nsh";
+import { Window } from "nsh/desktop";
+import { ConnectPage } from "./pages/ConnectPage";
+import { WorkspacePage } from "./pages/WorkspacePage";
+import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
+import { Spinner } from "./ui";
+
+function App() {
+  return (
+    <View class="flex-1 bg-background">
+      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center"><Spinner /></View>}>
+        <If when={connectionSettings()} else={<ConnectPage />}>
+          <WorkspacePage />
+        </If>
+      </If>
+    </View>
+  );
+}
+
+void restoreConnection();
+
+mount(() => (
+  <Window id="main">
+    <App />
+  </Window>
+));

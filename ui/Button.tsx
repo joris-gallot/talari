@@ -1,0 +1,118 @@
+import { type JSX, Text } from "nsh";
+import { Button as BaseButton, Tooltip } from "nsh/base";
+import { Icon, type IconName, type IconTone } from "./Icon";
+import { controlMotion, iconControlMotion } from "./motion";
+import { Spinner } from "./Spinner";
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
+export type ButtonSize = "sm" | "md";
+
+const surface: Record<ButtonVariant, string> = {
+  primary: "bg-primary hover:bg-primary/90 active:bg-primary/80",
+  secondary: "bg-secondary hover:bg-accent active:bg-accent",
+  ghost: "bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
+  outline: "border border-input bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
+  danger: "bg-destructive/10 hover:bg-destructive/20 active:bg-destructive/30",
+};
+
+const labelTone: Record<ButtonVariant, string> = {
+  primary: "text-primary-foreground",
+  secondary: "text-secondary-foreground",
+  ghost: "text-foreground",
+  outline: "text-foreground",
+  danger: "text-destructive",
+};
+
+const iconTone: Record<ButtonVariant, IconTone> = {
+  primary: "on-primary",
+  secondary: "foreground",
+  ghost: "muted",
+  outline: "foreground",
+  danger: "destructive",
+};
+
+const frame: Record<ButtonSize, string> = {
+  sm: "h-6 px-2 gap-1 rounded-sm",
+  md: "h-8 px-3 gap-2 rounded-md",
+};
+
+const square: Record<ButtonSize, string> = { sm: "size-6 rounded-sm", md: "size-8 rounded-md" };
+
+const labelSize: Record<ButtonSize, string> = { sm: "text-xs", md: "text-sm" };
+
+const focus = "focus-visible:ring-2 focus-visible:ring-ring/60";
+
+/** A command with a text label; `loading` keeps its size and blocks presses. */
+export function Button(props: {
+  label: string;
+  onPress?: () => void;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  icon?: IconName;
+  disabled?: boolean;
+  loading?: boolean;
+  class?: string;
+}) {
+  const variant = () => props.variant ?? "secondary";
+  const size = () => props.size ?? "md";
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      disabled={props.disabled || props.loading}
+      busy={props.loading}
+      accessibilityLabel={props.label}
+      class={`flex-row items-center justify-center ${frame[size()]} ${surface[variant()]} ${focus} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
+    >
+      <If when={props.loading} else={props.icon ? <Icon name={props.icon} size="sm" tone={iconTone[variant()]} /> : null}>
+        <Spinner size="sm" tone={iconTone[variant()]} />
+      </If>
+      <Text class={`${labelSize[size()]} font-medium ${labelTone[variant()]}`}>{props.label}</Text>
+    </BaseButton>
+  );
+}
+
+/** An icon-only command: its label is the accessible name and the tooltip. */
+export function IconButton(props: {
+  icon: IconName;
+  label: string;
+  onPress?: () => void;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  disabled?: boolean;
+  selected?: boolean;
+  /** A shortcut shown in the tooltip, as `keymap.label` writes it. */
+  shortcut?: string;
+  /** Where the tooltip opens: `top` for controls along the window's bottom edge. */
+  tooltipPlacement?: "top" | "bottom";
+  class?: string;
+  children?: JSX.Element;
+}) {
+  const variant = () => props.variant ?? "ghost";
+  const size = () => props.size ?? "md";
+  return (
+    <BaseButton
+      onPress={props.onPress}
+      disabled={props.disabled}
+      selected={props.selected}
+      accessibilityLabel={props.label}
+      tooltip={<TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />}
+      class={`items-center justify-center ${square[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
+    >
+      {props.children ?? <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />}
+    </BaseButton>
+  );
+}
+
+/** The app's one tooltip surface. */
+export function TooltipLabel(props: { text: string; placement?: "top" | "bottom" }) {
+  return (
+    <Tooltip
+      placement={props.placement ?? "bottom"}
+      class="rounded-sm border border-border bg-popover px-2 py-1 shadow-sm transition-opacity duration-120"
+      startingClass="opacity-0"
+      endingClass="opacity-0"
+    >
+      <Text class="text-xs text-popover-foreground">{props.text}</Text>
+    </Tooltip>
+  );
+}

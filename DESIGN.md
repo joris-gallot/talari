@@ -1,0 +1,73 @@
+# Talari design
+
+A quiet desktop client for a Hermes Agent gateway. The conversation is the product: chrome stays thin, neutral and
+out of the way, and the one accent color marks what you can act on next.
+
+## Targets
+
+Desktop first (macOS, Windows, Linux), one family with the web idiom: pointer and keyboard, compact controls,
+persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet; nothing here should block them
+(semantic tokens, `ui/` controls, no hover-only actions).
+
+## Foundations
+
+- **Color.** Every color is a token of `theme.json`, light and dark. Neutrals share one warm hue (75) at very low
+  chroma; surfaces step apart by lightness only (dark: sidebar 0.145 < background 0.165 < card 0.19 < popover 0.21).
+  `primary` is a muted bronze, spent on the send button, the current conversation and links. `destructive` only for
+  errors and refusals, `success` only for a finished tool call.
+- **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on popups.
+- **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
+- **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
+  in chrome, `text-xs` for metadata. Weights 400 to 600.
+- **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards and the
+  composer, `radius-bubble` 18 for the user's message.
+- **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
+  edges, 24 between sections.
+- **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
+- **Layout.** Sidebar 264 (`--sidebar-width`), messages and composer in a centered 760 column (`--column-width`).
+- **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
+
+## Motion tokens
+
+`ui/motion.ts`: `instant` 120ms (washes), `fast` 180ms (presses), `base` 240ms (moving into place), `slow` 360ms
+(reveals). Presses scale to 0.97 (icon buttons 0.95) on `cubic-bezier(0.22, 1, 0.36, 1)`. Entering eases out,
+leaving eases in and is faster. Reduced motion turns every line below into an instant change.
+
+## Screens
+
+### Connect
+
+Task: point Talari at a gateway and get in. Object: the connection (URL and token). Always available: Connect.
+States: empty form, invalid URL, connecting, refused token, unreachable host.
+
+| Change | Motion |
+|---|---|
+| Connect pressed | Press 0.97, `fast` |
+| Connecting | Button keeps its size, spinner replaces the icon, label dims |
+| Error appears | Error line under its field, color only (no motion): it must read at once |
+| Connected | The workspace replaces the page at once (sibling sections never slide) |
+
+### Workspace (sidebar and conversation)
+
+Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
+composer, stop while running. States: no conversations, loading list, empty conversation, history loading,
+streaming, tool running, approval waiting, turn failed, offline and reconnecting.
+
+| Change | Motion |
+|---|---|
+| Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
+| Current conversation changes | Row selection fill and weight change, `instant` |
+| Sidebar collapses or opens | `LayoutAnimation` for that update, `base` |
+| Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
+| A conversation opens | Messages replace the previous ones at once, scrolled to the end |
+| User message sent | Appears at the end of the list, the list follows to the bottom |
+| Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
+| Reasoning streaming | "Thinking" label pulses while it grows; collapsed by default |
+| Tool call running then done | Spinner icon, then a check or an alert icon, color `instant` |
+| Approval requested | The card appears in the flow; its buttons press as buttons do |
+| Send and stop swap | The send button becomes the stop button in place, color `fast` |
+| Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
+| Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
+
+Not done yet, tracked for the next round: the sliding selection in the sidebar, the user message rising 8pt from the
+composer, reply actions fading in under a finished reply, the glyph swap between send and stop.

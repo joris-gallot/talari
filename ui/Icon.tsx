@@ -1,0 +1,61 @@
+// One icon family (Lucide, ISC: ui/icons/LICENSE), drawn as template SVGs tinted from the theme.
+import { Image } from "nsh";
+import arrowDown from "./icons/arrow-down.svg";
+import arrowUp from "./icons/arrow-up.svg";
+import brain from "./icons/brain.svg";
+import check from "./icons/check.svg";
+import chevronRight from "./icons/chevron-right.svg";
+import circleAlert from "./icons/circle-alert.svg";
+import copy from "./icons/copy.svg";
+import loaderCircle from "./icons/loader-circle.svg";
+import panelLeft from "./icons/panel-left.svg";
+import plus from "./icons/plus.svg";
+import settings from "./icons/settings.svg";
+import square from "./icons/square.svg";
+import unplug from "./icons/unplug.svg";
+import wrench from "./icons/wrench.svg";
+import x from "./icons/x.svg";
+
+const icons = {
+  "arrow-down": arrowDown,
+  "arrow-up": arrowUp,
+  "brain": brain,
+  "check": check,
+  "chevron-right": chevronRight,
+  "circle-alert": circleAlert,
+  "copy": copy,
+  "loader-circle": loaderCircle,
+  "panel-left": panelLeft,
+  "plus": plus,
+  "settings": settings,
+  "square": square,
+  "unplug": unplug,
+  "wrench": wrench,
+  "x": x,
+};
+
+export type IconName = keyof typeof icons;
+export type IconSize = "xs" | "sm" | "md";
+export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success";
+
+const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
+
+const toneClass: Record<IconTone, string> = {
+  "foreground": "tint-foreground",
+  "muted": "tint-muted-foreground",
+  "primary": "tint-primary",
+  "on-primary": "tint-primary-foreground",
+  "destructive": "tint-destructive",
+  "success": "tint-success",
+};
+
+/** A decorative icon: the control around it carries the accessible name. */
+export function Icon(props: { name: IconName; size?: IconSize; tone?: IconTone; class?: string }) {
+  return (
+    <Image
+      src={icons[props.name]}
+      accessibilityElementsHidden
+      class={`${sizeClass[props.size ?? "md"]} ${toneClass[props.tone ?? "foreground"]} ${props.class ?? ""}`}
+    />
+  );
+}

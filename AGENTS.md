@@ -1,0 +1,49 @@
+# Talari
+
+A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH). Desktop is the only target for now.
+
+## Read first
+
+- The `nsh` and `nsh-design-guides` skills (or https://nsh.dev/llms.txt): NSH is not React. Components run once,
+  bindings follow the signals they read, `List` cells are reused.
+- `.nsh/types` is the authority on what exists. Never invent an API.
+- `DESIGN.md`: tokens, sizes and the motion inventory of each screen. Update the inventory before changing a screen.
+
+## Layout
+
+```text
+App.tsx          shell: one window, connect page or workspace
+pages/           ConnectPage, WorkspacePage
+components/      Sidebar, Conversation, ChatRows (app-aware pieces)
+store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands)
+gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer)
+ui/              styled controls over nsh/base: features import from ui/ only
+theme.json       every color, radius and size token, light and dark
+dev/             mock-gateway.py, a fake gateway for UI work
+```
+
+## Rules
+
+- Colors come from `theme.json` tokens (`bg-primary`, `text-muted-foreground`, `bg-foreground/5`). No hex, rgb or
+  palette classes in components. A missing role is added to the theme first.
+- Features never import controls from `nsh/base` and never style controls: add a variant to `ui/` instead.
+- Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons.
+- Stores keep their signals private and export readers and commands. Pages read the store; they do not reach into
+  each other.
+- Per-item state of a `List` row lives in data keyed by id, never in a signal created in the row.
+- The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's
+  `tui_gateway/contracts/` and `apps/shared/src/json-rpc-gateway.ts`. Prompts and interrupts use the live session id
+  from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
+  `execution_generation`.
+- Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
+  be added there, and checked on a real target since headless tests do not enforce all of them.
+
+## Verify
+
+```sh
+nsh check && nsh build && nsh test
+```
+
+`nsh build` warnings are findings. For anything visible, also look at it: `nsh test <file> --target macos` with
+`app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
+holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark.

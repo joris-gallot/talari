@@ -1,0 +1,43 @@
+{
+  "name": "Talari",
+  "id": "dev.jorisgallot.talari",
+  "version": "0.1.0",
+  "build": 1,
+  "appearance": "system",
+  "theme": "theme.json",
+  "window": {
+    "title": "Talari",
+    "defaultSize": {
+      "width": 1180,
+      "height": 780
+    },
+    "minSize": {
+      "width": 720,
+      "height": 480
+    },
+    "restoreBounds": true,
+    "titleBar": {
+      "style": "hidden",
+      "height": 44
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    },
+    "windows": {
+      "kinds": [
+        "normal"
+      ]
+    },
+    "clipboard": true,
+    "openUrl": {
+      "schemes": [
+        "https",
+        "http"
+      ]
+    }
+  }
+}
