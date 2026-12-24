@@ -75,8 +75,8 @@ The composer's row of actions carries one model button on the left (the provider
 model that reasons, its effort, muted, after the name) and the usage and Send on the right. Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
-provider selected), a search field, the tab's models with their context window, the current one checked, then the
-reasoning section. Typing searches every provider at once, in sections with their logos; clearing the field goes back
+provider selected), a search field, the tab's models with their context window, the current one checked on the same wash as the row under the pointer
+(and highlighted on opening, scrolled into view), then the reasoning section. Typing searches every provider at once, in sections with their logos; clearing the field goes back
 to the tab. The list keeps one height, so the tabs never move under the pointer. Logos keep their brand colors, and
 the black ones take the foreground color so they read in dark; a provider without a logo (a custom endpoint) shows a
 server. The reasoning section names the level in its color (a flame after max and above, the costly tiers), with a
@@ -136,6 +136,7 @@ reopened conversation.
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
+| Pointer over a model | The row takes the hover wash, `instant`; the current model keeps it, so two rows show it while the pointer is elsewhere |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |
 | Search typed in the model popup | The list becomes every provider's matches at once; clearing it brings the tab's list back at once |
 | Level picked | The thumb and the lit bars spring to it (native spring, a slight overshoot); a drag moves level by level, the thumb swelling to 1.15 and filling with the level's color while it moves (`instant` in, `fast` out); the pointer is a hand over the track and a grab hand on the thumb; the wave's height springs to the level's; the level's name takes its color `fast`. At once under reduced motion |

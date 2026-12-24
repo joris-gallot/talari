@@ -1,5 +1,5 @@
-import { computed, type JSX, Scroll, signal, Text, View } from "nsh";
-import { Button, Command, Popover, Tab, Tabs } from "nsh/base";
+import { computed, effect, type JSX, Scroll, signal, Text, View } from "nsh";
+import { Button, Command, type CommandRef, Popover, Tab, Tabs } from "nsh/base";
 import { Button as TextButton, TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
@@ -70,6 +70,12 @@ export function ModelMenu(props: {
         checked: item.id === props.value,
       }));
   });
+  // The highlight starts on the current model rather than the list's first row.
+  const command = signal<CommandRef | null>(null);
+  effect(() => {
+    const current = entries().find((entry) => entry.checked);
+    if (open() && current && !query().trim()) command()?.highlight(current.id);
+  });
   const name = () => `Model: ${props.label}${props.suffix ? `, reasoning effort ${props.suffix}` : ""}`;
   return (
     <Popover
@@ -136,6 +142,7 @@ export function ModelMenu(props: {
           </Tabs>
         </Scroll>
         <Command
+          ref={(ref) => command.set(ref)}
           items={entries()}
           query={query()}
           onQueryChange={(event) => query.set(event.query)}
@@ -155,7 +162,7 @@ export function ModelMenu(props: {
           // One height whatever the tab holds, so the tabs above never move.
           listClass="h-52"
           groupClass="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground"
-          itemClass="h-7 flex-row items-center gap-2 rounded-sm px-2 focus:bg-foreground/5 transition-colors duration-120 motion-reduce:transition-none"
+          itemClass="h-7 flex-row items-center gap-2 rounded-sm px-2 focus:bg-foreground/5 checked:bg-foreground/5 transition-colors duration-120 motion-reduce:transition-none"
           renderItem={(entry) => (
             <View class="flex-1 flex-row items-center gap-2">
               <If when={query().trim()}>
