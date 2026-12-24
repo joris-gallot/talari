@@ -102,7 +102,7 @@ export function ModelMenu(props: {
             {props.label}
           </Text>
           <If when={props.suffix}>
-            <Text class="text-xs text-muted-foreground">{`· ${props.suffix}`}</Text>
+            <Text class="text-xs text-muted-foreground">{props.suffix}</Text>
           </If>
           <Icon name="chevrons-up-down" size="xs" tone="muted" />
         </Button>

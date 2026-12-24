@@ -71,17 +71,22 @@ the words written between them, under one "Worked for 2m 45s" line above the ans
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 
 The composer's row of actions carries one model button on the left (the provider's logo, the model's name and, for a
-model that reasons, its effort after a dot) and the usage and Send on the right. Models read by name, as the Hermes
+model that reasons, its effort, muted, after the name) and the usage and Send on the right. Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
 provider selected), a search field, the tab's models with their context window, the current one checked, then the
 reasoning section. Typing searches every provider at once, in sections with their logos; clearing the field goes back
 to the tab. The list keeps one height, so the tabs never move under the pointer. Logos keep their brand colors, and
 the black ones take the foreground color so they read in dark; a provider without a logo (a custom endpoint) shows a
-server. The reasoning section has a Thinking switch (unless the gateway says the model cannot stop thinking) and the
-levels as a row of rising bars, filled up to the current one, its name on the section's line; the bars dim while
-thinking is off. The levels are the ones the model declares, else Hermes' whole scale (minimal to ultra, persistent
-only when offered); max and above sit after a gap, as the costly tiers. A model that does not reason shows no section.
+server. The reasoning section names the level in its color (a flame after max and above, the costly tiers), with a
+Thinking switch on the right unless the gateway says the model cannot stop thinking. Under it, a track to drag or
+press, level by level: a field of thin bars rising left to right, lit up to the thumb in a heat scale (cool blue for
+the lowest levels, the theme's amber at medium, orange, then red and magenta at the top), muted beyond, a dot for each
+level, "Faster" and "Deeper" at its ends. The lit bars sway in a slow wave that grows with the level, so a higher
+effort looks busier; while thinking is off the wave lies flat and the bars turn gray, and picking a level
+turns thinking back on. The levels are the ones the model
+declares, else Hermes' whole scale (minimal to ultra, persistent only when offered). The heat colors are theme tokens
+(`effort-low` to `effort-ultra`). A model that does not reason shows no section.
 A pick applies to the conversation from its next turn (a running turn keeps its model); in a new conversation it waits
 for the first message. When the gateway asks before a switch (a costly model, a smaller context), a dialog says why
 and switches only on Switch; for a model picked before the first message, the dialog comes once it is sent and the
@@ -130,8 +135,9 @@ reopened conversation.
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |
 | Search typed in the model popup | The list becomes every provider's matches at once; clearing it brings the tab's list back at once |
-| Level picked | The bars fill up to it, color `fast` ease-out; the level's name changes in place; a bar under the pointer takes a wash `instant` |
-| Thinking switched | The thumb slides and the track fills, `fast` ease-out; the bars dim to 40% or come back, `fast` |
+| Level picked | The thumb and the lit bars spring to it (native spring, a slight overshoot); a drag moves level by level, the thumb swelling to 1.15 while held; the wave's height springs to the level's; the level's name takes its color `fast`. At once under reduced motion |
+| Reasoning track at rest | The lit bars sway in a wave crossing the track every 2.4s, natively, only while the popup is open; still under reduced motion |
+| Thinking switched | The switch's thumb slides and its track fills, `fast` ease-out; the wave springs flat, the bars turn gray and the track fades to 60%, or comes back, `fast` |
 | Model or effort picked | The button's label changes in place, `instant`; it comes back as it was if the gateway refuses |
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |

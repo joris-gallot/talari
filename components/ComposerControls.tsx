@@ -15,7 +15,7 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { Button, DetailsButton, Dialog, LevelBars, Meter, ModelMenu, Switch } from "../ui";
+import { Button, DetailsButton, Dialog, LevelTrack, Meter, ModelMenu, Switch } from "../ui";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
@@ -76,25 +76,27 @@ export function ModelPicker() {
       testID="model-picker"
       footerShown={levels().length > 0}
       footer={
-        <View class="gap-3">
-          <If when={currentCanTurnOff()}>
-            <Switch
-              label="Thinking"
-              checked={thinking()}
-              onChange={(on) => (on ? pickLevel(level() ?? defaultEffort) : void chooseEffort("none"))}
-              testID="thinking"
-            />
-          </If>
-          <LevelBars
-            name="Effort"
-            levels={levels()}
-            value={level()}
-            label={!thinking() ? "Off" : `${levelName(level() ?? defaultEffort)}${effort() ? "" : " (default)"}`}
-            onChange={pickLevel}
-            disabled={!thinking()}
-            testID="effort"
-          />
-        </View>
+        <LevelTrack
+          name="Reasoning"
+          levels={levels()}
+          value={level()}
+          label={!thinking() ? "Off" : `${levelName(level() ?? defaultEffort)}${effort() ? "" : " (default)"}`}
+          onChange={pickLevel}
+          resting={!thinking()}
+          ends={["Faster", "Deeper"]}
+          testID="effort"
+          aside={
+            <If when={currentCanTurnOff()}>
+              <Switch
+                label="Thinking"
+                compact
+                checked={thinking()}
+                onChange={(on) => (on ? pickLevel(level() ?? defaultEffort) : void chooseEffort("none"))}
+                testID="thinking"
+              />
+            </If>
+          }
+        />
       }
     />
   );

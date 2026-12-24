@@ -8,7 +8,7 @@ export { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
 export { ListItem, ListSection } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
 export { Markdown, type MarkdownTone } from "./Markdown";
-export { type Level, LevelBars } from "./LevelBars";
+export { heatColor, type Level, LevelTrack } from "./LevelTrack";
 export { Meter } from "./Meter";
 export { duration } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";

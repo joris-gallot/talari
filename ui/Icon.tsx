@@ -12,6 +12,7 @@ import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import flame from "./icons/flame.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import panelLeft from "./icons/panel-left.svg";
@@ -40,6 +41,7 @@ const icons = {
   "circle-alert": circleAlert,
   "copy": copy,
   "ellipsis": ellipsis,
+  "flame": flame,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
   "panel-left": panelLeft,
@@ -58,7 +60,7 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export type IconSize = "xs" | "sm" | "md";
-export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success";
+export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success" | "effort-max" | "effort-ultra";
 
 const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
 
@@ -69,6 +71,8 @@ const toneClass: Record<IconTone, string> = {
   "on-primary": "tint-primary-foreground",
   "destructive": "tint-destructive",
   "success": "tint-success",
+  "effort-max": "tint-effort-max",
+  "effort-ultra": "tint-effort-ultra",
 };
 
 /** A decorative icon: the control around it carries the accessible name. */
