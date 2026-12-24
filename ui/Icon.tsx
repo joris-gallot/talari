@@ -1,5 +1,5 @@
 // One icon family (Lucide, ISC: ui/icons/LICENSE), drawn as template SVGs tinted from the theme.
-import { Image } from "nsh";
+import { Image, View } from "nsh";
 import archive from "./icons/archive.svg";
 import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
@@ -83,5 +83,24 @@ export function Icon(props: { name: IconName; size?: IconSize; tone?: IconTone; 
       accessibilityElementsHidden
       class={`${sizeClass[props.size ?? "md"]} ${toneClass[props.tone ?? "foreground"]} ${props.class ?? ""}`}
     />
+  );
+}
+
+/** One of a few icons in the same place: the one shown grows in from 0.6 as the one leaving shrinks and fades. */
+export function IconSwap(props: { name: IconName; among: readonly IconName[]; size?: IconSize; tone?: IconTone }) {
+  return (
+    <View class={`items-center justify-center ${sizeClass[props.size ?? "md"]}`}>
+      <Each of={props.among as IconName[]}>
+        {(name) => (
+          <View
+            class={`absolute inset-0 items-center justify-center transition duration-240 ease-out motion-reduce:transition-none ${
+              name() === props.name ? "scale-100 opacity-100" : "scale-[0.6] opacity-0"
+            }`}
+          >
+            <Icon name={name()} size={props.size} tone={props.tone} />
+          </View>
+        )}
+      </Each>
+    </View>
   );
 }

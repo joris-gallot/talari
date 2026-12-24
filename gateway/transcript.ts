@@ -13,6 +13,8 @@ export type ChatItem =
       streaming: boolean;
       status: "complete" | "error" | "interrupted" | null;
       at?: number;
+      /** Set by `foldTurns` on an ended turn's answer, which carries the reply's actions. */
+      answer?: boolean;
     }
   | {
       id: string;
@@ -428,15 +430,23 @@ export function foldTurns(items: readonly ChatItem[], running: boolean, opened: 
     const turn = items.slice(start + 1, end);
     const live = running && next < 0;
     out.push(user);
-    if (live || !turn.some((item) => item.kind === "tool")) out.push(...turn);
+    if (live) out.push(...turn);
+    else if (!turn.some((item) => item.kind === "tool")) out.push(...markAnswer(turn));
     else out.push(...foldTurn(user, turn, opened));
     start = next;
   }
   return out;
 }
 
+const answerIndex = (turn: readonly ChatItem[]) => turn.findLastIndex((item) => item.kind === "assistant" && !!item.text);
+
+function markAnswer(turn: readonly ChatItem[]): ChatItem[] {
+  const answer = answerIndex(turn);
+  return turn.map((item, index) => (index === answer && item.kind === "assistant" ? { ...item, answer: true } : item));
+}
+
 function foldTurn(user: Extract<ChatItem, { kind: "user" }>, turn: readonly ChatItem[], opened: (id: string) => boolean): ShownItem[] {
-  const answer = turn.findLastIndex((item) => item.kind === "assistant" && !!item.text);
+  const answer = answerIndex(turn);
   const id = `work:${user.id}`;
   const open = opened(id);
   const last = Math.max(...turn.map((item) => ("at" in item && item.at) || 0));
@@ -448,9 +458,9 @@ function foldTurn(user: Extract<ChatItem, { kind: "user" }>, turn: readonly Chat
       if (open) out.push(item);
     } else if (index === answer && !open && item.kind === "assistant" && item.reasoning) {
       // The answer's own thinking is work too: it shows with the steps.
-      out.push({ ...item, reasoning: "" });
+      out.push({ ...item, reasoning: "", answer: true });
     } else {
-      out.push(item);
+      out.push(index === answer && item.kind === "assistant" ? { ...item, answer: true } : item);
     }
   });
   return out;

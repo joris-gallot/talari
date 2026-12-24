@@ -1,10 +1,10 @@
 // One row of the conversation per item kind. Rows are List cells: they read the item where it is used and keep
 // per-item state in data keyed by id, never in a signal of their own.
-import { LayoutAnimation, reduceMotion, signal, Text, View } from "nsh";
+import { Clipboard, computed, createMotion, effect, LayoutAnimation, reduceMotion, signal, Text, untracked, View } from "nsh";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify } from "../store/chat";
-import { Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, InlineField, Markdown, Spinner } from "../ui";
+import { Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, Spinner } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -36,9 +36,27 @@ export function WorkRow(props: { item: Of<"work"> }) {
   );
 }
 
+// Messages sent from this window that already rose in: a reused cell or a reopened conversation shows them at once.
+const risen = new Set<string>();
+
 export function UserRow(props: { item: Of<"user"> }) {
+  const rise = createMotion();
+  const id = computed(() => props.item().id);
+  effect(() => {
+    const now = id();
+    rise.reset();
+    if (!untracked(() => props.item().pending) || risen.has(now)) return;
+    risen.add(now);
+    void rise.play({
+      duration: duration.slow,
+      keyframes: [
+        { opacity: 0, translateY: 8, easing: "easeOut" },
+        { opacity: 1, translateY: 0 },
+      ],
+    });
+  });
   return (
-    <View class="items-end py-2">
+    <View style={rise.style} class="items-end py-2">
       <View
         selectable
         class={`max-w-[80%] rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5 ${props.item().pending ? "opacity-70" : "opacity-100"} transition-opacity duration-240`}
@@ -74,6 +92,57 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
       <If when={props.item().status === "interrupted"}>
         <Text class="text-xs text-muted-foreground">Stopped.</Text>
       </If>
+      <ReplyActions item={props.item} />
+    </View>
+  );
+}
+
+// The reply whose Copy just copied, for its check: one at a time.
+const copied = signal<string | null>(null);
+let copiedTimer: number | undefined;
+
+/**
+ * Under an ended turn's answer: fades in when the turn ends here, shows at once in a reopened conversation. Always
+ * built, hidden on other replies, so it sees its reply become the answer.
+ */
+function ReplyActions(props: { item: Of<"assistant"> }) {
+  const shown = () => !!props.item().answer && !!props.item().text;
+  const appear = createMotion();
+  const id = computed(() => props.item().id);
+  // The answer this cell showed last, and whether it was one then: only a change under the reader's eyes fades in.
+  let last: { id: string; answer: boolean } | null = null;
+  effect(() => {
+    const now = { id: id(), answer: !!props.item().answer };
+    const endedHere = last?.id === now.id && !last.answer && now.answer;
+    last = now;
+    appear.reset();
+    if (!endedHere) return;
+    void appear.play({
+      delay: duration.instant,
+      duration: duration.base,
+      keyframes: [
+        { opacity: 0, translateY: -4, easing: "easeOut" },
+        { opacity: 1, translateY: 0 },
+      ],
+    });
+  });
+  const copy = async () => {
+    const item = props.item();
+    await Clipboard.writeText(item.text);
+    copied.set(item.id);
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => copied.set(null), 1500);
+  };
+  const done = () => copied() === props.item().id;
+  return (
+    <View style={appear.style} class={`-ml-1.5 flex-row ${shown() ? "" : "hidden"}`}>
+      <IconButton
+        icon={done() ? "check" : "copy"}
+        swap={["copy", "check"]}
+        label={done() ? "Copied" : "Copy reply"}
+        size="sm"
+        onPress={() => void copy()}
+      />
     </View>
   );
 }

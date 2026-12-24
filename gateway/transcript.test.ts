@@ -156,12 +156,25 @@ test("a finished turn with tools folds its steps and notes under one line above 
   const closed = foldTurns(items, false, () => false);
   expect(kinds(closed)).toEqual(["user:u1", "work:work:u1", "approval:a1", "assistant:r3", "user:u2", "assistant:r4"]);
   expect(closed[1]).toMatchObject({ durationS: 165, open: false });
-  expect(closed[3]).toMatchObject({ text: "Done.", reasoning: "" });
+  expect(closed[3]).toMatchObject({ text: "Done.", reasoning: "", answer: true });
+  expect(closed[5]).toMatchObject({ text: "Hi.", answer: true });
   expect(workDuration(165)).toBe("2m 45s");
 
   const open = foldTurns(items, false, (id) => id === "work:u1");
   expect(kinds(open).slice(0, 8)).toEqual(["user:u1", "work:work:u1", "assistant:r1", "tool:t1", "assistant:r2", "tool:t2", "approval:a1", "assistant:r3"]);
-  expect(open[7]).toMatchObject({ reasoning: "Sum it up." });
+  expect(open[7]).toMatchObject({ reasoning: "Sum it up.", answer: true });
+  // The notes between the steps are work, not answers.
+  expect(open.filter((item) => item.kind === "assistant" && item.answer).map((item) => item.id)).toEqual(["r3", "r4"]);
+});
+
+test("only an ended turn's last words are its answer, the one that carries the reply's actions", () => {
+  const items = [user("u1", 0), reply("r1", "", 1, "Hm."), reply("r2", "Hi.", 2), user("u2", 3), reply("r3", "Still writing", 4)];
+  const answers = (running: boolean) =>
+    foldTurns(items, running, () => false)
+      .filter((item) => item.kind === "assistant" && item.answer)
+      .map((item) => item.id);
+  expect(answers(true)).toEqual(["r2"]);
+  expect(answers(false)).toEqual(["r2", "r3"]);
 });
 
 test("the running turn shows every step, and a turn without tools never folds", () => {

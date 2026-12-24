@@ -91,12 +91,15 @@ export function Conversation() {
                 <ModelPicker />
                 <View class="flex-1" />
                 <UsageButton />
-                <If
-                  when={turnRunning()}
-                  else={<IconButton icon="arrow-up" label="Send" variant="primary" tooltipPlacement="top" disabled={!canSend()} onPress={() => void send()} />}
-                >
-                  <IconButton icon="square" label="Stop" variant="secondary" tooltipPlacement="top" onPress={() => void stopTurn()} />
-                </If>
+                <IconButton
+                  icon={turnRunning() ? "square" : "arrow-up"}
+                  swap={["arrow-up", "square"]}
+                  label={turnRunning() ? "Stop" : "Send"}
+                  variant={turnRunning() ? "secondary" : "primary"}
+                  tooltipPlacement="top"
+                  disabled={!turnRunning() && !canSend()}
+                  onPress={() => void (turnRunning() ? stopTurn() : send())}
+                />
               </>
             }
           />

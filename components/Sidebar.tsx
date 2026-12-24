@@ -1,5 +1,5 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
-import { cleanup, computed, type InputRef, keymap, List, signal, Text, View } from "nsh";
+import { cleanup, computed, type InputRef, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
 import { disconnect } from "../store/connection";
@@ -32,10 +32,13 @@ import {
   toggleArchivedSection,
   undoArchive,
 } from "../store/sessions";
-import { Button, ContextMenu, IconButton, ListItem, ListSection, SearchField, Spinner, WindowBar } from "../ui";
+import { Button, ContextMenu, IconButton, ListItem, ListSection, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
 
 type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
+
+// The selection fill sweeps in from the previous row's side when it is this many rows away at most; else it fades in.
+const slideRows = 4;
 
 type Row =
   | { kind: "group"; id: string; group: SessionGroup }
@@ -90,6 +93,19 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
   const list = computed(() => (searching() ? resultRows(searchResults()) : groupedRows(allSessions(), now())));
   let searchInput: InputRef | undefined;
   keymap.bind("mod+k", () => searchInput?.focus());
+  // The last change of the open conversation: the row it went to, and where that row's fill comes from.
+  let previous: string | null = untracked(currentSessionId);
+  const selectionEntry = computed<(SelectionEntry & { to: string }) | null>(() => {
+    const to = currentSessionId();
+    const from = previous;
+    previous = to;
+    if (!to) return null;
+    const rows = untracked(list);
+    const toIndex = rows.findIndex((row) => row.kind === "session" && row.id === to);
+    const fromIndex = from ? rows.findIndex((row) => row.kind === "session" && row.id === from) : -1;
+    const near = toIndex >= 0 && fromIndex >= 0 && fromIndex !== toIndex && Math.abs(fromIndex - toIndex) <= slideRows;
+    return { to, from: near ? (fromIndex < toIndex ? -1 : 1) : null, played: from === to };
+  });
 
   return (
     <View class="w-(--sidebar-width) border-r border-sidebar-border bg-sidebar">
@@ -170,6 +186,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
                         snippet={() => data().snippet}
                         markArchived={() => data().markArchived}
                         now={now}
+                        selectionEntry={selectionEntry}
                         onRename={props.onRename}
                       />
                     </If>
@@ -206,6 +223,7 @@ function SessionRow(props: {
   snippet: () => string | null;
   markArchived: () => boolean;
   now: () => number;
+  selectionEntry: () => (SelectionEntry & { to: string }) | null;
   onRename: (session: SessionSummary) => void;
 }) {
   return (
@@ -216,6 +234,7 @@ function SessionRow(props: {
           subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
           selected={currentSessionId() === props.session().id}
+          selectionEntry={props.selectionEntry()?.to === props.session().id ? props.selectionEntry() : null}
           onPress={() => void openConversation(props.session().id)}
           testID={`session-${props.session().id}`}
         />

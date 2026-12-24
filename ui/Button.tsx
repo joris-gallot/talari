@@ -1,6 +1,6 @@
 import { type JSX, Text } from "nsh";
 import { Button as BaseButton, Tooltip } from "nsh/base";
-import { Icon, type IconName, type IconTone } from "./Icon";
+import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
 import { controlMotion, iconControlMotion } from "./motion";
 import { Spinner } from "./Spinner";
 
@@ -86,6 +86,8 @@ export function IconButton(props: {
   tooltipPlacement?: "top" | "bottom";
   /** Shows the label as a tooltip (default true); off where the symbol says it all, or while its menu is open. */
   tooltip?: boolean;
+  /** The icons this button takes in turn (Send and Stop): a change of `icon` swaps them in place. */
+  swap?: readonly IconName[];
   class?: string;
   children?: JSX.Element;
 }) {
@@ -104,7 +106,12 @@ export function IconButton(props: {
       }
       class={`items-center justify-center ${square[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
-      {props.children ?? <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />}
+      {props.children ??
+        (props.swap ? (
+          <IconSwap name={props.icon} among={props.swap} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
+        ) : (
+          <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
+        ))}
     </BaseButton>
   );
 }

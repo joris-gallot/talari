@@ -69,6 +69,7 @@ it, open or closed, across launches.
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
+Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
 
 The composer's row of actions carries one model button on the left (the provider's logo, the model's name and, for a
 model that reasons, its effort, muted, after the name) and the usage and Send on the right. Models read by name, as the Hermes
@@ -103,7 +104,7 @@ reopened conversation.
 | Change | Motion |
 |---|---|
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
-| Current conversation changes | Row selection fill and weight change, `instant` |
+| Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the title's weight changes at once |
 | Sidebar collapses or opens | `LayoutAnimation` for that update, `base` |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
@@ -121,8 +122,10 @@ reopened conversation.
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
 | A conversation opens | Messages replace the previous ones at once, scrolled to the end |
-| User message sent | Appears at the end of the list, the list follows to the bottom |
+| User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
+| Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |
+| Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
 | Reasoning streaming | "Thinking" label pulses while it grows; collapsed by default |
 | Tool call running then done | Spinner icon, then a check or an alert icon, color `instant` |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
@@ -142,10 +145,7 @@ reopened conversation.
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |
 | Usage details open | Menu motion, from the usage pill |
-| Send and stop swap | The send button becomes the stop button in place, color `fast` |
+| Send and stop swap | One button: the arrow shrinks to 0.6 and fades as the square grows in from 0.6, `base` ease-out, and back; its fill changes color `fast` |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
-
-Not done yet, tracked for the next round: the sliding selection in the sidebar, the user message rising 8pt from the
-composer, reply actions fading in under a finished reply, the glyph swap between send and stop.
