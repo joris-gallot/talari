@@ -13,9 +13,18 @@ const popup = {
 
 /** The commands on the object under the pointer: a right click opens them at the pointer, a held finger on touch screens. */
 export function ContextMenu(props: { trigger: JSX.Element; children: JSX.Element }) {
-  // One menu up at a time in a list: a right click on another row moves the menu there.
+  // Kept open on a press outside so a right click on another row moves the menu there in one click; any other press
+  // outside closes it in onCancel.
+  const open = signal(false);
   return (
-    <BaseContextMenu {...popup} closeOnPressOutside={false} trigger={props.trigger}>
+    <BaseContextMenu
+      {...popup}
+      open={open()}
+      onOpenChange={(event) => open.set(event.open)}
+      closeOnPressOutside={false}
+      onCancel={() => open.set(false)}
+      trigger={props.trigger}
+    >
       {props.children}
     </BaseContextMenu>
   );

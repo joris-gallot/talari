@@ -67,7 +67,7 @@ dialog; Delete asks first in the system's alert, Archive does not (it is reversi
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
 | Search typed | The list becomes the results at once (flat, no date groups); a spinner replaces the field's search icon while the gateway searches, then the ranked results replace the local ones at once |
 | Search cleared | The clear button fades out `fast`; the grouped list comes back at once |
-| Context menu or header menu opens | Grows from 0.97 and fades in, sliding 4pt from its anchor, `fast` ease-out; leaves fading, `instant` |
+| Context menu or header menu opens | Grows from 0.97 and fades in, sliding 4pt from its anchor, `fast` ease-out; leaves fading, `instant`, on a choice, Escape or a click outside (a right click on another row moves the context menu there) |
 | Menu item hover | Wash `instant` (destructive item: a `destructive/10` wash) |
 | Rename dialog | Scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Delete asked | The system's alert, with the platform's motion |
