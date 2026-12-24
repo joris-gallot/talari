@@ -42,8 +42,7 @@ export function heatColor(rank: number): string {
   return colors[colors.length - 1]![1];
 }
 
-const inset = 14; // from the track's ends to the first and last levels
-const barInset = 6; // from the track's ends to the bars, so the first level still lights one
+const inset = 6; // from the track's ends to the first and last levels: the thumb's half width and a hair
 const barWidth = 2;
 const barPitch = 5;
 const waveLength = 0.8; // waves across the track
@@ -78,6 +77,7 @@ export function LevelTrack(props: {
   const energy = createAnimatedValue(untracked(() => (props.resting ? 0 : 0.3 + 0.7 * rank(index()))));
   const phase = createAnimatedValue(0);
   const swell = createAnimatedValue(1);
+  const moving = createAnimatedValue(0);
   const spring = { stiffness: 380, damping: 24 };
 
   effect(() => {
@@ -102,15 +102,14 @@ export function LevelTrack(props: {
   const draw = (cx: CanvasRenderingContext2D, size: CanvasSize) => {
     const { width, height } = size;
     const span = width - inset * 2;
-    const field = width - barInset * 2;
-    const count = Math.max(Math.floor(field / barPitch) + 1, 2);
+    const count = Math.max(Math.floor(span / barPitch) + 1, 2);
     const tallest = height - 16;
     const middle = height / 2;
     const thumbX: AnimatedNode = at.mul(span).add(inset);
     const bars = Array.from({ length: count }, (_, bar) => {
       const t = bar / (count - 1);
       const base = 4 + (tallest * 0.62 - 4) * t ** 1.4;
-      return { x: barInset + t * field - barWidth / 2, base, reach: (tallest - base) * (0.35 + 0.65 * t), t };
+      return { x: inset + t * span - barWidth / 2, base, reach: (tallest - base) * (0.35 + 0.65 * t), t };
     });
     const levels = props.levels.map((_, level) => ({ x: inset + fraction(level) * span, color: heatColor(rank(level)) }));
 
@@ -155,7 +154,7 @@ export function LevelTrack(props: {
     for (const level of levels) cx.arc(level.x, height - 3.5, 1.25, 0, Math.PI * 2);
     cx.fill();
 
-    // The thumb, on a ring of the popup's color (it glows in the slider's own thumb while held).
+    // The thumb, on a ring of the popup's color, taking the level's color while it moves.
     cx.globalAlpha = 1;
     cx.fillStyle = token("popover");
     cx.beginPath();
@@ -165,6 +164,16 @@ export function LevelTrack(props: {
     cx.beginPath();
     cx.roundRect(thumbX.sub(swell.mul(3)), swell.mul(-14).add(middle), swell.mul(6), swell.mul(28), swell.mul(3));
     cx.fill();
+    if (!props.resting) {
+      cx.globalAlpha = moving;
+      cx.fillStyle =
+        levels.length > 1
+          ? at.interpolate({ inputRange: levels.map((_, level) => fraction(level)), outputRange: levels.map((level) => level.color) })
+          : (levels[0]?.color ?? token("primary"));
+      cx.beginPath();
+      cx.roundRect(thumbX.sub(swell.mul(3)), swell.mul(-14).add(middle), swell.mul(6), swell.mul(28), swell.mul(3));
+      cx.fill();
+    }
   };
 
   return (
@@ -196,20 +205,18 @@ export function LevelTrack(props: {
           testID={props.testID}
           onChange={(event) => {
             void swell.spring(1.15, spring);
+            void moving.timing(1, { duration: 120 });
             const level = props.levels[event.value as number];
             if (level && level.id !== props.value) props.onChange(level.id);
           }}
-          onChangeEnd={() => void swell.spring(1, spring)}
+          onChangeEnd={() => {
+            void swell.spring(1, spring);
+            void moving.timing(0, { duration: 180 });
+          }}
           class="absolute inset-0"
-          trackClass="h-full cursor-pointer justify-center px-3.5"
+          trackClass="h-full cursor-pointer justify-center px-1.5"
           indicatorClass="h-full"
           thumbClass="h-8 w-2.5 cursor-grab rounded-full data-dragging:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring/60"
-          renderThumb={() => (
-            <View
-              class="absolute inset-0 rounded-full opacity-0 transition-opacity duration-120 ease-out group-data-dragging:opacity-100 motion-reduce:transition-none"
-              style={{ boxShadow: `0 0 14px 2px ${color()}` }}
-            />
-          )}
         />
       </View>
       <If when={props.ends}>
