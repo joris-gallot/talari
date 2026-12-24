@@ -20,12 +20,13 @@ Early. What works today:
 - answering command approvals and the agent's questions, stopping a running turn
 - picking a conversation's model and reasoning effort, and seeing its context and cost
 
-Not yet: attachments, profile picker, settings, automatic updates.
+Not yet: attachments, profile picker, settings.
 
 ## Install
 
 Download the DMG of the [latest release](https://github.com/joris-gallot/talari/releases/latest) and drag Talari to
-Applications. It runs on macOS, on Apple silicon and Intel; it is signed and notarized.
+Applications. It runs on macOS, on Apple silicon and Intel; it is signed and notarized, and it updates itself
+(Talari > Check for Updates…).
 
 ## Connect to your gateway
 

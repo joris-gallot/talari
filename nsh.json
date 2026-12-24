@@ -8,6 +8,10 @@
     "windows": "brand/talari-icon.svg",
     "linux": "brand/talari-icon.svg"
   },
+  "updater": {
+    "github": "joris-gallot/talari",
+    "publicKey": "wayB04oUd5BpAEfXe9j4XGZUrhR5wKQAFsQt76xwxyY="
+  },
   "appearance": "system",
   "theme": "theme.json",
   "window": {
@@ -43,7 +47,8 @@
         "https",
         "http"
       ]
-    }
+    },
+    "application": true
   },
   "dependencies": {
     "talari-native": {

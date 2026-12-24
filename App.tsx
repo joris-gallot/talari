@@ -1,9 +1,11 @@
 // The app shell: one window, the connect page until a gateway accepted us, then the workspace.
 import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { setAppMenu } from "./menu";
 import { ConnectPage } from "./pages/ConnectPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
+import { watchForUpdates } from "./store/updates";
 import { Spinner } from "./ui";
 
 function App() {
@@ -18,7 +20,9 @@ function App() {
   );
 }
 
+setAppMenu();
 void restoreConnection();
+watchForUpdates();
 
 mount(() => (
   <Window id="main">

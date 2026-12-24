@@ -13,9 +13,11 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 
 ```text
 App.tsx          shell: one window, connect page or workspace
+menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage
 components/      Sidebar, Conversation, ChatRows (app-aware pieces)
-store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands)
+store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands),
+                 updates (checks against the GitHub releases)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
@@ -59,9 +61,15 @@ real keychain on the first run, under the mock's origin only; headless tests stu
 
 ## Releases
 
-`scripts/release.sh` builds the version in `nsh.json` (bump it first): a universal app under the release id, signed with
-Developer ID, notarized and stapled, in a DMG, all in `.nsh/release/<version>`. `--publish` then creates the GitHub
-release `v<version>` from a clean, pushed `HEAD`, with the notes of `--notes <file>` (a few short lines for users;
-GitHub adds the changelog link after them). It needs the Developer ID certificate and a notarytool profile in the
-keychain (`talari-notary`, from an App Store Connect API key of its own, or another one named by `NOTARY_PROFILE`), and
-[uv](https://docs.astral.sh/uv/) for the DMG's layout.
+`scripts/release.sh` builds the version in `nsh.json` (bump `version` and `build` first): a universal app under the
+release id, signed with Developer ID, notarized and stapled, in a DMG, and the update feed installed apps read (the
+stapled app's archives, `latest.json` signed with the update key, and patches from the previous release), all in
+`.nsh/release/<version>`. `--publish --notes <file>` then creates the GitHub release `v<version>` from a clean, pushed
+`HEAD` with all of them; the notes (a few short lines for users) show in the update window, and GitHub adds the
+changelog link after them on the release page. Apps read `releases/latest/download/latest.json`.
+
+It needs the Developer ID certificate and a notarytool profile in the keychain (`talari-notary`, from an App Store
+Connect API key of its own, or another one named by `NOTARY_PROFILE`), the update key (`~/.nsh/keys/talari-update.secret`
+or `UPDATE_KEY`, whose public half is `updater.publicKey` in `nsh.json`), and [uv](https://docs.astral.sh/uv/) for the
+DMG's layout. The update key is not in the repository and has no other copy: lost, installed apps cannot take a new
+version until their users download it by hand.

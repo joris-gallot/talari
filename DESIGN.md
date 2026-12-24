@@ -1,7 +1,7 @@
 # Talari design
 
 A quiet desktop client for a Hermes Agent gateway. The conversation is the product: chrome stays thin, neutral and
-out of the way, and the one accent color marks what you can act on next.
+out of the way, and the primary, graphite with no hue, marks what you can act on next.
 
 ## Targets
 
@@ -151,3 +151,12 @@ reopened conversation.
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
+
+### App menu and updates
+
+The menu bar is the app's own, laid out as a Mac app's: Talari (About, Check for Updates…, Hide, Hide Others, Show All,
+Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select All), View (Enter Full Screen), Window (Minimize, Zoom, Close) and
+Help (Talari on GitHub, Report an Issue). Updates come from the GitHub releases, signed: a quiet check at startup and
+once a day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the
+app quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own,
+in its fixed look; development runs never see it.

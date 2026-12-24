@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Builds a release of the version in nsh.json: packages the app under its release id, universal and signed with
-# Developer ID, notarizes and staples it and its DMG. Everything lands in .nsh/release/<version>. With --publish, also
-# creates the GitHub release v<version>; --notes <file> gives its notes, which GitHub follows with the changelog link.
+# Developer ID, notarizes and staples it and its DMG, then writes the signed update feed installed apps read (the
+# stapled app's archives, latest.json and its signature, and patches from the previous release). Everything lands in
+# .nsh/release/<version>. With --publish, also creates the GitHub release v<version>; --notes <file> gives its notes,
+# shown in the update window and followed on GitHub by the changelog link.
 #
 # Needs a Rust toolchain with both macOS targets, the Developer ID certificate and the notarytool profile
-# $NOTARY_PROFILE (default talari-notary) in the keychain, and uv for dmgbuild.
+# $NOTARY_PROFILE (default talari-notary) in the keychain, the update key $UPDATE_KEY (default
+# ~/.nsh/keys/talari-update.secret, whose public half is nsh.json's updater.publicKey), and uv for dmgbuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 readonly APP_ID=dev.jorisgallot.talari
 readonly NOTARY_PROFILE="${NOTARY_PROFILE:-talari-notary}"
 readonly REPO=joris-gallot/talari
+readonly UPDATE_KEY="${UPDATE_KEY:-$HOME/.nsh/keys/talari-update.secret}"
 
 publish=false
 notes=""
@@ -24,6 +28,7 @@ while (($#)); do
   shift
 done
 [[ -z "$notes" || -f "$notes" ]] || { echo "error: no notes file at $notes" >&2; exit 1; }
+[[ -f "$UPDATE_KEY" ]] || { echo "error: no update key at $UPDATE_KEY" >&2; exit 1; }
 
 version=$(plutil -extract version raw nsh.json)
 name=$(plutil -extract name raw nsh.json)
@@ -31,8 +36,10 @@ tag="v$version"
 out=".nsh/release/$version"
 app="$out/$name.app"
 dmg="$out/$name-$version.dmg"
+feed="$out/feed"
 
 if $publish; then
+  [[ -n "$notes" ]] || { echo "error: a release needs its notes (--notes <file>)" >&2; exit 1; }
   [[ -z "$(git status --porcelain)" ]] || { echo "error: commit your changes first" >&2; exit 1; }
   ! gh release view "$tag" --repo "$REPO" >/dev/null 2>&1 || { echo "error: $tag is already released" >&2; exit 1; }
   git fetch --quiet origin
@@ -73,8 +80,26 @@ xcrun stapler staple "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 spctl --assess --type execute --verbose "$app"
 
-publish_command=(gh release create "$tag" "$dmg" --repo "$REPO" --target "$(git rev-parse HEAD)" --title "$name $version"
-  --generate-notes)
+echo "==> Update feed"
+# nsh package archived the app before notarization: archive the stapled one again, under the same names (one per
+# processor, the same universal app in each).
+mkdir -p "$feed"
+for archive in "$out/package/$name-$version-macos-"*.tar.gz; do
+  COPYFILE_DISABLE=1 tar -czf "$feed/$(basename "$archive")" -C "$out" "$name.app"
+done
+# Its signature, not its id (nsh.json's development one), binds the manifest to the app.
+manifest_args=("$feed/"*.tar.gz --key "$UPDATE_KEY" --base-url "https://github.com/$REPO/releases/download/$tag" -o "$feed")
+[[ -z "$notes" ]] || manifest_args+=(--notes "$notes")
+# Apps on the previous release download a patch from it instead of the whole archive.
+previous=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName')
+if [[ -n "$previous" && "$previous" != "$tag" ]] &&
+  gh release download "$previous" --repo "$REPO" -p "$name-*-macos-*.tar.gz" -D "$out/previous" 2>/dev/null; then
+  for archive in "$out/previous/"*.tar.gz; do manifest_args+=(--previous "$archive"); done
+fi
+nsh update-manifest "${manifest_args[@]}"
+
+publish_command=(gh release create "$tag" "$dmg" "$feed/"* --repo "$REPO" --target "$(git rev-parse HEAD)"
+  --title "$name $version" --generate-notes)
 [[ -z "$notes" ]] || publish_command+=(--notes-file "$notes")
 if $publish; then
   "${publish_command[@]}"
