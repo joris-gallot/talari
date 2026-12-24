@@ -1,3 +1,5 @@
+<img src="brand/talari-icon-macos.png" width="96" alt="">
+
 # Talari
 
 A native desktop client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) gateways, built with
