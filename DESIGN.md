@@ -13,8 +13,9 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 
 - **Color.** Every color is a token of `theme.json`, light and dark. Neutrals share one warm hue (75) at very low
   chroma; surfaces step apart by lightness only (dark: sidebar 0.145 < background 0.165 < card 0.19 < popover 0.21).
-  `primary` is a muted bronze, spent on the send button, the current conversation and links. `destructive` only for
-  errors and refusals, `success` only for a finished tool call.
+  `primary` is graphite, no hue: the ink in light and the paper in dark, spent on the send button, switches, checks
+  and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
+  for errors and refusals, `success` only for a finished tool call, and the reasoning levels' heat.
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on popups.
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
 - **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`

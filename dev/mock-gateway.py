@@ -62,7 +62,7 @@ MESSAGES = [
         "timestamp": NOW - 10635,
         "reasoning": "The unit ran but exited 1. The log shows the S3 credentials expired yesterday.",
         "content": "The timer fires, but the job **exits with status 1**: the storage credentials expired yesterday.\n\n"
-        "1. Rotate the key in the bucket's console.\n2. Update `/etc/backup/env`.\n3. Run it once by hand:\n\n"
+        "1. Rotate the key in the [bucket's console](https://console.example.com/keys).\n2. Update `/etc/backup/env`.\n3. Run it once by hand:\n\n"
         "```sh\nsudo systemctl start backup.service\njournalctl -u backup.service -n 20\n```\n\n"
         "Want me to update the env file for you?",
     },

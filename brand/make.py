@@ -15,10 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "brand"
 ICON = BRAND / "Talari.icon/Assets"
 
-# The app's primary amber (theme.json), and the tiles around it.
-AMBER = "#DF9134"
-AMBER_DARK = "#E8A95C"
+# Graphite, as the app's primary (theme.json): ink on paper, and paper on night in dark mode.
 INK = "#241E1A"
+PAPER = "#EAE7E3"
 PAPER_TOP = "#FFFDFA"
 PAPER_BOTTOM = "#EEE7DD"
 NIGHT_TOP = "#2C2621"
@@ -75,11 +74,11 @@ def tile(top, bottom, inner, scale=0.74, name="tile"):
 
 def light_tile(small=False):
     edge = f'<rect x="8.5" y="8.5" width="239" height="239" rx="55.5" fill="none" stroke="{INK}" stroke-opacity="0.08"/>'
-    return tile(PAPER_TOP, PAPER_BOTTOM, symbol(AMBER, small), 0.86 if small else 0.74) + edge
+    return tile(PAPER_TOP, PAPER_BOTTOM, symbol(INK, small), 0.86 if small else 0.74) + edge
 
 
 def dark_tile(small=False):
-    return tile(NIGHT_TOP, NIGHT_BOTTOM, symbol(AMBER_DARK, small), 0.86 if small else 0.74, "night")
+    return tile(NIGHT_TOP, NIGHT_BOTTOM, symbol(PAPER, small), 0.86 if small else 0.74, "night")
 
 
 # Wordmark: "Talari" in Geist SemiBold, outlined into brand/wordmark.path (font units, baseline 0).
@@ -133,7 +132,7 @@ def srgb(hex_color, alpha=1):
 
 
 def icon_json():
-    """Icon Composer's description: an amber wing of glass on a paper tile, on a night tile in dark mode."""
+    """Icon Composer's description: an ink wing of glass on a paper tile, a paper wing on a night tile in dark mode."""
     down = {"start": {"x": 0.5, "y": 0}, "stop": {"x": 0.5, "y": 1}}
     return {
         "fill-specializations": [
@@ -145,8 +144,8 @@ def icon_json():
                 "layers": [
                     {
                         "fill-specializations": [
-                            {"value": {"solid": srgb(AMBER)}},
-                            {"appearance": "dark", "value": {"solid": srgb(AMBER_DARK)}},
+                            {"value": {"solid": srgb(INK)}},
+                            {"appearance": "dark", "value": {"solid": srgb(PAPER)}},
                         ],
                         "glass": True,
                         "image-name": "wing.svg",
@@ -168,7 +167,7 @@ def write(path, text):
 
 
 def main():
-    write(BRAND / "talari-symbol.svg", svg((256, 256), symbol(AMBER), "Talari"))
+    write(BRAND / "talari-symbol.svg", svg((256, 256), symbol(INK), "Talari"))
     write(BRAND / "talari-symbol-black.svg", svg((256, 256), symbol("#000"), "Talari"))
     write(BRAND / "talari-symbol-white.svg", svg((256, 256), symbol("#fff"), "Talari"))
     write(BRAND / "talari-icon.svg", svg((256, 256), light_tile(), "Talari"))

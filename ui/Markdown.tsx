@@ -27,7 +27,7 @@ export function Markdown(props: { markdown: string; streaming?: boolean; tone?: 
         code: "font-mono text-sm rounded-sm bg-foreground/5 px-1",
         codeBlock: "rounded-md bg-foreground/5",
         codeBlockCode: "font-mono text-(length:--text-code) leading-5",
-        link: "text-primary",
+        link: "text-foreground underline decoration-foreground/35",
         blockquote: "border-l-2 border-border pl-3 text-muted-foreground",
       }}
     />

@@ -21,18 +21,19 @@ outlined once into `wordmark.path`, so no file needs the font.
 | `talari-icon.svg` | The icon outside macOS: Windows, Linux, web, avatars, documents |
 | `talari-icon-dark.svg` | The icon as macOS shows it in dark mode |
 | `talari-icon-small.svg` | Thicker feathers with wider gaps, for 32 px and below (favicons) |
-| `talari-symbol.svg` | The wing without the tile, in amber |
-| `talari-symbol-black.svg`, `-white.svg` | One colour, for print, stamps and photos |
+| `talari-symbol.svg` | The wing without the tile, in ink |
+| `talari-symbol-black.svg`, `-white.svg` | Pure black and white, for print, stamps and photos |
 | `talari-wordmark.svg`, `-white.svg` | The name alone, when the icon already shows nearby |
 | `talari-icon-macos.png`, `-dark.png` | The macOS icon at 1024 px, for the README and press |
 
 ## Colours
 
+Graphite, no hue, as the app: the wing is ink on paper, and paper on night in dark mode.
+
 | Name | Hex | Use |
 |---|---|---|
-| Amber | `#DF9134` | The wing: the brand colour |
-| Amber light | `#E8A95C` | The wing on dark tiles (the app's dark primary) |
-| Ink | `#241E1A` | Wordmark, text |
+| Ink | `#241E1A` | The wing and the wordmark on light backgrounds: the app's primary |
+| Paper wing | `#EAE7E3` | The wing on dark tiles (the app's dark text) |
 | Paper | `#FFFDFA` to `#EEE7DD` | The tile, top to bottom |
 | Night | `#2C2621` to `#15120F` | The tile in dark mode |
 
