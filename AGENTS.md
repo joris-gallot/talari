@@ -38,6 +38,8 @@ dev/             mock-gateway.py, a fake gateway for UI work
   `execution_generation`.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
+- The `id` in `nsh.json` is the development one (`dev.jorisgallot.talari.dev`), so `nsh run` keeps its data apart from
+  the installed app's. A release is packaged with `--id dev.jorisgallot.talari`.
 
 ## Verify
 
