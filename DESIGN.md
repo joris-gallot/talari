@@ -82,9 +82,9 @@ server. The reasoning section names the level in its color (a flame after max an
 Thinking switch on the right unless the gateway says the model cannot stop thinking. Under it, a track to drag or
 press, level by level: a field of thin bars rising left to right, lit up to the thumb in a heat scale (cool blue for
 the lowest levels, the theme's amber at medium, orange, then red and magenta at the top), muted beyond, a dot for each
-level, "Faster" and "Deeper" at its ends. The lit bars sway in a slow wave that grows with the level, so a higher
-effort looks busier; while thinking is off the wave lies flat and the bars turn gray, and picking a level
-turns thinking back on. The levels are the ones the model
+level from one end to the other, "Faster" and "Deeper" at its ends. The lit bars sway in a slow wave that grows with
+the level, so a higher effort looks busier; while thinking is off the wave lies flat and the bars turn gray, and
+picking a level turns thinking back on. The levels are the ones the model
 declares, else Hermes' whole scale (minimal to ultra, persistent only when offered). The heat colors are theme tokens
 (`effort-low` to `effort-ultra`). A model that does not reason shows no section.
 A pick applies to the conversation from its next turn (a running turn keeps its model); in a new conversation it waits
@@ -135,7 +135,7 @@ reopened conversation.
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |
 | Search typed in the model popup | The list becomes every provider's matches at once; clearing it brings the tab's list back at once |
-| Level picked | The thumb and the lit bars spring to it (native spring, a slight overshoot); a drag moves level by level, the thumb swelling to 1.15 while held; the wave's height springs to the level's; the level's name takes its color `fast`. At once under reduced motion |
+| Level picked | The thumb and the lit bars spring to it (native spring, a slight overshoot); a drag moves level by level, the thumb swelling to 1.15 and glowing in the level's color while held (the glow fades in and out `instant`); the pointer is a hand over the track and a grab hand on the thumb; the wave's height springs to the level's; the level's name takes its color `fast`. At once under reduced motion |
 | Reasoning track at rest | The lit bars sway in a wave crossing the track every 2.4s, natively, only while the popup is open; still under reduced motion |
 | Thinking switched | The switch's thumb slides and its track fills, `fast` ease-out; the wave springs flat, the bars turn gray and the track fades to 60%, or comes back, `fast` |
 | Model or effort picked | The button's label changes in place, `instant`; it comes back as it was if the gateway refuses |
