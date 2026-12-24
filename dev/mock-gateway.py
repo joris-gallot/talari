@@ -1,6 +1,9 @@
 """A fake Hermes gateway for UI work (stdlib only): the session routes (pages of the listed or the archived
 conversations, search, fenced rename, archive and delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
+A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
+Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
+
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, hashlib, json, re, socket, struct, sys, threading, time
@@ -64,6 +67,37 @@ MESSAGES = [
 ]
 
 
+# A clarify call's stored result (tools/clarify_tool.py), as a reopened conversation reads it back.
+ASKED_RESULT = {"responses": [
+    {"question": "Which update schedule do you want?", "choices_offered": ["Weekly, Monday morning", "Every night"],
+     "status": "answered", "user_response": "Weekly, Monday morning"},
+    {"question": "Which updates may merge on their own?", "choices_offered": ["Patch releases", "Dev dependencies", "Lockfile maintenance"],
+     "status": "answered", "user_response": ["Patch releases", "Lockfile maintenance"]},
+    {"question": "Any package to leave alone?", "choices_offered": None, "status": "skipped", "user_response": None},
+], "outcome": "submitted"}
+
+ASKED_MESSAGES = [
+    {"role": "user", "content": "Draft a Renovate config for the monorepo.", "row_id": 1, "timestamp": NOW - 86400 * 4},
+    {"role": "assistant", "content": "A few choices first.", "row_id": 2, "finish_reason": "tool_calls", "timestamp": NOW - 86400 * 4 + 5,
+     "tool_calls": [call("toolu_9", "clarify", {"questions": []})]},
+    {"role": "tool", "content": "<untrusted_tool_result>" + json.dumps(ASKED_RESULT) + "</untrusted_tool_result>",
+     "tool_call_id": "toolu_9", "tool_name": "clarify", "row_id": 3, "timestamp": NOW - 86400 * 4 + 60},
+    {"role": "assistant", "content": "Here it is:\n\n```json\n{ \"extends\": [\"config:recommended\"], \"schedule\": [\"before 9am on monday\"] }\n```",
+     "row_id": 4, "finish_reason": "stop", "timestamp": NOW - 86400 * 4 + 75},
+]
+
+QUESTIONS = [
+    {"question": "Which environment should I deploy to?", "choices": ["Staging (Recommended)", "Production"], "multi_select": False},
+    {"question": "Which checks should run before the deploy?", "multi_select": True,
+     "choices": ["Unit tests (Recommended)", "Database migrations dry run", "Smoke test against the preview URL"]},
+    {"question": "Anything the on-call engineer should know?", "choices": [], "multi_select": False},
+]
+WAITING = {"kind": "clarify", "prompt_id": "qw", "execution_generation": 1, "question": "Should autovacuum run more often on the events table?",
+           "choices": ["Yes, lower the scale factor (Recommended)", "No, keep the defaults"], "multi_select": False}
+# Per connection: the questions still to ask and the answers so far.
+ASKING = {}
+
+
 def frame(text):
     data = text.encode()
     n = len(data)
@@ -99,6 +133,8 @@ def event(conn, type_, payload, session="live1"):
 
 def turn(conn, text):
     time.sleep(0.2)
+    if "ask" in text.lower():
+        return ask_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
@@ -121,6 +157,45 @@ def finish(conn, choice):
     event(conn, "message.delta", {"turn_id": "t9", "text": "Done: the new key is in place." if choice != "deny" else "Left it as is."})
     time.sleep(0.2)
     event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
+
+
+def ask_turn(conn, text):
+    """A turn that asks its questions one card at a time, as a gateway does without clarify_batch."""
+    event(conn, "message.start", {"turn_id": "t8", "user_text": text})
+    event(conn, "reasoning.delta", {"turn_id": "t8", "text": "The target and the checks are the user's call."})
+    event(conn, "message.delta", {"turn_id": "t8", "text": "Before I start, a few questions."})
+    event(conn, "tool.start", {"tool_id": "c20", "name": "clarify", "preview": ""})
+    ASKING[conn] = {"queue": list(QUESTIONS), "answers": []}
+    ask_next(conn)
+
+
+def ask_next(conn):
+    state = ASKING[conn]
+    if not state["queue"]:
+        return finish_asking(conn, state["answers"])
+    question = state["queue"].pop(0)
+    time.sleep(0.2)
+    event(conn, "clarify.request", {"kind": "clarify", "prompt_id": f"q{len(state['answers']) + 1}", "execution_generation": 1, **question})
+
+
+def finish_asking(conn, answers):
+    ASKING.pop(conn, None)
+    event(conn, "tool.complete", {"tool_id": "c20", "name": "clarify", "summary": "answered", "duration_s": 4.0})
+    env = answers[0] if answers and answers[0] else "staging"
+    for chunk in [f"Deploying to **{env}**", " once the checks pass."]:
+        event(conn, "message.delta", {"turn_id": "t8", "text": chunk})
+        time.sleep(0.1)
+    event(conn, "message.complete", {"turn_id": "t8", "status": "complete"})
+
+
+def answered(conn, prompt_id, answer):
+    """The gateway's side of clarify.respond: the card settles, then the next question or the turn's end."""
+    time.sleep(0.2)
+    event(conn, "clarify.settled", {"prompt_id": prompt_id, "execution_generation": 1})
+    if prompt_id == WAITING["prompt_id"]:
+        return finish_asking(conn, [])
+    ASKING.setdefault(conn, {"queue": [], "answers": []})["answers"].append(answer)
+    ask_next(conn)
 
 
 def reply(conn, status, payload):
@@ -222,12 +297,17 @@ def handle(conn):
         msg = json.loads(text)
         method, params, result = msg.get("method"), msg.get("params", {}), {}
         if method == "session.resume":
-            result = {"session_id": "live1", "stored_session_id": params["session_id"], "messages": MESSAGES,
-                      "execution_generation": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == params["session_id"]), None)}}
+            sid = params["session_id"]
+            result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else MESSAGES,
+                      "execution_generation": 1, "running": sid == "s5", "prompts": [WAITING] if sid == "s5" else [],
+                      "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None)}}
         elif method == "session.create":
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1}
         elif method == "session.close":
             result = {"closed": True}
+        elif method == "clarify.respond":
+            result = {"status": "resolved", "prompt_id": params.get("prompt_id")}
+            threading.Thread(target=answered, args=(conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
         elif method == "approval.respond":
             threading.Thread(target=finish, args=(conn, params.get("choice")), daemon=True).start()
         elif method == "prompt.submit":

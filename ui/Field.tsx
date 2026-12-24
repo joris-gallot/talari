@@ -50,3 +50,28 @@ export function Field(props: {
     </View>
   );
 }
+
+/** A one-line field whose context names it (an answer in a card): no visible label, its name is for screen readers. */
+export function InlineField(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit?: () => void;
+  placeholder?: string;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Input
+      value={props.value}
+      onChange={({ value }) => props.onChange(value)}
+      onSubmit={() => props.onSubmit?.()}
+      placeholder={props.placeholder}
+      accessibilityLabel={props.label}
+      readonly={props.disabled}
+      returnKeyType="done"
+      testID={props.testID}
+      class="h-8 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 focus:border-ring"
+    />
+  );
+}

@@ -2,9 +2,9 @@
 // per-item state in data keyed by id, never in a signal of their own.
 import { LayoutAnimation, reduceMotion, signal, Text, View } from "nsh";
 import type { ApprovalChoice } from "../gateway/protocol";
-import { type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval } from "../store/chat";
-import { Button, Disclosure, DisclosureToggle, duration, Icon, Markdown, Spinner } from "../ui";
+import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
+import { answerApproval, answerClarify } from "../store/chat";
+import { Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, InlineField, Markdown, Spinner } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -144,6 +144,98 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
         </If>
       </View>
     </View>
+  );
+}
+
+// The rows picked and the text typed in each open question, by item id: kept if a sent answer comes back.
+type Stage = { picked: string[]; typed: string };
+const staged = signal<Record<string, Stage>>({});
+const noStage: Stage = { picked: [], typed: "" };
+const stageOf = (id: string) => staged()[id] ?? noStage;
+const stage = (id: string, change: Partial<Stage>) => staged.update((all) => ({ ...all, [id]: { ...(all[id] ?? noStage), ...change } }));
+
+const letter = (index: number) => String.fromCharCode(65 + index);
+
+/** A question the agent asks: its choices as lettered rows, a field for another answer, Skip and Send. */
+export function ClarifyRow(props: { item: Of<"clarify"> }) {
+  const item = props.item;
+  const open = () => item().state === "open" && item().promptId !== null;
+  const picked = () => stageOf(item().id).picked;
+  const reply = () => clarifyReply(item(), picked(), stageOf(item().id).typed);
+  const respond = (answer: ReturnType<typeof clarifyReply>) => {
+    const promptId = item().promptId;
+    if (promptId) void answerClarify(promptId, answer);
+  };
+  const pick = (choice: string) => {
+    if (!item().multiSelect) return respond(clarifyReply(item(), [choice], ""));
+    const now = picked();
+    stage(item().id, { picked: now.includes(choice) ? now.filter((c) => c !== choice) : [...now, choice] });
+  };
+  return (
+    <View class="py-2">
+      <View class="gap-3 rounded-lg border border-input bg-card p-3">
+        <View class="flex-row items-start gap-2">
+          <Icon name="message-circle-question-mark" size="sm" tone="primary" class="mt-0.5" />
+          <View selectable class="flex-1">
+            <Text role="header" class="text-sm font-medium leading-5 text-card-foreground">
+              {item().question}
+            </Text>
+          </View>
+          <If when={open() && item().choices.length}>
+            <Text class="text-xs leading-5 text-muted-foreground">{item().multiSelect ? "Pick any" : "Pick one"}</Text>
+          </If>
+        </View>
+        <If when={open()} else={<ClarifyOutcome item={item} />}>
+          <View class="gap-3">
+            <If when={item().choices.length}>
+              <View role={item().multiSelect ? "group" : "radiogroup"} accessibilityLabel={item().question} class="gap-0.5">
+                <Each of={item().choices}>
+                  {(choice, index) => (
+                    <ChoiceRow
+                      label={bareChoice(choice())}
+                      note={bareChoice(choice()) !== choice().trim() ? recommendedLabel : undefined}
+                      badge={letter(index())}
+                      picked={picked().includes(choice())}
+                      multiple={item().multiSelect}
+                      onPress={() => pick(choice())}
+                    />
+                  )}
+                </Each>
+              </View>
+            </If>
+            <View class="flex-row items-center gap-2">
+              <InlineField
+                label={item().choices.length ? "Another answer" : "Your answer"}
+                placeholder={item().choices.length ? "Another answer" : "Your answer"}
+                value={stageOf(item().id).typed}
+                onChange={(typed) => stage(item().id, { typed })}
+                onSubmit={() => reply() && respond(reply())}
+              />
+              <Button label="Skip" variant="ghost" onPress={() => respond(null)} />
+              <Button label="Send" variant="primary" disabled={!reply()} onPress={() => respond(reply())} />
+            </View>
+          </View>
+        </If>
+      </View>
+    </View>
+  );
+}
+
+/** How a question ended: the answer, or that it was skipped or got none. */
+function ClarifyOutcome(props: { item: Of<"clarify"> }) {
+  const state = () => props.item().state;
+  return (
+    <If
+      when={state() === "answered"}
+      else={<Text class="pl-5.5 text-sm text-muted-foreground">{state() === "skipped" ? "Skipped" : "No answer"}</Text>}
+    >
+      <View class="flex-row items-start gap-2">
+        <Icon name="check" size="sm" tone="success" class="mt-0.5" />
+        <View selectable class="flex-1">
+          <Text class="text-sm leading-5 text-foreground">{props.item().answer}</Text>
+        </View>
+      </View>
+    </If>
   );
 }
 

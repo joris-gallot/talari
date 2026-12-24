@@ -1,7 +1,7 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
 import type { AdmissionStatus, ApprovalChoice, GatewayEvent, SessionSnapshot } from "../gateway/protocol";
-import { applyEvent, type ChatItem, fromRows, withPendingPrompt } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { duration } from "../ui/motion";
 import { addSession, onSessionLeaving, onSessionRenamed } from "./sessions";
@@ -129,15 +129,48 @@ export async function answerApproval(promptId: string, choice: ApprovalChoice) {
   if (!client || !live) return;
   await client.request(
     "approval.respond",
-    { session_id: live, execution_generation: generation, prompt_id: promptId, choice },
+    { session_id: live, execution_generation: promptGeneration(promptId), prompt_id: promptId, choice },
     300_000,
   );
+}
+
+/** Answers a question card (`null` skips it). The card shows the answer at once and reopens if it was not sent. */
+export async function answerClarify(promptId: string, reply: { answer: string; shown: string } | null) {
+  const client = gateway();
+  const live = liveId();
+  if (!client || !live) return;
+  const asked = promptGeneration(promptId);
+  settleQuestion(promptId, reply ? "answered" : "skipped", reply?.shown);
+  try {
+    const result = await client.request<{ status?: string }>(
+      "clarify.respond",
+      { session_id: live, execution_generation: asked, prompt_id: promptId, answer: reply?.answer ?? "" },
+      300_000,
+    );
+    // Someone answered it first, or it timed out: this answer did not count.
+    if (result?.status === "already_resolved" && live === liveId()) settleQuestion(promptId, "closed");
+  } catch {
+    if (live !== liveId()) return;
+    settleQuestion(promptId, "open");
+    sendError.set("The answer was not sent.");
+  }
+}
+
+function settleQuestion(promptId: string, state: "open" | "answered" | "skipped" | "closed", shown = "") {
+  if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  items.update((list) => withClarifyState(list, promptId, state, shown));
+}
+
+/** The turn a prompt belongs to, for its answer's fence. */
+function promptGeneration(promptId: string): number {
+  const item = items().find((i) => (i.kind === "approval" || i.kind === "clarify") && i.promptId === promptId);
+  return (item?.kind === "approval" || item?.kind === "clarify") && item.generation !== undefined ? item.generation : generation;
 }
 
 function adoptSnapshot(snapshot: SessionSnapshot) {
   batch(() => {
     liveId.set(snapshot.session_id);
-    items.set(fromRows(snapshot.messages ?? []));
+    items.set(withPrompts(fromRows(snapshot.messages ?? []), snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);
     running.set(!!snapshot.running);
     generation = snapshot.execution_generation ?? 0;
@@ -150,6 +183,8 @@ function onEvent(event: GatewayEvent) {
   if (typeof event.execution_generation === "number") generation = Math.max(generation, event.execution_generation);
   // The turn's steps fold under its "Worked for" line as it ends.
   if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  // A question answered elsewhere or timed out: its choices leave as they do on an answer.
+  if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
   batch(() => {
     items.update((list) => applyEvent(list, event, Date.now() / 1000));
     if (event.type === "message.start") running.set(true);

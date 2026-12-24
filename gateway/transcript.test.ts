@@ -1,6 +1,18 @@
 import { expect, test } from "nsh/test";
 import type { GatewayEvent } from "./protocol";
-import { applyEvent, type ChatItem, foldTurns, fromRows, type ShownItem, toolPreview, withPendingPrompt, workDuration } from "./transcript";
+import {
+  applyEvent,
+  type ChatItem,
+  clarifyReply,
+  foldTurns,
+  fromRows,
+  type ShownItem,
+  toolPreview,
+  withClarifyState,
+  withPendingPrompt,
+  withPrompts,
+  workDuration,
+} from "./transcript";
 
 const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => ({ type, session_id: "live", payload });
 const play = (items: ChatItem[], events: GatewayEvent[]) => events.reduce((list, e) => applyEvent(list, e), items);
@@ -178,4 +190,82 @@ test("live events stamp the time they happened at", () => {
     event("message.complete", { turn_id: "t1" }),
   ].reduce((list: ChatItem[], e, i) => applyEvent(list, e, 100 + i), []);
   expect(items.map((item) => ("at" in item ? item.at : null))).toEqual([100, 102, 104]);
+});
+
+test("a question asked mid-turn closes the reply, shows once, and is closed when settled unanswered", () => {
+  const asked = event("clarify.request", {
+    prompt_id: "q1",
+    execution_generation: 3,
+    question: "Which environment?",
+    choices: ["Staging (Recommended)", "Production", " "],
+    multi_select: false,
+  });
+  const items = play([], [
+    event("message.delta", { turn_id: "t1", text: "Before I deploy:" }),
+    event("tool.start", { tool_id: "c1", name: "clarify" }),
+    asked,
+    asked,
+  ]);
+  expect(items.map((item) => item.kind)).toEqual(["assistant", "clarify"]);
+  expect(items[0]).toMatchObject({ streaming: false, status: "complete" });
+  expect(items[1]).toMatchObject({ promptId: "q1", generation: 3, choices: ["Staging (Recommended)", "Production"], multiSelect: false, state: "open" });
+  expect(play(items, [event("clarify.settled", { prompt_id: "q1" })])[1]).toMatchObject({ state: "closed" });
+  const answered = withClarifyState(items, "q1", "answered", "Staging");
+  expect(play(answered, [event("clarify.settled", { prompt_id: "q1" })])[1]).toMatchObject({ state: "answered", answer: "Staging" });
+});
+
+test("an answer sends the bare choice, typed text first, and a multiple choice as a JSON list", () => {
+  const single = { choices: ["Staging (Recommended)", "Production"], multiSelect: false };
+  const multi = { choices: ["Unit tests (Recommended)", "Smoke test"], multiSelect: true };
+  expect(clarifyReply(single, ["Staging (Recommended)"], "")).toEqual({ answer: "Staging", shown: "Staging" });
+  expect(clarifyReply(single, ["Production"], "  Canary ")).toEqual({ answer: "Canary", shown: "Canary" });
+  expect(clarifyReply(single, [], " ")).toBeNull();
+  expect(clarifyReply(multi, ["Smoke test", "Unit tests (Recommended)"], "Lint")).toEqual({
+    answer: JSON.stringify(["Unit tests", "Smoke test", "Lint"]),
+    shown: "Unit tests, Smoke test, Lint",
+  });
+  expect(clarifyReply(multi, [], "")).toBeNull();
+  expect(clarifyReply({ choices: [], multiSelect: false }, [], "Friday")).toEqual({ answer: "Friday", shown: "Friday" });
+});
+
+test("a stored clarify call reads back as answered questions, and a snapshot's waiting prompts follow the history", () => {
+  const result = {
+    responses: [
+      { question: "Which environment?", choices_offered: ["Staging", "Production"], status: "answered", user_response: "Staging" },
+      { question: "Which checks?", choices_offered: ["Unit", "Smoke"], status: "answered", user_response: ["Unit", "Smoke"] },
+      { question: "Anything else?", choices_offered: null, status: "skipped", user_response: null },
+    ],
+    outcome: "submitted",
+  };
+  const items = fromRows([
+    { role: "user", content: "Deploy", row_id: 1 },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "clarify", arguments: "{}" } }], row_id: 2 },
+    { role: "tool", tool_call_id: "c1", tool_name: "clarify", content: `<untrusted_tool_result>${JSON.stringify(result)}</untrusted_tool_result>`, row_id: 3 },
+    { role: "tool", tool_call_id: "c2", tool_name: "clarify", content: "not json", row_id: 4 },
+  ]);
+  expect(items.map((item) => item.kind)).toEqual(["user", "clarify", "clarify", "clarify", "tool"]);
+  expect(items[1]).toMatchObject({ promptId: null, question: "Which environment?", state: "answered", answer: "Staging" });
+  expect(items[2]).toMatchObject({ multiSelect: true, answer: "Unit, Smoke" });
+  expect(items[3]).toMatchObject({ state: "skipped", choices: [] });
+
+  const waiting = withPrompts(items, [
+    { kind: "clarify", prompt_id: "q9", question: "Ship it?", choices: [], multi_select: false },
+    { kind: "approval", prompt_id: "a9", command: "rm -rf build", choices: ["once", "deny"] },
+  ], 4);
+  expect(waiting.slice(-2)).toMatchObject([
+    { kind: "clarify", promptId: "q9", state: "open", generation: 4 },
+    { kind: "approval", promptId: "a9", generation: 4 },
+  ]);
+});
+
+test("a question stays in view when its turn folds", () => {
+  const items = play([], [
+    event("message.start", { turn_id: "t1", user_text: "Deploy" }),
+    event("tool.start", { tool_id: "c1", name: "terminal" }),
+    event("tool.complete", { tool_id: "c1" }),
+    event("clarify.request", { prompt_id: "q1", question: "Which environment?", choices: [] }),
+    event("message.delta", { turn_id: "t1", text: "Done." }),
+    event("message.complete", { turn_id: "t1" }),
+  ]);
+  expect(foldTurns(items, false, () => false).map((item) => item.kind)).toEqual(["user", "work", "clarify", "assistant"]);
 });

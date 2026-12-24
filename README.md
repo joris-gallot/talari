@@ -15,9 +15,9 @@ Early. What works today:
 - searching conversations, archived ones included, and paging through long lists
 - renaming, archiving and deleting a conversation
 - streaming replies with Markdown and code, reasoning, tool calls
-- answering command approvals, stopping a running turn
+- answering command approvals and the agent's questions, stopping a running turn
 
-Not yet: attachments, model and profile pickers, clarify prompts, settings, packaged releases.
+Not yet: attachments, model and profile pickers, settings, packaged releases.
 
 ## Connect to your gateway
 

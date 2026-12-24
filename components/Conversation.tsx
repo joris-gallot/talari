@@ -5,7 +5,7 @@ import { foldTurns, type ShownItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
 import { connectionState } from "../store/connection";
 import { Button, IconButton, PromptInput, Spinner } from "../ui";
-import { ApprovalRow, AssistantRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
   const draft = signal("");
@@ -117,6 +117,8 @@ function ChatRow(props: { item: () => ShownItem }) {
         <ToolRow item={props.item as Of<"tool">} />
       ) : kind() === "approval" ? (
         <ApprovalRow item={props.item as Of<"approval">} />
+      ) : kind() === "clarify" ? (
+        <ClarifyRow item={props.item as Of<"clarify">} />
       ) : kind() === "work" ? (
         <WorkRow item={props.item as Of<"work">} />
       ) : (

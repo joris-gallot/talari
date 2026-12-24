@@ -1,6 +1,6 @@
 // A conversation as the UI shows it, built from a snapshot and then from the turn's events.
 // Pure functions: every change returns a new array, with unchanged items reused.
-import type { ApprovalChoice, GatewayEvent, TranscriptRow } from "./protocol";
+import type { ApprovalChoice, GatewayEvent, PendingPrompt, TranscriptRow } from "./protocol";
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
@@ -28,12 +28,31 @@ export type ChatItem =
       id: string;
       kind: "approval";
       promptId: string;
+      /** The turn it belongs to: its answer is fenced on it. */
+      generation?: number;
       command: string;
       description: string;
       choices: ApprovalChoice[];
       settled: boolean;
     }
+  | {
+      id: string;
+      kind: "clarify";
+      /** `null` for a question read back from history: nothing to answer. */
+      promptId: string | null;
+      generation?: number;
+      question: string;
+      /** As offered, the recommended one first and labelled; none for an open question. */
+      choices: string[];
+      multiSelect: boolean;
+      state: ClarifyState;
+      /** The answer as the reader sees it (choices joined), once answered. */
+      answer: string;
+    }
   | { id: string; kind: "notice"; text: string };
+
+/** A question waiting, answered, skipped, or closed without an answer (timed out, or answered elsewhere). */
+export type ClarifyState = "open" | "answered" | "skipped" | "closed";
 
 export type ChatItemKind = ChatItem["kind"];
 
@@ -62,6 +81,11 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
       case "tool": {
         const call = row.tool_call_id ? calls.get(row.tool_call_id) : undefined;
         const name = text(row.name) || call?.name || text(row.tool_name) || "tool";
+        const asked = name === "clarify" ? storedQuestions(id, body) : null;
+        if (asked) {
+          items.push(...asked);
+          break;
+        }
         const detail = text(row.context) || toolPreview(name, row.args ?? call?.args ?? {});
         items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null, at });
         break;
@@ -83,6 +107,27 @@ function rowText(row: TranscriptRow): string {
   return content
     .map((part) => (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : ""))
     .join("");
+}
+
+/** A clarify call's result (`tools/clarify_tool.py`: `{responses: [{question, choices_offered, status, user_response}]}`) as answered cards. */
+function storedQuestions(id: string, body: string): ChatItem[] | null {
+  let result: unknown;
+  try {
+    result = JSON.parse(body.slice(body.indexOf("{"), body.lastIndexOf("}") + 1));
+  } catch {
+    return null;
+  }
+  const responses = (result as { responses?: unknown })?.responses;
+  if (!Array.isArray(responses)) return null;
+  return responses.flatMap((response: Record<string, unknown> | null, index): ChatItem[] => {
+    const question = text(response?.question);
+    if (!response || !question) return [];
+    const value = response.user_response;
+    const answer = Array.isArray(value) ? value.map(String).join(", ") : text(value);
+    const state: ClarifyState = response.status === "answered" && answer ? "answered" : response.status === "skipped" ? "skipped" : "closed";
+    const choices = Array.isArray(response.choices_offered) ? response.choices_offered.filter((c): c is string => typeof c === "string") : [];
+    return [{ id: `${id}:${index}`, kind: "clarify", promptId: null, question, choices, multiSelect: Array.isArray(value), state, answer }];
+  });
 }
 
 function rememberCalls(toolCalls: TranscriptRow["tool_calls"], calls: Map<string, { name: string; args: Record<string, unknown> }>) {
@@ -194,6 +239,56 @@ function appendToReply(items: readonly ChatItem[], seed: string, field: "text" |
 
 const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
 
+const generationOf = (p: Record<string, unknown>, event: GatewayEvent) =>
+  typeof p.execution_generation === "number" ? p.execution_generation : event.execution_generation;
+
+const hasPrompt = (items: readonly ChatItem[], kind: "approval" | "clarify", promptId: string) =>
+  items.some((item) => item.kind === kind && item.promptId === promptId);
+
+/** The label the gateway appends to the agent's preferred choice (`tools/clarify_tool.py::mark_recommended`). */
+export const recommendedLabel = "(Recommended)";
+
+/** A choice without its recommendation label: what an answer carries. */
+export function bareChoice(choice: string): string {
+  const trimmed = choice.trim();
+  return trimmed.endsWith(recommendedLabel) ? trimmed.slice(0, -recommendedLabel.length).trim() : trimmed;
+}
+
+/**
+ * What answering a question sends (`answer`) and shows (`shown`), from the rows picked and the text typed, or `null`
+ * when that answers nothing. Typed text wins over a single pick; a multiple-choice answer is a JSON list of labels,
+ * as the gateway reads it (`approval/clarify_gateway.py`).
+ */
+export function clarifyReply(
+  question: { choices: readonly string[]; multiSelect: boolean },
+  picked: readonly string[],
+  typed: string,
+): { answer: string; shown: string } | null {
+  const own = typed.trim();
+  if (question.multiSelect) {
+    const values = [...question.choices.filter((c) => picked.includes(c)).map(bareChoice), ...(own ? [own] : [])];
+    return values.length ? { answer: JSON.stringify(values), shown: values.join(", ") } : null;
+  }
+  const answer = own || (picked[0] ? bareChoice(picked[0]) : "");
+  return answer ? { answer, shown: answer } : null;
+}
+
+/** The question `promptId` answered (or skipped, with an empty answer), or put back to open. */
+export function withClarifyState(items: readonly ChatItem[], promptId: string, state: ClarifyState, answer = ""): ChatItem[] {
+  const index = items.findIndex((item) => item.kind === "clarify" && item.promptId === promptId);
+  if (index < 0) return items as ChatItem[];
+  return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "clarify" }>), state, answer });
+}
+
+/** The approvals and questions a snapshot says are still waiting, after its history. */
+export function withPrompts(items: readonly ChatItem[], prompts: readonly PendingPrompt[], generation?: number): ChatItem[] {
+  return prompts.reduce<ChatItem[]>(
+    (list, prompt) =>
+      applyEvent(list, { type: `${prompt.kind}.request`, payload: { ...prompt }, execution_generation: generation }),
+    items as ChatItem[],
+  );
+}
+
 /** The conversation after one event of its session, which happened `at` (Unix seconds). */
 export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
   const p = event.payload ?? {};
@@ -215,6 +310,8 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       return chunk ? appendToReply(items, `reply:${turn}`, "reasoning", chunk, at) : (items as ChatItem[]);
     }
     case "tool.start": {
+      // A question shows as its own card (`clarify.request`), not as a call.
+      if (p.name === "clarify") return items as ChatItem[];
       const toolId = text(p.tool_id) || `tool:${items.length}`;
       const detail = text(p.preview) || text(p.context);
       return [
@@ -237,7 +334,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
     }
     case "approval.request": {
       const promptId = text(p.prompt_id);
-      if (!promptId) return items as ChatItem[];
+      if (!promptId || hasPrompt(items, "approval", promptId)) return items as ChatItem[];
       const offered = Array.isArray(p.choices) ? p.choices.filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice)) : [];
       return [
         ...closeStreaming(items, "complete"),
@@ -245,6 +342,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
           id: `approval:${promptId}`,
           kind: "approval",
           promptId,
+          generation: generationOf(p, event),
           command: text(p.command),
           description: text(p.description),
           choices: offered.length ? offered : ["once", "deny"],
@@ -257,6 +355,32 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       const index = items.findIndex((item) => item.kind === "approval" && item.promptId === promptId);
       if (index < 0) return items as ChatItem[];
       return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "approval" }>), settled: true });
+    }
+    case "clarify.request": {
+      const promptId = text(p.prompt_id);
+      const question = text(p.question);
+      if (!promptId || !question || hasPrompt(items, "clarify", promptId)) return items as ChatItem[];
+      const choices = Array.isArray(p.choices) ? p.choices.filter((c): c is string => typeof c === "string" && !!c.trim()) : [];
+      return [
+        ...closeStreaming(items, "complete"),
+        {
+          id: `clarify:${promptId}`,
+          kind: "clarify",
+          promptId,
+          generation: generationOf(p, event),
+          question,
+          choices,
+          multiSelect: p.multi_select === true && choices.length > 0,
+          state: "open",
+          answer: "",
+        },
+      ];
+    }
+    case "clarify.settled": {
+      const promptId = text(p.prompt_id);
+      const item = items.find((i) => i.kind === "clarify" && i.promptId === promptId);
+      // Settled without this window's answer: it timed out, or was answered elsewhere.
+      return item?.kind === "clarify" && item.state === "open" ? withClarifyState(items, promptId, "closed") : (items as ChatItem[]);
     }
     case "message.complete": {
       const status = p.status === "error" || p.status === "interrupted" ? p.status : "complete";

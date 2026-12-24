@@ -52,7 +52,8 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), searching, no results,
-empty conversation, history loading, streaming, tool running, approval waiting, a finished turn's work folded or open,
+empty conversation, history loading, streaming, tool running, approval waiting, question waiting (picked,
+answered, skipped, closed elsewhere), a finished turn's work folded or open,
 turn failed, an action on a
 conversation failed, offline and reconnecting.
 
@@ -63,7 +64,13 @@ Archived section under the dated groups (closed by default, with their count), w
 
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
-answer, approvals and errors stay in view. The time runs from the user's message to the turn's last row.
+answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
+
+When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
+(the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
+single-choice question is answered by its row; a multiple-choice one by Send, once rows are picked. The gateway
+asks one question at a time. Answered, the card keeps the question with the answer under it, as it reads in a
+reopened conversation.
 
 | Change | Motion |
 |---|---|
@@ -91,6 +98,10 @@ answer, approvals and errors stay in view. The time runs from the user's message
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
+| Question asked | The card appears in the flow, at once like an approval; the list follows to the bottom |
+| Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
+| Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
+| Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
 | Send and stop swap | The send button becomes the stop button in place, color `fast` |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |

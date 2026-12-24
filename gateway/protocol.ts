@@ -103,6 +103,23 @@ export interface SessionSnapshot {
   running?: boolean;
   execution_generation?: number;
   info?: { title?: string | null; model?: string | null };
+  /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
+  prompts?: PendingPrompt[];
+}
+
+/**
+ * An approval or a question the gateway waits on (`approval.request` and `clarify.request` payloads, and the
+ * snapshot's `prompts`). Answered with `approval.respond` or `clarify.respond`, fenced on its own generation.
+ */
+export interface PendingPrompt {
+  kind: "approval" | "clarify";
+  prompt_id: string;
+  execution_generation?: number;
+  choices?: string[] | null;
+  command?: string | null;
+  description?: string | null;
+  question?: string | null;
+  multi_select?: boolean | null;
 }
 
 export interface AdmissionStatus {
