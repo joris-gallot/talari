@@ -4,7 +4,7 @@ export { Dialog } from "./Dialog";
 export { Disclosure } from "./Disclosure";
 export { Field } from "./Field";
 export { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
-export { ListItem } from "./ListItem";
+export { ListItem, ListSection } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
 export { Markdown, type MarkdownTone } from "./Markdown";
 export { duration } from "./motion";

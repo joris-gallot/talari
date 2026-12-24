@@ -1,5 +1,5 @@
-"""A fake Hermes gateway for UI work (stdlib only): the session routes (pages, search, fenced rename, archive and
-delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
+"""A fake Hermes gateway for UI work (stdlib only): the session routes (pages of the listed or the archived
+conversations, search, fenced rename, archive and delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
@@ -18,6 +18,8 @@ SESSIONS = [
     {"id": "s5", "title": "Postgres vacuum settings", "last_active": NOW - 86400 * 20, "message_count": 6},
     {"id": "s6", "title": "Locked deploy", "last_active": NOW - 86400 * 25, "message_count": 6},
     {"id": "s7", "title": "Old deploy runbook", "last_active": NOW - 86400 * 40, "message_count": 6, "archived": True},
+    {"id": "s8", "title": "Q3 planning notes", "last_active": NOW - 86400 * 2, "message_count": 4, "archived": True},
+    {"id": "s9", "title": "Nginx config review", "last_active": NOW - 86400 * 70, "message_count": 3, "archived": True},
 ] + [
     # Enough older rows for a second page.
     {"id": f"n{i}", "title": f"Notes on build {i}", "last_active": NOW - 86400 * (50 + i), "message_count": 2}
@@ -117,7 +119,8 @@ def sessions_route(conn, method, url, body):
     with LOCK:
         if method == "GET" and path == "/api/sessions":
             limit, offset = min(int(query.get("limit", 20)), 100), int(query.get("offset", 0))
-            listed = [row for row in SESSIONS if not row["archived"]]
+            shelf = query.get("archived", "exclude")
+            listed = [row for row in SESSIONS if shelf == "include" or row["archived"] == (shelf == "only")]
             listed.sort(key=lambda row: -row["last_active"])
             return reply(conn, 200, {"sessions": listed[offset:offset + limit], "total": len(listed), "limit": limit,
                                      "offset": offset, "storage": {}})

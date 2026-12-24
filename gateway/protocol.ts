@@ -125,9 +125,14 @@ export const sessionPageSize = 100;
 // Sources the Hermes desktop keeps out of its recents: background runs, not conversations.
 const backgroundSources = ["acp", "cron", "kanban", "oneshot", "subagent", "tool"];
 
+/** Which side of the archive a list shows: the sidebar's conversations, or the archived ones. */
+export type SessionShelf = "listed" | "archived";
+
+const archivedParam: Record<SessionShelf, string> = { listed: "exclude", archived: "only" };
+
 /** A page of the conversations with at least one message, most recently active first, as the Hermes sidebar lists them. */
-export function sessionsUrl(origin: string, offset: number, limit = sessionPageSize): string {
-  return `${origin}/api/sessions?limit=${limit}&offset=${offset}&min_messages=1&archived=exclude&order=recent&exclude_sources=${backgroundSources.join(",")}`;
+export function sessionsUrl(origin: string, offset: number, limit = sessionPageSize, shelf: SessionShelf = "listed"): string {
+  return `${origin}/api/sessions?limit=${limit}&offset=${offset}&min_messages=1&archived=${archivedParam[shelf]}&order=recent&exclude_sources=${backgroundSources.join(",")}`;
 }
 
 /** Searches every stored conversation (archived ones too) by id, title and message text. */

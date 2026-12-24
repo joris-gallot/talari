@@ -70,10 +70,12 @@ test("pages and searches ask for the sidebar's conversations only", async () => 
   const api = new SessionsApi("http://gw", "tok", gateway.fetch);
   await api.list(100);
   await api.search("deploy key");
+  await api.list(0, "archived", 1);
   expect(gateway.sent[0].url).toMatch(/[?&]offset=100&/);
   expect(gateway.sent[0].url).toMatch(/[?&]archived=exclude&/);
   expect(gateway.sent[1].url).toMatch(/^http:\/\/gw\/api\/sessions\/search\?q=deploy%20key&/);
   expect(gateway.sent[1].url).toMatch(/exclude_sources=acp,cron/);
+  expect(gateway.sent[2].url).toMatch(/[?&]limit=1&offset=0&.*archived=only&/);
 });
 
 test("a hit's text loses the match markers", () => {

@@ -50,13 +50,15 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 ### Workspace (sidebar and conversation)
 
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
-composer, stop while running. States: no conversations, loading list, loading the next page, searching, no results,
+composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
+or open (loading, failed), searching, no results,
 empty conversation, history loading, streaming, tool running, approval waiting, turn failed, an action on a
 conversation failed, offline and reconnecting.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
-dialog; Delete asks first in the system's alert, Archive does not (it is reversible from search).
+dialog; Delete asks first in the system's alert, Archive does not: archived conversations stay one click away in the
+Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive.
 
 | Change | Motion |
 |---|---|
@@ -65,13 +67,15 @@ dialog; Delete asks first in the system's alert, Archive does not (it is reversi
 | Sidebar collapses or opens | `LayoutAnimation` for that update, `base` |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
+| Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |
+| Conversation unarchived | Its row leaves the Archived section and takes its place among the dated groups: `LayoutAnimation`, `base` |
 | Search typed | The list becomes the results at once (flat, no date groups); a spinner replaces the field's search icon while the gateway searches, then the ranked results replace the local ones at once |
 | Search cleared | The clear button fades out `fast`; the grouped list comes back at once |
 | Context menu or header menu opens | Grows from 0.97 and fades in, sliding 4pt from its anchor, `fast` ease-out; leaves fading, `instant`, on a choice, Escape or a click outside (a right click on another row moves the context menu there) |
 | Menu item hover | Wash `instant` (destructive item: a `destructive/10` wash) |
 | Rename dialog | Scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Delete asked | The system's alert, with the platform's motion |
-| Conversation archived or deleted | Its row leaves and the rows below close the gap: `LayoutAnimation`, `base` |
+| Conversation archived or deleted | Its row leaves and the rows below close the gap: `LayoutAnimation`, `base`; an archived one joins the Archived section (its count changes in place) |
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
 | A conversation opens | Messages replace the previous ones at once, scrolled to the end |

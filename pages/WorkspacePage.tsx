@@ -6,7 +6,7 @@ import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
-import { allSessions, searchResults, sessionTitle } from "../store/sessions";
+import { findSession, sessionTitle } from "../store/sessions";
 import { Button, IconButton, MenuButton, StatusDot, type StatusTone, WindowBar } from "../ui";
 
 export function WorkspacePage() {
@@ -56,10 +56,7 @@ export function WorkspacePage() {
 function openSession(): SessionSummary | null {
   const id = currentSessionId();
   if (!id) return null;
-  return (
-    allSessions().find((s) => s.id === id) ??
-    searchResults().find((r) => r.session.id === id)?.session ?? { id, title: chatTitle() }
-  );
+  return findSession(id) ?? { id, title: chatTitle() };
 }
 
 function ConnectionStatus() {

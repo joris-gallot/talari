@@ -6,10 +6,16 @@ import { disconnect } from "../store/connection";
 import {
   ageLabel,
   allSessions,
+  archivedCount,
+  archivedListState,
+  archivedSectionOpen,
+  archivedSessions,
   dismissSessionError,
+  hasMoreSessions,
   lastActive,
   loadMoreSessions,
   loadingMoreSessions,
+  refreshArchived,
   refreshSessions,
   type SearchResult,
   searchQuery,
@@ -22,15 +28,20 @@ import {
   sessionSearchState,
   sessionTitle,
   setSearchQuery,
+  toggleArchivedSection,
 } from "../store/sessions";
-import { Button, ContextMenu, IconButton, ListItem, SearchField, Spinner, WindowBar } from "../ui";
+import { Button, ContextMenu, IconButton, ListItem, ListSection, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
+
+type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
 
 type Row =
   | { kind: "group"; id: string; group: SessionGroup }
-  | { kind: "session"; id: string; session: SessionSummary; snippet: string | null };
+  | SessionRowData
+  | { kind: "archived"; id: string }
+  | { kind: "archived-status"; id: string; failed: boolean };
 
-/** The list's rows: a header before each date group, then its conversations. */
+/** The list's rows: a header before each date group, then its conversations, then the Archived section. */
 function groupedRows(sessions: readonly SessionSummary[], now: number): Row[] {
   const out: Row[] = [];
   let previous: SessionGroup | null = null;
@@ -38,14 +49,34 @@ function groupedRows(sessions: readonly SessionSummary[], now: number): Row[] {
     const group = sessionGroup(session, now);
     if (group !== previous) out.push({ kind: "group", id: `group:${group}`, group });
     previous = group;
-    out.push({ kind: "session", id: session.id, session, snippet: null });
+    out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
+  }
+  return [...out, ...archivedRows(sessions)];
+}
+
+/** The Archived section, once every listed conversation is loaded: its header, and its rows while open. */
+function archivedRows(listed: readonly SessionSummary[]): Row[] {
+  if (hasMoreSessions() || !archivedCount()) return [];
+  const out: Row[] = [{ kind: "archived", id: "section:archived" }];
+  if (!archivedSectionOpen()) return out;
+  const state = archivedListState();
+  if (state !== "ready") return [...out, { kind: "archived-status", id: "section:archived-status", failed: state === "failed" }];
+  const ids = new Set(listed.map((s) => s.id));
+  for (const session of archivedSessions()) {
+    if (!ids.has(session.id)) out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
   }
   return out;
 }
 
-/** Search results stay in their rank, with no date groups. */
+/** Search results stay in their rank, with no date groups; archived ones say so. */
 function resultRows(results: readonly SearchResult[]): Row[] {
-  return results.map((result) => ({ kind: "session", id: result.session.id, session: result.session, snippet: result.snippet }));
+  return results.map((result) => ({
+    kind: "session",
+    id: result.session.id,
+    session: result.session,
+    snippet: result.snippet,
+    markArchived: !!result.session.archived,
+  }));
 }
 
 export function Sidebar(props: { onHide: () => void; onRename: (session: SessionSummary) => void }) {
@@ -107,22 +138,38 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
               >
                 {(row) => {
                   const kind = computed(() => row().kind);
-                  const session = () => (row() as Extract<Row, { kind: "session" }>).session;
+                  const data = () => row() as SessionRowData;
                   return (
                     <If
-                      when={kind() === "group"}
+                      when={kind() === "session"}
                       else={
-                        <SessionRow
-                          session={session}
-                          snippet={() => (row() as Extract<Row, { kind: "session" }>).snippet}
-                          now={now}
-                          onRename={props.onRename}
-                        />
+                        <If
+                          when={kind() === "group"}
+                          else={
+                            <If when={kind() === "archived"} else={<ArchivedStatus failed={(row() as Extract<Row, { kind: "archived-status" }>).failed} />}>
+                              <ListSection
+                                label="Archived"
+                                count={archivedCount()}
+                                open={archivedSectionOpen()}
+                                onToggle={toggleArchivedSection}
+                                testID="archived-section"
+                              />
+                            </If>
+                          }
+                        >
+                          <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
+                            {sessionGroupLabel[(row() as Extract<Row, { kind: "group" }>).group]}
+                          </Text>
+                        </If>
                       }
                     >
-                      <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
-                        {sessionGroupLabel[(row() as Extract<Row, { kind: "group" }>).group]}
-                      </Text>
+                      <SessionRow
+                        session={() => data().session}
+                        snippet={() => data().snippet}
+                        markArchived={() => data().markArchived}
+                        now={now}
+                        onRename={props.onRename}
+                      />
                     </If>
                   );
                 }}
@@ -141,6 +188,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
 function SessionRow(props: {
   session: () => SessionSummary;
   snippet: () => string | null;
+  markArchived: () => boolean;
   now: () => number;
   onRename: (session: SessionSummary) => void;
 }) {
@@ -149,7 +197,7 @@ function SessionRow(props: {
       trigger={
         <ListItem
           title={sessionTitle(props.session())}
-          subtitle={[props.session().archived ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
+          subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
           selected={currentSessionId() === props.session().id}
           onPress={() => void openConversation(props.session().id)}
@@ -159,6 +207,17 @@ function SessionRow(props: {
     >
       <ConversationMenuItems session={props.session} onRename={props.onRename} />
     </ContextMenu>
+  );
+}
+
+function ArchivedStatus(props: { failed: boolean }) {
+  return (
+    <If when={props.failed} else={<View class="items-center py-2"><Spinner size="sm" /></View>}>
+      <View class="items-start gap-2 px-2.5 py-2">
+        <Text class="text-xs text-muted-foreground">The archived conversations did not load.</Text>
+        <Button label="Try again" size="sm" variant="outline" onPress={() => void refreshArchived()} />
+      </View>
+    </If>
   );
 }
 

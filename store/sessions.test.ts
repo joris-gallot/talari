@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "../gateway/protocol";
-import { ageLabel, appendPage, mergeFirstPage, mergeSearchResults } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, mergeFirstPage, mergeSearchResults } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -55,4 +55,12 @@ test("search shows the listed matches at once, then the gateway's ranked hits be
   // A listed conversation stands for its hit: its title is the one just renamed.
   expect(merged[1]).toEqual({ session: listed[0], snippet: "deploy" });
   expect(merged[2].snippet).toBeNull();
+});
+
+test("an unarchived or archived conversation takes its place by activity, unless a later page holds it", () => {
+  const list = rows("s1", "s3", "s5");
+  expect(ids(insertByActivity(list, rows("s4")[0], true))).toEqual(["s1", "s3", "s4", "s5"]);
+  expect(ids(insertByActivity(list, rows("s9")[0], true))).toEqual(["s1", "s3", "s5", "s9"]);
+  expect(ids(insertByActivity(list, rows("s9")[0], false))).toEqual(["s1", "s3", "s5"]);
+  expect(ids(insertByActivity(list, { ...rows("s0")[0], id: "s5" }, true))).toEqual(["s5", "s1", "s3"]);
 });

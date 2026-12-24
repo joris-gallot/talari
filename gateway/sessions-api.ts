@@ -4,6 +4,8 @@ import {
   type SessionMutationIdentity,
   type SessionMutationSnapshot,
   type SessionSearchResult,
+  type SessionShelf,
+  sessionPageSize,
   sessionSearchUrl,
   sessionsUrl,
   sessionTokenHeader,
@@ -34,8 +36,8 @@ export class SessionsApi {
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
   ) {}
 
-  list(offset: number): Promise<SessionListResult> {
-    return this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset));
+  list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
+    return this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset, limit, shelf));
   }
 
   search(query: string): Promise<SessionSearchResult> {
