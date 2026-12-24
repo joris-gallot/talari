@@ -5,6 +5,7 @@ import { foldTurns, type ShownItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
 import { connectionState } from "../store/connection";
 import { Button, IconButton, PromptInput, Spinner } from "../ui";
+import { EffortPicker, ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
@@ -87,7 +88,10 @@ export function Conversation() {
             label="Message"
             actions={
               <>
+                <ModelPicker />
+                <EffortPicker />
                 <View class="flex-1" />
+                <UsageButton />
                 <If
                   when={turnRunning()}
                   else={<IconButton icon="arrow-up" label="Send" variant="primary" tooltipPlacement="top" disabled={!canSend()} onPress={() => void send()} />}
@@ -99,6 +103,7 @@ export function Conversation() {
           />
         </View>
       </View>
+      <ModelSwitchDialog />
     </View>
   );
 }

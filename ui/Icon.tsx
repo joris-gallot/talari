@@ -8,9 +8,11 @@ import brain from "./icons/brain.svg";
 import check from "./icons/check.svg";
 import clock from "./icons/clock.svg";
 import chevronRight from "./icons/chevron-right.svg";
+import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import gauge from "./icons/gauge.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import panelLeft from "./icons/panel-left.svg";
@@ -18,6 +20,7 @@ import pencil from "./icons/pencil.svg";
 import plus from "./icons/plus.svg";
 import search from "./icons/search.svg";
 import settings from "./icons/settings.svg";
+import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
 import trash2 from "./icons/trash-2.svg";
 import unplug from "./icons/unplug.svg";
@@ -33,9 +36,11 @@ const icons = {
   "check": check,
   "clock": clock,
   "chevron-right": chevronRight,
+  "chevrons-up-down": chevronsUpDown,
   "circle-alert": circleAlert,
   "copy": copy,
   "ellipsis": ellipsis,
+  "gauge": gauge,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
   "panel-left": panelLeft,
@@ -43,6 +48,7 @@ const icons = {
   "plus": plus,
   "search": search,
   "settings": settings,
+  "sparkles": sparkles,
   "square": square,
   "trash-2": trash2,
   "unplug": unplug,

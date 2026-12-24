@@ -1,12 +1,30 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
-import type { AdmissionStatus, ApprovalChoice, GatewayEvent, SessionSnapshot } from "../gateway/protocol";
+import { RpcError } from "../gateway/client";
+import { normalizeEffort } from "../gateway/models";
+import type { AdmissionStatus, ApprovalChoice, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import { SessionsApi } from "../gateway/sessions-api";
 import { applyEvent, type ChatItem, fromRows, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
-import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
+import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { duration } from "../ui/motion";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
+
+/** The model a conversation runs on and how hard it thinks; `null` where the gateway's default applies. */
+export interface ChatPolicy {
+  model: string | null;
+  provider: string | null;
+  effort: string | null;
+}
+
+/** How a model or effort pick ended: applied (or kept for the next turn), to be confirmed, or refused. */
+export type PickOutcome =
+  | { kind: "applied" }
+  | { kind: "confirm"; token: string; message: string }
+  | { kind: "failed" };
+
+const noPolicy: ChatPolicy = { model: null, provider: null, effort: null };
 
 const items = signal<ChatItem[]>([]);
 const storedId = signal<string | null>(null);
@@ -15,6 +33,11 @@ const title = signal<string | null>(null);
 const running = signal(false);
 const load = signal<ChatLoad>("empty");
 const sendError = signal<string | null>(null);
+const policy = signal<ChatPolicy>(noPolicy);
+// A pick the gateway keeps for the next turn, or made before the conversation exists: shown over `policy` until it
+// says so itself.
+const picked = signal<Partial<ChatPolicy>>({});
+const usage = signal<Usage | null>(null);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -39,11 +62,20 @@ export const chatLoad = () => load();
 /** Why the last send failed, until the next one (tracked where it is read). */
 export const chatSendError = () => sendError();
 
+/** The open conversation's model and effort, picks not yet applied included (tracked where it is read). */
+export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
+
+/** The open conversation's usage, once the gateway reported it (tracked where it is read). */
+export const chatUsage = () => usage();
+
 /** Starts an empty conversation; the gateway creates it with the first message. */
 export function newConversation() {
   opening++;
   closedByArchive = null;
   batch(() => {
+    policy.set(noPolicy);
+    picked.set({});
+    usage.set(null);
     items.set([]);
     storedId.set(null);
     liveId.set(null);
@@ -64,6 +96,9 @@ export async function openConversation(sessionId: string) {
     storedId.set(sessionId);
     liveId.set(null);
     items.set([]);
+    policy.set(noPolicy);
+    picked.set({});
+    usage.set(null);
     load.set("loading");
     sendError.set(null);
   });
@@ -100,6 +135,8 @@ export async function sendMessage(text: string): Promise<boolean> {
         load.set("ready");
       });
       addSession({ id: storedId()!, title: null, preview: prompt, last_active: Date.now() / 1000 });
+      adoptInfo(snapshot.info);
+      await applyEarlyPicks();
     }
     const admission = await client.request<AdmissionStatus>("prompt.submit", {
       session_id: live,
@@ -171,7 +208,114 @@ function promptGeneration(promptId: string): number {
   return (item?.kind === "approval" || item?.kind === "clarify") && item.generation !== undefined ? item.generation : generation;
 }
 
+/** Switches the conversation's model from its next turn; a new conversation takes it with its first message. */
+export async function setChatModel(model: string, provider: string, confirm?: string): Promise<PickOutcome> {
+  return pick({ model, provider }, "model", { model, provider, ...(confirm ? { confirm } : {}) });
+}
+
+/** Sets how hard the conversation thinks from its next turn (`none`: not at all). */
+export async function setChatEffort(effort: string): Promise<PickOutcome> {
+  return pick({ effort }, "reasoning", { effort });
+}
+
+async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning", payload: Record<string, unknown>): Promise<PickOutcome> {
+  const before = picked();
+  picked.update((now) => ({ ...now, ...change }));
+  sendError.set(null);
+  // Not created yet: the first message applies it.
+  if (!liveId()) return { kind: "applied" };
+  try {
+    const result = await mutate(operation, payload);
+    if (result?.status === "confirmation_required") {
+      picked.set(before);
+      const ask = result as unknown as ModelConfirmation;
+      return { kind: "confirm", token: ask.confirm, message: ask.confirm_message ?? "" };
+    }
+    // Applied now: the conversation's policy is the pick. Deferred: it stays shown as picked until the next turn takes it.
+    if (result?.status !== "deferred") {
+      batch(() => {
+        policy.update((now) => ({ ...now, ...change }));
+        picked.set(before);
+      });
+    }
+    return { kind: "applied" };
+  } catch (error) {
+    picked.set(before);
+    const what = operation === "model" ? "model" : "reasoning effort";
+    sendError.set(`The ${what} was not changed${error instanceof Error && error.message ? `: ${error.message}` : "."}`);
+    return { kind: "failed" };
+  }
+}
+
+const confirmListeners = new Set<(model: string, provider: string, ask: { token: string; message: string }) => void>();
+
+/** Runs `listener` when a model picked before the conversation existed turns out to need a confirmation. */
+export function onEarlyPickToConfirm(listener: (model: string, provider: string, ask: { token: string; message: string }) => void) {
+  confirmListeners.add(listener);
+  return () => confirmListeners.delete(listener);
+}
+
+/** The conversation's picks made before it existed, now that it does. */
+async function applyEarlyPicks() {
+  const { model, provider, effort } = picked();
+  if (model && provider) {
+    const outcome = await pick({ model, provider }, "model", { model, provider });
+    if (outcome.kind === "confirm") for (const listener of confirmListeners) listener(model, provider, outcome);
+  }
+  if (effort) await pick({ effort }, "reasoning", { effort });
+}
+
+/** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
+async function mutate(operation: string, payload: Record<string, unknown>): Promise<{ status?: string } | null> {
+  const client = gateway();
+  const settings = connectionSettings();
+  const live = liveId();
+  const stored = storedId();
+  if (!client || !settings || !live || !stored) return null;
+  const identity = await new SessionsApi(settings.origin, settings.token).identity(stored);
+  const send = (revision: number, turn: number) =>
+    client.request<{ status?: string }>("session.mutate", {
+      session_id: live,
+      request_id: identity.request_id,
+      expected_revision: revision,
+      expected_generation: turn,
+      operation,
+      payload,
+    });
+  try {
+    return await send(identity.expected_revision, identity.expected_generation ?? generation);
+  } catch (error) {
+    const fresh = error instanceof RpcError && (error.reason === "revision_conflict" || error.reason === "stale_generation") ? error.data : null;
+    if (typeof fresh?.revision !== "number") throw error;
+    return send(fresh.revision, typeof fresh.execution_generation === "number" ? fresh.execution_generation : generation);
+  }
+}
+
+function adoptInfo(info: SessionInfo | null | undefined) {
+  if (!info) return;
+  batch(() => {
+    const next = {
+      model: info.model ?? policy().model,
+      provider: info.provider ?? policy().provider,
+      effort: info.reasoning_effort !== undefined ? normalizeEffort(info.reasoning_effort) : policy().effort,
+    };
+    policy.set(next);
+    // A pick the gateway now reports is no longer pending.
+    picked.update((now) => {
+      const left = { ...now };
+      if (left.model && left.model === next.model) {
+        delete left.model;
+        delete left.provider;
+      }
+      if (left.effort && left.effort === next.effort) delete left.effort;
+      return left;
+    });
+    if (info.usage) usage.set(info.usage);
+  });
+}
+
 function adoptSnapshot(snapshot: SessionSnapshot) {
+  adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
     items.set(withPrompts(fromRows(snapshot.messages ?? []), snapshot.prompts ?? [], snapshot.execution_generation));
@@ -195,6 +339,8 @@ function onEvent(event: GatewayEvent) {
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && typeof event.payload?.title === "string") title.set(event.payload.title);
   });
+  if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
+  if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
 }
 
 onGatewayEvent(onEvent);

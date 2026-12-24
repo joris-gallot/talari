@@ -1,5 +1,7 @@
-// The Webapp's REST routes for stored conversations: list, search, and the fenced rename, archive and delete.
+// The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete) and the model list.
 import {
+  type ModelOptions,
+  modelOptionsUrl,
   type SessionListResult,
   type SessionMutationIdentity,
   type SessionMutationSnapshot,
@@ -44,6 +46,11 @@ export class SessionsApi {
     return this.call<SessionSearchResult>("GET", sessionSearchUrl(this.origin, query));
   }
 
+  /** The models the gateway can switch a conversation to. */
+  modelOptions(): Promise<ModelOptions> {
+    return this.call<ModelOptions>("GET", modelOptionsUrl(this.origin));
+  }
+
   rename(id: string, title: string): Promise<unknown> {
     return this.patch(id, { title });
   }
@@ -68,7 +75,7 @@ export class SessionsApi {
   }
 
   /** Every write names the revision it read: the gateway refuses it (409) if the conversation changed since. */
-  private async identity(id: string): Promise<SessionMutationIdentity> {
+  async identity(id: string): Promise<SessionMutationIdentity> {
     const snapshot = await this.call<SessionMutationSnapshot>("GET", `${sessionUrl(this.origin, id)}/mutation-snapshot`);
     if (!snapshot.exists) throw new RestError(404, "not_found");
     return {

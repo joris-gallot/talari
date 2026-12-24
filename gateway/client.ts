@@ -16,6 +16,8 @@ export class RpcError extends Error {
     message: string,
     readonly code: number | string,
     readonly reason: string | null = null,
+    /** The refusal's details (a fenced write's fresh `revision` and `execution_generation`). */
+    readonly data: Record<string, unknown> | null = null,
   ) {
     super(message);
   }
@@ -180,8 +182,8 @@ export class GatewayClient {
     if (!pending) return;
     this.pending.delete(id);
     clearTimeout(pending.timer);
-    const error = message.error as { code: number; message: string; data?: { reason?: string } } | undefined;
-    if (error) pending.reject(new RpcError(error.message, error.code, error.data?.reason ?? null));
+    const error = message.error as { code: number; message: string; data?: { reason?: string } & Record<string, unknown> } | undefined;
+    if (error) pending.reject(new RpcError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
     else pending.resolve(message.result);
   }
 

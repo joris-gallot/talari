@@ -1,6 +1,9 @@
 """A fake Hermes gateway for UI work (stdlib only): the session routes (pages of the listed or the archived
 conversations, search, fenced rename, archive and delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
+The composer's model list comes from /api/model/options; switching to "claude-opus-5" asks for a confirmation first.
+Turns report their usage, and model or effort changes come back as session.info.
+
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
@@ -97,6 +100,74 @@ WAITING = {"kind": "clarify", "prompt_id": "qw", "execution_generation": 1, "que
 # Per connection: the questions still to ask and the answers so far.
 ASKING = {}
 
+# /api/model/options, as hermes_cli/inventory.py builds it (only the fields Talari reads, plus a few it ignores).
+def caps(efforts, ctx, off=False):
+    return {"fast": False, "reasoning": bool(efforts), "can_disable_reasoning": off, "reasoning_efforts": efforts or None,
+            "context_window": ctx}
+
+MODEL_OPTIONS = {"model": "claude-sonnet-4.6", "provider": "anthropic", "providers": [
+    {"slug": "anthropic", "name": "Anthropic", "authenticated": True, "is_current": True,
+     "models": ["claude-sonnet-4.6", "claude-opus-5", "claude-haiku-4.5"],
+     "capabilities": {"claude-sonnet-4.6": caps(["low", "medium", "high", "max"], 1_000_000),
+                      "claude-opus-5": caps(["low", "medium", "high", "xhigh", "max"], 1_000_000),
+                      "claude-haiku-4.5": caps(["low", "medium", "high"], 200_000)}},
+    {"slug": "openai", "name": "OpenAI", "authenticated": True, "models": ["gpt-5.5", "gpt-5.5-mini"],
+     "capabilities": {"gpt-5.5": caps(["low", "medium", "high", "xhigh"], 400_000, off=True),
+                      "gpt-5.5-mini": caps(["minimal", "low", "medium", "high"], 400_000)}},
+    {"slug": "openrouter", "name": "OpenRouter", "authenticated": True, "models": ["deepseek/deepseek-v4-pro", "meta-llama/llama-5-70b"],
+     "capabilities": {"deepseek/deepseek-v4-pro": caps(["high", "max"], 128_000), "meta-llama/llama-5-70b": caps(None, 128_000)}},
+    {"slug": "gemini", "name": "Google", "authenticated": False, "models": ["gemini-3.5-pro"]},
+]}
+# The live session's policy and usage (one live session per connection in this mock).
+POLICY = {}
+# Connections with a turn running: picks made meanwhile wait for the next turn (status "deferred").
+RUNNING = {}
+
+
+def usage_of(turns):
+    used = 18_400 + 9_200 * turns
+    return {"model": "claude-sonnet-4.6", "input": used - 2_100, "output": 2_100 + 400 * turns, "reasoning": 900 * turns,
+            "total": used + 400 * turns, "calls": 2 + 3 * turns, "context_used": used, "context_max": 200_000,
+            "context_percent": round(used / 2_000), "cache_hit_pct": 62.0, "cost_usd": 0.042 + 0.031 * turns,
+            "cost_status": "estimated"}
+
+
+def info(conn):
+    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-4.6", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
+    return {"model": policy["model"], "provider": policy["provider"], "reasoning_effort": policy["reasoning_effort"],
+            "usage": usage_of(policy["turns"])}
+
+
+def report_usage(conn):
+    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-4.6", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
+    policy["turns"] += 1
+    event(conn, "session.usage", {"usage": usage_of(policy["turns"])})
+    deferred = RUNNING.pop(conn, {})
+    if deferred:
+        policy.update(deferred)
+        event(conn, "session.info", info(conn))
+
+
+def mutate(conn, params):
+    """session.mutate's model and reasoning picks; Opus asks first (gateway/session_mutation_model.py's guard)."""
+    payload, operation = params.get("payload", {}), params.get("operation")
+    policy = POLICY.setdefault(conn, dict(model="claude-sonnet-4.6", provider="anthropic", reasoning_effort="medium", turns=1))
+    if conn in RUNNING:
+        change = {"reasoning_effort": payload.get("effort")} if operation == "reasoning" else \
+            {"model": payload.get("model"), "provider": payload.get("provider", policy["provider"])}
+        RUNNING[conn].update(change)
+        return {"session_id": params["session_id"], "operation": operation, "status": "deferred", "revision": 2}
+    if operation == "model":
+        if payload.get("model") == "claude-opus-5" and payload.get("confirm") != "tok-opus":
+            return {"status": "confirmation_required", "confirm_required": True, "confirm": "tok-opus",
+                    "target_model": "claude-opus-5", "target_provider": "anthropic",
+                    "confirm_message": "Claude Opus 5 costs about 5x more per token than your current model."}
+        policy["model"], policy["provider"] = payload["model"], payload.get("provider", policy["provider"])
+    elif operation == "reasoning":
+        policy["reasoning_effort"] = payload["effort"]
+    threading.Thread(target=lambda: (time.sleep(0.1), event(conn, "session.info", info(conn))), daemon=True).start()
+    return {"session_id": params["session_id"], "operation": operation, "revision": 2}
+
 
 def frame(text):
     data = text.encode()
@@ -132,6 +203,7 @@ def event(conn, type_, payload, session="live1"):
 
 
 def turn(conn, text):
+    RUNNING[conn] = {}
     time.sleep(0.2)
     if "ask" in text.lower():
         return ask_turn(conn, text)
@@ -157,6 +229,7 @@ def finish(conn, choice):
     event(conn, "message.delta", {"turn_id": "t9", "text": "Done: the new key is in place." if choice != "deny" else "Left it as is."})
     time.sleep(0.2)
     event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
+    report_usage(conn)
 
 
 def ask_turn(conn, text):
@@ -186,6 +259,7 @@ def finish_asking(conn, answers):
         event(conn, "message.delta", {"turn_id": "t8", "text": chunk})
         time.sleep(0.1)
     event(conn, "message.complete", {"turn_id": "t8", "status": "complete"})
+    report_usage(conn)
 
 
 def answered(conn, prompt_id, answer):
@@ -227,6 +301,9 @@ def sessions_route(conn, method, url, body):
             listed.sort(key=lambda row: -row["last_active"])
             return reply(conn, 200, {"sessions": listed[offset:offset + limit], "total": len(listed), "limit": limit,
                                      "offset": offset, "storage": {}})
+        if method == "GET" and path == "/api/model/options":
+            time.sleep(0.3)
+            return reply(conn, 200, MODEL_OPTIONS)
         if method == "GET" and path == "/api/sessions/search":
             q = query.get("q", "").strip().lower()
             results = []
@@ -246,8 +323,10 @@ def sessions_route(conn, method, url, body):
         sid, snapshot = unquote(m.group(1)), m.group(2)
         row = find(sid)
         if method == "GET" and snapshot:
-            return reply(conn, 200, {"session_id": sid, "exists": row is not None, "runtime_revision": REVISIONS.get(sid, 0),
-                                     "runtime_generation": 1 if row else None, "project_id": None})
+            # "s0" is the conversation this mock creates: not listed until stored, but it exists.
+            exists = row is not None or sid == "s0"
+            return reply(conn, 200, {"session_id": sid, "exists": exists, "runtime_revision": REVISIONS.get(sid, 1),
+                                     "runtime_generation": 1 if exists else None, "project_id": None})
         if row is None:
             return reply(conn, 404, {"detail": "not_found"})
         if method == "PATCH":
@@ -277,7 +356,7 @@ def handle(conn):
         req += conn.recv(4096)
     head, _, body = req.partition(b"\r\n\r\n")
     method, url = head.split(b" ")[0].decode(), head.split(b" ")[1].decode()
-    if url.startswith("/api/sessions"):
+    if url.startswith("/api/sessions") or url.startswith("/api/model"):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))
@@ -300,11 +379,16 @@ def handle(conn):
             sid = params["session_id"]
             result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else MESSAGES,
                       "execution_generation": 1, "running": sid == "s5", "prompts": [WAITING] if sid == "s5" else [],
-                      "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None)}}
+                      "revision": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
-            result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1}
+            POLICY.pop(conn, None)
+            result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
+                      "info": {**info(conn), "usage": None}}
+            POLICY[conn]["turns"] = 0
         elif method == "session.close":
             result = {"closed": True}
+        elif method == "session.mutate":
+            result = mutate(conn, params)
         elif method == "clarify.respond":
             result = {"status": "resolved", "prompt_id": params.get("prompt_id")}
             threading.Thread(target=answered, args=(conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()

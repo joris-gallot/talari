@@ -53,7 +53,8 @@ Task: talk to the agent and follow what it does. Object: a conversation. Always 
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
 empty conversation, history loading, streaming, tool running, approval waiting, question waiting (picked,
-answered, skipped, closed elsewhere), a finished turn's work folded or open,
+answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
+model switch asking to be confirmed, no usage yet,
 turn failed, an action on a
 conversation failed, offline and reconnecting.
 
@@ -68,6 +69,16 @@ it, open or closed, across launches.
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
+
+The composer's row of actions carries the conversation's model and its reasoning effort on the left, its usage and
+Send on the right. The model opens a searchable list of the gateway's models, grouped by provider, the current one
+checked and each with its context window. The effort opens a short menu of the levels the model accepts (Off first
+when it can stop thinking); a model that does not reason shows no effort. A pick applies to the conversation from its
+next turn (a running turn keeps its model); in a new conversation it waits for the first message. When the gateway
+asks before a switch (a costly model, a smaller context), a dialog says why and switches only on Switch; for a model
+picked before the first message, the dialog comes once it is sent and the switch applies from the next turn. The usage
+shows how full the context is as a short meter and a percentage; it opens the details: the context's meter and counts,
+tokens in, out and for reasoning, cache hits, calls and the cost when the gateway knows it.
 
 When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
 (the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
@@ -107,6 +118,11 @@ reopened conversation.
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
+| Model list or effort menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
+| Model or effort picked | The pill's label changes in place, `instant`; it comes back as it was if the gateway refuses |
+| Switch confirmation | The dialog's motion |
+| Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |
+| Usage details open | Menu motion, from the usage pill |
 | Send and stop swap | The send button becomes the stop button in place, color `fast` |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |

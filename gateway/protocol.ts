@@ -102,9 +102,67 @@ export interface SessionSnapshot {
   messages?: TranscriptRow[];
   running?: boolean;
   execution_generation?: number;
-  info?: { title?: string | null; model?: string | null };
+  info?: SessionInfo;
   /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
   prompts?: PendingPrompt[];
+}
+
+/** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */
+export interface SessionInfo {
+  title?: string | null;
+  model?: string | null;
+  provider?: string | null;
+  /** The level the session thinks at (`none`: thinking off); unset means the model's default. */
+  reasoning_effort?: string | null;
+  usage?: Usage | null;
+}
+
+/** A session's usage as the status bar reads it (`session.usage` event's `usage`). Counts are tokens. */
+export interface Usage {
+  input?: number;
+  output?: number;
+  reasoning?: number;
+  total?: number;
+  calls?: number;
+  context_used?: number | null;
+  context_max?: number | null;
+  context_percent?: number | null;
+  cache_hit_pct?: number | null;
+  cost_usd?: number | null;
+  /** How sure the cost is (`estimated`, `unknown`...). */
+  cost_status?: string | null;
+}
+
+/** `GET /api/model/options`: the gateway's providers and their models, and the profile's default. */
+export interface ModelOptions {
+  providers: ModelProvider[];
+  model?: string;
+  provider?: string;
+}
+
+export interface ModelProvider {
+  slug: string;
+  name: string;
+  models?: string[];
+  authenticated?: boolean | null;
+  capabilities?: Record<string, ModelCapabilities> | null;
+}
+
+export interface ModelCapabilities {
+  reasoning: boolean;
+  can_disable_reasoning?: boolean | null;
+  /** The levels the model accepts, when it says. */
+  reasoning_efforts?: string[] | null;
+  context_window?: number | null;
+}
+
+/** What `session.mutate` answers to a model pick the gateway wants confirmed: nothing was changed. */
+export interface ModelConfirmation {
+  status: "confirmation_required";
+  /** The token that applies this exact pick when sent back as `payload.confirm`. */
+  confirm: string;
+  confirm_message?: string | null;
+  target_model?: string | null;
 }
 
 /**
@@ -186,6 +244,11 @@ export function sessionUrl(origin: string, id: string): string {
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();
+}
+
+/** The gateway's models, only from the providers set up on it (as the Hermes desktop's picker lists them). */
+export function modelOptionsUrl(origin: string): string {
+  return `${origin}/api/model/options?explicit_only=1`;
 }
 
 /** The gateway socket of an origin from `parseAddress`. */
