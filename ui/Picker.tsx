@@ -13,10 +13,11 @@ const popup = {
   popupEndingClass: "opacity-0 duration-120 ease-in",
 } as const;
 
-/** A model of a `ModelMenu`: `provider` is its tab's id, `detail` shows muted at the row's end. */
+/** A model of a `ModelMenu`: `provider` is its tab's id, `tag` shows muted after its label, `detail` at the row's end. */
 export interface ModelMenuItem {
   id: string;
   label: string;
+  tag?: string;
   provider: string;
   detail?: string;
   keywords?: string[];
@@ -160,9 +161,14 @@ export function ModelMenu(props: {
               <If when={query().trim()}>
                 <ProviderLogo provider={byId().get(entry.id)?.provider ?? ""} size="sm" />
               </If>
-              <Text class="flex-1 text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
-                {entry.label}
-              </Text>
+              <View class="flex-1 flex-row items-center gap-1.5">
+                <Text class="shrink text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
+                  {entry.label}
+                </Text>
+                <If when={byId().get(entry.id)?.tag}>
+                  <Text class="text-xs text-muted-foreground">{byId().get(entry.id)?.tag ?? ""}</Text>
+                </If>
+              </View>
               <Text class="font-mono text-xs text-muted-foreground tabular-nums">{byId().get(entry.id)?.detail ?? ""}</Text>
               <View class="w-3.5">
                 <If when={entry.checked}>

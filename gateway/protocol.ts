@@ -153,6 +153,8 @@ export interface ModelCapabilities {
   can_disable_reasoning?: boolean | null;
   /** The levels the model accepts, when it says. */
   reasoning_efforts?: string[] | null;
+  /** The route offers the `persistent` level. */
+  persistent_reasoning?: boolean | null;
   context_window?: number | null;
 }
 

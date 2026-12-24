@@ -70,21 +70,24 @@ While a turn runs, each thought and tool call is its own row. Once it ends, a tu
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 
-The composer's row of actions carries one model button on the left (the provider's logo, the model and, for a model
-that reasons, its effort after a dot) and the usage and Send on the right. The button opens one popup: a row of
-provider tabs (each its logo, the current model's provider selected), a search field, the tab's models with their
-context window, the current one checked, then the reasoning effort as a stepped bar under a "Reasoning effort" line
-naming the level. Typing searches every provider at once, in sections with their logos; clearing the field goes back
+The composer's row of actions carries one model button on the left (the provider's logo, the model's name and, for a
+model that reasons, its effort after a dot) and the usage and Send on the right. Models read by name, as the Hermes
+app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
+search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
+provider selected), a search field, the tab's models with their context window, the current one checked, then the
+reasoning section. Typing searches every provider at once, in sections with their logos; clearing the field goes back
 to the tab. The list keeps one height, so the tabs never move under the pointer. Logos keep their brand colors, and
 the black ones take the foreground color so they read in dark; a provider without a logo (a custom endpoint) shows a
-server. The bar's steps are the levels the model accepts, Off first when it can stop thinking; a model that does not
-reason shows no bar. The level is sent when the bar is let go, not at each step of a drag. A pick applies to the
-conversation from its next turn (a running turn keeps its model); in a new conversation it waits for the first
-message. When the gateway asks before a switch (a costly model, a smaller context), a dialog says why and switches
-only on Switch; for a model picked before the first message, the dialog comes once it is sent and the switch applies
-from the next turn. The usage shows how full the context is as a short meter and a percentage; it opens the details:
-the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the gateway
-knows it.
+server. The reasoning section has a Thinking switch (unless the gateway says the model cannot stop thinking) and the
+levels as a row of rising bars, filled up to the current one, its name on the section's line; the bars dim while
+thinking is off. The levels are the ones the model declares, else Hermes' whole scale (minimal to ultra, persistent
+only when offered); max and above sit after a gap, as the costly tiers. A model that does not reason shows no section.
+A pick applies to the conversation from its next turn (a running turn keeps its model); in a new conversation it waits
+for the first message. When the gateway asks before a switch (a costly model, a smaller context), a dialog says why
+and switches only on Switch; for a model picked before the first message, the dialog comes once it is sent and the
+switch applies from the next turn. The usage shows how full the context is as a short meter and a percentage; it opens
+the details: the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the
+gateway knows it.
 
 When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
 (the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
@@ -127,7 +130,8 @@ reopened conversation.
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |
 | Search typed in the model popup | The list becomes every provider's matches at once; clearing it brings the tab's list back at once |
-| Effort dragged | The thumb and the filled part follow the pointer and snap to the steps; the level's name changes in place |
+| Level picked | The bars fill up to it, color `fast` ease-out; the level's name changes in place; a bar under the pointer takes a wash `instant` |
+| Thinking switched | The thumb slides and the track fills, `fast` ease-out; the bars dim to 40% or come back, `fast` |
 | Model or effort picked | The button's label changes in place, `instant`; it comes back as it was if the gateway refuses |
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |

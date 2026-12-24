@@ -40,6 +40,9 @@ export function currentModel(): { model: string | null; choice: ModelChoice | nu
 /** The levels the current model accepts; none for a model that does not reason, or one the list does not know. */
 export const currentEfforts = () => currentModel().choice?.efforts ?? [];
 
+/** Whether the current model's thinking can be turned off. */
+export const currentCanTurnOff = () => currentModel().choice?.canTurnOff ?? false;
+
 /** Loads the model list again; a slower, older load never replaces a newer one. */
 export async function loadModels() {
   const settings = connectionSettings();

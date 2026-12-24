@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { contextPercent, dollars, findChoice, modelChoices, modelName, normalizeEffort, tokens, usageLines } from "./models";
+import { contextPercent, displayModel, dollars, findChoice, modelChoices, modelName, normalizeEffort, tokens, usageLines } from "./models";
 import type { ModelOptions } from "./protocol";
 
 const options: ModelOptions = {
@@ -13,21 +13,21 @@ const options: ModelOptions = {
       models: ["claude-sonnet-4.6", "claude-haiku-4.5"],
       capabilities: {
         "claude-sonnet-4.6": { reasoning: true, reasoning_efforts: ["max", "low", "high", "medium"], context_window: 1_000_000 },
-        "claude-haiku-4.5": { reasoning: true },
+        "claude-haiku-4.5": { reasoning: true, persistent_reasoning: true },
       },
     },
     {
       slug: "openai",
       name: "OpenAI",
       models: ["gpt-5.5", "claude-sonnet-4.6"],
-      capabilities: { "gpt-5.5": { reasoning: true, can_disable_reasoning: true, reasoning_efforts: ["none", "high", "low"] } },
+      capabilities: { "gpt-5.5": { reasoning: true, can_disable_reasoning: false, reasoning_efforts: ["none", "high", "low"] } },
     },
     { slug: "openrouter", name: "", models: ["meta-llama/llama-5-70b"], capabilities: { "meta-llama/llama-5-70b": { reasoning: false } } },
     { slug: "gemini", name: "Google", authenticated: false, models: ["gemini-3.5-pro"] },
   ],
 };
 
-test("the model list keeps the providers set up, in order, with their levels sorted", () => {
+test("the model list keeps the providers set up, in order, with the levels the Hermes app offers", () => {
   const choices = modelChoices(options);
   expect(choices.map((c) => c.id)).toEqual([
     "anthropic/claude-sonnet-4.6",
@@ -38,13 +38,31 @@ test("the model list keeps the providers set up, in order, with their levels sor
   ]);
   expect(choices[0].efforts).toEqual(["low", "medium", "high", "max"]);
   expect(choices[0].contextWindow).toBe(1_000_000);
-  // A reasoning model without its levels takes the common ones.
-  expect(choices[1].efforts).toEqual(["low", "medium", "high"]);
-  // Off comes first, and only when the model can stop thinking.
-  expect(choices[2].efforts).toEqual(["none", "low", "high"]);
-  expect(choices[3].reasons).toBe(false);
+  // Undeclared: Hermes' whole scale, persistent only when the route offers it.
+  expect(choices[1].efforts).toEqual(["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"]);
+  expect(choices[1].canTurnOff).toBe(true);
+  // Off is a switch, not a level; it goes only when the gateway says thinking is mandatory.
+  expect(choices[2].efforts).toEqual(["low", "high"]);
+  expect(choices[2].canTurnOff).toBe(false);
+  // Nothing said of the model: it reasons, on the scale without persistent.
+  expect(choices[3].reasons).toBe(true);
+  expect(choices[3].efforts).toEqual(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
   expect(choices[4].efforts).toEqual([]);
+  expect(choices[4].canTurnOff).toBe(false);
   expect(choices[4].providerName).toBe("openrouter");
+  expect(choices[4].name).toBe("Llama 5 70B");
+});
+
+test("models read by name, as the Hermes app writes them", () => {
+  expect(displayModel("claude-opus-5-5")).toEqual({ name: "Opus 5.5", tag: "" });
+  expect(displayModel("claude-sonnet-4-6-20260115")).toEqual({ name: "Sonnet 4.6", tag: "" });
+  expect(displayModel("claude-opus-4-8[1m]")).toEqual({ name: "Opus 4.8", tag: "1M" });
+  expect(displayModel("gpt-5.5-mini")).toEqual({ name: "GPT-5.5-mini", tag: "" });
+  expect(displayModel("gemini-3.5-flash")).toEqual({ name: "Gemini 3.5", tag: "Flash" });
+  expect(displayModel("deepseek/deepseek-v4-pro")).toEqual({ name: "DeepSeek V4 Pro", tag: "" });
+  expect(displayModel("z-ai/glm-5.2")).toEqual({ name: "GLM 5.2", tag: "" });
+  expect(displayModel("qwen3-235b-a22b")).toEqual({ name: "Qwen3 235B A22B", tag: "" });
+  expect(modelName("grok-5-fast")).toBe("Grok 5 Fast");
 });
 
 test("a session's model is found by provider, else by name alone", () => {
@@ -65,8 +83,6 @@ test("efforts normalize the gateway's words for off and default", () => {
 });
 
 test("names, counts and costs read short", () => {
-  expect(modelName("meta-llama/llama-5-70b")).toBe("llama-5-70b");
-  expect(modelName("gpt-5.5")).toBe("gpt-5.5");
   expect(tokens(950)).toBe("950");
   expect(tokens(12_400)).toBe("12.4k");
   expect(tokens(200_000)).toBe("200k");

@@ -1,7 +1,7 @@
 """A fake Hermes gateway for UI work (stdlib only): the session routes (pages of the listed or the archived
 conversations, search, fenced rename, archive and delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
-The composer's model list comes from /api/model/options; switching to "claude-opus-5" asks for a confirmation first.
+The composer's model list comes from /api/model/options; switching to "claude-opus-5-5" asks for a confirmation first.
 Turns report their usage, and model or effort changes come back as session.info.
 
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
@@ -101,16 +101,21 @@ WAITING = {"kind": "clarify", "prompt_id": "qw", "execution_generation": 1, "que
 ASKING = {}
 
 # /api/model/options, as hermes_cli/inventory.py builds it (only the fields Talari reads, plus a few it ignores).
-def caps(efforts, ctx, off=False):
-    return {"fast": False, "reasoning": bool(efforts), "can_disable_reasoning": off, "reasoning_efforts": efforts or None,
-            "context_window": ctx}
+def caps(efforts, ctx, off=None):
+    entry = {"fast": False, "reasoning": bool(efforts), "reasoning_efforts": efforts or None, "context_window": ctx}
+    # Only an aggregator's catalog says whether thinking can be turned off; most rows leave it out.
+    if off is not None:
+        entry["can_disable_reasoning"] = off
+    return entry
 
-MODEL_OPTIONS = {"model": "claude-sonnet-4.6", "provider": "anthropic", "providers": [
+MODEL_OPTIONS = {"model": "claude-sonnet-5-5", "provider": "anthropic", "providers": [
     {"slug": "anthropic", "name": "Anthropic", "authenticated": True, "is_current": True,
-     "models": ["claude-sonnet-4.6", "claude-opus-5", "claude-haiku-4.5"],
-     "capabilities": {"claude-sonnet-4.6": caps(["low", "medium", "high", "max"], 1_000_000),
-                      "claude-opus-5": caps(["low", "medium", "high", "xhigh", "max"], 1_000_000),
-                      "claude-haiku-4.5": caps(["low", "medium", "high"], 200_000)}},
+     "models": ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+     # No declared levels: the gateway leaves them out unless the model declares some (hermes_cli/inventory.py).
+     "capabilities": {"claude-fable-5-2": {"fast": False, "reasoning": True, "context_window": 1_000_000},
+                      "claude-opus-5-5": {"fast": False, "reasoning": True, "context_window": 1_000_000},
+                      "claude-sonnet-5-5": {"fast": False, "reasoning": True, "context_window": 1_000_000},
+                      "claude-haiku-5-5": {"fast": False, "reasoning": True, "context_window": 200_000}}},
     {"slug": "openai", "name": "OpenAI", "authenticated": True, "models": ["gpt-5.5", "gpt-5.5-mini"],
      "capabilities": {"gpt-5.5": caps(["low", "medium", "high", "xhigh"], 400_000, off=True),
                       "gpt-5.5-mini": caps(["minimal", "low", "medium", "high"], 400_000)}},
@@ -120,7 +125,7 @@ MODEL_OPTIONS = {"model": "claude-sonnet-4.6", "provider": "anthropic", "provide
      "capabilities": {"gemini-3.5-pro": caps(["low", "medium", "high"], 1_000_000),
                       "gemini-3.5-flash": caps(["minimal", "low", "medium", "high"], 1_000_000, off=True)}},
     {"slug": "deepseek", "name": "DeepSeek", "authenticated": True, "models": ["deepseek-v4", "deepseek-v4-pro"],
-     "capabilities": {"deepseek-v4": caps(None, 128_000), "deepseek-v4-pro": caps(["high", "max"], 128_000)}},
+     "capabilities": {"deepseek-v4": caps(None, 128_000), "deepseek-v4-pro": caps(["high", "max"], 128_000, off=False)}},
     {"slug": "nous", "name": "Nous Portal", "authenticated": True, "models": ["Hermes-5-405B"],
      "capabilities": {"Hermes-5-405B": caps(["low", "medium", "high"], 256_000)}},
     {"slug": "custom:local-vllm", "name": "Local vLLM", "authenticated": True, "models": ["qwen3-32b"]},
@@ -134,20 +139,20 @@ RUNNING = {}
 
 def usage_of(turns):
     used = 18_400 + 9_200 * turns
-    return {"model": "claude-sonnet-4.6", "input": used - 2_100, "output": 2_100 + 400 * turns, "reasoning": 900 * turns,
+    return {"model": "claude-sonnet-5-5", "input": used - 2_100, "output": 2_100 + 400 * turns, "reasoning": 900 * turns,
             "total": used + 400 * turns, "calls": 2 + 3 * turns, "context_used": used, "context_max": 200_000,
             "context_percent": round(used / 2_000), "cache_hit_pct": 62.0, "cost_usd": 0.042 + 0.031 * turns,
             "cost_status": "estimated"}
 
 
 def info(conn):
-    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-4.6", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
+    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
     return {"model": policy["model"], "provider": policy["provider"], "reasoning_effort": policy["reasoning_effort"],
             "usage": usage_of(policy["turns"])}
 
 
 def report_usage(conn):
-    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-4.6", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
+    policy = POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
     policy["turns"] += 1
     event(conn, "session.usage", {"usage": usage_of(policy["turns"])})
     deferred = RUNNING.pop(conn, {})
@@ -159,16 +164,16 @@ def report_usage(conn):
 def mutate(conn, params):
     """session.mutate's model and reasoning picks; Opus asks first (gateway/session_mutation_model.py's guard)."""
     payload, operation = params.get("payload", {}), params.get("operation")
-    policy = POLICY.setdefault(conn, dict(model="claude-sonnet-4.6", provider="anthropic", reasoning_effort="medium", turns=1))
+    policy = POLICY.setdefault(conn, dict(model="claude-sonnet-5-5", provider="anthropic", reasoning_effort="medium", turns=1))
     if conn in RUNNING:
         change = {"reasoning_effort": payload.get("effort")} if operation == "reasoning" else \
             {"model": payload.get("model"), "provider": payload.get("provider", policy["provider"])}
         RUNNING[conn].update(change)
         return {"session_id": params["session_id"], "operation": operation, "status": "deferred", "revision": 2}
     if operation == "model":
-        if payload.get("model") == "claude-opus-5" and payload.get("confirm") != "tok-opus":
+        if payload.get("model") == "claude-opus-5-5" and payload.get("confirm") != "tok-opus":
             return {"status": "confirmation_required", "confirm_required": True, "confirm": "tok-opus",
-                    "target_model": "claude-opus-5", "target_provider": "anthropic",
+                    "target_model": "claude-opus-5-5", "target_provider": "anthropic",
                     "confirm_message": "Claude Opus 5 costs about 5x more per token than your current model."}
         policy["model"], policy["provider"] = payload["model"], payload.get("provider", policy["provider"])
     elif operation == "reasoning":

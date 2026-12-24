@@ -1,12 +1,13 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, and its usage.
-import { computed, Text, View } from "nsh";
-import { contextPercent, levelName, modelName, normalizeEffort, tokens, usageLines } from "../gateway/models";
+import { computed, signal, Text, View } from "nsh";
+import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, tokens, usageLines } from "../gateway/models";
 import { chatPolicy, chatUsage } from "../store/chat";
 import {
   cancelModelSwitch,
   chooseEffort,
   chooseModel,
   confirmModelSwitch,
+  currentCanTurnOff,
   currentEfforts,
   currentModel,
   loadModels,
@@ -14,17 +15,18 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { Button, DetailsButton, Dialog, LevelSlider, Meter, ModelMenu } from "../ui";
+import { Button, DetailsButton, Dialog, LevelBars, Meter, ModelMenu, Switch } from "../ui";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
   const items = computed(() =>
     modelList().map((choice) => ({
       id: choice.id,
-      label: choice.model,
+      label: choice.name,
+      tag: choice.tag,
       provider: choice.provider,
       detail: choice.contextWindow ? tokens(choice.contextWindow) : "",
-      keywords: [choice.providerName, choice.provider],
+      keywords: [choice.model, choice.providerName, choice.provider],
     })),
   );
   // One tab per provider, in the gateway's order.
@@ -33,8 +35,23 @@ export function ModelPicker() {
     for (const choice of modelList()) if (!seen.has(choice.provider)) seen.set(choice.provider, choice.providerName);
     return [...seen].map(([id, name]) => ({ id, name }));
   });
-  const levels = computed(() => currentEfforts().map((level) => ({ id: level, label: levelName(level) })));
+  const levels = computed(() =>
+    currentEfforts().map((level) => ({ id: level, label: levelName(level), rank: levelRank(level), costly: costlyLevels.has(level) })),
+  );
   const effort = () => normalizeEffort(chatPolicy().effort);
+  const thinking = () => effort() !== "none";
+  // The level thinking comes back at when switched on again.
+  const lastLevel = signal<string | null>(null);
+  const level = () => {
+    const now = effort();
+    const offered = currentEfforts();
+    const wanted = now && now !== "none" ? now : (lastLevel() ?? defaultEffort);
+    return offered.includes(wanted) ? wanted : offered.includes(defaultEffort) ? defaultEffort : (offered[0] ?? null);
+  };
+  const pickLevel = (id: string) => {
+    lastLevel.set(id);
+    void chooseEffort(id);
+  };
   const label = () => {
     const model = currentModel().model;
     return model ? modelName(model) : modelListState() === "failed" ? "Model" : "Default model";
@@ -46,7 +63,8 @@ export function ModelPicker() {
   return (
     <ModelMenu
       label={label()}
-      suffix={levels().length ? (effort() ? levelName(effort()!) : null) : null}
+      // The level the route sends: one the model does not offer reads as the one it falls back to.
+      suffix={!levels().length || !effort() ? null : thinking() ? levelName(level() ?? effort()!) : "Off"}
       provider={currentModel().choice?.provider ?? null}
       tabs={tabs()}
       items={items()}
@@ -58,15 +76,25 @@ export function ModelPicker() {
       testID="model-picker"
       footerShown={levels().length > 0}
       footer={
-        <LevelSlider
-          name="Reasoning effort"
-          levels={levels()}
-          value={effort()}
-          fallback="medium"
-          fallbackLabel="Default"
-          onChange={(level) => void chooseEffort(level)}
-          testID="effort"
-        />
+        <View class="gap-3">
+          <If when={currentCanTurnOff()}>
+            <Switch
+              label="Thinking"
+              checked={thinking()}
+              onChange={(on) => (on ? pickLevel(level() ?? defaultEffort) : void chooseEffort("none"))}
+              testID="thinking"
+            />
+          </If>
+          <LevelBars
+            name="Effort"
+            levels={levels()}
+            value={level()}
+            label={!thinking() ? "Off" : `${levelName(level() ?? defaultEffort)}${effort() ? "" : " (default)"}`}
+            onChange={pickLevel}
+            disabled={!thinking()}
+            testID="effort"
+          />
+        </View>
       }
     />
   );
