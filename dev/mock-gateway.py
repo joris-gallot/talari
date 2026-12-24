@@ -116,7 +116,15 @@ MODEL_OPTIONS = {"model": "claude-sonnet-4.6", "provider": "anthropic", "provide
                       "gpt-5.5-mini": caps(["minimal", "low", "medium", "high"], 400_000)}},
     {"slug": "openrouter", "name": "OpenRouter", "authenticated": True, "models": ["deepseek/deepseek-v4-pro", "meta-llama/llama-5-70b"],
      "capabilities": {"deepseek/deepseek-v4-pro": caps(["high", "max"], 128_000), "meta-llama/llama-5-70b": caps(None, 128_000)}},
-    {"slug": "gemini", "name": "Google", "authenticated": False, "models": ["gemini-3.5-pro"]},
+    {"slug": "gemini", "name": "Google Gemini", "authenticated": True, "models": ["gemini-3.5-pro", "gemini-3.5-flash"],
+     "capabilities": {"gemini-3.5-pro": caps(["low", "medium", "high"], 1_000_000),
+                      "gemini-3.5-flash": caps(["minimal", "low", "medium", "high"], 1_000_000, off=True)}},
+    {"slug": "deepseek", "name": "DeepSeek", "authenticated": True, "models": ["deepseek-v4", "deepseek-v4-pro"],
+     "capabilities": {"deepseek-v4": caps(None, 128_000), "deepseek-v4-pro": caps(["high", "max"], 128_000)}},
+    {"slug": "nous", "name": "Nous Portal", "authenticated": True, "models": ["Hermes-5-405B"],
+     "capabilities": {"Hermes-5-405B": caps(["low", "medium", "high"], 256_000)}},
+    {"slug": "custom:local-vllm", "name": "Local vLLM", "authenticated": True, "models": ["qwen3-32b"]},
+    {"slug": "mistral", "name": "Mistral", "authenticated": False, "models": ["mistral-large-3"]},
 ]}
 # The live session's policy and usage (one live session per connection in this mock).
 POLICY = {}

@@ -1,8 +1,9 @@
-import { type JSX, signal, Text, View } from "nsh";
-import { Button, Command, Menu, MenuItem, Popover } from "nsh/base";
-import { Button as TextButton } from "./Button";
-import { Icon, type IconName } from "./Icon";
+import { computed, type JSX, Scroll, signal, Text, View } from "nsh";
+import { Button, Command, Popover, Tab, Tabs } from "nsh/base";
+import { Button as TextButton, TooltipLabel } from "./Button";
+import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
+import { ProviderLogo } from "./ProviderLogo";
 import { Spinner } from "./Spinner";
 
 // Popups above the composer grow from 0.97 and slide 4pt up from it (`fast`), and fade out faster (`instant`).
@@ -12,109 +13,133 @@ const popup = {
   popupEndingClass: "opacity-0 duration-120 ease-in",
 } as const;
 
-/** The pill a picker opens from: an icon, the current value and the up-down chevrons. */
-function PickerPill(props: { icon: IconName; label: string; name: string; open: boolean; testID?: string; children?: JSX.Element }) {
-  return (
-    <Button
-      hasPopup
-      expanded={props.open}
-      selected={props.open}
-      accessibilityLabel={`${props.name}: ${props.label}`}
-      testID={props.testID}
-      class={`h-7 max-w-56 flex-row items-center gap-1.5 rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
-    >
-      {props.children ?? <Icon name={props.icon} size="sm" tone="muted" />}
-      <Text class="shrink text-xs font-medium text-foreground" style={{ numberOfLines: 1 }}>
-        {props.label}
-      </Text>
-      <Icon name="chevrons-up-down" size="xs" tone="muted" />
-    </Button>
-  );
-}
-
-/** One value out of a few, from a menu above the pill; the current one is checked. */
-export function SelectMenu(props: {
-  icon: IconName;
-  /** What the value is, for screen readers ("Reasoning effort"). */
-  name: string;
-  label: string;
-  items: readonly { id: string; label: string }[];
-  value: string | null;
-  onSelect: (id: string) => void;
-  testID?: string;
-}) {
-  const open = signal(false);
-  return (
-    <Menu
-      {...popup}
-      popupClass={`min-w-40 gap-px ${popup.popupClass}`}
-      placement="top"
-      align="start"
-      offset={6}
-      onOpenChange={(event) => open.set(event.open)}
-      trigger={<PickerPill icon={props.icon} label={props.label} name={props.name} open={open()} testID={props.testID} />}
-    >
-      <Each of={props.items as { id: string; label: string }[]}>
-        {(item) => (
-          <MenuItem
-            checked={item().id === props.value}
-            role="menuitemradio"
-            onSelect={() => props.onSelect(item().id)}
-            accessibilityLabel={item().label}
-            class="h-7 flex-row items-center gap-2 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
-          >
-            <Text class="flex-1 text-sm text-popover-foreground">{item().label}</Text>
-            <If when={item().id === props.value}>
-              <Icon name="check" size="sm" tone="primary" />
-            </If>
-          </MenuItem>
-        )}
-      </Each>
-    </Menu>
-  );
-}
-
-/** An item of a `SearchPicker`: `detail` shows muted at the row's end. */
-export interface SearchPickerItem {
+/** A model of a `ModelMenu`: `provider` is its tab's id, `detail` shows muted at the row's end. */
+export interface ModelMenuItem {
   id: string;
   label: string;
-  group: string;
+  provider: string;
   detail?: string;
   keywords?: string[];
 }
 
-/** One value out of many, from a searchable list above the pill, in sections; the current one is checked. */
-export function SearchPicker(props: {
-  icon: IconName;
+/** A provider tab of a `ModelMenu`: its logo, and its name for screen readers and the tooltip. */
+export interface ModelMenuTab {
+  id: string;
   name: string;
+}
+
+/**
+ * The model of a conversation, from one popup above its button: provider tabs, a search over every provider, the tab's
+ * models, then `footer` (the reasoning effort).
+ */
+export function ModelMenu(props: {
+  /** The model as the button shows it, and what follows it muted (the effort). */
   label: string;
-  items: readonly SearchPickerItem[];
+  suffix?: string | null;
+  /** The current model's provider: its logo on the button, its tab selected on opening. */
+  provider: string | null;
+  tabs: readonly ModelMenuTab[];
+  items: readonly ModelMenuItem[];
   value: string | null;
   onSelect: (id: string) => void;
   placeholder: string;
   /** The list is loading, or did not load (`onRetry` tries again). */
   state: "loading" | "ready" | "failed";
   onRetry: () => void;
+  footer?: JSX.Element;
+  footerShown?: boolean;
   testID?: string;
 }) {
   const open = signal(false);
-  const details = () => new Map(props.items.map((item) => [item.id, item.detail ?? ""]));
+  const tab = signal<string | null>(null);
+  const query = signal("");
+  const shownTab = () => tab() ?? props.provider ?? props.tabs[0]?.id ?? null;
+  const names = computed(() => new Map(props.tabs.map((t) => [t.id, t.name])));
+  const byId = computed(() => new Map(props.items.map((item) => [item.id, item])));
+  // A query searches every provider, in sections; without one the list is the tab's.
+  const entries = computed(() => {
+    const searching = query().trim() !== "";
+    return props.items
+      .filter((item) => searching || item.provider === shownTab())
+      .map((item) => ({
+        id: item.id,
+        label: item.label,
+        group: searching ? names().get(item.provider) ?? item.provider : undefined,
+        keywords: item.keywords,
+        checked: item.id === props.value,
+      }));
+  });
+  const name = () => `Model: ${props.label}${props.suffix ? `, reasoning effort ${props.suffix}` : ""}`;
   return (
     <Popover
       {...popup}
-      popupClass={`w-80 ${popup.popupClass}`}
+      popupClass={`w-80 ${popup.popupClass} p-0`}
       open={open()}
-      onOpenChange={(event) => open.set(event.open)}
+      onOpenChange={(event) => {
+        if (event.open) {
+          tab.set(null);
+          query.set("");
+        }
+        open.set(event.open);
+      }}
       placement="top"
       align="start"
       offset={6}
-      trigger={<PickerPill icon={props.icon} label={props.label} name={props.name} open={open()} testID={props.testID} />}
+      trigger={
+        <Button
+          hasPopup
+          expanded={open()}
+          selected={open()}
+          accessibilityLabel={name()}
+          testID={props.testID}
+          class={`h-7 max-w-72 flex-row items-center gap-1.5 rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+        >
+          <If when={props.provider} else={<Icon name="sparkles" size="sm" tone="muted" />}>
+            {(provider) => <ProviderLogo provider={provider()} size="sm" />}
+          </If>
+          <Text class="shrink text-xs font-medium text-foreground" style={{ numberOfLines: 1 }}>
+            {props.label}
+          </Text>
+          <If when={props.suffix}>
+            <Text class="text-xs text-muted-foreground">{`· ${props.suffix}`}</Text>
+          </If>
+          <Icon name="chevrons-up-down" size="xs" tone="muted" />
+        </Button>
+      }
     >
-      <If when={props.state === "ready"} else={<PickerStatus failed={props.state === "failed"} onRetry={props.onRetry} />}>
+      <If when={props.state === "ready"} else={<View class="p-1"><PickerStatus failed={props.state === "failed"} onRetry={props.onRetry} /></View>}>
+        <Scroll horizontal class="border-b border-border">
+          <Tabs
+            orientation="horizontal"
+            accessibilityLabel="Providers"
+            class="flex-row gap-0.5 px-1.5 pt-1.5"
+            indicatorClass="bottom-0 mx-1.5 h-0.5 rounded-full bg-primary"
+          >
+            <Each of={props.tabs as ModelMenuTab[]}>
+              {(provider) => (
+                <Tab
+                  selected={provider().id === shownTab()}
+                  onPress={() => {
+                    tab.set(provider().id);
+                    query.set("");
+                  }}
+                  accessibilityLabel={provider().name}
+                  tooltip={<TooltipLabel text={provider().name} placement="top" />}
+                  testID={`provider-${provider().id}`}
+                  class="mb-1.5 size-8 items-center justify-center rounded-md transition-colors duration-120 hover:bg-foreground/5 selected:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:transition-none"
+                >
+                  <ProviderLogo provider={provider().id} size="md" />
+                </Tab>
+              )}
+            </Each>
+          </Tabs>
+        </Scroll>
         <Command
-          items={props.items.map((item) => ({ id: item.id, label: item.label, group: item.group, keywords: item.keywords, checked: item.id === props.value }))}
+          items={entries()}
+          query={query()}
+          onQueryChange={(event) => query.set(event.query)}
           placeholder={props.placeholder}
-          accessibilityLabel={props.name}
+          accessibilityLabel="Models"
           searchAccessibilityLabel={props.placeholder}
           autoFocus
           onSelect={({ id }) => {
@@ -122,18 +147,23 @@ export function SearchPicker(props: {
             props.onSelect(id);
           }}
           onCancel={() => open.set(false)}
+          class="p-1"
           searchPrefix={<Icon name="search" size="sm" tone="muted" />}
           searchBarClass="h-8 flex-row items-center gap-2 border-b border-border px-2 mb-1"
           searchClass="flex-1 text-sm text-popover-foreground placeholder:text-muted-foreground"
-          listClass="max-h-72"
+          // One height whatever the tab holds, so the tabs above never move.
+          listClass="h-52"
           groupClass="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground"
           itemClass="h-7 flex-row items-center gap-2 rounded-sm px-2 focus:bg-foreground/5 transition-colors duration-120 motion-reduce:transition-none"
           renderItem={(entry) => (
             <View class="flex-1 flex-row items-center gap-2">
+              <If when={query().trim()}>
+                <ProviderLogo provider={byId().get(entry.id)?.provider ?? ""} size="sm" />
+              </If>
               <Text class="flex-1 text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
                 {entry.label}
               </Text>
-              <Text class="font-mono text-xs text-muted-foreground tabular-nums">{details().get(entry.id) ?? ""}</Text>
+              <Text class="font-mono text-xs text-muted-foreground tabular-nums">{byId().get(entry.id)?.detail ?? ""}</Text>
               <View class="w-3.5">
                 <If when={entry.checked}>
                   <Icon name="check" size="sm" tone="primary" />
@@ -143,6 +173,9 @@ export function SearchPicker(props: {
           )}
           empty={<Text class="px-2 py-3 text-sm text-muted-foreground">Nothing matches.</Text>}
         />
+        <If when={props.footerShown}>
+          <View class="border-t border-border p-3">{props.footer}</View>
+        </If>
       </If>
     </Popover>
   );

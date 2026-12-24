@@ -12,13 +12,13 @@ import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
-import gauge from "./icons/gauge.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import panelLeft from "./icons/panel-left.svg";
 import pencil from "./icons/pencil.svg";
 import plus from "./icons/plus.svg";
 import search from "./icons/search.svg";
+import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
@@ -40,13 +40,13 @@ const icons = {
   "circle-alert": circleAlert,
   "copy": copy,
   "ellipsis": ellipsis,
-  "gauge": gauge,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
   "panel-left": panelLeft,
   "pencil": pencil,
   "plus": plus,
   "search": search,
+  "server": server,
   "settings": settings,
   "sparkles": sparkles,
   "square": square,

@@ -14,18 +14,27 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { Button, DetailsButton, Dialog, Meter, SearchPicker, SelectMenu } from "../ui";
+import { Button, DetailsButton, Dialog, LevelSlider, Meter, ModelMenu } from "../ui";
 
+/** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
   const items = computed(() =>
     modelList().map((choice) => ({
       id: choice.id,
       label: choice.model,
-      group: choice.providerName,
+      provider: choice.provider,
       detail: choice.contextWindow ? tokens(choice.contextWindow) : "",
       keywords: [choice.providerName, choice.provider],
     })),
   );
+  // One tab per provider, in the gateway's order.
+  const tabs = computed(() => {
+    const seen = new Map<string, string>();
+    for (const choice of modelList()) if (!seen.has(choice.provider)) seen.set(choice.provider, choice.providerName);
+    return [...seen].map(([id, name]) => ({ id, name }));
+  });
+  const levels = computed(() => currentEfforts().map((level) => ({ id: level, label: levelName(level) })));
+  const effort = () => normalizeEffort(chatPolicy().effort);
   const label = () => {
     const model = currentModel().model;
     return model ? modelName(model) : modelListState() === "failed" ? "Model" : "Default model";
@@ -35,10 +44,11 @@ export function ModelPicker() {
     return now === "idle" ? "loading" : now;
   };
   return (
-    <SearchPicker
-      icon="sparkles"
-      name="Model"
+    <ModelMenu
       label={label()}
+      suffix={levels().length ? (effort() ? levelName(effort()!) : null) : null}
+      provider={currentModel().choice?.provider ?? null}
+      tabs={tabs()}
       items={items()}
       value={currentModel().choice?.id ?? null}
       onSelect={(id) => void chooseModel(id)}
@@ -46,26 +56,19 @@ export function ModelPicker() {
       state={state()}
       onRetry={() => void loadModels()}
       testID="model-picker"
+      footerShown={levels().length > 0}
+      footer={
+        <LevelSlider
+          name="Reasoning effort"
+          levels={levels()}
+          value={effort()}
+          fallback="medium"
+          fallbackLabel="Default"
+          onChange={(level) => void chooseEffort(level)}
+          testID="effort"
+        />
+      }
     />
-  );
-}
-
-/** Shown only for a model that reasons. */
-export function EffortPicker() {
-  const levels = computed(() => currentEfforts().map((level) => ({ id: level, label: levelName(level) })));
-  const value = () => normalizeEffort(chatPolicy().effort);
-  return (
-    <If when={levels().length}>
-      <SelectMenu
-        icon="gauge"
-        name="Reasoning effort"
-        label={value() ? levelName(value()!) : "Default"}
-        items={levels()}
-        value={value()}
-        onSelect={(level) => void chooseEffort(level)}
-        testID="effort-picker"
-      />
-    </If>
   );
 }
 

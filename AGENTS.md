@@ -27,7 +27,8 @@ dev/             mock-gateway.py, a fake gateway for UI work
 - Colors come from `theme.json` tokens (`bg-primary`, `text-muted-foreground`, `bg-foreground/5`). No hex, rgb or
   palette classes in components. A missing role is added to the theme first.
 - Features never import controls from `nsh/base` and never style controls: add a variant to `ui/` instead.
-- Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons.
+- Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons. Model providers' logos are
+  the one exception: `ui/ProviderLogo` (LobeHub SVGs in `ui/logos/`, brand colors kept, black ones tinted).
 - Stores keep their signals private and export readers and commands. Pages read the store; they do not reach into
   each other.
 - Per-item state of a `List` row lives in data keyed by id, never in a signal created in the row.

@@ -5,7 +5,7 @@ import { foldTurns, type ShownItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
 import { connectionState } from "../store/connection";
 import { Button, IconButton, PromptInput, Spinner } from "../ui";
-import { EffortPicker, ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
+import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
@@ -89,7 +89,6 @@ export function Conversation() {
             actions={
               <>
                 <ModelPicker />
-                <EffortPicker />
                 <View class="flex-1" />
                 <UsageButton />
                 <If
