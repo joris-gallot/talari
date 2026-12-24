@@ -62,14 +62,33 @@ export interface SessionMutationIdentity {
   expected_generation?: number;
 }
 
-/** A stored message row of a snapshot or a transcript page. */
+/**
+ * A stored message row of a snapshot or a transcript page. Gateways answer it in one of two shapes: projected for
+ * display (`text`, and `name` and `context` on tool rows), or as stored (`content`, `tool_name`, and the calls on the
+ * assistant row before), which recent gateways send in `session.resume`.
+ */
 export interface TranscriptRow {
   role: string;
   text?: string | null;
+  content?: unknown;
+  display_content?: string | null;
+  display_kind?: string | null;
   row_id?: string | number;
   name?: string | null;
+  tool_name?: string | null;
+  tool_call_id?: string | null;
+  tool_calls?: StoredToolCall[] | null;
   context?: string | null;
+  args?: Record<string, unknown> | null;
   reasoning?: string | null;
+  reasoning_content?: string | null;
+  display_reasoning?: string | null;
+}
+
+/** A call an assistant row made, as stored: `arguments` is JSON text. */
+export interface StoredToolCall {
+  id?: string;
+  function?: { name?: string; arguments?: string };
 }
 
 /** What `session.create` and `session.resume` answer. */

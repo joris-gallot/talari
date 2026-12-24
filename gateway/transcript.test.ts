@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import type { GatewayEvent } from "./protocol";
-import { applyEvent, type ChatItem, fromRows, withPendingPrompt } from "./transcript";
+import { applyEvent, type ChatItem, fromRows, toolPreview, withPendingPrompt } from "./transcript";
 
 const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => ({ type, session_id: "live", payload });
 const play = (items: ChatItem[], events: GatewayEvent[]) => events.reduce(applyEvent, items);
@@ -14,6 +14,36 @@ test("a stored transcript keeps user, assistant and tool rows in order", () => {
   ]);
   expect(items.map((item) => item.kind)).toEqual(["user", "tool", "assistant"]);
   expect(items[2]).toMatchObject({ text: "Two files.", reasoning: "Ran ls.", streaming: false });
+});
+
+test("a transcript sent as stored rows reads like a projected one", () => {
+  const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, function: { name, arguments: JSON.stringify(args) } });
+  const items = fromRows([
+    { role: "user", content: "Check the backup timer", row_id: 1 },
+    { role: "user", content: "[System: model switched]", row_id: 2 },
+    { role: "assistant", tool_calls: [call("c1", "terminal", { command: "systemctl  status\nbackup.timer" })], reasoning: "Look at the unit.", row_id: 3 },
+    { role: "tool", tool_call_id: "c1", tool_name: "terminal", content: "<untrusted_tool_result>...", row_id: 4 },
+    { role: "assistant", content: "", tool_calls: [call("c2", "browser_exec", { code: "# Open the status page\nnew_tab()" })], row_id: 5 },
+    { role: "tool", tool_call_id: "c2", tool_name: "browser_exec", content: "ok", row_id: 6 },
+    { role: "tool", tool_call_id: "lost", tool_name: "read_file", content: "ok", row_id: 7 },
+    { role: "assistant", content: [{ type: "text", text: "The key " }, { type: "text", text: "expired." }], row_id: 8 },
+    { role: "assistant", content: "scaffolding", display_kind: "hidden", row_id: 9 },
+  ]);
+  expect(items.map((item) => item.kind)).toEqual(["user", "assistant", "tool", "tool", "tool", "assistant"]);
+  expect(items[0]).toMatchObject({ text: "Check the backup timer" });
+  expect(items[1]).toMatchObject({ text: "", reasoning: "Look at the unit." });
+  expect(items[2]).toMatchObject({ name: "terminal", detail: "systemctl status backup.timer" });
+  expect(items[3]).toMatchObject({ name: "browser_exec", detail: "Open the status page" });
+  expect(items[4]).toMatchObject({ name: "read_file", detail: "" });
+  expect(items[5]).toMatchObject({ text: "The key expired." });
+});
+
+test("a tool row's preview follows Hermes: the step's comment, else the main argument on one line", () => {
+  expect(toolPreview("browser_exec", { code: "click_at_xy(200, 131)\ntime.sleep(2)" })).toBe("click_at_xy(200, 131) time.sleep(2)");
+  expect(toolPreview("web_extract", { urls: ["https://a.example", "https://b.example"] })).toBe("https://a.example");
+  expect(toolPreview("my_plugin", { query: "deploy key" })).toBe("deploy key");
+  expect(toolPreview("my_plugin", { other: 1 })).toBe("");
+  expect(toolPreview("terminal", { command: "x".repeat(100) })).toHaveLength(80);
 });
 
 test("the turn's start confirms the pending message instead of adding a second one", () => {

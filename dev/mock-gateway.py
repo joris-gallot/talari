@@ -31,20 +31,35 @@ for row in SESSIONS:
 REVISIONS = {row["id"]: 1 for row in SESSIONS}
 LOCK = threading.Lock()
 
+# Stored rows, as recent gateways send them in session.resume: `content`, and the calls on the assistant row
+# before their results (older gateways projected `text`, `name` and `context`; Talari reads both).
+def call(cid, name, args):
+    return {"id": cid, "call_id": cid, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+
+
 MESSAGES = [
-    {"role": "user", "text": "Why is the backup timer failing on the server?", "row_id": 1},
-    {"role": "tool", "name": "terminal", "context": "systemctl status backup.timer", "row_id": 2},
-    {"role": "tool", "name": "read_file", "context": "/var/log/backup.log", "row_id": 3},
+    {"role": "user", "content": "Why is the backup timer failing on the server?", "row_id": 1},
+    {"role": "user", "content": "[System: model switched to a faster one]", "row_id": 2},
+    {"role": "assistant", "content": None, "row_id": 3, "finish_reason": "tool_calls",
+     "reasoning": "Check the unit first, then its log.",
+     "tool_calls": [call("toolu_1", "terminal", {"command": "systemctl status backup.timer"})]},
+    {"role": "tool", "content": "<untrusted_tool_result>active (waiting)</untrusted_tool_result>",
+     "tool_call_id": "toolu_1", "tool_name": "terminal", "row_id": 4},
+    {"role": "assistant", "content": "", "row_id": 5, "finish_reason": "tool_calls",
+     "tool_calls": [call("toolu_2", "read_file", {"path": "/var/log/backup.log"})]},
+    {"role": "tool", "content": "<untrusted_tool_result>exit status 1</untrusted_tool_result>",
+     "tool_call_id": "toolu_2", "tool_name": "read_file", "row_id": 6},
     {
         "role": "assistant",
-        "row_id": 4,
+        "row_id": 7,
+        "finish_reason": "stop",
         "reasoning": "The unit ran but exited 1. The log shows the S3 credentials expired yesterday.",
-        "text": "The timer fires, but the job **exits with status 1**: the storage credentials expired yesterday.\n\n"
+        "content": "The timer fires, but the job **exits with status 1**: the storage credentials expired yesterday.\n\n"
         "1. Rotate the key in the bucket's console.\n2. Update `/etc/backup/env`.\n3. Run it once by hand:\n\n"
         "```sh\nsudo systemctl start backup.service\njournalctl -u backup.service -n 20\n```\n\n"
         "Want me to update the env file for you?",
     },
-    {"role": "user", "text": "Yes, but show me the command first.", "row_id": 5},
+    {"role": "user", "content": "Yes, but show me the command first.", "row_id": 8},
 ]
 
 
