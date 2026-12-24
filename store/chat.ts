@@ -1,8 +1,9 @@
 // The open conversation: its items, its running turn, and the commands on it.
-import { batch, signal } from "nsh";
+import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
 import type { AdmissionStatus, ApprovalChoice, GatewayEvent, SessionSnapshot } from "../gateway/protocol";
 import { applyEvent, type ChatItem, fromRows, withPendingPrompt } from "../gateway/transcript";
 import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
+import { duration } from "../ui/motion";
 import { addSession, onSessionLeaving, onSessionRenamed } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
@@ -77,7 +78,7 @@ export async function sendMessage(text: string): Promise<boolean> {
   const client = gateway();
   if (!prompt || !client || running()) return false;
   batch(() => {
-    items.update((list) => withPendingPrompt(list, `pending:${pendingIds++}`, prompt));
+    items.update((list) => withPendingPrompt(list, `pending:${pendingIds++}`, prompt, Date.now() / 1000));
     running.set(true);
     sendError.set(null);
   });
@@ -147,8 +148,10 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
 function onEvent(event: GatewayEvent) {
   if (!event.session_id || event.session_id !== liveId()) return;
   if (typeof event.execution_generation === "number") generation = Math.max(generation, event.execution_generation);
+  // The turn's steps fold under its "Worked for" line as it ends.
+  if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
   batch(() => {
-    items.update((list) => applyEvent(list, event));
+    items.update((list) => applyEvent(list, event, Date.now() / 1000));
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && typeof event.payload?.title === "string") title.set(event.payload.title);

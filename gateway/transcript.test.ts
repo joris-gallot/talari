@@ -1,9 +1,9 @@
 import { expect, test } from "nsh/test";
 import type { GatewayEvent } from "./protocol";
-import { applyEvent, type ChatItem, fromRows, toolPreview, withPendingPrompt } from "./transcript";
+import { applyEvent, type ChatItem, foldTurns, fromRows, type ShownItem, toolPreview, withPendingPrompt, workDuration } from "./transcript";
 
 const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => ({ type, session_id: "live", payload });
-const play = (items: ChatItem[], events: GatewayEvent[]) => events.reduce(applyEvent, items);
+const play = (items: ChatItem[], events: GatewayEvent[]) => events.reduce((list, e) => applyEvent(list, e), items);
 
 test("a stored transcript keeps user, assistant and tool rows in order", () => {
   const items = fromRows([
@@ -114,4 +114,68 @@ test("events change nothing they do not concern, and unchanged items are reused"
   expect(applyEvent(items, event("status.update", { text: "x" }))).toBe(items);
   const next = applyEvent(items, event("message.delta", { text: "A" }));
   expect(next[0]).toBe(items[0]);
+});
+
+const user = (id: string, at: number): ChatItem => ({ id, kind: "user", text: id, pending: false, at });
+const reply = (id: string, text: string, at: number, reasoning = ""): ChatItem => ({
+  id,
+  kind: "assistant",
+  text,
+  reasoning,
+  streaming: false,
+  status: "complete",
+  at,
+});
+const tool = (id: string, at: number): ChatItem => ({ id, kind: "tool", toolId: id, name: "terminal", detail: "", state: "done", durationS: null, at });
+const kinds = (shown: ShownItem[]) => shown.map((item) => `${item.kind}:${item.id}`);
+
+test("a finished turn with tools folds its steps and notes under one line above the answer", () => {
+  const items = [
+    user("u1", 1000),
+    reply("r1", "", 1004, "Plan it."),
+    tool("t1", 1010),
+    reply("r2", "Trying the form.", 1020),
+    tool("t2", 1100),
+    { id: "a1", kind: "approval", promptId: "a1", command: "x", description: "", choices: ["once"], settled: true } as ChatItem,
+    reply("r3", "Done.", 1165, "Sum it up."),
+    user("u2", 2000),
+    reply("r4", "Hi.", 2003),
+  ];
+  const closed = foldTurns(items, false, () => false);
+  expect(kinds(closed)).toEqual(["user:u1", "work:work:u1", "approval:a1", "assistant:r3", "user:u2", "assistant:r4"]);
+  expect(closed[1]).toMatchObject({ durationS: 165, open: false });
+  expect(closed[3]).toMatchObject({ text: "Done.", reasoning: "" });
+  expect(workDuration(165)).toBe("2m 45s");
+
+  const open = foldTurns(items, false, (id) => id === "work:u1");
+  expect(kinds(open).slice(0, 8)).toEqual(["user:u1", "work:work:u1", "assistant:r1", "tool:t1", "assistant:r2", "tool:t2", "approval:a1", "assistant:r3"]);
+  expect(open[7]).toMatchObject({ reasoning: "Sum it up." });
+});
+
+test("the running turn shows every step, and a turn without tools never folds", () => {
+  const items = [user("u1", 0), tool("t1", 5), reply("r1", "Done.", 9), user("u2", 10), tool("t2", 12)];
+  expect(kinds(foldTurns(items, true, () => false))).toEqual(["user:u1", "work:work:u1", "assistant:r1", "user:u2", "tool:t2"]);
+  expect(kinds(foldTurns([user("u1", 0), reply("r1", "", 1, "Hm."), reply("r2", "Hi.", 2)], false, () => false))).toEqual([
+    "user:u1",
+    "assistant:r1",
+    "assistant:r2",
+  ]);
+});
+
+test("a turn without times folds with no length, and one without an answer folds whole", () => {
+  const shown = foldTurns([{ id: "u1", kind: "user", text: "Go", pending: false }, tool("t1", 0)], false, () => false);
+  expect(kinds(shown)).toEqual(["user:u1", "work:work:u1"]);
+  expect(shown[1]).toMatchObject({ durationS: null });
+  expect([workDuration(42), workDuration(120), workDuration(3900), workDuration(7200)]).toEqual(["42s", "2m", "1h 5m", "2h"]);
+});
+
+test("live events stamp the time they happened at", () => {
+  const items = [
+    event("message.start", { turn_id: "t1", user_text: "Go" }),
+    event("tool.start", { tool_id: "c1", name: "terminal" }),
+    event("tool.complete", { tool_id: "c1" }),
+    event("message.delta", { turn_id: "t1", text: "Done" }),
+    event("message.complete", { turn_id: "t1" }),
+  ].reduce((list: ChatItem[], e, i) => applyEvent(list, e, 100 + i), []);
+  expect(items.map((item) => ("at" in item ? item.at : null))).toEqual([100, 102, 104]);
 });

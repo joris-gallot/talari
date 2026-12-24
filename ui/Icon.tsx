@@ -6,6 +6,7 @@ import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import brain from "./icons/brain.svg";
 import check from "./icons/check.svg";
+import clock from "./icons/clock.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
@@ -29,6 +30,7 @@ const icons = {
   "arrow-up": arrowUp,
   "brain": brain,
   "check": check,
+  "clock": clock,
   "chevron-right": chevronRight,
   "circle-alert": circleAlert,
   "copy": copy,

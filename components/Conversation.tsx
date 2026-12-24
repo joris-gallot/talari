@@ -1,11 +1,11 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
 import { computed, effect, List, signal, Text, View } from "nsh";
-import type { ChatItem } from "../gateway/transcript";
+import { foldTurns, type ShownItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
 import { connectionState } from "../store/connection";
 import { Button, IconButton, PromptInput, Spinner } from "../ui";
-import { ApprovalRow, AssistantRow, NoticeRow, ToolRow, UserRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
   const draft = signal("");
@@ -14,6 +14,7 @@ export function Conversation() {
   let composer: InputRef | undefined;
   let dragging = false;
 
+  const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
   const canSend = () => online() && !!draft().trim() && !turnRunning();
 
@@ -44,7 +45,7 @@ export function Conversation() {
             <If when={chatItems().length} else={<EmptyConversation />}>
               <List
                 ref={list}
-                each={chatItems()}
+                each={shown()}
                 keyExtractor={(item) => item.id}
                 estimatedItemSize={96}
                 alignment="bottom"
@@ -103,9 +104,9 @@ export function Conversation() {
 }
 
 /** Picks the row of an item's kind; a reused cell builds a new row only when the kind changes. */
-function ChatRow(props: { item: () => ChatItem }) {
+function ChatRow(props: { item: () => ShownItem }) {
   const kind = computed(() => props.item().kind);
-  type Of<K extends ChatItem["kind"]> = () => Extract<ChatItem, { kind: K }>;
+  type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
   return (
     <View class="w-full max-w-(--column-width) self-center">
       {kind() === "user" ? (
@@ -116,6 +117,8 @@ function ChatRow(props: { item: () => ChatItem }) {
         <ToolRow item={props.item as Of<"tool">} />
       ) : kind() === "approval" ? (
         <ApprovalRow item={props.item as Of<"approval">} />
+      ) : kind() === "work" ? (
+        <WorkRow item={props.item as Of<"work">} />
       ) : (
         <NoticeRow item={props.item as Of<"notice">} />
       )}

@@ -2,8 +2,9 @@
 // Pure functions: every change returns a new array, with unchanged items reused.
 import type { ApprovalChoice, GatewayEvent, TranscriptRow } from "./protocol";
 
+// `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
-  | { id: string; kind: "user"; text: string; pending: boolean }
+  | { id: string; kind: "user"; text: string; pending: boolean; at?: number }
   | {
       id: string;
       kind: "assistant";
@@ -11,6 +12,7 @@ export type ChatItem =
       reasoning: string;
       streaming: boolean;
       status: "complete" | "error" | "interrupted" | null;
+      at?: number;
     }
   | {
       id: string;
@@ -20,6 +22,7 @@ export type ChatItem =
       detail: string;
       state: "running" | "done";
       durationS: number | null;
+      at?: number;
     }
   | {
       id: string;
@@ -42,24 +45,25 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
   const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
   rows.forEach((row, index) => {
     const id = `row:${row.row_id ?? index}`;
+    const at = typeof row.timestamp === "number" ? row.timestamp : undefined;
     if (row.role === "assistant") rememberCalls(row.tool_calls, calls);
     if (row.display_kind === "hidden") return;
     const body = rowText(row);
     switch (row.role) {
       case "user":
         // Gateway notices persist as `[System: …]` user rows; Hermes never shows them as the user's.
-        if (body && !body.trimStart().startsWith("[System:")) items.push({ id, kind: "user", text: body, pending: false });
+        if (body && !body.trimStart().startsWith("[System:")) items.push({ id, kind: "user", text: body, pending: false, at });
         break;
       case "assistant": {
         const reasoning = text(row.display_reasoning ?? row.reasoning ?? row.reasoning_content);
-        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete" });
+        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at });
         break;
       }
       case "tool": {
         const call = row.tool_call_id ? calls.get(row.tool_call_id) : undefined;
         const name = text(row.name) || call?.name || text(row.tool_name) || "tool";
         const detail = text(row.context) || toolPreview(name, row.args ?? call?.args ?? {});
-        items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null });
+        items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null, at });
         break;
       }
       default:
@@ -142,8 +146,8 @@ function clip(value: string): string {
 }
 
 /** The user's message, shown before the gateway confirms it. */
-export function withPendingPrompt(items: readonly ChatItem[], id: string, prompt: string): ChatItem[] {
-  return [...items, { id, kind: "user", text: prompt, pending: true }];
+export function withPendingPrompt(items: readonly ChatItem[], id: string, prompt: string, at?: number): ChatItem[] {
+  return [...items, { id, kind: "user", text: prompt, pending: true, at }];
 }
 
 function lastStreaming(items: readonly ChatItem[]): number {
@@ -159,16 +163,16 @@ function replaceAt(items: readonly ChatItem[], index: number, item: ChatItem): C
 }
 
 /** Closes the reply being written, dropping it when nothing was written. */
-function closeStreaming(items: readonly ChatItem[], status: "complete" | "error" | "interrupted"): ChatItem[] {
+function closeStreaming(items: readonly ChatItem[], status: "complete" | "error" | "interrupted", at?: number): ChatItem[] {
   const index = lastStreaming(items);
   if (index < 0) return items as ChatItem[];
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
   if (!item.text && !item.reasoning) return items.filter((_, i) => i !== index);
-  return replaceAt(items, index, { ...item, streaming: false, status });
+  return replaceAt(items, index, { ...item, streaming: false, status, at: at ?? item.at });
 }
 
 /** Appends to the reply being written, opening one when the last item is something else. */
-function appendToReply(items: readonly ChatItem[], seed: string, field: "text" | "reasoning", chunk: string): ChatItem[] {
+function appendToReply(items: readonly ChatItem[], seed: string, field: "text" | "reasoning", chunk: string, at?: number): ChatItem[] {
   const index = lastStreaming(items);
   if (index < 0) {
     return [
@@ -180,17 +184,18 @@ function appendToReply(items: readonly ChatItem[], seed: string, field: "text" |
         reasoning: field === "reasoning" ? chunk : "",
         streaming: true,
         status: null,
+        at,
       },
     ];
   }
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
-  return replaceAt(items, index, { ...item, [field]: item[field] + chunk });
+  return replaceAt(items, index, { ...item, [field]: item[field] + chunk, at: at ?? item.at });
 }
 
 const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
 
-/** The conversation after one event of its session. */
-export function applyEvent(items: readonly ChatItem[], event: GatewayEvent): ChatItem[] {
+/** The conversation after one event of its session, which happened `at` (Unix seconds). */
+export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
   const p = event.payload ?? {};
   const turn = text(p.turn_id) || "turn";
   switch (event.type) {
@@ -198,23 +203,23 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent): Cha
       const userText = text(p.user_text);
       const pending = items.findIndex((item) => item.kind === "user" && item.pending && item.text === userText);
       if (pending >= 0) return replaceAt(items, pending, { ...(items[pending] as Extract<ChatItem, { kind: "user" }>), pending: false });
-      return userText ? [...items, { id: `user:${turn}`, kind: "user", text: userText, pending: false }] : (items as ChatItem[]);
+      return userText ? [...items, { id: `user:${turn}`, kind: "user", text: userText, pending: false, at }] : (items as ChatItem[]);
     }
     case "message.delta": {
       const chunk = text(p.text);
-      return chunk ? appendToReply(items, `reply:${turn}`, "text", chunk) : (items as ChatItem[]);
+      return chunk ? appendToReply(items, `reply:${turn}`, "text", chunk, at) : (items as ChatItem[]);
     }
     case "reasoning.delta":
     case "thinking.delta": {
       const chunk = text(p.text);
-      return chunk ? appendToReply(items, `reply:${turn}`, "reasoning", chunk) : (items as ChatItem[]);
+      return chunk ? appendToReply(items, `reply:${turn}`, "reasoning", chunk, at) : (items as ChatItem[]);
     }
     case "tool.start": {
       const toolId = text(p.tool_id) || `tool:${items.length}`;
       const detail = text(p.preview) || text(p.context);
       return [
-        ...closeStreaming(items, "complete"),
-        { id: `tool:${toolId}`, kind: "tool", toolId, name: text(p.name) || "tool", detail, state: "running", durationS: null },
+        ...closeStreaming(items, "complete", at),
+        { id: `tool:${toolId}`, kind: "tool", toolId, name: text(p.name) || "tool", detail, state: "running", durationS: null, at },
       ];
     }
     case "tool.complete": {
@@ -227,6 +232,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent): Cha
         state: "done",
         detail: text(p.summary) || item.detail,
         durationS: typeof p.duration_s === "number" ? p.duration_s : null,
+        at: at ?? item.at,
       });
     }
     case "approval.request": {
@@ -256,8 +262,8 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent): Cha
       const status = p.status === "error" || p.status === "interrupted" ? p.status : "complete";
       const wrote = lastStreaming(items) >= 0;
       // Providers that do not stream send the whole reply here only.
-      let next = !wrote && text(p.text) ? appendToReply(items, `reply:${turn}`, "text", text(p.text)) : (items as ChatItem[]);
-      next = closeStreaming(next, status);
+      let next = !wrote && text(p.text) ? appendToReply(items, `reply:${turn}`, "text", text(p.text), at) : (items as ChatItem[]);
+      next = closeStreaming(next, status, at);
       const error = text(p.error);
       return status === "error" && error ? [...next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: error }] : next;
     }
@@ -268,4 +274,72 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent): Cha
     default:
       return items as ChatItem[];
   }
+}
+
+/** The line a finished turn's work folds under: how long the turn took, and whether the reader opened it. */
+export interface WorkItem {
+  id: string;
+  kind: "work";
+  durationS: number | null;
+  open: boolean;
+}
+
+/** A row of the conversation as shown: an item, or a turn's "Worked for" line. */
+export type ShownItem = ChatItem | WorkItem;
+
+/**
+ * The conversation as shown, folded as the Hermes desktop folds it (`turn-work-fold.tsx`): once a turn that called
+ * tools has ended, its thoughts, calls and the words between them fold under one line above the answer, the turn's
+ * last text. Approvals and errors never fold. The running turn shows every step. `opened` tells which lines the reader
+ * opened, by the line's id.
+ */
+export function foldTurns(items: readonly ChatItem[], running: boolean, opened: (id: string) => boolean): ShownItem[] {
+  const out: ShownItem[] = [];
+  let start = items.findIndex((item) => item.kind === "user");
+  out.push(...items.slice(0, start < 0 ? items.length : start));
+  while (start >= 0) {
+    const next = items.findIndex((item, i) => i > start && item.kind === "user");
+    const end = next < 0 ? items.length : next;
+    const user = items[start] as Extract<ChatItem, { kind: "user" }>;
+    const turn = items.slice(start + 1, end);
+    const live = running && next < 0;
+    out.push(user);
+    if (live || !turn.some((item) => item.kind === "tool")) out.push(...turn);
+    else out.push(...foldTurn(user, turn, opened));
+    start = next;
+  }
+  return out;
+}
+
+function foldTurn(user: Extract<ChatItem, { kind: "user" }>, turn: readonly ChatItem[], opened: (id: string) => boolean): ShownItem[] {
+  const answer = turn.findLastIndex((item) => item.kind === "assistant" && !!item.text);
+  const id = `work:${user.id}`;
+  const open = opened(id);
+  const last = Math.max(...turn.map((item) => ("at" in item && item.at) || 0));
+  const durationS = user.at && last >= user.at ? last - user.at : null;
+  const out: ShownItem[] = [{ id, kind: "work", durationS, open }];
+  turn.forEach((item, index) => {
+    const isWork = item.kind === "tool" || (item.kind === "assistant" && index !== answer);
+    if (isWork) {
+      if (open) out.push(item);
+    } else if (index === answer && !open && item.kind === "assistant" && item.reasoning) {
+      // The answer's own thinking is work too: it shows with the steps.
+      out.push({ ...item, reasoning: "" });
+    } else {
+      out.push(item);
+    }
+  });
+  return out;
+}
+
+/** A turn's length as the Hermes desktop writes it: `45s`, `2m 45s`, `1h 5m`. */
+export function workDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  if (total < 60) return `${total}s`;
+  if (total < 3600) {
+    const s = total % 60;
+    return s ? `${Math.floor(total / 60)}m ${s}s` : `${Math.floor(total / 60)}m`;
+  }
+  const m = Math.floor((total % 3600) / 60);
+  return m ? `${Math.floor(total / 3600)}h ${m}m` : `${Math.floor(total / 3600)}h`;
 }

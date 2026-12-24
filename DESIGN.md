@@ -52,13 +52,18 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), searching, no results,
-empty conversation, history loading, streaming, tool running, approval waiting, turn failed, an action on a
+empty conversation, history loading, streaming, tool running, approval waiting, a finished turn's work folded or open,
+turn failed, an action on a
 conversation failed, offline and reconnecting.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
 dialog; Delete asks first in the system's alert, Archive does not: archived conversations stay one click away in the
 Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive.
+
+While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
+the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
+answer, approvals and errors stay in view. The time runs from the user's message to the turn's last row.
 
 | Change | Motion |
 |---|---|
@@ -83,6 +88,8 @@ Archived section under the dated groups (closed by default, with their count), w
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
 | Reasoning streaming | "Thinking" label pulses while it grows; collapsed by default |
 | Tool call running then done | Spinner icon, then a check or an alert icon, color `instant` |
+| Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
+| "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
 | Send and stop swap | The send button becomes the stop button in place, color `fast` |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |

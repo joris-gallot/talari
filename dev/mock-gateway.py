@@ -38,28 +38,29 @@ def call(cid, name, args):
 
 
 MESSAGES = [
-    {"role": "user", "content": "Why is the backup timer failing on the server?", "row_id": 1},
-    {"role": "user", "content": "[System: model switched to a faster one]", "row_id": 2},
-    {"role": "assistant", "content": None, "row_id": 3, "finish_reason": "tool_calls",
+    {"role": "user", "content": "Why is the backup timer failing on the server?", "row_id": 1, "timestamp": NOW - 10800},
+    {"role": "user", "content": "[System: model switched to a faster one]", "row_id": 2, "timestamp": NOW - 10799},
+    {"role": "assistant", "content": None, "row_id": 3, "finish_reason": "tool_calls", "timestamp": NOW - 10795,
      "reasoning": "Check the unit first, then its log.",
      "tool_calls": [call("toolu_1", "terminal", {"command": "systemctl status backup.timer"})]},
     {"role": "tool", "content": "<untrusted_tool_result>active (waiting)</untrusted_tool_result>",
-     "tool_call_id": "toolu_1", "tool_name": "terminal", "row_id": 4},
-    {"role": "assistant", "content": "", "row_id": 5, "finish_reason": "tool_calls",
+     "tool_call_id": "toolu_1", "tool_name": "terminal", "row_id": 4, "timestamp": NOW - 10760},
+    {"role": "assistant", "content": "", "row_id": 5, "finish_reason": "tool_calls", "timestamp": NOW - 10740,
      "tool_calls": [call("toolu_2", "read_file", {"path": "/var/log/backup.log"})]},
     {"role": "tool", "content": "<untrusted_tool_result>exit status 1</untrusted_tool_result>",
-     "tool_call_id": "toolu_2", "tool_name": "read_file", "row_id": 6},
+     "tool_call_id": "toolu_2", "tool_name": "read_file", "row_id": 6, "timestamp": NOW - 10700},
     {
         "role": "assistant",
         "row_id": 7,
         "finish_reason": "stop",
+        "timestamp": NOW - 10635,
         "reasoning": "The unit ran but exited 1. The log shows the S3 credentials expired yesterday.",
         "content": "The timer fires, but the job **exits with status 1**: the storage credentials expired yesterday.\n\n"
         "1. Rotate the key in the bucket's console.\n2. Update `/etc/backup/env`.\n3. Run it once by hand:\n\n"
         "```sh\nsudo systemctl start backup.service\njournalctl -u backup.service -n 20\n```\n\n"
         "Want me to update the env file for you?",
     },
-    {"role": "user", "content": "Yes, but show me the command first.", "row_id": 8},
+    {"role": "user", "content": "Yes, but show me the command first.", "row_id": 8, "timestamp": NOW - 10500},
 ]
 
 
@@ -108,6 +109,18 @@ def turn(conn, text):
         time.sleep(0.1)
     event(conn, "approval.request", {"prompt_id": "a1", "command": "sudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env",
                                      "description": "Edits a system file with sudo.", "choices": ["once", "session", "deny"]})
+
+
+def finish(conn, choice):
+    """The turn after its approval: the edit runs (or not), then the turn ends."""
+    event(conn, "approval.settled", {"prompt_id": "a1"})
+    if choice != "deny":
+        event(conn, "tool.start", {"tool_id": "c10", "name": "terminal", "preview": "sudo sed -i ... /etc/backup/env"})
+        time.sleep(0.4)
+        event(conn, "tool.complete", {"tool_id": "c10", "name": "terminal", "summary": "1 line changed", "duration_s": 0.4})
+    event(conn, "message.delta", {"turn_id": "t9", "text": "Done: the new key is in place." if choice != "deny" else "Left it as is."})
+    time.sleep(0.2)
+    event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
 
 
 def reply(conn, status, payload):
@@ -215,6 +228,8 @@ def handle(conn):
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1}
         elif method == "session.close":
             result = {"closed": True}
+        elif method == "approval.respond":
+            threading.Thread(target=finish, args=(conn, params.get("choice")), daemon=True).start()
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
             threading.Thread(target=turn, args=(conn, params["text"]), daemon=True).start()

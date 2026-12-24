@@ -1,17 +1,40 @@
 // One row of the conversation per item kind. Rows are List cells: they read the item where it is used and keep
 // per-item state in data keyed by id, never in a signal of their own.
-import { signal, Text, View } from "nsh";
+import { LayoutAnimation, reduceMotion, signal, Text, View } from "nsh";
 import type { ApprovalChoice } from "../gateway/protocol";
-import type { ChatItem } from "../gateway/transcript";
+import { type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval } from "../store/chat";
-import { Button, Disclosure, Icon, Markdown, Spinner } from "../ui";
+import { Button, Disclosure, DisclosureToggle, duration, Icon, Markdown, Spinner } from "../ui";
 
-type Of<K extends ChatItem["kind"]> = () => Extract<ChatItem, { kind: K }>;
+type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
-// Which disclosures the user opened, by item id: a cell shows other items as it is reused.
+// Which disclosures and "Worked for" lines the user opened, by item id: a cell shows other items as it is reused.
 const opened = signal<Record<string, boolean>>({});
-const isOpen = (id: string) => !!opened()[id];
+/** Whether the reader opened the disclosure or the "Worked for" line with this id (tracked where it is read). */
+export const isOpen = (id: string) => !!opened()[id];
 const setOpen = (id: string, open: boolean) => opened.update((all) => ({ ...all, [id]: open }));
+
+/** A finished turn's folded work: how long it took; opening it brings the steps back below it. */
+export function WorkRow(props: { item: Of<"work"> }) {
+  const label = () => {
+    const seconds = props.item().durationS;
+    return seconds === null ? "Worked" : `Worked for ${workDuration(seconds)}`;
+  };
+  return (
+    <View class="py-2">
+      <DisclosureToggle
+        label={label()}
+        icon="clock"
+        open={props.item().open}
+        testID={props.item().id}
+        onToggle={() => {
+          if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+          setOpen(props.item().id, !props.item().open);
+        }}
+      />
+    </View>
+  );
+}
 
 export function UserRow(props: { item: Of<"user"> }) {
   return (

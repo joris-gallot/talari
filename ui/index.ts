@@ -1,7 +1,7 @@
 // The app's styled layer over nsh/base: features import controls from here only.
 export { Button, type ButtonSize, type ButtonVariant, IconButton, TooltipLabel } from "./Button";
 export { Dialog } from "./Dialog";
-export { Disclosure } from "./Disclosure";
+export { Disclosure, DisclosureToggle } from "./Disclosure";
 export { Field } from "./Field";
 export { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
 export { ListItem, ListSection } from "./ListItem";

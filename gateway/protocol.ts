@@ -74,6 +74,8 @@ export interface TranscriptRow {
   display_content?: string | null;
   display_kind?: string | null;
   row_id?: string | number;
+  /** When the row was stored, in Unix seconds. */
+  timestamp?: number | null;
   name?: string | null;
   tool_name?: string | null;
   tool_call_id?: string | null;
