@@ -20,3 +20,76 @@ test("an unreachable gateway is explained under the address, and the token is ke
   await app.waitFor("Could not reach the gateway. Check the address and your tunnel or network.");
   expect(app.value("label:Session token")).toBe("secret-token");
 });
+
+// The system's credential store, kept in the test: never the machine's own.
+function keychain(saved: Record<string, string> = {}) {
+  const calls: string[][] = [];
+  const key = (service: string, account: string) => `${service} ${account}`;
+  return {
+    saved,
+    calls,
+    modules: {
+      "talari-native": {
+        "Secrets.get": (service: string, account: string) => {
+          calls.push(["get", service, account]);
+          return saved[key(service, account)] ?? null;
+        },
+        "Secrets.set": (service: string, account: string, secret: string) => {
+          calls.push(["set", service, account]);
+          saved[key(service, account)] = secret;
+        },
+        "Secrets.remove": (service: string, account: string) => {
+          calls.push(["remove", service, account]);
+          delete saved[key(service, account)];
+        },
+      },
+    },
+  };
+}
+
+const origin = "http://127.0.0.1:9120";
+
+test("a token an earlier version saved in the app's storage moves to the keychain", async () => {
+  const store = keychain();
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin, token: "old-token" }) },
+    modules: store.modules,
+  });
+  await app.waitUntil(() => !app.storage()["talari.connection"]?.includes("token"));
+  expect(JSON.parse(app.storage()["talari.connection"]!)).toEqual({ origin });
+  expect(Object.entries(store.saved)).toEqual([[`dev.jorisgallot.talari.dev ${origin}`, "old-token"]]);
+  // It still connects with it: the workspace shows, reconnecting to the unreachable gateway.
+  await app.waitFor("Reconnecting");
+});
+
+test("the token comes back from the keychain at start, under the saved gateway", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  expect(store.calls).toEqual([["get", "dev.jorisgallot.talari.dev", origin]]);
+});
+
+test("a gateway whose token is gone from the keychain is asked for again", async () => {
+  const store = keychain();
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Connect to Hermes");
+});
+
+test("disconnecting forgets the token in the keychain and the address", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.press("role:button[Disconnect]");
+  await app.waitFor("Connect to Hermes");
+  expect(store.saved).toEqual({});
+  expect(app.storage()["talari.connection"]).toBe(undefined);
+});

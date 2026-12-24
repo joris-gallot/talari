@@ -29,12 +29,14 @@ need two things:
   rather than exposing it (`ssh -N -L 19120:127.0.0.1:9120 you@server`), then use `http://127.0.0.1:19120`.
 - **The session token.** On the server: `cat ~/.hermes/webapp/session-token`.
 
-The token is kept in the app's local storage on your machine. Rotating it on the server (`hermes webapp --sign-out`)
-disconnects Talari until you paste the new one.
+The token is kept in your system's credential store (the macOS Keychain, the Windows Credential Manager, the Secret
+Service on Linux), never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you
+paste the new one.
 
 ## Develop
 
-You need the [`nsh` CLI](https://nsh.dev), 0.11 or later. No Node or Rust toolchain is needed.
+You need the [`nsh` CLI](https://nsh.dev), 0.11 or later, and a [Rust toolchain](https://rustup.rs) for the app's
+native module in `ext/`. No Node is needed.
 
 ```sh
 nsh run            # the app, with hot reload

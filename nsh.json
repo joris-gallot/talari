@@ -39,5 +39,10 @@
         "http"
       ]
     }
+  },
+  "dependencies": {
+    "talari-native": {
+      "path": "ext/talari-native"
+    }
   }
 }

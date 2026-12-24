@@ -3,7 +3,7 @@ import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { RpcError } from "../gateway/client";
 import { parseAddress } from "../gateway/protocol";
-import { connectWith } from "../store/connection";
+import { connectWith, TokenNotSaved } from "../store/connection";
 import { Button, Field, WindowBar } from "../ui";
 
 const addressErrors = {
@@ -14,6 +14,8 @@ const addressErrors = {
 
 /** What a failed connection means for the person typing. */
 function connectError(error: unknown): { field: "address" | "token"; message: string } {
+  if (error instanceof TokenNotSaved)
+    return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
   const code = error instanceof RpcError ? error.code : null;
   switch (code) {
     case "unauthorized":

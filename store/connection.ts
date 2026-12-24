@@ -1,5 +1,6 @@
 // The gateway connection: its saved settings, its state, and reconnecting after a loss.
-import { signal, Storage } from "nsh";
+import { appInfo, signal, Storage } from "nsh";
+import { Secrets } from "talari-native";
 import { type CloseCause, GatewayClient, RpcError } from "../gateway/client";
 import type { GatewayEvent } from "../gateway/protocol";
 
@@ -16,8 +17,12 @@ export type ConnectionState =
   | { kind: "ready" }
   | { kind: "offline"; cause: CloseCause; retryAt: number | null };
 
-// The token is kept in the app's storage, readable by anyone with access to this user account's files.
+/** The gateway took the token, but the system's credential store would not keep it. */
+export class TokenNotSaved extends Error {}
+
+// The origin is kept in the app's storage; the token in the system's credential store, under the origin.
 const storageKey = "talari.connection";
+const secretService = () => appInfo().id ?? "talari";
 const backoffMs = [1_000, 2_000, 5_000, 10_000, 30_000];
 
 const settings = signal<ConnectionSettings | null>(null);
@@ -53,21 +58,44 @@ export function onGatewayReady(listener: () => void): () => void {
 /** Reads the saved settings and connects when there are some. */
 export async function restoreConnection() {
   const saved = await Storage.getItem(storageKey).catch(() => null);
-  const parsed = saved ? (JSON.parse(saved) as ConnectionSettings) : null;
-  if (!parsed?.origin || !parsed.token) {
+  // Versions before the credential store saved the token here too: it moves there now.
+  const parsed = saved ? (JSON.parse(saved) as { origin?: string; token?: string }) : null;
+  const origin = parsed?.origin;
+  let token = parsed?.token ?? null;
+  if (origin && token) await moveToken(origin, token);
+  else if (origin) token = await Secrets.get(secretService(), origin).catch(() => null);
+  if (!origin || !token) {
     state.set({ kind: "setup" });
     return;
   }
-  settings.set(parsed);
-  void open(parsed, 0);
+  const next = { origin, token };
+  settings.set(next);
+  void open(next, 0);
 }
 
 /** Connects with new settings, and saves them once the gateway accepted them. */
 export async function connectWith(next: ConnectionSettings): Promise<void> {
   const client = await attempt(next, 0);
-  await Storage.setItem(storageKey, JSON.stringify(next));
+  try {
+    await Secrets.set(secretService(), next.origin, next.token);
+  } catch (error) {
+    generation++;
+    void client.close();
+    state.set({ kind: "setup" });
+    throw new TokenNotSaved(String(error instanceof Error ? error.message : error));
+  }
+  await Storage.setItem(storageKey, JSON.stringify({ origin: next.origin }));
   settings.set(next);
   adopt(client, next);
+}
+
+async function moveToken(origin: string, token: string) {
+  try {
+    await Secrets.set(secretService(), origin, token);
+    await Storage.setItem(storageKey, JSON.stringify({ origin }));
+  } catch {
+    // The store did not answer: the token stays where it was until the next start.
+  }
 }
 
 /** Forgets the settings and goes back to the connect page. */
@@ -77,6 +105,8 @@ export async function disconnect() {
   const client = current();
   current.set(null);
   await client?.close();
+  const origin = settings()?.origin;
+  if (origin) await Secrets.remove(secretService(), origin).catch(() => {});
   await Storage.removeItem(storageKey).catch(() => {});
   settings.set(null);
   state.set({ kind: "setup" });

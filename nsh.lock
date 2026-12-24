@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "talari-native",
+      "version": "0.1.0",
+      "path": "ext/talari-native",
+      "module": "talari-native"
+    }
+  ]
+}

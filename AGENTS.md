@@ -19,6 +19,7 @@ store/           connection (settings, reconnect), sessions (sidebar list), chat
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
+ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 ```
 
@@ -38,6 +39,8 @@ dev/             mock-gateway.py, a fake gateway for UI work
   `execution_generation`.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
+- The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and
+  the gateway's origin; the app's storage keeps the origin.
 - The `id` in `nsh.json` is the development one (`dev.jorisgallot.talari.dev`), so `nsh run` keeps its data apart from
   the installed app's. A release is packaged with `--id dev.jorisgallot.talari`.
 
@@ -49,4 +52,5 @@ nsh check && nsh build && nsh test
 
 `nsh build` warnings are findings. For anything visible, also look at it: `nsh test <file> --target macos` with
 `app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
-holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark.
+holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark. That token moves to the dev app's
+real keychain on the first run, under the mock's origin only; headless tests stub `talari-native` (`modules`) instead.
