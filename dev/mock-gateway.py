@@ -1,4 +1,4 @@
-"""A fake Hermes gateway for UI work (stdlib only): the handshake, a session list, a resume and one streamed turn.
+"""A fake Hermes gateway for UI work (stdlib only): the session list route, the handshake, a resume and one streamed turn.
 
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
@@ -9,11 +9,11 @@ GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 NOW = time.time()
 
 SESSIONS = [
-    {"session_id": "s1", "title": "Release checklist for the web app", "last_active_at": NOW - 600},
-    {"session_id": "s2", "title": "Why is the backup timer failing?", "last_active_at": NOW - 3600 * 3},
-    {"session_id": "s3", "title": "Summarize the open issues", "last_active_at": NOW - 86400 - 3600},
-    {"session_id": "s4", "title": "Draft a Renovate config", "last_active_at": NOW - 86400 * 4},
-    {"session_id": "s5", "title": "Postgres vacuum settings", "last_active_at": NOW - 86400 * 20},
+    {"id": "s1", "title": "Release checklist for the web app", "last_active": NOW - 600, "message_count": 6},
+    {"id": "s2", "title": "Why is the backup timer failing?", "last_active": NOW - 3600 * 3, "message_count": 6},
+    {"id": "s3", "title": "Summarize the open issues", "last_active": NOW - 86400 - 3600, "message_count": 6},
+    {"id": "s4", "title": "Draft a Renovate config", "last_active": NOW - 86400 * 4, "message_count": 6},
+    {"id": "s5", "title": "Postgres vacuum settings", "last_active": NOW - 86400 * 20, "message_count": 6},
 ]
 
 MESSAGES = [
@@ -84,6 +84,15 @@ def handle(conn):
     req = b""
     while b"\r\n\r\n" not in req:
         req += conn.recv(4096)
+    if req.startswith(b"GET /api/sessions"):
+        if b"\r\nx-hermes-session-token: " not in req.lower():
+            conn.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            conn.close()
+            return
+        body = json.dumps({"sessions": SESSIONS, "total": len(SESSIONS)}).encode()
+        conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body) + body)
+        conn.close()
+        return
     key = [l.split(":", 1)[1].strip() for l in req.decode().split("\r\n") if l.lower().startswith("sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
@@ -96,11 +105,9 @@ def handle(conn):
             continue
         msg = json.loads(text)
         method, params, result = msg.get("method"), msg.get("params", {}), {}
-        if method == "session.list":
-            result = {"sessions": SESSIONS}
-        elif method == "session.resume":
+        if method == "session.resume":
             result = {"session_id": "live1", "stored_session_id": params["session_id"], "messages": MESSAGES,
-                      "execution_generation": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["session_id"] == params["session_id"]), None)}}
+                      "execution_generation": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == params["session_id"]), None)}}
         elif method == "session.create":
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1}
         elif method == "prompt.submit":

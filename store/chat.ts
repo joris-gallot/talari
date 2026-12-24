@@ -94,7 +94,7 @@ export async function sendMessage(text: string): Promise<boolean> {
         generation = snapshot.execution_generation ?? generation;
         load.set("ready");
       });
-      addSession({ session_id: storedId()!, title: null, preview: prompt, last_active_at: Date.now() });
+      addSession({ id: storedId()!, title: null, preview: prompt, last_active: Date.now() / 1000 });
     }
     const admission = await client.request<AdmissionStatus>("prompt.submit", {
       session_id: live,

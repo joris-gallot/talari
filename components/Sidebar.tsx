@@ -4,7 +4,9 @@ import type { SessionSummary } from "../gateway/protocol";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
 import { disconnect } from "../store/connection";
 import {
+  ageLabel,
   allSessions,
+  lastActive,
   refreshSessions,
   type SessionGroup,
   sessionGroup,
@@ -24,7 +26,7 @@ function rows(sessions: readonly SessionSummary[], now: number): Row[] {
     const group = sessionGroup(session, now);
     if (group !== previous) out.push({ kind: "group", id: `group:${group}`, group });
     previous = group;
-    out.push({ kind: "session", id: session.session_id, session });
+    out.push({ kind: "session", id: session.id, session });
   }
   return out;
 }
@@ -61,7 +63,7 @@ export function Sidebar(props: { onHide: () => void }) {
                   return (
                     <If
                       when={kind() === "group"}
-                      else={<SessionRow session={() => (row() as Extract<Row, { kind: "session" }>).session} />}
+                      else={<SessionRow session={() => (row() as Extract<Row, { kind: "session" }>).session} now={now} />}
                     >
                       <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
                         {sessionGroupLabel[(row() as Extract<Row, { kind: "group" }>).group]}
@@ -81,13 +83,14 @@ export function Sidebar(props: { onHide: () => void }) {
   );
 }
 
-function SessionRow(props: { session: () => SessionSummary }) {
+function SessionRow(props: { session: () => SessionSummary; now: () => number }) {
   return (
     <ListItem
       title={sessionTitle(props.session())}
-      selected={currentSessionId() === props.session().session_id}
-      onPress={() => void openConversation(props.session().session_id)}
-      testID={`session-${props.session().session_id}`}
+      trailing={ageLabel(lastActive(props.session()), props.now())}
+      selected={currentSessionId() === props.session().id}
+      onPress={() => void openConversation(props.session().id)}
+      testID={`session-${props.session().id}`}
     />
   );
 }

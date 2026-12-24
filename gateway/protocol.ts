@@ -15,20 +15,18 @@ export interface ReadyPayload {
   resumed_handshake?: boolean;
 }
 
-/** A row of `session.list` (scope `stored`). */
+/** A row of the Webapp's `GET /api/sessions` (times in epoch seconds). */
 export interface SessionSummary {
-  session_id: string;
+  id: string;
   title?: string | null;
   preview?: string | null;
-  started_at?: number | string | null;
-  last_active_at?: number | string | null;
+  started_at?: number | null;
+  last_active?: number | null;
   message_count?: number;
-  running?: boolean;
 }
 
 export interface SessionListResult {
   sessions: SessionSummary[];
-  next_cursor?: string | null;
 }
 
 /** A stored message row of a snapshot or a transcript page. */
@@ -86,6 +84,17 @@ export function parseAddress(input: string): ParsedAddress {
 }
 
 /** The gateway socket of an origin from `parseAddress`. */
+/** The header the Webapp's REST routes read the session token from. */
+export const sessionTokenHeader = "X-Hermes-Session-Token";
+
+// Sources the Hermes desktop keeps out of its recents: background runs, not conversations.
+const backgroundSources = ["acp", "cron", "kanban", "oneshot", "subagent", "tool"];
+
+/** The conversations with at least one message, most recently active first, as the Hermes sidebar lists them. */
+export function sessionsUrl(origin: string, limit: number): string {
+  return `${origin}/api/sessions?limit=${limit}&offset=0&min_messages=1&archived=exclude&order=recent&exclude_sources=${backgroundSources.join(",")}`;
+}
+
 export function socketUrl(origin: string, token: string): string {
   const ws = origin.replace(/^http/, "ws");
   return `${ws}/api/ws?token=${encodeURIComponent(token)}`;
