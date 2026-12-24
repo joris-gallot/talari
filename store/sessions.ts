@@ -1,5 +1,5 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
-import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { RestError, SessionsApi } from "../gateway/sessions-api";
 import { duration } from "../ui/motion";
@@ -27,6 +27,9 @@ const archivedTotal = signal(0);
 const archivedOpen = signal(false);
 // "idle" until the section is first opened: only the count loads before.
 const archivedState = signal<ListState>("idle");
+// The conversation archived last, while its Undo is offered.
+const undoable = signal<SessionSummary | null>(null);
+let undoTimer: number | undefined;
 
 // Started here and not listed yet: the list skips a conversation until its first message is stored.
 const unlisted = new Map<string, SessionSummary>();
@@ -35,12 +38,15 @@ const leaving = new Set<string>();
 const renaming = new Map<string, string>();
 const leavingListeners = new Set<(id: string, reason: LeaveReason) => Promise<void> | void>();
 const renamedListeners = new Set<(id: string, title: string) => void>();
+const restoredListeners = new Set<(id: string) => void>();
 let revision = 0;
 let archivedRevision = 0;
 let searchRevision = 0;
 let searchTimer: number | undefined;
 
 const searchDelayMs = 200;
+const undoMs = 8_000;
+const archivedOpenKey = "talari.archived-open";
 
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
@@ -64,6 +70,9 @@ export const archivedCount = () => archivedTotal();
 
 /** Whether the sidebar's Archived section is open (tracked where it is read). */
 export const archivedSectionOpen = () => archivedOpen();
+
+/** The conversation just archived, while its archive can be undone (tracked where it is read). */
+export const archiveToUndo = () => undoable();
 
 /** Whether the archived conversations loaded (tracked where it is read). */
 export const archivedListState = () => archivedState();
@@ -137,6 +146,7 @@ export function toggleArchivedSection() {
   animateLayout();
   const open = !archivedOpen();
   archivedOpen.set(open);
+  void Storage.setItem(archivedOpenKey, open ? "open" : "closed").catch(() => {});
   if (open && archivedState() !== "ready") void refreshArchived();
 }
 
@@ -243,11 +253,26 @@ export function deleteSession(session: SessionSummary): Promise<void> {
   return removeSession(session, "delete", (client) => client.remove(session.id));
 }
 
+/** Hears each conversation brought back from the archive. */
+export function onSessionRestored(listener: (id: string) => void): () => void {
+  restoredListeners.add(listener);
+  return () => restoredListeners.delete(listener);
+}
+
+/** Takes back the last archive while its notice shows. */
+export function undoArchive() {
+  const session = undoable();
+  if (!session) return;
+  dropUndo();
+  void unarchiveSession({ ...session, archived: true });
+}
+
 /** Brings an archived conversation back among the dated groups at once; it returns to the archive if the gateway refuses. */
 export async function unarchiveSession(session: SessionSummary): Promise<void> {
   const client = api();
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
+  if (undoable()?.id === session.id) dropUndo();
   leaving.add(session.id);
   const index = archived().findIndex((s) => s.id === session.id);
   const restored: SessionSummary = { ...session, archived: false };
@@ -265,6 +290,7 @@ export async function unarchiveSession(session: SessionSummary): Promise<void> {
       total.update((n) => n + 1);
       archivedTotal.update((n) => Math.max(0, n - 1));
     });
+    for (const listener of restoredListeners) listener(session.id);
   } catch (error) {
     animateLayout();
     batch(() => {
@@ -287,6 +313,7 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
   const client = api();
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
+  if (undoable()?.id === session.id) dropUndo();
   leaving.add(session.id);
   const listIndex = sessions().findIndex((s) => s.id === session.id);
   const archivedIndex = archived().findIndex((s) => s.id === session.id);
@@ -311,6 +338,7 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
         if (archivedState() === "ready") archived.update((list) => insertByActivity(list, { ...session, archived: true }, archiveComplete));
       }
     });
+    if (reason === "archive" && !session.archived) offerUndo(session);
   } catch (error) {
     animateLayout();
     batch(() => {
@@ -486,10 +514,38 @@ function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
   return [...list.slice(0, at), item, ...list.slice(at)];
 }
 
+function offerUndo(session: SessionSummary) {
+  clearTimeout(undoTimer);
+  fadeNotice();
+  undoable.set(session);
+  undoTimer = setTimeout(dropUndo, undoMs);
+}
+
+function dropUndo() {
+  clearTimeout(undoTimer);
+  if (!undoable()) return;
+  fadeNotice();
+  undoable.set(null);
+}
+
+/** The undo notice comes and goes fading, and the list above it gives it room in the same motion. */
+function fadeNotice() {
+  if (!reduceMotion()) LayoutAnimation.configureNext(LayoutAnimation.create(duration.base, "easeInEaseOut", "opacity"));
+}
+
 /** Rows leaving or coming back: the rows around them glide into place. */
 function animateLayout() {
   if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
 }
+
+// The Archived section opens as the user left it.
+void Storage.getItem(archivedOpenKey)
+  .then((saved) => {
+    if (saved !== "open" || archivedOpen()) return;
+    archivedOpen.set(true);
+    if (api()) void refreshArchived();
+  })
+  .catch(() => {});
 
 onGatewayReady(() => void refreshSessions());
 onGatewayEvent((event) => {

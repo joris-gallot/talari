@@ -4,7 +4,7 @@ import type { AdmissionStatus, ApprovalChoice, GatewayEvent, SessionSnapshot } f
 import { applyEvent, type ChatItem, fromRows, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { duration } from "../ui/motion";
-import { addSession, onSessionLeaving, onSessionRenamed } from "./sessions";
+import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -18,6 +18,8 @@ const sendError = signal<string | null>(null);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
+// The conversation an archive closed, until another one opens: undoing the archive brings it back.
+let closedByArchive: string | null = null;
 
 /** What the conversation shows (tracked where it is read). */
 export const chatItems = () => items();
@@ -40,6 +42,7 @@ export const chatSendError = () => sendError();
 /** Starts an empty conversation; the gateway creates it with the first message. */
 export function newConversation() {
   opening++;
+  closedByArchive = null;
   batch(() => {
     items.set([]);
     storedId.set(null);
@@ -56,6 +59,7 @@ export async function openConversation(sessionId: string) {
   const client = gateway();
   if (!client) return;
   const mine = ++opening;
+  closedByArchive = null;
   batch(() => {
     storedId.set(sessionId);
     liveId.set(null);
@@ -204,10 +208,16 @@ onSessionLeaving(async (id, reason) => {
   const wasRunning = running();
   const turn = generation;
   newConversation();
+  if (reason === "archive") closedByArchive = id;
   if (reason !== "delete" || !client || !live) return;
   // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
   if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
   await client.request("session.close", { session_id: live }).catch(() => {});
+});
+
+// Unarchived while the window still shows the empty conversation its archive left: open it again.
+onSessionRestored((id) => {
+  if (id === closedByArchive && !storedId() && !items().length) void openConversation(id);
 });
 
 onSessionRenamed((id, next) => {

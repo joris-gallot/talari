@@ -10,6 +10,7 @@ import {
   archivedListState,
   archivedSectionOpen,
   archivedSessions,
+  archiveToUndo,
   dismissSessionError,
   hasMoreSessions,
   lastActive,
@@ -29,6 +30,7 @@ import {
   sessionTitle,
   setSearchQuery,
   toggleArchivedSection,
+  undoArchive,
 } from "../store/sessions";
 import { Button, ContextMenu, IconButton, ListItem, ListSection, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
@@ -178,6 +180,20 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
           </If>
         </If>
       </View>
+      <If when={archiveToUndo()}>
+        {(session) => (
+          <View
+            class="mx-2 mb-2 flex-row items-center gap-2 rounded-md border border-border bg-popover py-1 pl-2.5 pr-1 shadow-sm"
+            accessibilityLiveRegion="polite"
+            testID="undo-archive"
+          >
+            <Text class="flex-1 text-xs text-popover-foreground" style={{ numberOfLines: 1 }}>
+              {`Archived “${sessionTitle(session())}”`}
+            </Text>
+            <Button label="Undo" variant="ghost" size="sm" onPress={undoArchive} />
+          </View>
+        )}
+      </If>
       <View class="flex-row items-center border-t border-sidebar-border p-2">
         <Button label="Disconnect" icon="unplug" variant="ghost" size="sm" onPress={() => void disconnect()} />
       </View>

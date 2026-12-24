@@ -51,7 +51,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
-or open (loading, failed), searching, no results,
+or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
 empty conversation, history loading, streaming, tool running, approval waiting, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open,
 turn failed, an action on a
@@ -60,7 +60,10 @@ conversation failed, offline and reconnecting.
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
 dialog; Delete asks first in the system's alert, Archive does not: archived conversations stay one click away in the
-Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive.
+Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive. For 8
+seconds after an archive, a notice at the foot of the sidebar names the conversation and offers Undo, which brings it
+back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
+it, open or closed, across launches.
 
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
@@ -88,6 +91,8 @@ reopened conversation.
 | Rename dialog | Scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Delete asked | The system's alert, with the platform's motion |
 | Conversation archived or deleted | Its row leaves and the rows below close the gap: `LayoutAnimation`, `base`; an archived one joins the Archived section (its count changes in place) |
+| Undo notice | Comes in above the sidebar's foot, fading `base` (`LayoutAnimation`, opacity); leaves fading the same way after 8 s, on Undo, or replaced by the next archive's notice |
+| Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
 | A conversation opens | Messages replace the previous ones at once, scrolled to the end |
