@@ -4,7 +4,7 @@ import { RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
-import { applyEvent, type ChatItem, fromRows, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { duration } from "../ui/motion";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
@@ -116,8 +116,9 @@ export async function sendMessage(text: string): Promise<boolean> {
   const prompt = text.trim();
   const client = gateway();
   if (!prompt || !client || running()) return false;
+  const pendingId = sentPromptId(pendingIds++);
   batch(() => {
-    items.update((list) => withPendingPrompt(list, `pending:${pendingIds++}`, prompt, Date.now() / 1000));
+    items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000));
     running.set(true);
     sendError.set(null);
   });
@@ -144,6 +145,7 @@ export async function sendMessage(text: string): Promise<boolean> {
       submission_id: crypto.randomUUID(),
     });
     generation = Math.max(generation, admission.execution_generation ?? 0);
+    items.update((list) => settlePrompt(list, pendingId));
     return true;
   } catch (error) {
     batch(() => {

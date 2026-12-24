@@ -6,6 +6,8 @@ import {
   clarifyReply,
   foldTurns,
   fromRows,
+  sentPromptId,
+  settlePrompt,
   type ShownItem,
   toolPreview,
   withClarifyState,
@@ -61,6 +63,17 @@ test("a tool row's preview follows Hermes: the step's comment, else the main arg
 test("the turn's start confirms the pending message instead of adding a second one", () => {
   const items = play(withPendingPrompt([], "p1", "Hello"), [event("message.start", { turn_id: "t1", user_text: "Hello" })]);
   expect(items).toEqual([{ id: "p1", kind: "user", text: "Hello", pending: false }]);
+});
+
+test("a start without the prompt's text, or the gateway admitting it, confirms the message sent", () => {
+  // The gateway leaves user_text out for a long or quoted prompt.
+  const started = play(withPendingPrompt([], "p1", "Hello"), [event("message.start", { turn_id: "t1", user_submission_id: "s1" })]);
+  expect(started).toEqual([{ id: "p1", kind: "user", text: "Hello", pending: false }]);
+  const id = sentPromptId(1);
+  const admitted = settlePrompt(withPendingPrompt([], id, "Hello"), id);
+  expect(admitted).toEqual([{ id, kind: "user", text: "Hello", pending: false }]);
+  // Then the turn's start, with its text, finds nothing left to confirm and adds no second message.
+  expect(play(admitted, [event("message.start", { turn_id: "t1", user_text: "Hello" })])).toHaveLength(1);
 });
 
 test("deltas stream into one reply, which completes", () => {

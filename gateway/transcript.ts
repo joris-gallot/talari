@@ -192,6 +192,13 @@ function clip(value: string): string {
   return value.length > previewLength ? `${value.slice(0, previewLength - 3)}...` : value;
 }
 
+const sentPrefix = "pending:";
+
+/** The id of the n-th message sent from this window, before the gateway names its turn. */
+export function sentPromptId(n: number): string {
+  return `${sentPrefix}${n}`;
+}
+
 /** The user's message, shown before the gateway confirms it. */
 export function withPendingPrompt(items: readonly ChatItem[], id: string, prompt: string, at?: number): ChatItem[] {
   return [...items, { id, kind: "user", text: prompt, pending: true, at }];
@@ -291,6 +298,12 @@ export function withPrompts(items: readonly ChatItem[], prompts: readonly Pendin
   );
 }
 
+/** The conversation once the gateway admitted the message sent as `id`: it no longer shows as waiting. */
+export function settlePrompt(items: readonly ChatItem[], id: string): ChatItem[] {
+  const index = items.findIndex((item) => item.kind === "user" && item.id === id && item.pending);
+  return index < 0 ? (items as ChatItem[]) : replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "user" }>), pending: false });
+}
+
 /** The conversation after one event of its session, which happened `at` (Unix seconds). */
 export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
   const p = event.payload ?? {};
@@ -298,9 +311,13 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
   switch (event.type) {
     case "message.start": {
       const userText = text(p.user_text);
-      const pending = items.findIndex((item) => item.kind === "user" && item.pending && item.text === userText);
+      // The gateway leaves the text out at times (a long or quoted prompt): the oldest message sent is the one.
+      const pending = items.findIndex((item) => item.kind === "user" && item.pending && (!userText || item.text === userText));
       if (pending >= 0) return replaceAt(items, pending, { ...(items[pending] as Extract<ChatItem, { kind: "user" }>), pending: false });
-      return userText ? [...items, { id: `user:${turn}`, kind: "user", text: userText, pending: false, at }] : (items as ChatItem[]);
+      // A message sent from here may already be settled by its admission: it is then the last item.
+      const last = items.at(-1);
+      const sentHere = last?.kind === "user" && last.id.startsWith(sentPrefix) && last.text === userText;
+      return userText && !sentHere ? [...items, { id: `user:${turn}`, kind: "user", text: userText, pending: false, at }] : (items as ChatItem[]);
     }
     case "message.delta": {
       const chunk = text(p.text);
