@@ -21,6 +21,7 @@ ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
+scripts/         release.sh: the signed, notarized DMG of a release
 ```
 
 ## Rules
@@ -42,7 +43,7 @@ dev/             mock-gateway.py, a fake gateway for UI work
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and
   the gateway's origin; the app's storage keeps the origin.
 - The `id` in `nsh.json` is the development one (`dev.jorisgallot.talari.dev`), so `nsh run` keeps its data apart from
-  the installed app's. A release is packaged with `--id dev.jorisgallot.talari`.
+  the installed app's. A release is packaged with `--id dev.jorisgallot.talari` by `scripts/release.sh` (see the README).
 
 ## Verify
 

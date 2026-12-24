@@ -18,7 +18,12 @@ Early. What works today:
 - answering command approvals and the agent's questions, stopping a running turn
 - picking a conversation's model and reasoning effort, and seeing its context and cost
 
-Not yet: attachments, profile picker, settings, packaged releases.
+Not yet: attachments, profile picker, settings, automatic updates.
+
+## Install
+
+Download the DMG of the [latest release](https://github.com/joris-gallot/talari/releases/latest) and drag Talari to
+Applications. It runs on macOS, on Apple silicon and Intel; it is signed and notarized.
 
 ## Connect to your gateway
 
@@ -50,6 +55,14 @@ To work on the UI without a real gateway, run the fake one and connect to `http:
 ```sh
 python3 dev/mock-gateway.py
 ```
+
+### Release
+
+`scripts/release.sh` builds the version in `nsh.json` (bump it first): a universal app under the release id, signed
+with Developer ID, notarized and stapled, in a DMG, all in `.nsh/release/<version>`. `--publish` then creates the GitHub
+release `v<version>` from a clean, pushed `HEAD`. It needs the Developer ID certificate and a notarytool profile in the
+keychain (`talari-notary`, from an App Store Connect API key of its own, or another one named by `NOTARY_PROFILE`), and
+[uv](https://docs.astral.sh/uv/) for the DMG's layout.
 
 ## License
 
