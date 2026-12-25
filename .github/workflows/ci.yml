@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', .gitignore, LICENSE]
+  # Every pull request runs the checks: the main ruleset requires them.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # AGENTS.md's Verify: type check, bundle with no warnings, headless tests (and the native module's cargo build).
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      NSH_VERSION: v0.11.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ext/talari-native
+
+      # The script attached to the release itself, which checks the archive's sha256.
+      - name: Install nsh
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - run: nsh check
+
+      # A warning is a finding: the step fails on any.
+      - name: nsh build
+        shell: bash
+        env:
+          NO_COLOR: '1'
+        run: |
+          nsh build 2>&1 | tee build.log
+          if grep '^warn' build.log; then exit 1; fi
+
+      - run: nsh test

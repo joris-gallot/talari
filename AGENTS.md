@@ -57,7 +57,11 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 nsh check && nsh build && nsh test
 ```
 
-`nsh build` warnings are findings. For anything visible, also look at it: `nsh test <file> --target macos` with
+`nsh build` warnings are findings. CI (`.github/workflows/ci.yml`, its job `check`) runs the same three on macOS, with
+the `nsh` that `NSH_VERSION` pins there (bump it with the local one), for every push to `main` and every pull request;
+the `main` ruleset requires it before a pull request merges, and leaves the repository's admin to push directly.
+
+For anything visible, also look at it: `nsh test <file> --target macos` with
 `app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
 holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark. That token moves to the dev app's
 real keychain on the first run, under the mock's origin only; headless tests stub `talari-native` (`modules`) instead.
