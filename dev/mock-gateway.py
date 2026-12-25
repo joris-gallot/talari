@@ -15,6 +15,7 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 (session.steer, "queued"): the turn reads it after its current call; one sent after the last call is answered in the
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
+A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -294,6 +295,8 @@ def turn(conn, text, images=()):
         return slow_turn(conn, text)
     if "plan" in text.lower():
         return plan_turn(conn, text)
+    if "think" in text.lower():
+        return think_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
@@ -351,6 +354,20 @@ def plan_turn(conn, text, turn_id="t5"):
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
     suggest(conn, turn_id, "Watch the next run in the journal")
+
+
+def think_turn(conn, text, turn_id="t6"):
+    """A turn that reasons a while, then runs a long call, before any answer."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    for chunk in ["The disks first: ", "df on each host, ", "then compare with last week's numbers."]:
+        event(conn, "reasoning.delta", {"turn_id": turn_id, "text": chunk})
+        time.sleep(1.0)
+    event(conn, "tool.start", {"tool_id": f"{turn_id}c1", "name": "terminal", "preview": "df -h /"})
+    time.sleep(3.0)
+    event(conn, "tool.complete", {"tool_id": f"{turn_id}c1", "name": "terminal", "summary": "41% used", "duration_s": 3.0})
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "The root disk is 41% full, as last week."})
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def slow_turn(conn, text, turn_id="t7"):

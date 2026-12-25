@@ -6,7 +6,7 @@ import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify } from "../store/chat";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, Spinner } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -190,7 +190,7 @@ export function ToolRow(props: { item: Of<"tool"> }) {
         <If when={done()} else={<Spinner size="sm" />}>
           <Icon name="check" size="sm" tone="success" />
         </If>
-        <Text class="font-mono text-xs font-medium text-foreground">{props.item().name}</Text>
+        <ShimmerText text={props.item().name} live={!done()} settled="foreground" class="font-mono text-xs font-medium" />
         <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
           {props.item().detail}
         </Text>

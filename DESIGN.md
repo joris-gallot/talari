@@ -176,8 +176,8 @@ reopened conversation.
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
 | Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
-| Reasoning streaming | "Thinking" label pulses while it grows; collapsed by default |
-| Tool call running then done | Spinner icon, then a check or an alert icon, color `instant` |
+| Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
+| Tool call running then done | Spinner icon, then a check or an alert icon, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |
 | Approval requested | The card appears in the flow; its buttons press as buttons do |

@@ -16,6 +16,7 @@ export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from 
 export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNote, SettingsRow } from "./Settings";
+export { ShimmerText } from "./Shimmer";
 export { SidebarSplit } from "./SidebarSplit";
 export { Spinner } from "./Spinner";
 export { StatusDot, type StatusTone } from "./StatusDot";

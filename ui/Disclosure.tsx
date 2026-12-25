@@ -1,8 +1,8 @@
 import type { JSX } from "nsh";
-import { Text } from "nsh";
 import { Button, Collapsible } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
+import { ShimmerText } from "./Shimmer";
 
 /** A labelled section that opens and closes in place (reasoning, tool output). The owner keeps `open`. */
 export function Disclosure(props: {
@@ -10,7 +10,7 @@ export function Disclosure(props: {
   icon: IconName;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The work it describes is still running: the label pulses. */
+  /** The work it describes is still running: a band sweeps across the label. */
   live?: boolean;
   children: JSX.Element;
 }) {
@@ -35,9 +35,7 @@ export function DisclosureToggle(props: { label: string; icon: IconName; open: b
       class={`flex-row items-center gap-1.5 self-start rounded-sm px-1 py-0.5 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
     >
       <Icon name={props.icon} size="sm" tone="muted" />
-      <Text class={`font-mono text-xs font-medium text-muted-foreground ${props.live ? "animate-pulse motion-reduce:animate-none" : ""}`}>
-        {props.label}
-      </Text>
+      <ShimmerText text={props.label} live={!!props.live} class="font-mono text-xs font-medium" />
       <Icon
         name="chevron-right"
         size="xs"
