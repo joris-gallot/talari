@@ -1,10 +1,10 @@
-import { createMotion, type JSX, reduceMotion, Text } from "nsh";
+import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
 import { Button as BaseButton, Tooltip } from "nsh/base";
 import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
 import { controlMotion, duration, iconControlMotion } from "./motion";
 import { Spinner } from "./Spinner";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "floating";
 export type ButtonSize = "sm" | "md";
 
 const surface: Record<ButtonVariant, string> = {
@@ -13,6 +13,8 @@ const surface: Record<ButtonVariant, string> = {
   ghost: "bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
   outline: "border border-input bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
   danger: "bg-destructive/10 hover:bg-destructive/20 active:bg-destructive/30",
+  // Over content: a raised popover surface.
+  floating: "border border-border bg-popover shadow-md hover:bg-accent active:bg-accent",
 };
 
 const labelTone: Record<ButtonVariant, string> = {
@@ -21,6 +23,7 @@ const labelTone: Record<ButtonVariant, string> = {
   ghost: "text-foreground",
   outline: "text-foreground",
   danger: "text-destructive",
+  floating: "text-foreground",
 };
 
 const iconTone: Record<ButtonVariant, IconTone> = {
@@ -29,6 +32,7 @@ const iconTone: Record<ButtonVariant, IconTone> = {
   ghost: "muted",
   outline: "foreground",
   danger: "destructive",
+  floating: "foreground",
 };
 
 const frame: Record<ButtonSize, string> = {
@@ -36,7 +40,8 @@ const frame: Record<ButtonSize, string> = {
   md: "h-8 px-3 gap-2 rounded-md",
 };
 
-const square: Record<ButtonSize, string> = { sm: "size-6 rounded-sm", md: "size-8 rounded-md" };
+const square: Record<ButtonSize, string> = { sm: "size-6", md: "size-8" };
+const squareRadius: Record<ButtonSize, string> = { sm: "rounded-sm", md: "rounded-md" };
 
 const labelSize: Record<ButtonSize, string> = { sm: "text-xs", md: "text-sm" };
 
@@ -90,6 +95,8 @@ export function IconButton(props: {
   swap?: readonly IconName[];
   /** Grows it in from 0.6, for one that has just come. */
   appear?: boolean;
+  /** A dot at its corner: something new behind it. */
+  badge?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
@@ -117,7 +124,7 @@ export function IconButton(props: {
           <TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />
         )
       }
-      class={`items-center justify-center ${square[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
+      class={`items-center justify-center ${square[size()]} ${variant() === "floating" ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
       {props.children ??
         (props.swap ? (
@@ -125,6 +132,12 @@ export function IconButton(props: {
         ) : (
           <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
         ))}
+      <If when={props.badge !== undefined}>
+        <View
+          class={`absolute right-0 top-0 size-2.5 rounded-full border-2 border-popover bg-primary transition-opacity duration-180 motion-reduce:transition-none ${props.badge ? "opacity-100" : "opacity-0"}`}
+          style={{ pointerEvents: "none" }}
+        />
+      </If>
     </BaseButton>
   );
 }

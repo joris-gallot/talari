@@ -14,6 +14,7 @@ import {
   createdHere,
   currentSessionId,
   dismissChatSuggestion,
+  onConversationEvent,
   onDraftReturned,
   openConversation,
   sendMessage,
@@ -37,17 +38,20 @@ import {
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
-import { AttachmentTile, Button, duration, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
   const following = signal(true);
+  // Hermes wrote while the reader was scrolled up.
+  const unseen = signal(false);
+  // The composer's height, kept clear under the last message.
+  const dockHeight = signal(0);
   const dragOver = signal(false);
   let list: ListRef | undefined;
   let composer: InputRef | undefined;
   let dragging = false;
-  let listHeight = 0;
   let lastOffset = 0;
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
@@ -60,8 +64,13 @@ export function Conversation() {
     composer?.setSelection(draftText().length);
   };
 
+  const follow = (on: boolean) => {
+    following.set(on);
+    if (on) unseen.set(false);
+  };
+
   const toEnd = (animated: boolean) => {
-    following.set(true);
+    follow(true);
     list?.scrollToEnd({ animated });
   };
 
@@ -90,10 +99,19 @@ export function Conversation() {
     const id = currentSessionId();
     untracked(() => {
       showDraftOf(id, createdHere(id));
+      follow(true);
       dropQuoteOffer();
       toDraftEnd();
     });
   });
+
+  // What Hermes writes while the reader is scrolled up marks the jump button, until they are back at the end.
+  const written = /^(message|reasoning|tool)\.|^(approval|clarify)\.request$/;
+  cleanup(
+    onConversationEvent(({ sessionId, event }) => {
+      if (!following() && sessionId === currentSessionId() && written.test(event.type)) unseen.set(true);
+    }),
+  );
 
   // A quote joined the draft: the composer takes it up.
   effect(() => {
@@ -110,15 +128,7 @@ export function Conversation() {
         void attachDropped(e.uris, e.files);
       }}
     >
-      <View
-        class="flex-1"
-        onLayout={(e) => {
-          const height = e.bounds.size.height;
-          // The list loses its end when a LayoutAnimation shrinks it (the plan card growing): it takes it back after.
-          if (height < listHeight && following()) setTimeout(() => following() && list?.scrollToEnd({ animated: true }), duration.base);
-          listHeight = height;
-        }}
-      >
+      <View class="flex-1">
         <If when={chatLoad() !== "loading"} else={<Centered><Spinner /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
@@ -130,15 +140,18 @@ export function Conversation() {
                 alignment="bottom"
                 class="flex-1"
                 contentClass="px-6 pb-4 pt-6"
+                contentInset={{ bottom: dockHeight() }}
+                scrollbarInset={{ bottom: dockHeight() }}
                 maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 48 }}
                 scrollEventThrottle={100}
                 onScrollDragStart={() => (dragging = true)}
                 onScroll={(e) => {
                   if (quoteOffer()) dropQuoteOffer();
-                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height - 48;
+                  // The end is past the content by the room kept under the composer.
+                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height + dockHeight() - 48;
                   // A mouse wheel reports no drag: a move back is the user's, as the list itself only moves to its end.
-                  if (atEnd) following.set(true);
-                  else if (dragging || e.offset.y < lastOffset) following.set(false);
+                  if (atEnd) follow(true);
+                  else if (dragging || e.offset.y < lastOffset) follow(false);
                   lastOffset = e.offset.y;
                 }}
                 onMomentumEnd={() => (dragging = false)}
@@ -149,16 +162,27 @@ export function Conversation() {
             </If>
           </If>
         </If>
-        <View
-          class={`absolute bottom-3 right-6 transition-opacity duration-240 motion-reduce:transition-none ${following() ? "opacity-0" : "opacity-100"}`}
-          style={{ pointerEvents: following() ? "none" : "auto" }}
-        >
-          <IconButton icon="arrow-down" label="Jump to the latest message" variant="outline" tooltipPlacement="top" onPress={() => toEnd(true)} class="bg-background" />
-        </View>
       </View>
 
-      <View class="items-center px-6 pb-4 pt-2">
-        <View class="w-full max-w-(--column-width) gap-2">
+      <View
+        class="absolute bottom-0 left-0 right-0 items-center bg-background px-6 pb-4"
+        style={{ pointerEvents: "box-none" }}
+        onLayout={(e) => dockHeight.set(e.bounds.size.height)}
+      >
+        {/* Scrolled up, the messages fade into the background on their way under the composer. */}
+        <View
+          class={`absolute -top-12 left-0 right-0 h-12 bg-linear-to-t from-background to-transparent transition-opacity duration-180 motion-reduce:transition-none ${following() ? "opacity-0" : "opacity-100"}`}
+          style={{ pointerEvents: "none" }}
+        />
+        <View class="w-full max-w-(--column-width) gap-2" style={{ pointerEvents: "box-none" }}>
+          <View class="absolute -top-12 left-0 right-0 items-center" style={{ pointerEvents: "box-none" }}>
+            <View
+              class={`transition duration-240 ease-out motion-reduce:transition-none ${following() ? "scale-60 opacity-0" : "scale-100 opacity-100"}`}
+              style={{ pointerEvents: following() ? "none" : "auto" }}
+            >
+              <IconButton icon="arrow-down" label="Jump to the latest message" variant="floating" badge={unseen()} tooltipPlacement="top" onPress={() => toEnd(true)} />
+            </View>
+          </View>
           <If when={chatPlan().length}>
             <Plan />
           </If>
