@@ -1,65 +1,77 @@
-<img src="brand/talari-icon-macos.png" width="96" alt="">
+<p align="center">
+  <img src=".github/assets/icon.png" width="128" height="128" alt="Talari">
+</p>
 
-# Talari
+<h1 align="center">Talari</h1>
 
-A native desktop client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) gateways, built with
-[Native Shell](https://nsh.dev). It connects to a gateway that is already running, on this machine or on a server,
-and gives you its conversations in a small native window: streaming replies, tool calls and approvals.
+<p align="center">
+  A desktop client for Hermes Agent gateways.<br>
+  Native macOS app built with Native Shell.
+</p>
+
+<p align="center">
+  <a href="https://github.com/joris-gallot/talari/releases/latest">Download</a> ·
+  <a href="https://github.com/joris-gallot/talari/releases">Releases</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/joris-gallot/talari/releases/latest"><img src="https://img.shields.io/github/v/release/joris-gallot/talari" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-1C1D20?logo=apple&logoColor=white" alt="macOS 14 or later">
+</p>
+
+---
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-hero-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-hero-light.png">
+    <img alt="Talari with a conversation about a failing backup timer: Hermes ran a terminal command, shows the fix and asks before running it with sudo" src=".github/assets/readme-hero-light.png" width="900">
+  </picture>
+</p>
+
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) already runs on your machine or on a server. Talari connects to its gateway and gives you its conversations in a small native window: streaming replies, tool calls, and the commands it wants to run, waiting for your answer.
 
 Talari is a third-party client. It is not made by or affiliated with Nous Research.
 
-## Status
+## What Talari does
 
-Early. What works today:
+- **Your conversations, in a sidebar**: grouped by date, searchable, archived ones included, to rename, archive or delete.
+- **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done.
+- **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, stop a turn at any time.
+- **Images and files**: attach them by the picker, a drop or a paste.
+- **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
+- **Built for the Mac**: a native window, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
-- connecting to a gateway with its address and session token, reconnecting when the connection drops
-- listing stored conversations, grouped by date, opening one, starting a new one
-- searching conversations, archived ones included, and paging through long lists
-- renaming, archiving and deleting a conversation
-- streaming replies with Markdown and code, reasoning, tool calls
-- attaching images and files to a message, by the picker, a drop or a paste
-- answering command approvals and the agent's questions, stopping a running turn
-- picking a conversation's model and reasoning effort, and seeing its context and cost
+Not yet: a profile picker and settings.
 
-Not yet: profile picker, settings.
+## Download
 
-## Install
-
-Download the DMG of the [latest release](https://github.com/joris-gallot/talari/releases/latest) and drag Talari to
-Applications. It runs on macOS, on Apple silicon and Intel; it is signed and notarized, and it updates itself
-(Talari > Check for Updates…).
+Download the DMG of the [latest release](https://github.com/joris-gallot/talari/releases/latest) and drag Talari to Applications. It needs macOS 14 or later, on Apple silicon or Intel; it is signed and notarized, and it updates itself (Talari > Check for Updates…).
 
 ## Connect to your gateway
 
-Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by default) over its WebSocket API. You
-need two things:
+Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by default) over its WebSocket API. You need two things:
 
-- **The address.** On the same machine, `http://127.0.0.1:9120`. For a gateway on a server, forward the port over SSH
-  rather than exposing it (`ssh -N -L 19120:127.0.0.1:9120 you@server`), then use `http://127.0.0.1:19120`.
+- **The address.** On the same machine, `http://127.0.0.1:9120`. For a gateway on a server, forward the port over SSH rather than exposing it (`ssh -N -L 19120:127.0.0.1:9120 you@server`), then use `http://127.0.0.1:19120`.
 - **The session token.** On the server: `cat ~/.hermes/webapp/session-token`.
 
-The token is kept in your system's credential store (the macOS Keychain, the Windows Credential Manager, the Secret
-Service on Linux), never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you
-paste the new one.
+The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.
 
-## Develop
+## Development
 
-You need the [`nsh` CLI](https://nsh.dev), 0.11 or later, and a [Rust toolchain](https://rustup.rs) for the app's
-native module in `ext/`. No Node is needed.
+TSX on [Native Shell](https://nsh.dev), with a small Rust module in `ext/` for the system's credential store.
 
-```sh
-nsh run            # the app, with hot reload
-nsh check          # type check
-nsh build          # bundle, and read its warnings
-nsh test           # headless tests
-```
-
-To work on the UI without a real gateway, run the fake one and connect to `http://127.0.0.1:19777` with any token:
+Needs the [`nsh` CLI](https://nsh.dev), 0.11 or later, and a [Rust toolchain](https://rustup.rs). No Node.
 
 ```sh
-python3 dev/mock-gateway.py
+nsh run                     # the app, with hot reload
+nsh check                   # type check
+nsh build                   # bundle, and read its warnings
+nsh test                    # headless tests: CI runs these three
+python3 dev/mock-gateway.py # a fake gateway at http://127.0.0.1:19777, any token
 ```
 
 ## License
 
-MIT. The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`.
+[MIT](LICENSE). The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`.
