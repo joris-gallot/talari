@@ -223,7 +223,7 @@ reopened conversation.
 | Message dropped by Stop | It leaves at once and its text is back in the composer |
 | Suggestion offered | The placeholder becomes the suggestion at once (a native placeholder); the "Tab" key cap fades in, `fast` |
 | Suggestion taken or hidden | Taken, its text is the field's at once, the caret at its end; the key cap fades out, `fast` |
-| Plan appears | The card fades in and grows up out of the composer, the conversation above making room: `LayoutAnimation`, `base` |
+| Plan appears | The card fades in and grows up out of the composer, the conversation above making room: `LayoutAnimation`, `base`; a list that was at the bottom then scrolls back to its end, `base`, its newest lines in view |
 | Task progresses | Its icon swaps in place (the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out); its text changes color `fast`; the count changes in place |
 | Tasks added or removed | They come in or leave and the others move: `LayoutAnimation`, `base` |
 | Plan folded or opened | The chevron turns 90°, `fast`; the rows leave or come in, the card's height following: `LayoutAnimation`, `base` |

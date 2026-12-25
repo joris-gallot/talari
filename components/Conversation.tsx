@@ -37,7 +37,7 @@ import {
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
-import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Button, duration, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
@@ -47,6 +47,7 @@ export function Conversation() {
   let list: ListRef | undefined;
   let composer: InputRef | undefined;
   let dragging = false;
+  let listHeight = 0;
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
@@ -108,7 +109,15 @@ export function Conversation() {
         void attachDropped(e.uris, e.files);
       }}
     >
-      <View class="flex-1">
+      <View
+        class="flex-1"
+        onLayout={(e) => {
+          const height = e.bounds.size.height;
+          // The list loses its end when a LayoutAnimation shrinks it (the plan card growing): it takes it back after.
+          if (height < listHeight && following()) setTimeout(() => following() && list?.scrollToEnd({ animated: true }), duration.base);
+          listHeight = height;
+        }}
+      >
         <If when={chatLoad() !== "loading"} else={<Centered><Spinner /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
