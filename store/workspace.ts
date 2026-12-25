@@ -71,8 +71,9 @@ export function toggleSidebar() {
   const animate = () =>
     LayoutAnimation.configureNext(
       {
-        duration: duration.base,
-        update: { type: "easeOut" },
+        // A spring with no bounce, as macOS moves its panes: most of the way in the first third, then it settles.
+        duration: duration.slow,
+        update: { type: "spring", springDamping: 1 },
         create: { type: "easeOut", property: "opacity", delay: duration.base / 2, duration: duration.base / 2 },
       },
       settle,
