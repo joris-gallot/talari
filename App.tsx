@@ -5,11 +5,13 @@ import { setAppMenu } from "./menu";
 import { ConnectPage } from "./pages/ConnectPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
+import { watchAttention } from "./store/notifications";
 import { watchForUpdates } from "./store/updates";
 import { restoreLayout } from "./store/workspace";
 import { Spinner } from "./ui";
 
 function App() {
+  watchAttention();
   return (
     <View class="flex-1 bg-background">
       <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center"><Spinner /></View>}>

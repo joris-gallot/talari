@@ -179,3 +179,11 @@ the sidebar hidden shows it first. Updates come from the GitHub releases, signed
 day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the app
 quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own, in its
 fixed look; development runs never see it.
+
+### Notifications
+
+While Talari is not the active app, the open conversation notifies when the agent waits on the user and when its turn
+ends: the conversation's title ("Hermes" before it has one), then "Asks to run" and the command, the question, the
+reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
+notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
+the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch.

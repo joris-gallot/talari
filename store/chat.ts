@@ -1,6 +1,7 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
+import { type Attention, attentionFor } from "../gateway/attention";
 import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
@@ -400,6 +401,23 @@ function onEvent(event: GatewayEvent) {
   });
   if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
   if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
+  const attention = attentionFor(event, items());
+  const id = storedId();
+  if (attention && id) for (const listener of attentionListeners) listener({ ...attention, sessionId: id, title: title() });
+}
+
+/** What the open conversation asks of the user, or how its turn ended, with the conversation it is about. */
+export interface ChatAttention extends Attention {
+  sessionId: string;
+  title: string | null;
+}
+
+const attentionListeners = new Set<(attention: ChatAttention) => void>();
+
+/** Runs `listener` when the agent waits on the user (an approval, a question) or a turn ends. */
+export function onChatAttention(listener: (attention: ChatAttention) => void): () => void {
+  attentionListeners.add(listener);
+  return () => attentionListeners.delete(listener);
 }
 
 onGatewayEvent(onEvent);

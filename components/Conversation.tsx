@@ -15,6 +15,7 @@ import {
   takeAttachments,
 } from "../store/composer";
 import { connectionState } from "../store/connection";
+import { allowNotifications } from "../store/notifications";
 import { AttachmentTile, Button, Icon, IconButton, PromptInput, Spinner } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
@@ -45,7 +46,10 @@ export function Conversation() {
     if (!(await sendMessage(text, attachments))) {
       draft.set(text);
       restoreAttachments(attachments);
+      return;
     }
+    // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
+    void allowNotifications();
   };
 
   // A conversation that opens is ready to be written to.

@@ -41,6 +41,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 - **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, stop a turn at any time.
 - **Images and files**: attach them by the picker, a drop or a paste.
 - **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
+- **Notified when it needs you**: a notification when Hermes waits on an approval or a question, or finishes, while you are in another app.
 - **Built for the Mac**: a native window, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
 Not yet: a profile picker and settings.
