@@ -4,7 +4,7 @@ import { type Bounds, Clipboard, computed, createMotion, effect, LayoutAnimation
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, chatLastTurn, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, retryLastTurn, undoLastTurn } from "../store/chat";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
 import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner, type TextSelection } from "../ui";
@@ -232,6 +232,18 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
       />
       <If when={retryable()}>
         <IconButton icon="rotate-ccw" label="Retry" size="sm" onPress={() => void retryLastTurn()} />
+      </If>
+      <If when={branchPoint(props.item()) !== undefined}>
+        <IconButton
+          icon="git-branch"
+          label="Branch from here"
+          size="sm"
+          disabled={chatBranching()}
+          onPress={() => {
+            const row = branchPoint(props.item());
+            if (row !== undefined) void branchConversation(row);
+          }}
+        />
       </If>
     </View>
   );

@@ -29,6 +29,8 @@ export type ChatItem =
       at?: number;
       /** Set by `foldTurns` on an ended turn's answer, which carries the reply's actions. */
       answer?: boolean;
+      /** Its stored row, where a branch can end: read back, or named by its turn's `message.complete`. */
+      row?: number;
     }
   | {
       id: string;
@@ -94,7 +96,9 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
         break;
       case "assistant": {
         const reasoning = text(row.display_reasoning ?? row.reasoning ?? row.reasoning_content);
-        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at });
+        // A row a compression folded away is history only: a branch cannot end there.
+        const stored = !row.archived && typeof row.row_id === "number" && Number.isInteger(row.row_id) ? { row: row.row_id } : {};
+        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at, ...stored });
         break;
       }
       case "tool": {
@@ -287,6 +291,19 @@ function closeStreaming(items: readonly ChatItem[], status: "complete" | "error"
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
   if (!item.text && !item.reasoning) return items.filter((_, i) => i !== index);
   return replaceAt(items, index, { ...item, streaming: false, status, at: at ?? item.at });
+}
+
+/** The turn's final reply takes the stored row its `message.complete` names (`persisted_turn.final_assistant_row_id`). */
+function withAnswerRow(items: ChatItem[], persisted: unknown): ChatItem[] {
+  const row = (persisted as { final_assistant_row_id?: unknown } | null | undefined)?.final_assistant_row_id;
+  if (typeof row !== "number" || !Number.isInteger(row)) return items;
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    // A message sent during the turn can still wait at the end: the turn's own message bounds it.
+    if (item.kind === "user" && !item.steer) break;
+    if (item.kind === "assistant") return replaceAt(items, index, { ...item, row });
+  }
+  return items;
 }
 
 /** Appends to the reply being written, opening one when the last item is something else. */
@@ -490,6 +507,7 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       // Providers that do not stream send the whole reply here only.
       let next = !wrote && text(p.text) ? appendToReply(items, `reply:${turn}`, "text", text(p.text), at) : (items as ChatItem[]);
       next = closeStreaming(next, status, at);
+      next = withAnswerRow(next, p.persisted_turn);
       // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
       next = status === "interrupted" ? next.filter((item) => !isWaitingSteer(item)) : readSteers(next, true);
       const error = text(p.error);

@@ -19,6 +19,7 @@ import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
+import gitBranch from "./icons/git-branch.svg";
 import hand from "./icons/hand.svg";
 import image from "./icons/image.svg";
 import listChecks from "./icons/list-checks.svg";
@@ -59,6 +60,7 @@ const icons = {
   "ellipsis": ellipsis,
   "file": file,
   "flame": flame,
+  "git-branch": gitBranch,
   "hand": hand,
   "image": image,
   "list-checks": listChecks,

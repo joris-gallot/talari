@@ -4,7 +4,7 @@ import { promptText } from "../gateway/attachments";
 import { type Attention, attentionFor } from "../gateway/attention";
 import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
-import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
@@ -12,7 +12,7 @@ import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUser
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
-import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
+import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored, refreshSessions } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -48,6 +48,7 @@ const suggestion = signal(noSuggestion);
 const planOpen = signal(true);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
+const branching = signal(false);
 let planRevision = -1;
 let planTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
@@ -472,6 +473,47 @@ export async function undoLastTurn(): Promise<boolean> {
   if (!rewound) return false;
   if (message) for (const listener of returnedListeners) listener(message);
   return true;
+}
+
+/** Whether a branch is being made from the open conversation (tracked where it is read). */
+export const chatBranching = () => branching();
+
+/** Where a branch from `item` ends: its stored row, all of the conversation from the last answer when no row is known, or `undefined` where it cannot. */
+export function branchPoint(item: Extract<ChatItem, { kind: "assistant" }>): number | null | undefined {
+  if (item.row !== undefined) return item.row;
+  return chatLastTurn()?.answer === item.id ? null : undefined;
+}
+
+const branchRefusal: Record<string, string> = {
+  session_busy: "Hermes is still on this turn: branch from it once it ends.",
+};
+
+/**
+ * Copies the open conversation through `row` (all of it when null) into a new one (`session.mutate` branch), lists it
+ * and opens it; the gateway titles it after this one.
+ */
+export async function branchConversation(row: number | null): Promise<boolean> {
+  if (branching() || !gateway() || !storedId()) return false;
+  const parent = title();
+  batch(() => {
+    branching.set(true);
+    sendError.set(null);
+  });
+  try {
+    const receipt = await mutate<BranchReceipt>("branch", row === null ? {} : { through_message_id: row });
+    const child = receipt?.branched_session_id;
+    if (!child) return false;
+    addSession({ id: child, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
+    await openConversation(child);
+    void refreshSessions();
+    return true;
+  } catch (error) {
+    const reason = error instanceof RpcError && error.reason ? branchRefusal[error.reason] : undefined;
+    sendError.set(reason ?? (error instanceof Error ? error.message : "The conversation was not branched."));
+    return false;
+  } finally {
+    branching.set(false);
+  }
 }
 
 const userText = (id: string) => {

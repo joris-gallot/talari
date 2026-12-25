@@ -452,3 +452,35 @@ test("a rewound message goes again only as text alone", () => {
   expect(resendText("  ")).toBe(null);
   expect(resendText(null)).toBe(null);
 });
+
+test("a reply read back keeps its stored row for a branch, unless a compression folded it away", () => {
+  const items = fromRows([
+    { role: "user", content: "Old question", row_id: 3, archived: true },
+    { role: "assistant", content: "Old answer", row_id: 4, archived: true },
+    { role: "user", content: "Question", row_id: 7 },
+    { role: "assistant", content: "Answer", row_id: 8 },
+    { role: "assistant", content: "No row" },
+  ]);
+  expect(items.filter((item) => item.kind === "assistant").map((item) => (item as Extract<ChatItem, { kind: "assistant" }>).row)).toEqual([undefined, 8, undefined]);
+});
+
+test("a turn's end names its answer's stored row, past a message still waiting to be read", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Fix the timer"), [
+    event("message.start", { turn_id: "t1", user_text: "Fix the timer" }),
+    event("message.delta", { turn_id: "t1", text: "Done." }),
+  ]);
+  items = withSteer(items, "sent:1", "Thanks");
+  items = applyEvent(items, event("message.complete", {
+    turn_id: "t1",
+    status: "complete",
+    persisted_turn: { row_ids: [11, 12], complete: true, user_row_id: 11, final_assistant_row_id: 12 },
+  }));
+  expect(items.find((item) => item.kind === "assistant")).toMatchObject({ text: "Done.", row: 12 });
+  // Without the receipt (an older gateway), the reply has no row.
+  const bare = play([], [
+    event("message.start", { turn_id: "t2", user_text: "Hi" }),
+    event("message.delta", { turn_id: "t2", text: "Hello" }),
+    event("message.complete", { turn_id: "t2", status: "complete" }),
+  ]);
+  expect((bare[1] as Extract<ChatItem, { kind: "assistant" }>).row).toBeUndefined();
+});

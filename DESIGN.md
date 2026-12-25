@@ -130,6 +130,11 @@ puts the message in the composer, to change and send again; Undo Last Message in
 that attached files offers neither Retry nor Edit (Hermes cannot take its files again): Undo still takes it back, its
 text alone coming back. Older turns stay as they are.
 
+Branch from here, beside Copy under any answer, copies the conversation up to that answer (its steps included) into a
+new one, which the gateway titles after it ("Title #2"): it opens at once, its row on top of the sidebar, and the
+original stays as it was. While a turn runs, its own answer cannot be branched from yet (the error says so); earlier
+answers can.
+
 Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
@@ -207,6 +212,7 @@ reopened conversation.
 | Turn taken back (Edit, Undo) | Its message and replies leave and the list closes up: `LayoutAnimation`, `base`; the message's text is in the composer at once, the caret at its end |
 | Retry | The answer and its steps leave the same way; the message comes back as a sent one does and the new answer streams under it |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
+| Branched from an answer | The new conversation opens as a picked one does, its row coming in on top of the sidebar and taking the selection; the button keeps its place, disabled, until it opens |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or an alert icon, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |

@@ -102,6 +102,13 @@ export interface RewindReceipt {
   target_message?: { content?: unknown } | null;
 }
 
+/** What a `session.mutate` branch answers: the new conversation's stored id, and how many rows it took. */
+export interface BranchReceipt {
+  status?: string;
+  branched_session_id?: string;
+  copied_messages?: number;
+}
+
 /** What `session.create` and `session.resume` answer. */
 export interface SessionSnapshot {
   /** The live id: prompts and interrupts go to it. */

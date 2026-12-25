@@ -17,6 +17,8 @@ same turn, after a message.interim that seals the answer, as the gateway runs a 
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
+session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
+a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
@@ -223,6 +225,8 @@ def mutate(conn, params):
     payload, operation = params.get("payload", {}), params.get("operation")
     if operation == "rewind":
         return rewind(conn, params)
+    if operation == "branch":
+        return branch(conn, params)
     policy = POLICY.setdefault(conn, dict(model="claude-sonnet-5-5", provider="anthropic", reasoning_effort="medium", turns=1))
     if conn in RUNNING:
         change = {"reasoning_effort": payload.get("effort")} if operation == "reasoning" else \
@@ -282,7 +286,9 @@ def in_session(session, target, *args):
 def event(conn, type_, payload, session=""):
     if session == "":
         session = getattr(CURRENT, "session", "live1")
-    record(session, type_, payload)
+    persisted = record(session, type_, payload)
+    if persisted:
+        payload = {**payload, "persisted_turn": persisted}
     conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
 
 
@@ -304,8 +310,9 @@ def history(sid):
 
 
 def record(session, type_, payload):
+    """Keeps a turn's rows from its events; on message.complete, the rows the turn stored (its persisted_turn)."""
     if not session or type_ not in ("message.start", "message.delta", "message.complete"):
-        return
+        return None
     with LOCK:
         # As the gateway's session store does, a message makes the conversation the most recently active.
         for listed in SESSIONS:
@@ -320,6 +327,10 @@ def record(session, type_, payload):
             ANSWERS[session] = ANSWERS.get(session, "") + payload.get("text", "")
         elif type_ == "message.complete" and ANSWERS.get(session):
             rows.append({"role": "assistant", "content": ANSWERS.pop(session), "row_id": row_id, "finish_reason": "stop", "timestamp": time.time()})
+            user = next((row["row_id"] for row in reversed(rows) if row["role"] == "user"), None)
+            return {"row_ids": [r for r in (user, row_id) if r is not None], "complete": True,
+                    "user_row_id": user, "final_assistant_row_id": row_id}
+    return None
 
 
 class Refused(Exception):
@@ -345,6 +356,54 @@ def rewind(conn, params):
     return {"session_id": params["session_id"], "operation": "rewind", "status": "applied", "revision": 2,
             "rewound_count": len(dropped), "target_message": {"role": "user", "content": dropped[0]["content"], "id": target},
             "new_head_id": rows[-1]["row_id"] if rows else None}
+
+
+def lineage_title(title):
+    """The next title in a lineage (persistence/sqlite/_schema.py's next_title_in_lineage): the " #N" suffix dropped,
+    then past the highest number its conversations hold, the unnumbered one counting as #1."""
+    match = re.match(r"^(.*) #(\d+)$", title or "branch")
+    base = match.group(1) if match else (title or "branch")
+    numbers = [1 if row["title"] == base else int(m.group(1)) for row in SESSIONS
+               if row["title"] == base or (m := re.match(rf"^{re.escape(base)} #(\d+)$", row["title"]))]
+    return f"{base} #{max([1, *numbers]) + 1}" if numbers else base
+
+
+def branch(conn, params):
+    """session.mutate branch (persistence/sqlite/authority/_mutation_publish.py): a new conversation holding the
+    active rows through `through_message_id` (an assistant's tool results with it), or all of them; while a turn runs,
+    never that turn's own rows."""
+    parent = stored_of(params["session_id"])
+    through = params.get("payload", {}).get("through_message_id")
+    with LOCK:
+        rows = history(parent)
+        ceiling = None
+        if conn in RUNNING:
+            last_user = next((i for i in range(len(rows) - 1, -1, -1) if rows[i]["role"] == "user"), None)
+            ceiling = rows[last_user - 1]["row_id"] if last_user else 0
+        if through is None:
+            end = ceiling if ceiling is not None else max((row["row_id"] for row in rows), default=0)
+        else:
+            at = next((i for i, row in enumerate(rows) if row.get("row_id") == through), None)
+            if at is None:
+                raise Refused(4001, "invalid_params", "invalid_params")
+            if ceiling is not None and through > ceiling:
+                raise Refused(4009, "session_busy", "session_busy")
+            end = through
+            if rows[at]["role"] == "assistant":
+                for row in rows[at + 1:]:
+                    if row["role"] != "tool" or (ceiling is not None and row["row_id"] > ceiling):
+                        break
+                    end = row["row_id"]
+        copied = [dict(row) for row in rows if row["row_id"] <= end]
+        child = f"b{len(HISTORY)}"
+        listed = next((row for row in SESSIONS if row["id"] == parent), None)
+        title = lineage_title(listed["title"] if listed else None)
+        HISTORY[child] = copied
+        REVISIONS[child] = 1
+        SESSIONS.insert(0, {"id": child, "title": title, "preview": title.lower(), "last_active": time.time(),
+                            "message_count": len(copied), "archived": False})
+    return {"session_id": params["session_id"], "operation": "branch", "revision": 2,
+            "branched_session_id": child, "copied_messages": len(copied)}
 
 
 # Steered messages each connection's running turn has not read yet, and the turns asked to stop.
