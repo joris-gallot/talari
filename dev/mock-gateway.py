@@ -7,8 +7,9 @@ Turns report their usage, and model or effort changes come back as session.info.
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
-Attachments go through image.attach_bytes (queued for the next turn, read back from /api/media) and file.attach (an
-@file: ref). "Summarize the open issues" reads back with an image and a file attached.
+Attachments go through image.attach_bytes (staged, read back from /api/media) and file.attach (an @file: ref). As a
+canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
+`attachments`. "Summarize the open issues" reads back with an image and a file attached.
 
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
@@ -240,17 +241,18 @@ def event(conn, type_, payload, session="live1"):
     conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
 
 
-def turn(conn, text):
+def turn(conn, text, images=()):
     RUNNING[conn] = {}
     time.sleep(0.2)
     if "ask" in text.lower():
         return ask_turn(conn, text)
-    images = QUEUED.pop(conn, [])
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
     time.sleep(0.3)
     event(conn, "tool.complete", {"tool_id": "c9", "name": "terminal", "summary": "4 lines", "duration_s": 0.3})
+    if images:
+        event(conn, "message.delta", {"turn_id": "t9", "text": f"I see {len(images)} image{'s' if len(images) > 1 else ''}. "})
     for chunk in ["Here is the change. ", "I will replace the key line:\n\n", "```sh\nsudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env\n```\n"]:
         event(conn, "message.delta", {"turn_id": "t9", "text": chunk})
         time.sleep(0.1)
@@ -447,7 +449,7 @@ def handle(conn):
             path = f"/home/hermes/.hermes/images/upload_{len(UPLOADS) + 1}.png"
             UPLOADS[path] = data
             QUEUED.setdefault(conn, []).append(path)
-            result = {"attached": True, "path": path, "count": len(QUEUED[conn]), "name": path.rsplit("/", 1)[1],
+            result = {"attached": True, "path": path, "mime": "image/png", "count": len(QUEUED[conn]), "name": path.rsplit("/", 1)[1],
                       "remainder": "", "text": f"[User attached image: {path.rsplit('/', 1)[1]}]", "bytes": len(data)}
         elif method == "image.detach":
             before = len(QUEUED.get(conn, []))
@@ -463,7 +465,9 @@ def handle(conn):
                       "ref_text": "@file:" + (f"`{ref}`" if " " in ref else ref), "uploaded": True}
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
-            threading.Thread(target=turn, args=(conn, params["text"]), daemon=True).start()
+            images = [a["path"] for a in params.get("attachments") or [] if a.get("path") in UPLOADS]
+            QUEUED.pop(conn, None)
+            threading.Thread(target=turn, args=(conn, params["text"], images), daemon=True).start()
         conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})))
     conn.close()
 

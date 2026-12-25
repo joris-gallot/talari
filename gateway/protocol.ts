@@ -262,7 +262,15 @@ export function mediaUrl(origin: string, path: string): string {
 export interface AttachedImage {
   attached: boolean;
   path?: string | null;
+  /** The staged image's type (canonical gateways): with `path`, what `prompt.submit` names in `attachments`. */
+  mime?: string | null;
   message?: string | null;
+}
+
+/** An image a prompt carries (`prompt.submit` `attachments`, `contracts/canonical_sessions.CanonicalAttachment`). */
+export interface PromptAttachment {
+  path: string;
+  mime: string;
 }
 
 /** `file.attach`: the file is staged in the session's workspace; `ref_text` is the `@file:` ref the prompt carries. */

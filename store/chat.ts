@@ -3,7 +3,7 @@ import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
 import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
-import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
 import { applyEvent, type ChatItem, fromRows, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
@@ -148,11 +148,18 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       adoptInfo(snapshot.info);
       await applyEarlyPicks();
     }
-    const refs = await stage(client, live, attachments);
-    const admission = await client.request<AdmissionStatus>("prompt.submit", {
-      session_id: live,
-      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
-      submission_id: crypto.randomUUID(),
+    const { refs, images } = await stage(client, live, attachments);
+    const submit = (named: readonly PromptAttachment[]) =>
+      client.request<AdmissionStatus>("prompt.submit", {
+        session_id: live,
+        text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
+        submission_id: crypto.randomUUID(),
+        ...(named.length ? { attachments: named } : {}),
+      });
+    // An older gateway refuses the key (4000) and takes the images it queued instead.
+    const admission = await submit(images).catch((error: unknown) => {
+      if (images.length && error instanceof RpcError && error.code === 4000 && error.message.includes("attachments")) return submit([]);
+      throw error;
     });
     generation = Math.max(generation, admission.execution_generation ?? 0);
     // Listed once its first message is in: the gateway does not list one whose first send failed.
@@ -173,11 +180,18 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
 }
 
 /**
- * Hands the attachments to the session for its next turn: images queued as images, other files staged in its
- * workspace (their `@file:` refs come back for the prompt). One refused takes the queued images back out.
+ * Hands the attachments to the session for its next turn: images staged as images, other files staged in its
+ * workspace (their `@file:` refs come back for the prompt). A canonical gateway joins only the images the prompt
+ * names (a client that announces itself manages them), an older one the images it queued: the prompt names them
+ * either way. One refused takes the queued images back out.
  */
-async function stage(client: GatewayClient, session: string, attachments: readonly DraftAttachment[]): Promise<string[]> {
+async function stage(
+  client: GatewayClient,
+  session: string,
+  attachments: readonly DraftAttachment[],
+): Promise<{ refs: string[]; images: PromptAttachment[] }> {
   const refs: string[] = [];
+  const images: PromptAttachment[] = [];
   const queued: string[] = [];
   for (const attachment of attachments) {
     const data = Buffer.from(attachment.bytes).toString("base64");
@@ -185,7 +199,10 @@ async function stage(client: GatewayClient, session: string, attachments: readon
       if (attachment.kind === "image") {
         const result = await client.request<AttachedImage>("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
         if (!result.attached) throw new Error(result.message ?? "");
-        if (result.path) queued.push(result.path);
+        if (result.path) {
+          queued.push(result.path);
+          images.push({ path: result.path, mime: result.mime || attachment.type || "image/png" });
+        }
       } else {
         const type = attachment.type || "application/octet-stream";
         const result = await client.request<AttachedFile>("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
@@ -198,7 +215,7 @@ async function stage(client: GatewayClient, session: string, attachments: readon
       throw new Error(`${attachment.name} was not attached${reason}`);
     }
   }
-  return refs;
+  return { refs, images };
 }
 
 /** Stops the running turn. */
