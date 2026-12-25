@@ -64,6 +64,10 @@ model switch asking to be confirmed, no usage yet, attachments waiting, files dr
 turn failed, an action on a
 conversation failed, offline and reconnecting.
 
+The sidebar's rows read quiet: titles in the text's color at 85% (lighter than the full color, darker than the muted
+labels and ages), all at the regular weight; the open conversation's
+title takes the text's color, on the `sidebar-accent` fill (the foreground at 10%, so it reads on the material).
+
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
 dialog; Delete asks first in the system's alert, Archive does not: archived conversations stay one click away in the
@@ -171,7 +175,7 @@ reopened conversation.
 | Change | Motion |
 |---|---|
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
-| Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the title's weight changes at once |
+| Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
 | Sidebar collapses or opens | It slides out to the left (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The conversation bar's Show sidebar and New conversation buttons fade in over the second half of the slide out, and go at once as it slides back in. With reduced motion it goes or comes at once |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
@@ -189,7 +193,7 @@ reopened conversation.
 | Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
 | A row's state changes | Its end swaps age and icons in place: the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out (the icon swap). At once under reduced motion; the spinner rests as a still ring |
-| Row hovered | The end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
+| Row hovered | The row takes the hover wash, `instant`, and its title the text's color at once; the end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
 | A conversation opens | Messages replace the previous ones at once, scrolled to the end; the composer shows that conversation's draft at once, the caret at its end |
 | User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |

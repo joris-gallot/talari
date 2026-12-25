@@ -76,7 +76,10 @@ export function ListItem(props: {
           <View style={{ transform: slide.transform }} class="absolute inset-0 rounded-md bg-sidebar-accent" />
         </View>
         <View class="min-w-0 flex-1 gap-0.5">
-          <Text class={`text-sm text-sidebar-foreground ${props.selected ? "font-medium" : "font-normal"}`} style={{ numberOfLines: 1 }}>
+          <Text
+            class={`text-sm ${props.selected ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}
+            style={{ numberOfLines: 1 }}
+          >
             {props.title}
           </Text>
           <If when={props.subtitle}>

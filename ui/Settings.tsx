@@ -11,14 +11,18 @@ export function SettingsNavRow(props: { icon: IconName; label: string; selected:
       onPress={props.onPress}
       selected={props.selected}
       accessibilityLabel={props.label}
-      class={`h-8 flex-row items-center gap-2 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${
+      class={`group h-8 flex-row items-center gap-2 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${
         props.selected ? "bg-sidebar-accent" : "hover:bg-foreground/5 active:bg-foreground/10"
       } ${rowMotion}`}
     >
       <View class="size-5 items-center justify-center rounded-sm bg-foreground/10">
         <Icon name={props.icon} size="xs" />
       </View>
-      <Text class={`text-sm text-sidebar-foreground ${props.selected ? "font-medium" : "font-normal"}`}>{props.label}</Text>
+      <Text
+        class={`text-sm ${props.selected ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}
+      >
+        {props.label}
+      </Text>
     </Button>
   );
 }

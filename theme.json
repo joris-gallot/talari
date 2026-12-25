@@ -42,7 +42,7 @@
       "ring": "var(--primary)",
       "sidebar": "oklch(0.965 0.004 75)",
       "sidebar-foreground": "var(--foreground)",
-      "sidebar-accent": "oklch(0.925 0.006 75)",
+      "sidebar-accent": "oklch(0.24 0.012 60 / 10%)",
       "sidebar-accent-foreground": "var(--foreground)",
       "sidebar-border": "var(--border)",
       "overlay": "oklch(0.24 0.012 60 / 24%)"
@@ -76,7 +76,7 @@
       "ring": "var(--primary)",
       "sidebar": "oklch(0.145 0.008 65)",
       "sidebar-foreground": "var(--foreground)",
-      "sidebar-accent": "oklch(0.215 0.011 65)",
+      "sidebar-accent": "oklch(0.93 0.006 75 / 10%)",
       "sidebar-accent-foreground": "var(--foreground)",
       "sidebar-border": "var(--border)",
       "overlay": "oklch(0.08 0.005 65 / 55%)"
