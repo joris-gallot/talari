@@ -59,6 +59,24 @@ function unquote(value: string): string {
 
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
+const leadingRef = /^@(?:file|image):(`[^`]*`|"[^"]*"|'[^']*'|\S+)\s*/;
+
+/**
+ * A conversation's preview as the gateway cuts it from the first message (refs first, maybe on one line), without
+ * the refs; the first attachment's name when nothing else was written.
+ */
+export function previewText(preview: string): string {
+  let rest = preview.trim();
+  let first: string | null = null;
+  let match: RegExpMatchArray | null;
+  while ((match = rest.match(leadingRef))) {
+    first ??= baseName(unquote(match[1]));
+    rest = rest.slice(match[0].length);
+  }
+  rest = rest.trim();
+  return first && (!rest || captions.has(rest)) ? first : rest;
+}
+
 /**
  * A user's message as sent or stored, split into what they wrote and what they attached. Only whole lines are refs;
  * `refs` adds the ones a live start reports apart (`user_attachment_refs`). Ids start with `idPrefix`.

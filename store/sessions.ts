@@ -1,5 +1,6 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
+import { previewText } from "../gateway/attachments";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { RestError, SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
@@ -354,7 +355,7 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
 
 /** A conversation's title, or a fallback from its first words. */
 export function sessionTitle(session: SessionSummary): string {
-  return session.title?.trim() || session.preview?.trim().slice(0, 60) || "New conversation";
+  return session.title?.trim() || previewText(session.preview ?? "").slice(0, 60) || "New conversation";
 }
 
 /** When the conversation was last active, in epoch milliseconds (0 when unknown). */

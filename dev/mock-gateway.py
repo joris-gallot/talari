@@ -18,6 +18,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 19777
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+# The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
+STRICT_PARAMS = {
+    "session.resume": {"profile", "session_id", "title", "latest", "workspace", "source", "editor", "api_key",
+                       "defer_history", "omit_messages", "cols", "display_projection"},
+    "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
+                      "attachments", "finite", "unattended", "hermes_launched", "surface", "voice_context", "interrupted",
+                      "voice_turn", "voice_aside", "display_kind", "title_preview", "reply_to", "turn_author"},
+}
 NOW = time.time()
 
 SESSIONS = [
@@ -425,6 +433,12 @@ def handle(conn):
             continue
         msg = json.loads(text)
         method, params, result = msg.get("method"), msg.get("params", {}), {}
+        unknown = sorted(set(params) - STRICT_PARAMS[method]) if method in STRICT_PARAMS else []
+        if unknown:
+            # The canonical gateway's params are extra="forbid": an unknown key is a 4000.
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                "code": 4000, "message": f"invalid params for {method}: {', '.join(unknown)}: Extra inputs are not permitted"}})))
+            continue
         if method == "session.resume":
             sid = params["session_id"]
             result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,

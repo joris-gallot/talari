@@ -107,11 +107,7 @@ export async function openConversation(sessionId: string) {
     sendError.set(null);
   });
   try {
-    const snapshot = await client.request<SessionSnapshot>("session.resume", {
-      session_id: sessionId,
-      // Stored images come back by path (`/api/media`) when shown, not inline in every reopen.
-      inline_images: false,
-    });
+    const snapshot = await client.request<SessionSnapshot>("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
     adoptSnapshot(snapshot);
   } catch {

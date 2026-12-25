@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { attachmentKind, fileSize, promptText, splitAttachments } from "./attachments";
+import { attachmentKind, fileSize, previewText, promptText, splitAttachments } from "./attachments";
 
 test("images the gateway shows the model are images; anything else is a file", () => {
   expect(attachmentKind("Shot.PNG", "")).toBe("image");
@@ -48,4 +48,13 @@ test("an image-only message drops its caption, and hints stand in for the image'
   // Only whole lines are refs, and a caption with nothing attached is what the user wrote.
   expect(splitAttachments("send @file:x.txt to me", "w").attachments).toEqual([]);
   expect(splitAttachments("What do you see in this image?", "c").text).toBe("What do you see in this image?");
+});
+
+test("a conversation's preview drops the refs it starts with, and names the file when nothing else was written", () => {
+  expect(previewText("@file:.hermes/attachments/README.md\n\nSummarize this")).toBe("Summarize this");
+  expect(previewText("@file:.hermes/attachments/README.md @image:`/tmp/my shot.png` Summarize this")).toBe("Summarize this");
+  expect(previewText("@file:.hermes/attachments/README.md")).toBe("README.md");
+  expect(previewText("@image:/home/hermes/.hermes/images/upload_1.png What do you see in this image?")).toBe("upload_1.png");
+  expect(previewText("Email me @file:notes.md later")).toBe("Email me @file:notes.md later");
+  expect(previewText("")).toBe("");
 });
