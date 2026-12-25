@@ -154,7 +154,8 @@ field, to send as it is or to edit; Escape hides it until the next turn. Typing,
 conversation hides it too. It is never sent for the user.
 
 The composer sits over the end of the conversation, which scrolls down to it: the last message rests just above it.
-The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it),
+The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it in light, 70% in dark, where the glass
+alone reads lighter than the conversation),
 so scrolled up the messages pass under them, blurred, and fade into the background at the window's bottom edge (gone
 under the composer, fading over the 24pt above). Scrolled up, a round jump button shows centered above the composer (or the plan), to say there is more
 below; a dot on the button says Hermes has written since.
