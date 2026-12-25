@@ -118,6 +118,13 @@ covers it (a dashed border, "Drop to attach"). The sent message shows its images
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
 gateway (a muted tile with an image icon until they arrive, and if they do not).
 
+While a turn runs, the composer stays open: a message sent then reaches Hermes in the turn (the gateway's steer),
+without stopping it. It shows at the end of the flow, dimmed, under "Hermes reads it after this step", while the turn
+goes on above it; once Hermes has read it (its current tools finished, or its reply finished and it answers the message next)
+it takes its place and the turn continues under it. Stopping the turn first drops it, and its text comes back in the
+composer. A turn that ended as it was sent takes it as an ordinary message. The send button shows beside Stop while
+there is something to send.
+
 When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
 (the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
 single-choice question is answered by its row; a multiple-choice one by Send, once rows are picked. The gateway
@@ -178,6 +185,10 @@ reopened conversation.
 | Attachment refused | The error line appears above the composer, color only, as a failed send's |
 | History image loading | A muted tile with an image icon, then the image fades in, `base` |
 | Send and stop swap | One button: the arrow shrinks to 0.6 and fades as the square grows in from 0.6, `base` ease-out, and back; its fill changes color `fast` |
+| Typing while a turn runs | The send button grows in from 0.6 and fades in beside Stop, `base` ease-out; it goes at once once the field is empty or the turn ends |
+| Message sent during a turn | Rises in at the end as a sent message does, dimmed with its caption; the reply goes on above it |
+| Message read by Hermes | The caption goes and the bubble takes full opacity, `base`; the turn's next steps come under it |
+| Message dropped by Stop | It leaves at once and its text is back in the composer |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |

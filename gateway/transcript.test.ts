@@ -13,6 +13,7 @@ import {
   withClarifyState,
   withPendingPrompt,
   withPrompts,
+  withSteer,
   workDuration,
 } from "./transcript";
 
@@ -312,4 +313,84 @@ test("a question stays in view when its turn folds", () => {
     event("message.complete", { turn_id: "t1" }),
   ]);
   expect(foldTurns(items, false, () => false).map((item) => item.kind)).toEqual(["user", "work", "clarify", "assistant"]);
+});
+
+test("a message sent during a turn stays at the end while the turn goes on above it, until its tools are done", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Fix the timer"), [
+    event("message.start", { turn_id: "t1", user_text: "Fix the timer" }),
+    event("message.delta", { turn_id: "t1", text: "Looking." }),
+    event("tool.start", { tool_id: "c1", name: "terminal", preview: "systemctl status" }),
+  ]);
+  items = withSteer(items, "sent:1", "Use the staging host");
+  items = play(items, [
+    event("tool.start", { tool_id: "c2", name: "terminal", preview: "journalctl" }),
+    event("tool.complete", { tool_id: "c1", summary: "active" }),
+  ]);
+  // One tool still runs: the message waits at the end, under the new call.
+  expect(items.map((item) => item.id)).toEqual(["sent:0", "reply:t1:1", "tool:c1", "tool:c2", "sent:1"]);
+  expect(items.at(-1)).toMatchObject({ steer: true, pending: true });
+  items = play(items, [event("tool.complete", { tool_id: "c2", summary: "3 lines" })]);
+  // Its tools done, the turn reads it as it goes on.
+  expect(items.at(-1)).toMatchObject({ steer: true, steerDue: true });
+  items = play(items, [event("message.delta", { turn_id: "t1", text: "On staging, then." })]);
+  expect(items.map((item) => item.kind)).toEqual(["user", "assistant", "tool", "tool", "user", "assistant"]);
+  expect(items[4]).toMatchObject({ steer: false, pending: false });
+  // Still running, the turn shows every step; once it ends, it reads as the stored transcript does.
+  expect(foldTurns(items, true, () => false).map((item) => item.kind)).toEqual(["user", "assistant", "tool", "tool", "user", "assistant"]);
+  expect(foldTurns(items, false, () => false).map((item) => item.kind)).toEqual(["user", "work", "assistant", "user", "assistant"]);
+});
+
+test("a message the turn ended before reading starts the next turn, once, and stays in the turn it was sent in until then", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Write the notes"), [
+    event("message.start", { turn_id: "t1", user_text: "Write the notes" }),
+    event("message.delta", { turn_id: "t1", text: "Here they are" }),
+  ]);
+  items = withSteer(items, "sent:1", "Shorter please");
+  items = play(items, [event("message.delta", { turn_id: "t1", text: ", in full." })]);
+  expect(items.map((item) => item.id)).toEqual(["sent:0", "reply:t1:1", "sent:1"]);
+  expect(items[1]).toMatchObject({ text: "Here they are, in full." });
+  const live = foldTurns(items, true, () => false).map((item) => item.id);
+  expect(live).toEqual(["sent:0", "reply:t1:1", "sent:1"]);
+  items = play(items, [event("message.complete", { turn_id: "t1", status: "complete" }), event("message.start", { turn_id: "t2", user_text: "Shorter please" })]);
+  expect(items.map((item) => item.id)).toEqual(["sent:0", "reply:t1:1", "sent:1"]);
+  expect(items[2]).toMatchObject({ steer: false, pending: false });
+});
+
+test("a message the reply ended before reading is answered under it in the same turn, after the reply is sealed", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Test"), [
+    event("message.start", { turn_id: "t1" }),
+    event("message.delta", { turn_id: "t1", text: "Got it." }),
+  ]);
+  items = withSteer(items, "sent:1", "Did you see this?");
+  items = play(items, [
+    event("message.delta", { turn_id: "t1", text: " Anything else?" }),
+    event("message.interim", { turn_id: "t1", segment: 0, text: "", already_streamed: true }),
+    event("message.delta", { turn_id: "t1", text: "Yes, I did." }),
+  ]);
+  expect(items.map((item) => item.id)).toEqual(["sent:0", "reply:t1:1", "sent:1", "reply:t1:3"]);
+  expect(items[1]).toMatchObject({ text: "Got it. Anything else?", streaming: false });
+  expect(items[2]).toMatchObject({ steer: false, pending: false, steered: true });
+  expect(foldTurns(items, true, () => false).map((item) => item.id)).toEqual(["sent:0", "reply:t1:1", "sent:1", "reply:t1:3"]);
+  items = play(items, [event("message.complete", { turn_id: "t1", status: "complete" })]);
+  expect(items[3]).toMatchObject({ text: "Yes, I did.", streaming: false, status: "complete" });
+});
+
+test("commentary sealed before a tool leaves a waiting message for the tool's results", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Check"), [event("message.start", { turn_id: "t1" })]);
+  items = withSteer(items, "sent:1", "Use host2");
+  items = play(items, [event("message.interim", { turn_id: "t1", segment: 0, text: "Looking.", already_streamed: false })]);
+  expect(items.map((item) => item.kind)).toEqual(["user", "assistant", "user"]);
+  expect(items[1]).toMatchObject({ text: "Looking.", streaming: false });
+  expect(items[2]).toMatchObject({ steer: true });
+});
+
+test("stopping a turn drops the messages it had not read", () => {
+  let items = play(withPendingPrompt([], "sent:0", "Deploy"), [
+    event("message.start", { turn_id: "t1", user_text: "Deploy" }),
+    event("tool.start", { tool_id: "c1", name: "terminal", preview: "make deploy" }),
+  ]);
+  items = withSteer(items, "sent:1", "Wait, not yet");
+  // The stop ends the running call too: done, but the turn did not go on to read the message.
+  items = play(items, [event("tool.complete", { tool_id: "c1", summary: "interrupted" }), event("message.complete", { turn_id: "t1", status: "interrupted" })]);
+  expect(items.map((item) => item.id)).toEqual(["sent:0", "tool:c1"]);
 });

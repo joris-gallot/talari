@@ -71,6 +71,9 @@ export function UserRow(props: { item: Of<"user"> }) {
           <Text class="text-(length:--text-chat) leading-6 text-background">{props.item().text}</Text>
         </View>
       </If>
+      <If when={props.item().steer}>
+        <Text class="px-1 text-xs text-muted-foreground">Hermes reads it after this step</Text>
+      </If>
     </View>
   );
 }

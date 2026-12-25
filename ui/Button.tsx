@@ -1,7 +1,7 @@
-import { type JSX, Text } from "nsh";
+import { createMotion, type JSX, reduceMotion, Text } from "nsh";
 import { Button as BaseButton, Tooltip } from "nsh/base";
 import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
-import { controlMotion, iconControlMotion } from "./motion";
+import { controlMotion, duration, iconControlMotion } from "./motion";
 import { Spinner } from "./Spinner";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger";
@@ -88,13 +88,26 @@ export function IconButton(props: {
   tooltip?: boolean;
   /** The icons this button takes in turn (Send and Stop): a change of `icon` swaps them in place. */
   swap?: readonly IconName[];
+  /** Grows it in from 0.6, for one that has just come. */
+  appear?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
   const variant = () => props.variant ?? "ghost";
   const size = () => props.size ?? "md";
+  const grow = createMotion();
+  if (props.appear && !reduceMotion()) {
+    void grow.play({
+      duration: duration.base,
+      keyframes: [
+        { opacity: 0, scale: 0.6, easing: "easeOut" },
+        { opacity: 1, scale: 1 },
+      ],
+    });
+  }
   return (
     <BaseButton
+      style={grow.style}
       onPress={props.onPress}
       disabled={props.disabled}
       selected={props.selected}

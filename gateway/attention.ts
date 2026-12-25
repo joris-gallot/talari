@@ -50,7 +50,7 @@ export function plainText(markdown: string): string {
 function lastReply(items: readonly ChatItem[]): string {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (item.kind === "user") break;
+    if (item.kind === "user" && !item.steer) break;
     if (item.kind === "assistant" && item.text.trim()) return item.text;
   }
   return "";

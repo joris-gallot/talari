@@ -5,7 +5,20 @@ import type { ApprovalChoice, GatewayEvent, PendingPrompt, TranscriptRow } from 
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
-  | { id: string; kind: "user"; text: string; pending: boolean; at?: number; attachments?: ShownAttachment[] }
+  | {
+      id: string;
+      kind: "user";
+      text: string;
+      pending: boolean;
+      at?: number;
+      attachments?: ShownAttachment[];
+      /** Sent during a turn and not read by Hermes yet: it stays at the end while the turn goes on above it. */
+      steer?: boolean;
+      /** The tools running when it was sent are done: Hermes reads it as it goes on, unless the turn stops there. */
+      steerDue?: boolean;
+      /** Read in the turn it was sent in: that turn goes on under it, still running. */
+      steered?: boolean;
+    }
   | {
       id: string;
       kind: "assistant";
@@ -203,6 +216,38 @@ export function sentPromptId(n: number): string {
   return `${sentPrefix}${n}`;
 }
 
+/** A message sent during a turn that Hermes has not read yet. */
+export const isWaitingSteer = (item: ChatItem) => item.kind === "user" && !!item.steer;
+
+/** Where the messages waiting to be read start: the end of the list when there are none. */
+function tailStart(items: readonly ChatItem[]): number {
+  let index = items.length;
+  while (index > 0 && isWaitingSteer(items[index - 1])) index--;
+  return index;
+}
+
+/** Adds the turn's next items above the messages waiting to be read. */
+function insertAtTail(items: readonly ChatItem[], ...added: ChatItem[]): ChatItem[] {
+  const at = tailStart(items);
+  return [...items.slice(0, at), ...added, ...items.slice(at)];
+}
+
+/** The messages waiting to be read (only the due ones with `due`), read: they stay where they are and the turn goes on under them. */
+function readSteers(items: readonly ChatItem[], due = false, startsTurn = false): ChatItem[] {
+  const read = (item: ChatItem) => item.kind === "user" && !!item.steer && (!due || !!item.steerDue);
+  return items.some(read)
+    ? items.map((item) => (read(item) ? { ...item, steer: false, steerDue: false, pending: false, steered: !startsTurn } : item))
+    : (items as ChatItem[]);
+}
+
+/** The tools running were done: the messages waiting are read with their results, as the turn goes on. */
+function steersDue(items: readonly ChatItem[]): ChatItem[] {
+  return items.some(isWaitingSteer) ? items.map((item) => (item.kind === "user" && item.steer ? { ...item, steerDue: true } : item)) : (items as ChatItem[]);
+}
+
+// What the agent does next, once its tools' results (and the messages read with them) are in.
+const goesOn = new Set(["message.delta", "reasoning.delta", "thinking.delta", "tool.start", "approval.request", "clarify.request"]);
+
 /** The user's message, shown before the gateway confirms it. */
 export function withPendingPrompt(
   items: readonly ChatItem[],
@@ -214,8 +259,13 @@ export function withPendingPrompt(
   return [...items, { id, kind: "user", text: prompt, pending: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}) }];
 }
 
+/** A message sent during a turn, shown at the end until Hermes reads it. */
+export function withSteer(items: readonly ChatItem[], id: string, prompt: string, at?: number, attachments: readonly ShownAttachment[] = []): ChatItem[] {
+  return [...items, { id, kind: "user", text: prompt, pending: true, steer: true, steered: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}) }];
+}
+
 function lastStreaming(items: readonly ChatItem[]): number {
-  const index = items.length - 1;
+  const index = tailStart(items) - 1;
   const last = items[index];
   return last?.kind === "assistant" && last.streaming ? index : -1;
 }
@@ -239,18 +289,15 @@ function closeStreaming(items: readonly ChatItem[], status: "complete" | "error"
 function appendToReply(items: readonly ChatItem[], seed: string, field: "text" | "reasoning", chunk: string, at?: number): ChatItem[] {
   const index = lastStreaming(items);
   if (index < 0) {
-    return [
-      ...items,
-      {
-        id: `${seed}:${items.length}`,
-        kind: "assistant",
-        text: field === "text" ? chunk : "",
-        reasoning: field === "reasoning" ? chunk : "",
-        streaming: true,
-        status: null,
-        at,
-      },
-    ];
+    return insertAtTail(items, {
+      id: `${seed}:${items.length}`,
+      kind: "assistant",
+      text: field === "text" ? chunk : "",
+      reasoning: field === "reasoning" ? chunk : "",
+      streaming: true,
+      status: null,
+      at,
+    });
   }
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
   return replaceAt(items, index, { ...item, [field]: item[field] + chunk, at: at ?? item.at });
@@ -315,7 +362,8 @@ export function settlePrompt(items: readonly ChatItem[], id: string): ChatItem[]
 }
 
 /** The conversation after one event of its session, which happened `at` (Unix seconds). */
-export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
+export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
+  const items = goesOn.has(event.type) ? readSteers(before, true) : before;
   const p = event.payload ?? {};
   const turn = text(p.turn_id) || "turn";
   switch (event.type) {
@@ -323,6 +371,11 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       const refs = Array.isArray(p.user_attachment_refs) ? p.user_attachment_refs.filter((r): r is string => typeof r === "string") : [];
       const sent = text(p.user_text);
       const said = splitAttachments(sent, `user:${turn}`, refs);
+      // A message sent during the last turn that Hermes had not read starts this one (several come joined by lines).
+      const waiting = items.filter((item): item is Extract<ChatItem, { kind: "user" }> => item.kind === "user" && !!item.steer);
+      if (waiting.length && (!sent || waiting.map((item) => item.text).join("\n") === said.text || waiting.some((item) => item.text === said.text))) {
+        return readSteers(items, false, true);
+      }
       // The gateway leaves the text out at times (a long or quoted prompt): the oldest message sent is the one.
       const pending = items.findIndex((item) => item.kind === "user" && item.pending && (!sent || item.text === said.text));
       if (pending >= 0) return replaceAt(items, pending, { ...(items[pending] as Extract<ChatItem, { kind: "user" }>), pending: false });
@@ -349,31 +402,37 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       if (p.name === "clarify") return items as ChatItem[];
       const toolId = text(p.tool_id) || `tool:${items.length}`;
       const detail = text(p.preview) || text(p.context);
-      return [
-        ...closeStreaming(items, "complete", at),
-        { id: `tool:${toolId}`, kind: "tool", toolId, name: text(p.name) || "tool", detail, state: "running", durationS: null, at },
-      ];
+      return insertAtTail(closeStreaming(items, "complete", at), {
+        id: `tool:${toolId}`,
+        kind: "tool",
+        toolId,
+        name: text(p.name) || "tool",
+        detail,
+        state: "running",
+        durationS: null,
+        at,
+      });
     }
     case "tool.complete": {
       const toolId = text(p.tool_id);
       const index = items.findIndex((item) => item.kind === "tool" && item.toolId === toolId);
       if (index < 0) return items as ChatItem[];
       const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
-      return replaceAt(items, index, {
+      const next = replaceAt(items, index, {
         ...item,
         state: "done",
         detail: text(p.summary) || item.detail,
         durationS: typeof p.duration_s === "number" ? p.duration_s : null,
         at: at ?? item.at,
       });
+      // Hermes reads the messages sent meanwhile with the results of its tools, once none is running.
+      return next.some((other) => other.kind === "tool" && other.state === "running") ? next : steersDue(next);
     }
     case "approval.request": {
       const promptId = text(p.prompt_id);
       if (!promptId || hasPrompt(items, "approval", promptId)) return items as ChatItem[];
       const offered = Array.isArray(p.choices) ? p.choices.filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice)) : [];
-      return [
-        ...closeStreaming(items, "complete"),
-        {
+      return insertAtTail(closeStreaming(items, "complete"), {
           id: `approval:${promptId}`,
           kind: "approval",
           promptId,
@@ -382,8 +441,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
           description: text(p.description),
           choices: offered.length ? offered : ["once", "deny"],
           settled: false,
-        },
-      ];
+        });
     }
     case "approval.settled": {
       const promptId = text(p.prompt_id);
@@ -396,9 +454,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       const question = text(p.question);
       if (!promptId || !question || hasPrompt(items, "clarify", promptId)) return items as ChatItem[];
       const choices = Array.isArray(p.choices) ? p.choices.filter((c): c is string => typeof c === "string" && !!c.trim()) : [];
-      return [
-        ...closeStreaming(items, "complete"),
-        {
+      return insertAtTail(closeStreaming(items, "complete"), {
           id: `clarify:${promptId}`,
           kind: "clarify",
           promptId,
@@ -408,8 +464,7 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
           multiSelect: p.multi_select === true && choices.length > 0,
           state: "open",
           answer: "",
-        },
-      ];
+        });
     }
     case "clarify.settled": {
       const promptId = text(p.prompt_id);
@@ -417,14 +472,24 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
       // Settled without this window's answer: it timed out, or was answered elsewhere.
       return item?.kind === "clarify" && item.state === "open" ? withClarifyState(items, promptId, "closed") : (items as ChatItem[]);
     }
+    case "message.interim": {
+      // The reply so far is sealed and the turn goes on. Sealed empty with messages waiting, it is a late one being
+      // answered in the same turn (gateway/run_turn.py's follow-up): read it, and the answer comes under it.
+      const said = text(p.text);
+      const shown = said && !p.already_streamed && lastStreaming(items) < 0 ? appendToReply(items, `reply:${turn}`, "text", said, at) : items;
+      const sealed = closeStreaming(shown, "complete", at);
+      return said ? sealed : readSteers(sealed);
+    }
     case "message.complete": {
       const status = p.status === "error" || p.status === "interrupted" ? p.status : "complete";
       const wrote = lastStreaming(items) >= 0;
       // Providers that do not stream send the whole reply here only.
       let next = !wrote && text(p.text) ? appendToReply(items, `reply:${turn}`, "text", text(p.text), at) : (items as ChatItem[]);
       next = closeStreaming(next, status, at);
+      // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
+      next = status === "interrupted" ? next.filter((item) => !isWaitingSteer(item)) : readSteers(next, true);
       const error = text(p.error);
-      return status === "error" && error ? [...next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: error }] : next;
+      return status === "error" && error ? insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: error }) : next;
     }
     case "error": {
       const message = text(p.message);
@@ -454,14 +519,18 @@ export type ShownItem = ChatItem | WorkItem;
  */
 export function foldTurns(items: readonly ChatItem[], running: boolean, opened: (id: string) => boolean): ShownItem[] {
   const out: ShownItem[] = [];
-  let start = items.findIndex((item) => item.kind === "user");
+  // A message waiting to be read is part of the turn it was sent in, until Hermes reads it.
+  const startsTurn = (item: ChatItem) => item.kind === "user" && !item.steer;
+  // The running turn starts at its own message: those read in it since do not end its first steps.
+  const runningFrom = running ? items.findLastIndex((item) => item.kind === "user" && !item.steered) : items.length;
+  let start = items.findIndex(startsTurn);
   out.push(...items.slice(0, start < 0 ? items.length : start));
   while (start >= 0) {
-    const next = items.findIndex((item, i) => i > start && item.kind === "user");
+    const next = items.findIndex((item, i) => i > start && startsTurn(item));
     const end = next < 0 ? items.length : next;
     const user = items[start] as Extract<ChatItem, { kind: "user" }>;
     const turn = items.slice(start + 1, end);
-    const live = running && next < 0;
+    const live = running && start >= runningFrom;
     out.push(user);
     if (live) out.push(...turn);
     else if (!turn.some((item) => item.kind === "tool")) out.push(...markAnswer(turn));

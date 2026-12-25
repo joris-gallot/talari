@@ -1,9 +1,9 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
-import { computed, effect, List, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, List, Scroll, signal, Text, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
-import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
+import { chatItems, chatLoad, chatSendError, currentSessionId, onDraftReturned, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
 import {
   attachDropped,
   attachmentError,
@@ -30,7 +30,8 @@ export function Conversation() {
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
-  const canSend = () => online() && (!!draft().trim() || draftAttachments().length > 0) && !turnRunning();
+  // During a turn too: Hermes reads it in that turn.
+  const canSend = () => online() && (!!draft().trim() || draftAttachments().length > 0);
 
   const toEnd = (animated: boolean) => {
     following.set(true);
@@ -51,6 +52,9 @@ export function Conversation() {
     // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
     void allowNotifications();
   };
+
+  // What a stopped turn had not read yet comes back to be sent again.
+  cleanup(onDraftReturned((text) => draft.set(draft().trim() ? `${text}\n${draft()}` : text)));
 
   // A conversation that opens is ready to be written to.
   effect(() => {
@@ -112,7 +116,7 @@ export function Conversation() {
             value={draft()}
             onChange={draft.set}
             onSubmit={() => void send()}
-            placeholder={online() ? "Message Hermes" : "Waiting for the gateway"}
+            placeholder={!online() ? "Waiting for the gateway" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"}
             label="Message"
             pasteMaxSize={attachmentMaxBytes}
             onPasteFiles={(e) => {
@@ -148,6 +152,9 @@ export function Conversation() {
                 <ModelPicker />
                 <View class="flex-1" />
                 <UsageButton />
+                <If when={turnRunning() && canSend()}>
+                  <IconButton icon="arrow-up" label="Send" variant="primary" tooltipPlacement="top" onPress={() => void send()} appear />
+                </If>
                 <IconButton
                   icon={turnRunning() ? "square" : "arrow-up"}
                   swap={["arrow-up", "square"]}

@@ -6,7 +6,7 @@ import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
-import { applyEvent, type ChatItem, fromRows, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
@@ -121,13 +121,27 @@ export async function openConversation(sessionId: string) {
   }
 }
 
-/** Sends a message and its attachments, creating the conversation first when it is new. */
+const shownOf = (attachments: readonly DraftAttachment[]) =>
+  attachments.map(({ id, kind, name, path, preview, size }) => ({ id, kind, name, path, preview, size }));
+
+/**
+ * Sends a message and its attachments, creating the conversation first when it is new. During a turn, Hermes reads it
+ * in that turn, without stopping it; a turn that has just ended takes it as the next message.
+ */
 export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
   const prompt = text.trim();
   const client = gateway();
-  if ((!prompt && !attachments.length) || !client || running()) return false;
+  if ((!prompt && !attachments.length) || !client) return false;
+  const live = liveId();
+  if (running() && live) {
+    const steered = await steer(client, live, prompt, attachments);
+    if (steered !== "ended") return steered;
+    // The turn ended as it was sent: once its end has arrived here, the message starts the next one.
+    if (!(await settled())) return false;
+  }
+  if (running()) return false;
   const pendingId = sentPromptId(pendingIds++);
-  const shown = attachments.map(({ id, kind, name, path, preview, size }) => ({ id, kind, name, path, preview, size }));
+  const shown = shownOf(attachments);
   batch(() => {
     items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000, shown));
     running.set(true);
@@ -180,6 +194,50 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     });
     return false;
   }
+}
+
+/** Steer refusals given before any agent saw the text: the turn is gone, so it goes out as the next prompt. */
+const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "unsupported_control"]);
+
+/**
+ * Hands a message to the running turn (`session.steer`): Hermes reads it with its tools' next results, or starts the
+ * next turn from it. `"ended"` when the gateway has no turn running any more.
+ */
+async function steer(client: GatewayClient, live: string, prompt: string, attachments: readonly DraftAttachment[]): Promise<boolean | "ended"> {
+  const pendingId = sentPromptId(pendingIds++);
+  batch(() => {
+    items.update((list) => withSteer(list, pendingId, prompt, Date.now() / 1000, shownOf(attachments)));
+    sendError.set(null);
+  });
+  const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
+  try {
+    const { refs, images } = await stage(client, live, attachments);
+    const result = await client.request<{ status: string }>("session.steer", {
+      session_id: live,
+      execution_generation: generation,
+      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
+      ...(images.length ? { attachments: images } : {}),
+    });
+    if (result.status === "queued") return true;
+    drop();
+    return "ended";
+  } catch (error) {
+    if (error instanceof RpcError && error.reason && undeliveredSteer.has(error.reason)) {
+      drop();
+      return "ended";
+    }
+    batch(() => {
+      drop();
+      sendError.set(error instanceof Error ? error.message : "The message was not sent.");
+    });
+    return false;
+  }
+}
+
+/** Resolves once the turn's end has arrived, `false` after a few seconds without it. */
+async function settled(): Promise<boolean> {
+  for (let waited = 0; running() && waited < 3_000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  return !running();
 }
 
 /**
@@ -422,16 +480,30 @@ function onEvent(event: GatewayEvent) {
   if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   // A question answered elsewhere or timed out: its choices leave as they do on an answer.
   if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  // Stopped, the turn drops the messages it had not read: their text goes back to the composer.
+  const dropped =
+    event.type === "message.complete" && event.payload?.status === "interrupted"
+      ? items().filter(isWaitingSteer).map((item) => (item.kind === "user" ? item.text : ""))
+      : [];
   batch(() => {
     items.update((list) => applyEvent(list, event, Date.now() / 1000));
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && typeof event.payload?.title === "string") title.set(event.payload.title);
   });
+  if (dropped.length) for (const listener of returnedListeners) listener(dropped.join("\n"));
   if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
   if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
   const id = storedId();
   if (id) emitEvent({ sessionId: id, event, attention: attentionFor(event, items()) });
+}
+
+const returnedListeners = new Set<(text: string) => void>();
+
+/** Hears the text of messages a stopped turn dropped before reading them, for the composer to take back. */
+export function onDraftReturned(listener: (text: string) => void): () => void {
+  returnedListeners.add(listener);
+  return () => returnedListeners.delete(listener);
 }
 
 /** An event of a conversation the window follows, the open one or one opened earlier, and what it asks of the user. */

@@ -11,6 +11,11 @@ Attachments go through image.attach_bytes (staged, read back from /api/media) an
 canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
 `attachments`. "Summarize the open issues" reads back with an image and a file attached.
 
+A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "stop" in it). A message sent meanwhile is steered
+(session.steer, "queued"): the turn reads it after its current call; one sent after the last call is answered in the
+same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
+With no turn running, session.steer answers "rejected".
+
 Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
 turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
 
@@ -28,7 +33,12 @@ STRICT_PARAMS = {
     "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
                       "attachments", "finite", "unattended", "hermes_launched", "surface", "voice_context", "interrupted",
                       "voice_turn", "voice_aside", "display_kind", "title_preview", "reply_to", "turn_author"},
+    "session.steer": {"profile", "session_id", "execution_generation", "text", "voice_aside", "attachments"},
+    "session.interrupt": {"profile", "session_id", "execution_generation", "hold_queue"},
 }
+# Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
+REQUIRED_PARAMS = {"session.steer": {"session_id", "execution_generation", "text"},
+                   "session.interrupt": {"session_id", "execution_generation"}}
 NOW = time.time()
 
 SESSIONS = [
@@ -265,11 +275,18 @@ def event(conn, type_, payload, session=""):
     conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
 
 
+# Steered messages each connection's running turn has not read yet, and the turns asked to stop.
+STEERS = {}
+STOPPED = set()
+
+
 def turn(conn, text, images=()):
     RUNNING[conn] = {}
     time.sleep(0.2)
     if "ask" in text.lower():
         return ask_turn(conn, text)
+    if "slow" in text.lower():
+        return slow_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
@@ -285,6 +302,41 @@ def turn(conn, text, images=()):
     # Resuming the conversation while it waits reads the approval back, as the snapshot's prompts.
     PENDING[CURRENT.session] = {"kind": "approval", "execution_generation": 1, **asked}
     event(conn, "approval.request", asked)
+
+
+def slow_turn(conn, text, turn_id="t7"):
+    """A long turn that reads steered messages between its calls, as AIAgent.steer() lands in the next tool result."""
+    STOPPED.discard(conn)
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "Checking the three hosts."})
+    for i in range(1, 4):
+        event(conn, "tool.start", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "preview": f"ssh host{i} uptime"})
+        for _ in range(60 if "stop" in text.lower() else 30):
+            time.sleep(0.1)
+            if conn in STOPPED:
+                break
+        if conn in STOPPED:
+            STEERS.pop(conn, None)
+            event(conn, "tool.complete", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "summary": "interrupted", "duration_s": 0.5})
+            event(conn, "message.complete", {"turn_id": turn_id, "status": "interrupted"})
+            return report_usage(conn)
+        event(conn, "tool.complete", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "summary": f"up {i * 3} days", "duration_s": 3.0})
+        read = STEERS.pop(conn, [])
+        if read:
+            event(conn, "message.delta", {"turn_id": turn_id, "text": f"Noted: {' '.join(read)}\n\n"})
+    # The answer comes slowly: a message sent while it streams is read only by the next turn.
+    for chunk in ["All three", " hosts", " are", " up."]:
+        event(conn, "message.delta", {"turn_id": turn_id, "text": chunk})
+        time.sleep(0.8)
+    # A message the answer ended before reading shares the turn: the answer is sealed and its reply follows.
+    leftover = STEERS.pop(conn, [])
+    if leftover:
+        time.sleep(0.2)
+        said = "\n".join(leftover)
+        event(conn, "message.interim", {"turn_id": turn_id, "segment": 0, "text": "", "already_streamed": True})
+        event(conn, "message.delta", {"turn_id": turn_id, "segment": 1, "offset": 0, "text": f"About “{said}”: done."})
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def finish(conn, choice):
@@ -459,6 +511,10 @@ def handle(conn):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4000, "message": f"invalid params for {method}: {', '.join(unknown)}: Extra inputs are not permitted"}})))
             continue
+        if REQUIRED_PARAMS.get(method, set()) - set(params):
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))
+            continue
         if method == "session.resume":
             sid = params["session_id"]
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,
@@ -472,6 +528,15 @@ def handle(conn):
             POLICY[conn]["turns"] = 0
         elif method == "session.close":
             result = {"closed": True}
+        elif method == "session.steer":
+            if conn in RUNNING:
+                STEERS.setdefault(conn, []).append(params.get("text", ""))
+                result = {"status": "queued", "text": params.get("text", "")}
+            else:
+                result = {"status": "rejected", "text": params.get("text", "")}
+        elif method == "session.interrupt":
+            STOPPED.add(conn)
+            result = {"status": "interrupted"}
         elif method == "session.mutate":
             result = mutate(conn, params)
         elif method == "clarify.respond":
