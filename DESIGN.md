@@ -186,12 +186,22 @@ reopened conversation.
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
 Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K), View
-(Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Close) and Help (Talari on GitHub, Report
+(Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a
 day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the app
 quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own, in its
 fixed look; development runs never see it.
+
+Closing the window (its close button, ⌘W) hides it as a Mac app's: Talari stays in the Dock, still following its
+conversations (chimes, notifications, the Dock's count), and the Dock's icon, a notification, Window > Talari or a
+workspace command brings the window back as it was left, on the same conversation, draft included. A window closed in
+full screen leaves it first. Quit (⌘Q) ends the app.
+
+| Change | Motion |
+|---|---|
+| Window closed | The system hides it (its own animation); a full screen window first leaves full screen |
+| Window brought back | The system shows it, as it was left |
 
 ### Notifications
 

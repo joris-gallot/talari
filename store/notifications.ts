@@ -11,6 +11,7 @@ import { chatTitle, currentSessionId, onConversationEvent, openConversation } fr
 import { gateway, onGatewayReady } from "./connection";
 import { findSession, sessionTitle } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
+import { showMainWindow } from "./workspace";
 
 const prefix = "chat:";
 const volume = 0.6;
@@ -84,6 +85,7 @@ export function watchAttention(): void {
 
   Notifications.on("press", ({ id }) => {
     if (!id.startsWith(prefix)) return;
+    showMainWindow();
     const sessionId = id.slice(prefix.length);
     if (sessionId === currentSessionId()) return;
     if (gateway()) void openConversation(sessionId);

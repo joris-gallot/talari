@@ -1,9 +1,11 @@
 // The workspace's layout: the sidebar's width and whether it shows, kept between launches, and the commands its
 // buttons, its shortcuts and the menu bar share.
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
+import { Window } from "nsh/desktop";
 import { duration } from "../ui/motion";
 
 const storageKey = "talari.workspace";
+const mainWindowId = "main";
 
 /** The sidebar's width bounds, in points. */
 export const sidebarWidths = { min: 200, ideal: 264, max: 420 } as const;
@@ -15,6 +17,28 @@ const sliding = signal(false);
 let slide = 0;
 let focusSearch: (() => void) | null = null;
 let searchWanted = false;
+
+/**
+ * The user closed the main window: it hides as a Mac app's does, the app staying in the Dock and the conversations it
+ * follows still followed, until the Dock, a notification or a command brings it back as it was.
+ */
+export function hideMainWindow() {
+  const main = Window.get(mainWindowId);
+  if (!main) return;
+  // A window hidden in full screen leaves its empty space behind: out of it first.
+  if (main.state()?.mode !== "fullScreen") return main.hide();
+  const stop = main.on("modeChange", ({ mode }) => {
+    if (mode === "fullScreen") return;
+    stop();
+    main.hide();
+  });
+  main.setMode("normal");
+}
+
+/** Brings the main window back to the front, shown again if the user closed it. */
+export function showMainWindow() {
+  Window.get(mainWindowId)?.focus();
+}
 
 /** Reads the layout the last launch left. */
 export async function restoreLayout() {

@@ -5,10 +5,16 @@ import { newConversation } from "./store/chat";
 import { connectionSettings } from "./store/connection";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
-import { searchConversations, sidebarShown, toggleSidebar } from "./store/workspace";
+import { searchConversations, showMainWindow, sidebarShown, toggleSidebar } from "./store/workspace";
 
 const repository = "https://github.com/joris-gallot/talari";
 const separator: MenuItem = { type: "separator" };
+
+// The workspace's commands bring the main window back first: closed, it only hides.
+const inWindow = (command: () => void) => () => {
+  showMainWindow();
+  command();
+};
 
 /** Sets the menu bar, and keeps its labels and enabled states in step with the app. */
 export function setAppMenu(): void {
@@ -31,7 +37,7 @@ function items(workspace: boolean, sidebar: boolean): MenuItem[] {
         { role: "quit" },
       ],
     },
-    { label: "File", submenu: [{ label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: newConversation }] },
+    { label: "File", submenu: [{ label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: inWindow(newConversation) }] },
     {
       label: "Edit",
       submenu: [
@@ -43,18 +49,21 @@ function items(workspace: boolean, sidebar: boolean): MenuItem[] {
         { role: "paste" },
         { role: "selectAll" },
         separator,
-        { label: "Search Conversations", shortcut: "mod+k", disabled: !workspace, onSelect: searchConversations },
+        { label: "Search Conversations", shortcut: "mod+k", disabled: !workspace, onSelect: inWindow(searchConversations) },
       ],
     },
     {
       label: "View",
       submenu: [
-        { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: "mod+b", disabled: !workspace, onSelect: toggleSidebar },
+        { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: "mod+b", disabled: !workspace, onSelect: inWindow(toggleSidebar) },
         separator,
         { role: "toggleFullScreen" },
       ],
     },
-    { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }, separator, { role: "close" }] },
+    {
+      label: "Window",
+      submenu: [{ role: "minimize" }, { role: "zoom" }, separator, { label: "Talari", shortcut: "mod+0", onSelect: showMainWindow }, separator, { role: "close" }],
+    },
     {
       label: "Help",
       submenu: [

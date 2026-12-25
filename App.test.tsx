@@ -175,3 +175,26 @@ test("files dropped on the conversation wait in the composer until removed", asy
   await app.waitUntil(() => app.count("text:LICENSE") === 0);
   expect(app.count("label:Remove talari-icon-macos.png")).toBe(1);
 });
+
+test("closing the window hides it, and the Dock or a command brings it back as it was", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.type("label:Message", "a draft");
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(false);
+  expect(app.windowIds()).toEqual(["main"]);
+  expect(app.window("main").state()?.visible).toBe(false);
+  await app.reopen();
+  expect(app.window("main").state()?.visible).toBe(true);
+  expect(app.value("label:Message")).toBe("a draft");
+  // ⌘W is the system's own close (the menu's role), which only a real target runs.
+  await app.window("main").pressClose();
+  expect(app.window("main").state()?.visible).toBe(false);
+  await app.keyboard.press("mod+n");
+  expect(app.window("main").state()?.visible).toBe(true);
+});

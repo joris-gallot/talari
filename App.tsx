@@ -1,6 +1,6 @@
 // The app shell: one window, the connect page until a gateway accepted us, then the workspace.
 import { mount, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { Application, Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
 import { ConnectPage } from "./pages/ConnectPage";
 import { SettingsWindow } from "./pages/SettingsWindow";
@@ -10,7 +10,7 @@ import { connectionSettings, connectionState, restoreConnection } from "./store/
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
 import { watchForUpdates } from "./store/updates";
-import { restoreLayout } from "./store/workspace";
+import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
 import { Spinner } from "./ui";
 
 function App() {
@@ -33,9 +33,10 @@ void restoreLayout();
 void restorePreferences();
 void restoreConnection();
 watchForUpdates();
+Application.on("reopen", showMainWindow);
 
 mount(() => (
-  <Window id="main">
+  <Window id="main" closeOnPress={false} onClosePress={hideMainWindow}>
     <App />
   </Window>
 ));
