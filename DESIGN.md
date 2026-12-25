@@ -63,11 +63,20 @@ empty conversation, history loading, streaming, tool running, approval waiting, 
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
-conversation failed, offline and reconnecting.
+conversation failed, offline and reconnecting, one profile or several, switching profile, a saved profile gone.
 
 The sidebar's rows read quiet: titles in the text's color at 85% (lighter than the full color, darker than the muted
 labels and ages), all at the regular weight; the open conversation's
 title takes the text's color, on the `sidebar-accent` fill (the foreground at 10%, so it reads on the material).
+
+A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
+With more than one, a picker heads the sidebar, under the window's buttons: the profile's avatar (its picture, else
+its initial on a `foreground/10` disc), its name, and a chevron. It opens a menu of the profiles in the gateway's order,
+each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current one
+checked; the Profile menu of the menu bar lists them too, ⌃⌘1 to ⌃⌘9. Picking one moves the window to it: the
+connection reopens on that profile, the sidebar lists its conversations, and the conversation it showed last in this
+run opens again (a new one the first time). The window follows the open profile only. The profile picked is kept for
+the next launch; one the gateway no longer has falls back to its default profile. With one profile, nothing shows.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
@@ -184,6 +193,8 @@ reopened conversation.
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
 | Sidebar collapses or opens | It slides out to the left (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The conversation bar's Show sidebar and New conversation buttons fade in over the second half of the slide out, and go at once as it slides back in. With reduced motion it goes or comes at once |
+| Profile menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the picker downward), `fast`; leaves fading, `instant` |
+| Profile picked | The picker's avatar and name change at once and a spinner replaces its chevron while the connection reopens; the list goes to its loading spinner, then the profile's rows appear at once (a list load); the conversation is replaced at once, as when one opens. Sibling profiles never slide |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
@@ -259,7 +270,8 @@ reopened conversation.
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
 Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
-Conversation (Retry Last Message ⌘R, Undo Last Message), View
+Conversation (Retry Last Message ⌘R, Undo Last Message), Profile (the gateway's profiles, the current one checked,
+⌃⌘1 to ⌃⌘9; only with more than one), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a

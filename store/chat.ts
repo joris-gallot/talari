@@ -5,11 +5,10 @@ import { type Attention, attentionFor } from "../gateway/attention";
 import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
-import { SessionsApi } from "../gateway/sessions-api";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
-import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored, refreshSessions } from "./sessions";
@@ -558,11 +557,11 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
 /** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
 async function mutate<T extends { status?: string } = { status?: string }>(operation: string, payload: Record<string, unknown>): Promise<T | null> {
   const client = gateway();
-  const settings = connectionSettings();
+  const api = gatewayApi();
   const live = liveId();
   const stored = storedId();
-  if (!client || !settings || !live || !stored) return null;
-  const identity = await new SessionsApi(settings.origin, settings.token).identity(stored);
+  if (!client || !api || !live || !stored) return null;
+  const identity = await api.identity(stored);
   const send = (revision: number, turn: number) =>
     client.request<T>("session.mutate", {
       session_id: live,
@@ -740,6 +739,13 @@ onSessionRestored((id) => {
 
 onSessionRenamed((id, next) => {
   if (storedId() === id) title.set(next);
+});
+
+// Another profile: its conversations are not this one's, and the old socket's are no longer heard.
+onProfileChange(() => {
+  followed.clear();
+  backgroundItems.clear();
+  newConversation();
 });
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.

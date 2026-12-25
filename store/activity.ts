@@ -2,7 +2,7 @@
 // or a turn ended that the user has not seen (done or failed). The Dock counts the conversations waiting.
 import { batch, effect, lifecycle, Notifications, signal, untracked } from "nsh";
 import { currentSessionId, onConversationEvent, onConversationResumed } from "./chat";
-import { onGatewayReady } from "./connection";
+import { onGatewayReady, onProfileChange } from "./connection";
 import { onSessionLeaving } from "./sessions";
 
 export type Activity = "running" | "waiting" | "done" | "failed";
@@ -69,6 +69,9 @@ export function watchActivity(): void {
   });
 
   onSessionLeaving((id) => set(id, null));
+
+  // The window follows the open profile only: the previous one's conversations are no longer heard.
+  onProfileChange(() => states.set({}));
 
   // A new connection follows only the open conversation: the others' turns are no longer heard.
   onGatewayReady(() => {

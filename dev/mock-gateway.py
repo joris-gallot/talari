@@ -21,6 +21,11 @@ session.mutate branch copies a conversation through a row into a new one, titled
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
+The gateway has three Hermes profiles (profiles.list): its default one, "work" and "research" (with an avatar, from
+profiles.get_asset), each with its own conversations. `?profile=` on the socket and the routes picks one, as the
+Webapp's relay does; the socket's gateway.ready names it (skin_profile), and an unknown profile is closed with 4513.
+`--single-profile` keeps only the default one.
+
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
 A message with "plan" in it runs a turn that plans its work with the todo tool (todo.updated after each step); with
@@ -29,12 +34,14 @@ A message with "plan" in it runs a turn that plans its work with the todo tool (
 Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
 turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
 
-Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
+Run `python3 dev/mock-gateway.py [port] [--single-profile]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, hashlib, json, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 19777
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+PORT = int(ARGS[0]) if ARGS else 19777
+SINGLE_PROFILE = "--single-profile" in sys.argv
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
 STRICT_PARAMS = {
@@ -66,10 +73,31 @@ SESSIONS = [
     {"id": f"n{i}", "title": f"Notes on build {i}", "last_active": NOW - 86400 * (50 + i), "message_count": 2}
     for i in range(1, 126)
 ]
-for row in SESSIONS:
+# The other profiles' conversations: ids of their own, so one store of rows serves every profile.
+WORK = [
+    {"id": "w1", "title": "Quarterly report outline", "last_active": NOW - 1800, "message_count": 2},
+    {"id": "w2", "title": "Reply to the vendor about the renewal", "last_active": NOW - 86400 - 600, "message_count": 2},
+    {"id": "w3", "title": "Onboarding checklist for Sam", "last_active": NOW - 86400 * 3, "message_count": 2},
+]
+RESEARCH = [
+    {"id": "r1", "title": "Papers on retrieval for long contexts", "last_active": NOW - 7200, "message_count": 2},
+    {"id": "r2", "title": "Compare vector databases", "last_active": NOW - 86400 * 6, "message_count": 2},
+]
+PROFILE_SESSIONS = {"default": SESSIONS} if SINGLE_PROFILE else {"default": SESSIONS, "work": WORK, "research": RESEARCH}
+# profiles.list rows (tui_gateway/methods_profiles.py), only the fields Talari reads and a few it ignores.
+PROFILES = [
+    {"name": "default", "path": "/root/.hermes", "is_default": True, "model": "claude-sonnet-5-5", "provider": "anthropic",
+     "description": "", "display_name": "hermes-vps", "display_name_from_machine": True, "skill_count": 41, "has_avatar": False},
+    {"name": "work", "path": "/root/.hermes/profiles/work", "is_default": False, "model": "gpt-5.5", "provider": "openai",
+     "description": "Mail and documents", "display_name": "Work", "skill_count": 12, "has_avatar": False},
+    {"name": "research", "path": "/root/.hermes/profiles/research", "is_default": False, "model": "gemini-3.5-pro",
+     "provider": "gemini", "description": "", "display_name": "", "skill_count": 7, "has_avatar": True},
+][:1 if SINGLE_PROFILE else 3]
+ALL_SESSIONS = lambda: [row for rows in PROFILE_SESSIONS.values() for row in rows]
+for row in ALL_SESSIONS():
     row.setdefault("archived", False)
     row["preview"] = row["title"].lower()
-REVISIONS = {row["id"]: 1 for row in SESSIONS}
+REVISIONS = {row["id"]: 1 for row in ALL_SESSIONS()}
 LOCK = threading.Lock()
 
 # Stored rows, as recent gateways send them in session.resume: `content`, and the calls on the assistant row
@@ -136,6 +164,8 @@ def png(width, height, pixel):
 
 # A bar chart: rising graphite bars on paper.
 STORED_PNG = png(160, 120, lambda x, y: (60, 54, 48) if 20 <= x % 40 <= 34 and y > 110 - (x // 40 + 1) * 22 else (236, 231, 224))
+# The research profile's avatar: a warm disc on a pale ground.
+AVATAR_PNG = png(64, 64, lambda x, y: (196, 120, 72) if (x - 32) ** 2 + (y - 36) ** 2 < 300 else (246, 228, 206))
 ATTACHED_MESSAGES = [
     {"role": "user", "content": "@file:uploads/issues-export.csv\n\nSummarize the open issues in this export, and the chart.\n\n@image:" + STORED_IMAGE,
      "row_id": 1, "timestamp": NOW - 86400 - 3600},
@@ -304,7 +334,13 @@ def stored_of(session):
 
 def history(sid):
     if sid not in HISTORY:
-        base = ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else [] if sid == "s0" else MESSAGES
+        listed = next((row for row in ALL_SESSIONS() if row["id"] == sid), None)
+        if sid[:1] in ("w", "r") and listed:
+            base = [{"role": "user", "content": listed["title"] + ".", "row_id": 1, "timestamp": listed["last_active"] - 60},
+                    {"role": "assistant", "content": "Here is a first pass. Tell me what to change.", "row_id": 2,
+                     "finish_reason": "stop", "timestamp": listed["last_active"]}]
+        else:
+            base = ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else [] if sid == "s0" else MESSAGES
         HISTORY[sid] = [dict(row) for row in base]
     return HISTORY[sid]
 
@@ -315,7 +351,7 @@ def record(session, type_, payload):
         return None
     with LOCK:
         # As the gateway's session store does, a message makes the conversation the most recently active.
-        for listed in SESSIONS:
+        for listed in ALL_SESSIONS():
             if listed["id"] == stored_of(session) and type_ != "message.delta":
                 listed["last_active"] = time.time()
         rows = history(stored_of(session))
@@ -363,7 +399,7 @@ def lineage_title(title):
     then past the highest number its conversations hold, the unnumbered one counting as #1."""
     match = re.match(r"^(.*) #(\d+)$", title or "branch")
     base = match.group(1) if match else (title or "branch")
-    numbers = [1 if row["title"] == base else int(m.group(1)) for row in SESSIONS
+    numbers = [1 if row["title"] == base else int(m.group(1)) for row in ALL_SESSIONS()
                if row["title"] == base or (m := re.match(rf"^{re.escape(base)} #(\d+)$", row["title"]))]
     return f"{base} #{max([1, *numbers]) + 1}" if numbers else base
 
@@ -396,11 +432,12 @@ def branch(conn, params):
                     end = row["row_id"]
         copied = [dict(row) for row in rows if row["row_id"] <= end]
         child = f"b{len(HISTORY)}"
-        listed = next((row for row in SESSIONS if row["id"] == parent), None)
+        listed = next((row for row in ALL_SESSIONS() if row["id"] == parent), None)
         title = lineage_title(listed["title"] if listed else None)
         HISTORY[child] = copied
         REVISIONS[child] = 1
-        SESSIONS.insert(0, {"id": child, "title": title, "preview": title.lower(), "last_active": time.time(),
+        home = next((rows for rows in PROFILE_SESSIONS.values() if listed in rows), SESSIONS)
+        home.insert(0, {"id": child, "title": title, "preview": title.lower(), "last_active": time.time(),
                             "message_count": len(copied), "archived": False})
     return {"session_id": params["session_id"], "operation": "branch", "revision": 2,
             "branched_session_id": child, "copied_messages": len(copied)}
@@ -597,8 +634,8 @@ def reply(conn, status, payload):
     conn.close()
 
 
-def find(sid):
-    return next((row for row in SESSIONS if row["id"] == sid), None)
+def find(sid, rows):
+    return next((row for row in rows if row["id"] == sid), None)
 
 
 def fenced(identity, sid):
@@ -612,6 +649,9 @@ def fenced(identity, sid):
 
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    SESSIONS = PROFILE_SESSIONS.get(query.get("profile") or "default")
+    if SESSIONS is None:
+        return reply(conn, 404, {"detail": "profile_unknown"})
     with LOCK:
         if method == "GET" and path == "/api/sessions":
             limit, offset = min(int(query.get("limit", 20)), 100), int(query.get("offset", 0))
@@ -622,7 +662,9 @@ def sessions_route(conn, method, url, body):
                                      "offset": offset, "storage": {}})
         if method == "GET" and path == "/api/model/options":
             time.sleep(0.3)
-            return reply(conn, 200, MODEL_OPTIONS)
+            # The profile's own default model, from its config.
+            own = next(p for p in PROFILES if p["name"] == (query.get("profile") or "default"))
+            return reply(conn, 200, {**MODEL_OPTIONS, "model": own["model"], "provider": own["provider"]})
         if method == "GET" and path == "/api/sessions/search":
             q = query.get("q", "").strip().lower()
             results = []
@@ -640,7 +682,7 @@ def sessions_route(conn, method, url, body):
         if not m:
             return reply(conn, 404, {"detail": "Not Found"})
         sid, snapshot = unquote(m.group(1)), m.group(2)
-        row = find(sid)
+        row = find(sid, SESSIONS)
         if method == "GET" and snapshot:
             # "s0" is the conversation this mock creates: not listed until stored, but it exists.
             exists = row is not None or sid == "s0"
@@ -694,7 +736,13 @@ def handle(conn):
     key = [l.split(":", 1)[1].strip() for l in req.decode().split("\r\n") if l.lower().startswith("sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
-    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True}, session=None)
+    profile = parse_qs(urlparse(url).query).get("profile", ["default"])[0]
+    if profile not in PROFILE_SESSIONS:
+        # The relay accepts the socket, then closes it before gateway.ready when it has no gateway for its profile.
+        reason = b"gateway_unavailable: profile_unknown"
+        conn.sendall(bytes([0x88, 2 + len(reason)]) + struct.pack(">H", 4513) + reason)
+        return conn.close()
+    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": profile}, session=None)
     while True:
         text = read_frame(conn)
         if text is None:
@@ -718,7 +766,7 @@ def handle(conn):
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
                       "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING,
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
-                      "revision": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None), **info(conn)}}
+                      "revision": 1, "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
             HISTORY["s0"] = []
@@ -727,6 +775,12 @@ def handle(conn):
             POLICY[conn]["turns"] = 0
         elif method == "session.close":
             result = {"closed": True}
+        elif method == "profiles.list":
+            result = {"profiles": PROFILES, "bot_mode_protocol": True, "install_id": "mock"}
+        elif method == "profiles.get_asset":
+            found = params.get("name") == "research"
+            result = {"found": True, "mime": "image/png", "size": len(AVATAR_PNG),
+                      "data": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()} if found else {"found": False}
         elif method == "session.steer":
             if conn in RUNNING:
                 STEERS.setdefault(conn, []).append(params.get("text", ""))

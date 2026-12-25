@@ -8,6 +8,7 @@ export interface Transport {
   read(): Promise<string | Uint8Array | null>;
   close(code?: number | null, reason?: string | null): Promise<void>;
   readonly closeCode?: number | null;
+  readonly closeReason?: string | null;
 }
 
 /** A refused request, with the gateway's code and, for authority refusals, its reason. */
@@ -24,9 +25,13 @@ export class RpcError extends Error {
 }
 
 /** Why a connection ended, in the words the UI shows. */
-export type CloseCause = "unauthorized" | "refused" | "not-ready" | "lost" | "closed";
+export type CloseCause = "unauthorized" | "refused" | "not-ready" | "lost" | "closed" | "profile-unknown";
 
-export function closeCause(code: number | null | undefined): CloseCause {
+// The Webapp's relay closes with it when it has no gateway for the socket's profile, its reason saying why.
+const gatewayUnavailable = 4513;
+
+export function closeCause(code: number | null | undefined, reason?: string | null): CloseCause {
+  if (code === gatewayUnavailable && reason?.includes("profile_unknown")) return "profile-unknown";
   switch (code) {
     case 4401:
       return "unauthorized";
@@ -59,12 +64,18 @@ export class GatewayClient {
   private ready: { resolve: (payload: ReadyPayload) => void; reject: (error: Error) => void } | null = null;
   private ping: number | undefined;
   private ended = false;
+  private served: string | null = null;
 
   private constructor(private readonly transport: Transport) {}
 
-  /** Opens the gateway's socket and completes the handshake. */
-  static async connect(origin: string, token: string): Promise<GatewayClient> {
-    const connection = await connect(socketUrl(origin, token));
+  /** The profile the socket serves, as the gateway named it in its handshake; `null` when it did not. */
+  get profile(): string | null {
+    return this.served;
+  }
+
+  /** Opens the gateway's socket on `profile` (`null`: the one it was started with) and completes the handshake. */
+  static async connect(origin: string, token: string, profile: string | null = null): Promise<GatewayClient> {
+    const connection = await connect(socketUrl(origin, token, profile));
     return GatewayClient.over(connection);
   }
 
@@ -76,6 +87,7 @@ export class GatewayClient {
     const timer = setTimeout(() => client.ready?.reject(new RpcError("The gateway did not answer.", "timeout")), readyTimeoutMs);
     try {
       const payload = await ready;
+      client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
       await client.hello(payload);
       if (payload.heartbeat) client.startHeartbeat();
       return client;
@@ -153,7 +165,7 @@ export class GatewayClient {
     } catch {
       // A failed connection ends the same way as a closed one.
     }
-    this.end(this.transport.closeCode ?? null);
+    this.end(this.transport.closeCode ?? null, this.transport.closeReason);
   }
 
   private dispatch(frame: string) {
@@ -187,11 +199,11 @@ export class GatewayClient {
     else pending.resolve(message.result);
   }
 
-  private end(code: number | null) {
+  private end(code: number | null, reason?: string | null) {
     if (this.ended) return;
     this.ended = true;
     clearInterval(this.ping);
-    const cause = closeCause(code);
+    const cause = closeCause(code, reason);
     this.ready?.reject(new RpcError("The connection closed.", cause));
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);

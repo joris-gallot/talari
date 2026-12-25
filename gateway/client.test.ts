@@ -104,10 +104,21 @@ test("events reach listeners, and the end of the socket rejects what is pending 
   await expect(client.request("session.list")).rejects.toThrow("Not connected.");
 });
 
+test("the handshake keeps the profile the gateway says the socket serves", async () => {
+  const named = new ScriptedGateway(() => ({ result: {} }));
+  named.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { resumed_handshake: true, skin_profile: "work" } } });
+  expect((await GatewayClient.over(named)).profile).toBe("work");
+  const unnamed = new ScriptedGateway(() => ({ result: {} }));
+  unnamed.push(ready(true));
+  expect((await GatewayClient.over(unnamed)).profile).toBe(null);
+});
+
 test("close codes map to what the UI says", () => {
   expect(closeCause(4401)).toBe("unauthorized");
   expect(closeCause(4403)).toBe("refused");
   expect(closeCause(1013)).toBe("not-ready");
   expect(closeCause(1006)).toBe("lost");
   expect(closeCause(null)).toBe("lost");
+  expect(closeCause(4513, "gateway_unavailable: profile_unknown")).toBe("profile-unknown");
+  expect(closeCause(4513, "gateway_unavailable: attach_only_remote")).toBe("lost");
 });

@@ -2,9 +2,9 @@
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 import { previewText } from "../gateway/attachments";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
-import { RestError, SessionsApi } from "../gateway/sessions-api";
+import { RestError, type SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
-import { connectionSettings, onGatewayEvent, onGatewayReady } from "./connection";
+import { gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
 export type SearchState = "idle" | "searching" | "done" | "failed";
@@ -474,10 +474,7 @@ function failure(action: Action, session: SessionSummary, error: unknown): strin
   return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
-function api(): SessionsApi | null {
-  const settings = connectionSettings();
-  return settings ? new SessionsApi(settings.origin, settings.token) : null;
-}
+const api = gatewayApi;
 
 function markArchived(id: string, value: boolean) {
   hits.update((list) => list?.map((hit) => (hit.session.id === id ? { ...hit, session: { ...hit.session, archived: value } } : hit)) ?? null);
@@ -549,6 +546,28 @@ void Storage.getItem(archivedOpenKey)
   .catch(() => {});
 
 onGatewayReady(() => void refreshSessions());
+// Another profile has its own conversations: the lists start over, and loads still in flight are dropped.
+onProfileChange(() => {
+  revision++;
+  archivedRevision++;
+  searchRevision++;
+  clearTimeout(searchTimer);
+  clearTimeout(undoTimer);
+  unlisted.clear();
+  batch(() => {
+    sessions.set([]);
+    total.set(0);
+    listState.set("loading");
+    query.set("");
+    hits.set(null);
+    searchState.set("idle");
+    actionError.set(null);
+    archived.set([]);
+    archivedTotal.set(0);
+    archivedState.set("idle");
+    undoable.set(null);
+  });
+});
 onGatewayEvent((event) => {
   if (event.type === "session.title" || event.type === "message.complete") void refreshSessions();
 });

@@ -1,9 +1,8 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
-import { signal } from "nsh";
+import { batch, signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
-import { SessionsApi } from "../gateway/sessions-api";
 import { chatPolicy, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
-import { connectionSettings, onGatewayEvent, onGatewayReady } from "./connection";
+import { gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
 
 export type CatalogState = "idle" | "loading" | "ready" | "failed";
 
@@ -45,12 +44,12 @@ export const currentCanTurnOff = () => currentModel().choice?.canTurnOff ?? fals
 
 /** Loads the model list again; a slower, older load never replaces a newer one. */
 export async function loadModels() {
-  const settings = connectionSettings();
-  if (!settings) return;
+  const api = gatewayApi();
+  if (!api) return;
   const mine = ++revision;
   if (!choices().length) state.set("loading");
   try {
-    const options = await new SessionsApi(settings.origin, settings.token).modelOptions();
+    const options = await api.modelOptions();
     if (mine !== revision) return;
     choices.set(modelChoices(options));
     defaults.set({ model: options.model || null, provider: options.provider || null });
@@ -88,6 +87,16 @@ export async function chooseEffort(level: string) {
 }
 
 onGatewayReady(() => void loadModels());
+// Another profile has its own providers and default model: its list loads from nothing.
+onProfileChange(() => {
+  revision++;
+  batch(() => {
+    choices.set([]);
+    defaults.set({ model: null, provider: null });
+    pendingSwitch.set(null);
+    state.set("idle");
+  });
+});
 // The first message went out on the previous model; confirming switches from the next turn.
 onEarlyPickToConfirm((model, provider, ask) => {
   const choice = findChoice(choices(), model, provider);

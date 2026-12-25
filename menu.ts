@@ -2,7 +2,10 @@
 import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
+import { profileLabel } from "./gateway/profiles";
+import type { ProfileRow } from "./gateway/protocol";
 import { connectionSettings } from "./store/connection";
+import { currentProfile, pickProfile, profileList } from "./store/profiles";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { searchConversations, showMainWindow, sidebarShown, toggleSidebar } from "./store/workspace";
@@ -20,11 +23,25 @@ const inWindow = (command: () => void) => () => {
 export function setAppMenu(): void {
   effect(() => {
     const turn = chatLastTurn();
-    Menu.setApplicationMenu(items(!!connectionSettings(), sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }));
+    const workspace = !!connectionSettings();
+    const profiles = workspace ? profileList() : [];
+    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, profileMenu(profiles, currentProfile())));
   });
 }
 
-function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }): MenuItem[] {
+/** The gateway's profiles, the current one checked, ⌃⌘1 to ⌃⌘9; no menu with only one. */
+function profileMenu(profiles: readonly ProfileRow[], current: string | null): MenuItem[] {
+  if (profiles.length < 2) return [];
+  const submenu: MenuItem[] = profiles.map((row, index) => ({
+    label: profileLabel(row),
+    checked: row.name === current,
+    shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
+    onSelect: inWindow(() => pickProfile(row.name)),
+  }));
+  return [{ label: "Profile", submenu }];
+}
+
+function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }, profile: MenuItem[]): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -62,6 +79,7 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
         { label: "Undo Last Message", disabled: !workspace || !last.undo, onSelect: inWindow(() => void undoLastTurn()) },
       ],
     },
+    ...profile,
     {
       label: "View",
       submenu: [

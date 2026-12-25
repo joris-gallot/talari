@@ -13,6 +13,29 @@ export interface GatewayEvent {
 export interface ReadyPayload {
   heartbeat?: boolean;
   resumed_handshake?: boolean;
+  /** The profile the socket serves, on a gateway that serves several (`skin_profile`). */
+  skin_profile?: string | null;
+}
+
+/** A row of `profiles.list`: one Hermes profile of the gateway, its own agent with its own conversations. */
+export interface ProfileRow {
+  name: string;
+  is_default?: boolean;
+  /** Its name as shown; the default profile's is the machine's when it has none of its own. */
+  display_name?: string;
+  model?: string | null;
+  provider?: string | null;
+  has_avatar?: boolean;
+}
+
+export interface ProfilesListResult {
+  profiles: ProfileRow[];
+}
+
+/** `profiles.get_asset`: the profile's picture as a data URL; an absent one is `found: false`. */
+export interface ProfileAsset {
+  found: boolean;
+  data?: string | null;
 }
 
 /** A row of the Webapp's `GET /api/sessions` (times in epoch seconds). */
@@ -300,8 +323,14 @@ export interface AttachedFile {
   message?: string | null;
 }
 
-/** The gateway socket of an origin from `parseAddress`. */
-export function socketUrl(origin: string, token: string): string {
+/** The gateway socket of an origin from `parseAddress`, on `profile` (`null`: the one the gateway was started with). */
+export function socketUrl(origin: string, token: string, profile: string | null = null): string {
   const ws = origin.replace(/^http/, "ws");
-  return `${ws}/api/ws?token=${encodeURIComponent(token)}`;
+  return withProfile(`${ws}/api/ws?token=${encodeURIComponent(token)}`, profile);
+}
+
+/** A route of the gateway scoped to `profile`: its sessions, models and files are that profile's. */
+export function withProfile(url: string, profile: string | null): string {
+  if (!profile) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(profile)}`;
 }

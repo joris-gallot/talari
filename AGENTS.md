@@ -22,12 +22,14 @@ store/           connection (settings, reconnect), sessions (sidebar list), chat
                  composer (the next message's attachments), media (stored images read back from the gateway),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
-                 settings (the preferences, kept between launches, and which Settings page shows)
+                 settings (the preferences, kept between launches, and which Settings page shows),
+                 profiles (the gateway's Hermes profiles, and moving the window from one to another)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
-                 suggestion.ts (the message Hermes expects next, offered in the empty composer)
+                 suggestion.ts (the message Hermes expects next, offered in the empty composer),
+                 profiles.ts (which profile the window is on, and how each is named)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store

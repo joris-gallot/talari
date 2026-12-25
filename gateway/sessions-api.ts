@@ -14,6 +14,7 @@ import {
   sessionsUrl,
   sessionTokenHeader,
   sessionUrl,
+  withProfile,
 } from "./protocol";
 
 /** The `fetch` the routes go through (tests give a scripted one). */
@@ -37,6 +38,8 @@ export class SessionsApi {
   constructor(
     private readonly origin: string,
     private readonly token: string,
+    /** The profile whose conversations these are; `null` for the one the gateway was started with. */
+    private readonly profile: string | null = null,
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
   ) {}
 
@@ -97,7 +100,7 @@ export class SessionsApi {
   private async call<T>(method: string, url: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    const response = await this.fetchFn(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const response = await this.fetchFn(withProfile(url, this.profile), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail;

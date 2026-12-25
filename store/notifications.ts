@@ -8,7 +8,7 @@ import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, onConversationEvent, openConversation } from "./chat";
-import { gateway, onGatewayReady } from "./connection";
+import { gateway, onGatewayReady, onProfileChange } from "./connection";
 import { findSession, sessionTitle } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
 import { showMainWindow } from "./workspace";
@@ -17,6 +17,8 @@ const prefix = "chat:";
 const volume = 0.6;
 // A pressed notification's conversation, until the gateway is ready to open it (a press can start the app).
 let pressed: string | null = null;
+// The conversations notified since the profile opened: another profile's would not open from this one.
+const shown = new Set<string>();
 
 const chimes: Record<Attention["kind"], string> = {
   reply: doneSound,
@@ -73,6 +75,7 @@ export function watchAttention(): void {
       if (inFront) return;
       // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
       // above is the notification's sound, the same in front and behind.
+      shown.add(sessionId);
       void Notifications.show({ id: notificationId(sessionId), title: titleOf(sessionId), body: attention.body, silent: true }).catch(() => {});
     });
   });
@@ -90,6 +93,12 @@ export function watchAttention(): void {
     if (sessionId === currentSessionId()) return;
     if (gateway()) void openConversation(sessionId);
     else pressed = sessionId;
+  });
+
+  onProfileChange(() => {
+    pressed = null;
+    for (const sessionId of shown) void Notifications.close(notificationId(sessionId)).catch(() => {});
+    shown.clear();
   });
 
   onGatewayReady(() => {

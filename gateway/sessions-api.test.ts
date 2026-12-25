@@ -25,7 +25,7 @@ const snapshot = { session_id: "s1", exists: true, runtime_revision: 7, runtime_
 
 test("a rename reads the revision first and names it, with a fresh request id", async () => {
   const gateway = scripted((method, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  await new SessionsApi("http://gw", "tok", gateway.fetch).rename("s1", "Release notes");
+  await new SessionsApi("http://gw", "tok", null, gateway.fetch).rename("s1", "Release notes");
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
     "GET http://gw/api/sessions/s1/mutation-snapshot",
     "PATCH http://gw/api/sessions/s1",
@@ -37,7 +37,7 @@ test("a rename reads the revision first and names it, with a fresh request id", 
 
 test("archiving unpins, unarchiving leaves the pin alone", async () => {
   const gateway = scripted((_, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  const api = new SessionsApi("http://gw", "tok", gateway.fetch);
+  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
   await api.setArchived("s1", true);
   await api.setArchived("s1", false);
   expect(gateway.sent[1].body).toMatchObject({ archived: true, pinned: false });
@@ -46,7 +46,7 @@ test("archiving unpins, unarchiving leaves the pin alone", async () => {
 
 test("a delete carries its fence in the query, having no body", async () => {
   const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  await new SessionsApi("http://gw", "tok", gateway.fetch).remove("a b");
+  await new SessionsApi("http://gw", "tok", null, gateway.fetch).remove("a b");
   const [read, write] = gateway.sent;
   expect(read.url).toBe("http://gw/api/sessions/a%20b/mutation-snapshot");
   expect(write.method).toBe("DELETE");
@@ -56,18 +56,18 @@ test("a delete carries its fence in the query, having no body", async () => {
 
 test("a refusal surfaces the gateway's reason, and a missing session is not written to", async () => {
   const busy = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [409, { detail: "session_busy" }]));
-  const error = await new SessionsApi("http://gw", "tok", busy.fetch).remove("s1").catch((e: unknown) => e);
+  const error = await new SessionsApi("http://gw", "tok", null, busy.fetch).remove("s1").catch((e: unknown) => e);
   expect(error instanceof RestError && error.status === 409 && error.detail === "session_busy").toBe(true);
 
   const gone = scripted(() => [200, { ...snapshot, exists: false, runtime_generation: null }]);
-  const missing = await new SessionsApi("http://gw", "tok", gone.fetch).rename("s1", "x").catch((e: unknown) => e);
+  const missing = await new SessionsApi("http://gw", "tok", null, gone.fetch).rename("s1", "x").catch((e: unknown) => e);
   expect(missing instanceof RestError && missing.detail === "not_found").toBe(true);
   expect(gone.sent).toHaveLength(1);
 });
 
 test("pages and searches ask for the sidebar's conversations only", async () => {
   const gateway = scripted(() => [200, { sessions: [], total: 0, results: [] }]);
-  const api = new SessionsApi("http://gw", "tok", gateway.fetch);
+  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
   await api.list(100);
   await api.search("deploy key");
   await api.list(0, "archived", 1);
@@ -76,6 +76,14 @@ test("pages and searches ask for the sidebar's conversations only", async () => 
   expect(gateway.sent[1].url).toMatch(/^http:\/\/gw\/api\/sessions\/search\?q=deploy%20key&/);
   expect(gateway.sent[1].url).toMatch(/exclude_sources=acp,cron/);
   expect(gateway.sent[2].url).toMatch(/[?&]limit=1&offset=0&.*archived=only&/);
+});
+
+test("a profile's routes all name it, its fenced writes included", async () => {
+  const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { sessions: [], total: 0 }]));
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  await api.list(0);
+  await api.rename("s1", "x");
+  expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/)?.[0])).toEqual(["profile=work", "profile=work", "profile=work"]);
 });
 
 test("a hit's text loses the match markers", () => {

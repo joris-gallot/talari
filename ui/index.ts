@@ -13,6 +13,7 @@ export { heatColor, type Level, LevelTrack } from "./LevelTrack";
 export { Meter } from "./Meter";
 export { duration, layoutFade, layoutMove } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
+export { ProfileMenu, type ProfileMenuItem } from "./ProfileMenu";
 export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { Segmented } from "./Segmented";

@@ -1,5 +1,7 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
+import { modelName } from "../gateway/models";
+import { profileInitial, profileLabel } from "../gateway/profiles";
 import type { SessionSummary } from "../gateway/protocol";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
@@ -34,9 +36,23 @@ import {
   unarchiveSession,
   undoArchive,
 } from "../store/sessions";
+import { currentProfile, loadProfiles, pickProfile, profileAvatar, profileList, profilesShown, profileSwitching } from "../store/profiles";
 import { openSettings } from "../store/settings";
 import { provideSearchField } from "../store/workspace";
-import { Button, ContextMenu, IconButton, ListItem, ListSection, type RowStatus, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
+import {
+  Button,
+  ContextMenu,
+  IconButton,
+  ListItem,
+  ListSection,
+  ProfileMenu,
+  type ProfileMenuItem,
+  type RowStatus,
+  type SelectionEntry,
+  SearchField,
+  Spinner,
+  WindowBar,
+} from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
 
 type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
@@ -118,6 +134,11 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
         <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("mod+b")} onPress={props.onHide} />
         <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
       </WindowBar>
+      <If when={profilesShown()}>
+        <View class="px-2 pb-2">
+          <ProfilePicker />
+        </View>
+      </If>
       <View class="px-2 pb-2">
         <SearchField
           ref={(input) => {
@@ -222,6 +243,30 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
         <Button label="Settings" icon="settings" variant="ghost" size="sm" block onPress={() => openSettings()} />
       </View>
     </View>
+  );
+}
+
+/** The profile the window works with, when the gateway has more than one. */
+function ProfilePicker() {
+  const items = computed<ProfileMenuItem[]>(() =>
+    profileList().map((row) => ({
+      id: row.name,
+      label: profileLabel(row),
+      initial: profileInitial(row),
+      avatar: profileAvatar(row.name),
+      model: row.model ? modelName(row.model) : null,
+      provider: row.provider ?? null,
+    })),
+  );
+  return (
+    <ProfileMenu
+      items={items()}
+      value={currentProfile()}
+      busy={profileSwitching()}
+      onSelect={pickProfile}
+      onOpen={() => void loadProfiles()}
+      testID="profile-picker"
+    />
   );
 }
 
