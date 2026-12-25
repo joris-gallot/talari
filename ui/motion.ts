@@ -16,6 +16,14 @@ export const duration = {
 /** `LayoutAnimation.configureNext` moving frames into place, `base`: a config needs its `update` phase, or nothing moves. */
 export const layoutMove: LayoutAnimationConfig = { duration: duration.base, update: { type: "easeInEaseOut" } };
 
+/** The same, with what comes in fading in and what leaves fading out (a panel appearing above the composer). */
+export const layoutFade: LayoutAnimationConfig = {
+  duration: duration.base,
+  update: { type: "easeInEaseOut" },
+  create: { type: "easeOut", property: "opacity" },
+  delete: { type: "easeIn", property: "opacity" },
+};
+
 /** The soft settle presses and washes share (an ease-out with a long tail). */
 const settle = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 

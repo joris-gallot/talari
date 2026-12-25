@@ -6,9 +6,10 @@ import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
+import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
-import { layoutMove } from "../ui/motion";
+import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
 
@@ -41,6 +42,10 @@ const policy = signal<ChatPolicy>(noPolicy);
 // says so itself.
 const picked = signal<Partial<ChatPolicy>>({});
 const usage = signal<Usage | null>(null);
+const plan = signal<Task[]>([]);
+const planOpen = signal(true);
+let planRevision = -1;
+let planTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -78,6 +83,44 @@ export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
 /** The open conversation's usage, once the gateway reported it (tracked where it is read). */
 export const chatUsage = () => usage();
 
+/** Hermes' plan for the running turn, empty when there is none to show (tracked where it is read). */
+export const chatPlan = () => plan();
+
+/** Whether the plan shows its tasks or folds to one line (tracked where it is read). */
+export const chatPlanOpen = () => planOpen();
+
+/** Folds or opens the plan, for the rest of the conversation. */
+export function setChatPlanOpen(open: boolean) {
+  if (!reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  planOpen.set(open);
+}
+
+// A finished plan stays this long for its last check.
+const finishedPlanMs = 4_000;
+
+function showPlan(tasks: Task[]) {
+  if (planTimer) clearTimeout(planTimer);
+  planTimer = null;
+  const ids = (list: readonly Task[]) => list.map((task) => task.id).join("\n");
+  if (ids(tasks) !== ids(plan()) && !reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  plan.set(tasks);
+}
+
+function resetPlan() {
+  showPlan([]);
+  planRevision = -1;
+  planOpen.set(true);
+}
+
+function takePlan(next: TaskPlan) {
+  const step = planStep(plan(), planRevision, next);
+  if (!step) return;
+  planRevision = step.revision;
+  if (!step.tasks.length && !plan().length) return;
+  showPlan(step.tasks);
+  if (step.linger) planTimer = setTimeout(() => showPlan([]), finishedPlanMs);
+}
+
 /** Starts an empty conversation; the gateway creates it with the first message. */
 export function newConversation() {
   opening++;
@@ -93,6 +136,7 @@ export function newConversation() {
     running.set(false);
     load.set("empty");
     sendError.set(null);
+    resetPlan();
   });
 }
 
@@ -111,6 +155,7 @@ export async function openConversation(sessionId: string) {
     usage.set(null);
     load.set("loading");
     sendError.set(null);
+    resetPlan();
   });
   try {
     const snapshot = await client.request<SessionSnapshot>("session.resume", { session_id: sessionId });
@@ -449,6 +494,10 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     running.set(!!snapshot.running);
     generation = snapshot.execution_generation ?? 0;
     load.set("ready");
+    resetPlan();
+    // An idle conversation's last plan is history: its turn ended before it was done, or it was done.
+    const resumed = snapshot.running ? parseTaskPlan(snapshot.todo_state) : null;
+    if (resumed) takePlan(resumed);
   });
 }
 
@@ -494,6 +543,12 @@ function onEvent(event: GatewayEvent) {
   if (dropped.length) for (const listener of returnedListeners) listener(dropped.join("\n"));
   if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
   if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
+  if (event.type === "todo.updated") {
+    const next = parseTaskPlan(event.payload);
+    if (next) takePlan(next);
+  }
+  // A turn that ends before its plan is done takes it along; a finished one keeps its moment.
+  if (event.type === "message.complete" && planActive(plan())) showPlan([]);
   const id = storedId();
   if (id) emitEvent({ sessionId: id, event, attention: attentionFor(event, items()) });
 }

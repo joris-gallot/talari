@@ -105,6 +105,8 @@ export interface SessionSnapshot {
   info?: SessionInfo;
   /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
   prompts?: PendingPrompt[];
+  /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
+  todo_state?: unknown;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */

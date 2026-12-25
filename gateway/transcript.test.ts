@@ -384,6 +384,23 @@ test("commentary sealed before a tool leaves a waiting message for the tool's re
   expect(items[2]).toMatchObject({ steer: true });
 });
 
+test("the todo tool's calls show as the plan above the composer, not in the flow", () => {
+  const stored = fromRows([
+    { role: "user", content: "Fix it", row_id: 1 },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "todo_list", arguments: "{}" } }], row_id: 2 },
+    { role: "tool", tool_call_id: "c1", tool_name: "todo_list", content: '{"todos": [], "revision": 1}', row_id: 3 },
+    { role: "assistant", content: "Done.", row_id: 4 },
+  ]);
+  expect(stored.map((item) => item.kind)).toEqual(["user", "assistant"]);
+  const live = play(withPendingPrompt([], "sent:0", "Fix it"), [
+    event("message.start", { turn_id: "t1", user_text: "Fix it" }),
+    event("tool.start", { tool_id: "c1", name: "todo_list", preview: "update plan" }),
+    event("tool.complete", { tool_id: "c1", name: "todo_list", summary: "1 update" }),
+    event("todo.updated", { todos: [], revision: 1 }),
+  ]);
+  expect(live.map((item) => item.kind)).toEqual(["user"]);
+});
+
 test("stopping a turn drops the messages it had not read", () => {
   let items = play(withPendingPrompt([], "sent:0", "Deploy"), [
     event("message.start", { turn_id: "t1", user_text: "Deploy" }),

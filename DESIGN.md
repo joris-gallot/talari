@@ -125,6 +125,14 @@ it takes its place and the turn continues under it. Stopping the turn first drop
 composer. A turn that ended as it was sent takes it as an ordinary message. The send button shows beside Stop while
 there is something to send.
 
+When Hermes plans its work (the todo tool), the plan shows above the composer while the turn runs: a card with
+"Tasks" and how many are done ("2 of 5", cancelled ones not counted), then the tasks in order, a subtask indented
+under its parent. A task to do has an empty circle, muted; the one in progress a dotted circle and the foreground
+text; a finished one a check in `success` and muted text; a cancelled one a cross, muted and struck through. The
+header folds the card to one line that names the task in progress; folded or open, it stays so for the conversation.
+A plan whose tasks are all done stays 4 s for its last check, then goes; a turn that ends before its plan is done
+takes the plan with it. Reopening a conversation shows its plan only if its turn is still running.
+
 When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
 (the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
 single-choice question is answered by its row; a multiple-choice one by Send, once rows are picked. The gateway
@@ -189,6 +197,11 @@ reopened conversation.
 | Message sent during a turn | Rises in at the end as a sent message does, dimmed with its caption; the reply goes on above it |
 | Message read by Hermes | The caption goes and the bubble takes full opacity, `base`; the turn's next steps come under it |
 | Message dropped by Stop | It leaves at once and its text is back in the composer |
+| Plan appears | The card fades in and grows up out of the composer, the conversation above making room: `LayoutAnimation`, `base` |
+| Task progresses | Its icon swaps in place (the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out); its text changes color `fast`; the count changes in place |
+| Tasks added or removed | They come in or leave and the others move: `LayoutAnimation`, `base` |
+| Plan folded or opened | The chevron turns 90°, `fast`; the rows leave or come in, the card's height following: `LayoutAnimation`, `base` |
+| Plan done, or the turn ends | The card fades out and the conversation takes its place back: `LayoutAnimation`, `base` (after 4 s for a finished plan) |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |

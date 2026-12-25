@@ -2,8 +2,22 @@
 import type { InputRef, JSX, ListRef } from "nsh";
 import { cleanup, computed, effect, List, Scroll, signal, Text, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
+import { currentTask, planProgress } from "../gateway/tasks";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
-import { chatItems, chatLoad, chatSendError, currentSessionId, onDraftReturned, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
+import {
+  chatItems,
+  chatLoad,
+  chatPlan,
+  chatPlanOpen,
+  chatSendError,
+  currentSessionId,
+  onDraftReturned,
+  openConversation,
+  sendMessage,
+  setChatPlanOpen,
+  stopTurn,
+  turnRunning,
+} from "../store/chat";
 import {
   attachDropped,
   attachmentError,
@@ -16,7 +30,7 @@ import {
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
-import { AttachmentTile, Button, Icon, IconButton, PromptInput, Spinner } from "../ui";
+import { AttachmentTile, Button, Icon, IconButton, PromptInput, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
@@ -108,6 +122,9 @@ export function Conversation() {
 
       <View class="items-center px-6 pb-4 pt-2">
         <View class="w-full max-w-(--column-width) gap-2">
+          <If when={chatPlan().length}>
+            <Plan />
+          </If>
           <If when={chatSendError() ?? attachmentError()}>
             <Text class="px-1 text-xs text-destructive">{chatSendError() ?? attachmentError()}</Text>
           </If>
@@ -183,6 +200,24 @@ export function Conversation() {
 }
 
 /** Picks the row of an item's kind; a reused cell builds a new row only when the kind changes. */
+/** Hermes' plan for the running turn, above the composer. */
+function Plan() {
+  const progress = computed(() => planProgress(chatPlan()));
+  return (
+    <TaskCard
+      done={progress().done}
+      total={progress().total}
+      current={currentTask(chatPlan())?.content ?? null}
+      open={chatPlanOpen()}
+      onToggle={() => setChatPlanOpen(!chatPlanOpen())}
+    >
+      <Each of={chatPlan()} key={(task) => task.id}>
+        {(task) => <TaskRow content={task().content} state={task().status} depth={task().depth} />}
+      </Each>
+    </TaskCard>
+  );
+}
+
 function ChatRow(props: { item: () => ShownItem }) {
   const kind = computed(() => props.item().kind);
   type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;

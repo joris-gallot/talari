@@ -16,6 +16,9 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
 
+A message with "plan" in it runs a turn that plans its work with the todo tool (todo.updated after each step); with
+"unfinished" too, it ends with tasks left.
+
 Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
 turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
 
@@ -287,6 +290,8 @@ def turn(conn, text, images=()):
         return ask_turn(conn, text)
     if "slow" in text.lower():
         return slow_turn(conn, text)
+    if "plan" in text.lower():
+        return plan_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
@@ -302,6 +307,47 @@ def turn(conn, text, images=()):
     # Resuming the conversation while it waits reads the approval back, as the snapshot's prompts.
     PENDING[CURRENT.session] = {"kind": "approval", "execution_generation": 1, **asked}
     event(conn, "approval.request", asked)
+
+
+PLAN = [("1", "Read the timer's logs", None), ("2", "Fix the unit file", None), ("2a", "Set the right working directory", "2"),
+        ("2b", "Reload systemd", "2"), ("3", "Run the backup once", None), ("4", "Drop the old cron entry", None)]
+
+
+def plan_turn(conn, text, turn_id="t5"):
+    """A turn that plans its work with the todo tool: each step's update is the whole plan (todo.updated), as the
+    gateway emits it after the tool. With "unfinished" in the message, the turn ends with tasks left."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    statuses = {tid: "pending" for tid, _, _ in PLAN}
+    revision = 0
+
+    def update(**changes):
+        nonlocal revision
+        statuses.update(changes)
+        revision += 1
+        todos = [{"id": tid, "content": content, "status": statuses[tid], **({"parent": parent} if parent else {})} for tid, content, parent in PLAN]
+        call = f"{turn_id}todo{revision}"
+        event(conn, "tool.start", {"tool_id": call, "name": "todo_list", "preview": "update plan"})
+        event(conn, "tool.complete", {"tool_id": call, "name": "todo_list", "summary": f"{revision} update", "duration_s": 0.0})
+        event(conn, "todo.updated", {"todos": todos, "revision": revision})
+
+    steps = [("1", "journalctl -u backup.timer"), ("2a", "sed -i WorkingDirectory backup.service"), ("2b", "systemctl daemon-reload"),
+             ("3", "systemctl start backup.service")]
+    update(**{"1": "in_progress"})
+    for i, (tid, command) in enumerate(steps):
+        event(conn, "tool.start", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "preview": command})
+        time.sleep(2.0)
+        event(conn, "tool.complete", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "summary": "ok", "duration_s": 2.0})
+        if "unfinished" in text.lower() and tid == "2a":
+            event(conn, "message.delta", {"turn_id": turn_id, "text": "I stopped after the unit file: the rest needs root."})
+            event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+            return report_usage(conn)
+        after = steps[i + 1][0] if i + 1 < len(steps) else None
+        done = {tid: "completed", **({"2": "completed"} if tid == "2b" else {})}
+        update(**done, **({after: "in_progress"} if after else {}), **({"2": "in_progress"} if after == "2a" else {}),
+               **({"4": "cancelled"} if after is None else {}))
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "The timer runs again; the old cron entry was already gone."})
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def slow_turn(conn, text, turn_id="t7"):

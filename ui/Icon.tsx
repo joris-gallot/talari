@@ -10,8 +10,10 @@ import check from "./icons/check.svg";
 import clock from "./icons/clock.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import chevronsUpDown from "./icons/chevrons-up-down.svg";
+import circle from "./icons/circle.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import circleCheck from "./icons/circle-check.svg";
+import circleDot from "./icons/circle-dot.svg";
 import circleX from "./icons/circle-x.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
@@ -19,6 +21,7 @@ import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
 import hand from "./icons/hand.svg";
 import image from "./icons/image.svg";
+import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import panelLeft from "./icons/panel-left.svg";
@@ -45,8 +48,10 @@ const icons = {
   "clock": clock,
   "chevron-right": chevronRight,
   "chevrons-up-down": chevronsUpDown,
+  "circle": circle,
   "circle-alert": circleAlert,
   "circle-check": circleCheck,
+  "circle-dot": circleDot,
   "circle-x": circleX,
   "copy": copy,
   "ellipsis": ellipsis,
@@ -54,6 +59,7 @@ const icons = {
   "flame": flame,
   "hand": hand,
   "image": image,
+  "list-checks": listChecks,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
   "panel-left": panelLeft,

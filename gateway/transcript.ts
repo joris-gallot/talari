@@ -100,6 +100,7 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
       case "tool": {
         const call = row.tool_call_id ? calls.get(row.tool_call_id) : undefined;
         const name = text(row.name) || call?.name || text(row.tool_name) || "tool";
+        if (planTools.has(name)) break;
         const asked = name === "clarify" ? storedQuestions(id, body) : null;
         if (asked) {
           items.push(...asked);
@@ -127,6 +128,9 @@ function rowText(row: TranscriptRow): string {
     .map((part) => (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : ""))
     .join("");
 }
+
+// The todo tool's names (`tools/todo_tool.py`, and its older alias).
+const planTools = new Set(["todo_list", "todo"]);
 
 /** A clarify call's result (`tools/clarify_tool.py`: `{responses: [{question, choices_offered, status, user_response}]}`) as answered cards. */
 function storedQuestions(id: string, body: string): ChatItem[] | null {
@@ -398,8 +402,8 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       return chunk ? appendToReply(items, `reply:${turn}`, "reasoning", chunk, at) : (items as ChatItem[]);
     }
     case "tool.start": {
-      // A question shows as its own card (`clarify.request`), not as a call.
-      if (p.name === "clarify") return items as ChatItem[];
+      // A question shows as its own card (`clarify.request`), and the plan above the composer (`todo.updated`), not as calls.
+      if (p.name === "clarify" || planTools.has(text(p.name))) return items as ChatItem[];
       const toolId = text(p.tool_id) || `tool:${items.length}`;
       const detail = text(p.preview) || text(p.context);
       return insertAtTail(closeStreaming(items, "complete", at), {
