@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>joris-gallot/renovate"],
+  "customManagers": [
+    {
+      "description": "The nsh CLI that CI installs, pinned by NSH_VERSION in ci.yml, which Renovate does not read",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": ["NSH_VERSION: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "longbridge/nsh",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The nsh CLI and the nsh-core crate the native module builds on move together, and nsh's 0.x minors change its API: one pull request, checked by hand with the local nsh upgraded too",
+      "groupName": "nsh",
+      "matchPackageNames": ["longbridge/nsh", "nsh-core"],
+      "automerge": false
+    }
+  ]
+}

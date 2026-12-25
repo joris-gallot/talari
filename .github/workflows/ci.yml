@@ -18,7 +18,8 @@ jobs:
   # AGENTS.md's Verify: type check, bundle with no warnings, headless tests (and the native module's cargo build).
   check:
     runs-on: macos-latest
-    timeout-minutes: 20
+    # A cold cache builds nsh's headless runner with the native module: long, once.
+    timeout-minutes: 60
     env:
       NSH_VERSION: v0.11.0
     steps:
@@ -28,7 +29,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Where nsh check and nsh test build the native module and the headless runner.
           workspaces: ext/talari-native
+          cache-on-failure: true
 
       # The script attached to the release itself, which checks the archive's sha256.
       - name: Install nsh
