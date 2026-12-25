@@ -1,5 +1,6 @@
 import { type JSX, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
+import { sidebarSurface } from "./surface";
 
 /** A sidebar beside the main pane, whose edge the user drags to resize it, and which slides out to the window's edge. */
 export function SidebarSplit(props: {
@@ -15,7 +16,9 @@ export function SidebarSplit(props: {
   sidebar: JSX.Element;
   children: JSX.Element;
 }) {
-  // The edge's hairline is the panel's, so it slides with it; the handle only draws over it while hovered or dragged.
+  // The edge's hairline is the main pane's, over its opaque ground (on the sidebar's material it reads heavier); it
+  // follows the sidebar's edge as it slides, and the handle only draws over it while hovered or dragged. It covers the
+  // point the group keeps between the panes for the handle's line, which would show the bare material.
   return (
     <ResizablePanelGroup
       class="flex-1"
@@ -29,13 +32,13 @@ export function SidebarSplit(props: {
         maxSize={props.maxWidth}
         visible={props.laidOut}
         onResize={(event) => props.onResize(event.size)}
-        class="flex-row justify-end overflow-hidden border-r border-sidebar-border bg-sidebar"
+        class={`flex-row justify-end overflow-hidden ${sidebarSurface}`}
       >
         <View class="flex-1" style={{ minWidth: props.slidingWidth ?? 0 }}>
           {props.sidebar}
         </View>
       </ResizablePanel>
-      <ResizablePanel minSize={360} class="min-w-0">
+      <ResizablePanel minSize={360} class={`min-w-0 bg-background ${props.laidOut ? "-ml-px border-l border-sidebar-border" : ""}`}>
         {props.children}
       </ResizablePanel>
     </ResizablePanelGroup>

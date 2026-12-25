@@ -112,7 +112,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
   });
 
   return (
-    <View class="flex-1 bg-sidebar">
+    <View class="flex-1">
       <WindowBar surface="sidebar">
         <View class="flex-1" />
         <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("mod+b")} onPress={props.onHide} />
@@ -219,7 +219,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
         )}
       </If>
       <View class="flex-row items-center border-t border-sidebar-border p-2">
-        <Button label="Settings" icon="settings" variant="ghost" size="sm" onPress={() => openSettings()} />
+        <Button label="Settings" icon="settings" variant="ghost" size="sm" block onPress={() => openSettings()} />
       </View>
     </View>
   );

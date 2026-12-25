@@ -3,6 +3,7 @@ import { Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
 import { rowMotion } from "./motion";
+import { glassSurface } from "./surface";
 
 export type TaskState = "pending" | "in_progress" | "completed" | "cancelled";
 
@@ -28,7 +29,7 @@ export function TaskCard(props: {
   children: JSX.Element;
 }) {
   return (
-    <View class="rounded-lg border border-input bg-background p-1">
+    <View class={`rounded-lg border border-input p-1 ${glassSurface}`}>
       <Button
         onPress={props.onToggle}
         expanded={props.open}

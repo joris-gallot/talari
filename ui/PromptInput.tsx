@@ -1,6 +1,7 @@
 import type { InputRef, JSX, PasteEvent } from "nsh";
 import { effect, keymap, platform, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
+import { glassSurface } from "./surface";
 
 /** The composer's frame: a growing multiline field over a row of actions. Return sends on the desktops. */
 export function PromptInput(props: {
@@ -34,7 +35,7 @@ export function PromptInput(props: {
     return keymap.bind({ tab: take, right: take, escape: () => props.onDismissSuggestion?.() }, { when: "always", overFocused: true });
   });
   return (
-    <View class="gap-1 rounded-lg border border-input bg-background p-1.5 transition-colors duration-120 focus-within:border-ring/50">
+    <View class={`gap-1 rounded-lg border border-input p-1.5 transition-colors duration-120 focus-within:border-ring/50 ${glassSurface}`}>
       {props.header}
       <Input
         ref={(input) => {

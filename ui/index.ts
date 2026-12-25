@@ -20,6 +20,7 @@ export { SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsN
 export { ShimmerText } from "./Shimmer";
 export { SidebarSplit } from "./SidebarSplit";
 export { Spinner } from "./Spinner";
+export { sidebarSurface } from "./surface";
 export { StatusDot, type StatusTone } from "./StatusDot";
 export { Switch } from "./Switch";
 export { TaskCard, TaskRow, type TaskState } from "./Tasks";

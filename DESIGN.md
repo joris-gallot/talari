@@ -17,6 +17,9 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat.
+- **Material.** On macOS the windows stand on the system's sidebar material, so the desktop shows through, blurred,
+  where a sidebar is: the sidebars are the `sidebar` color at 10% over it. Elsewhere the sidebars are opaque. The
+  composer and the plan float over the conversation as glass; every other surface is opaque.
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on what floats over
   content: popups and the conversation's jump button.
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
@@ -146,9 +149,10 @@ field, to send as it is or to edit; Escape hides it until the next turn. Typing,
 conversation hides it too. It is never sent for the user.
 
 The composer sits over the end of the conversation, which scrolls down to it: the last message rests just above it.
-Scrolled up, the messages fade into the background over the last 48pt above the composer (or the plan), to say there
-is more below, and a round jump button shows centered in that fade; a dot on the button says Hermes has written
-since.
+The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it),
+so scrolled up the messages pass under them, blurred, and fade into the background at the window's bottom edge (gone
+under the composer, fading over the 24pt above). Scrolled up, a round jump button shows centered above the composer (or the plan), to say there is more
+below; a dot on the button says Hermes has written since.
 
 When Hermes plans its work (the todo tool), the plan shows above the composer while the turn runs: a card with
 "Tasks" and how many are done ("2 of 5", cancelled ones not counted), then the tasks in order, a subtask indented
@@ -234,7 +238,7 @@ reopened conversation.
 | Tasks added or removed | They come in or leave and the others move: `LayoutAnimation`, `base` |
 | Plan folded or opened | The chevron turns 90°, `fast`; the rows leave or come in, the card's height following: `LayoutAnimation`, `base` |
 | Plan done, or the turn ends | The card fades out and the conversation takes its place back: `LayoutAnimation`, `base` (after 4 s for a finished plan) |
-| Scrolled up | The fade above the composer comes in, `fast`; the jump button fades in and grows from 0.6 in it, `base` ease-out. Back at the end, both go the same way |
+| Scrolled up | The jump button fades in and grows from 0.6 above the composer, `base` ease-out. Back at the end, it goes the same way |
 | Written while scrolled up | The jump button's dot fades in, `fast`; it goes with the button |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
@@ -276,7 +280,7 @@ connection. Always available: closing the window (Escape, its close button). Sta
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
 reconnecting, token refused, a new token being checked, refused or not saved, saved.
 
-A window of its own (Settings… ⌘, in the Talari menu, or the gear at the foot of the sidebar), 680 by 540, centered on
+A window of its own (Settings… ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
 (Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of

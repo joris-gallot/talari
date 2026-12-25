@@ -25,6 +25,7 @@
       "height": 480
     },
     "restoreBounds": true,
+    "backdrop": "sidebar",
     "titleBar": {
       "style": "hidden",
       "height": 44

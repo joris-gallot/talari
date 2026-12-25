@@ -29,7 +29,7 @@ export function WorkspacePage() {
   const startRename = (session: SessionSummary) => rename.set({ session, title: sessionTitle(session) });
 
   return (
-    <View class="flex-1 bg-background">
+    <View class="flex-1">
       <SidebarSplit
         width={sidebarWidth()}
         laidOut={sidebarLaidOut()}

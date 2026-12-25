@@ -24,6 +24,7 @@ import {
   SettingsNavRow,
   SettingsNote,
   SettingsRow,
+  sidebarSurface,
   StatusDot,
   type StatusTone,
   Switch,
@@ -59,9 +60,10 @@ export function SettingsWindow() {
       minimizable={false}
       maximizable={false}
       closeOnEscape
+      backdrop="sidebar"
     >
-      <View class="flex-1 flex-row bg-background">
-        <View class="w-50 border-r border-sidebar-border bg-sidebar">
+      <View class="flex-1 flex-row">
+        <View class={`w-50 ${sidebarSurface}`}>
           <WindowBar surface="sidebar" />
           <View class="gap-0.5 px-2 pt-1" role="list">
             <Each of={pages}>
@@ -76,7 +78,7 @@ export function SettingsWindow() {
             </Each>
           </View>
         </View>
-        <View class="flex-1">
+        <View class="flex-1 border-l border-sidebar-border bg-background">
           <WindowBar>
             <Text role="header" class="px-2 text-sm font-semibold text-foreground">
               {pageLabel[settingsPage()]}

@@ -17,8 +17,8 @@ function App() {
   watchActivity();
   watchAttention();
   return (
-    <View class="flex-1 bg-background">
-      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center"><Spinner /></View>}>
+    <View class="flex-1">
+      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center bg-background"><Spinner /></View>}>
         <If when={connectionSettings()} else={<ConnectPage />}>
           <WorkspacePage />
         </If>

@@ -56,6 +56,8 @@ export function Button(props: {
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  /** Takes its container's width, its icon and label at the start: a row's command, as a sidebar's foot. */
+  block?: boolean;
   class?: string;
 }) {
   const variant = () => props.variant ?? "secondary";
@@ -66,7 +68,7 @@ export function Button(props: {
       disabled={props.disabled || props.loading}
       busy={props.loading}
       accessibilityLabel={props.label}
-      class={`flex-row items-center justify-center ${frame[size()]} ${surface[variant()]} ${focus} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center ${props.block ? "w-full justify-start" : "justify-center"} ${frame[size()]} ${surface[variant()]} ${focus} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size="sm" tone={iconTone[variant()]} /> : null}>
         <Spinner size="sm" tone={iconTone[variant()]} />

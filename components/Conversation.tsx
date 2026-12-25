@@ -165,15 +165,12 @@ export function Conversation() {
       </View>
 
       <View
-        class="absolute bottom-0 left-0 right-0 items-center bg-background px-6 pb-4"
+        class="absolute bottom-0 left-0 right-0 items-center px-6 pb-4"
         style={{ pointerEvents: "box-none" }}
         onLayout={(e) => dockHeight.set(e.bounds.size.height)}
       >
-        {/* Scrolled up, the messages fade into the background on their way under the composer. */}
-        <View
-          class={`absolute -top-12 left-0 right-0 h-12 bg-linear-to-t from-background to-transparent transition-opacity duration-180 motion-reduce:transition-none ${following() ? "opacity-0" : "opacity-100"}`}
-          style={{ pointerEvents: "none" }}
-        />
+        {/* The messages pass under the glass composer and fade out at the window's edge. */}
+        <View class="absolute bottom-0 left-0 right-0 h-10 bg-linear-to-t from-background from-40% to-transparent" style={{ pointerEvents: "none" }} />
         <View class="w-full max-w-(--column-width) gap-2" style={{ pointerEvents: "box-none" }}>
           <View class="absolute -top-12 left-0 right-0 items-center" style={{ pointerEvents: "box-none" }}>
             <View
@@ -187,7 +184,7 @@ export function Conversation() {
             <Plan />
           </If>
           <If when={chatSendError() ?? attachmentError()}>
-            <Text class="px-1 text-xs text-destructive">{chatSendError() ?? attachmentError()}</Text>
+            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatSendError() ?? attachmentError()}</Text>
           </If>
           <PromptInput
             ref={(input) => (composer = input)}
