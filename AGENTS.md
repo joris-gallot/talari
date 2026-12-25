@@ -27,7 +27,7 @@ theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 scripts/         release.sh: the signed, notarized DMG of a release
-brand/           the logo and the app icon (Talari.icon), all drawn by brand/make.py
+brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 ```
 
 ## Rules

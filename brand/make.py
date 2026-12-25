@@ -1,7 +1,8 @@
 """Draws Talari's logo: three lines of a message, cut like feathers into a wing (the talaria, Hermes' winged sandals).
 
 Run from the repo root: python3 brand/make.py
-Writes the SVG masters in brand/ and the Icon Composer layer in brand/Talari.icon/Assets.
+Writes the SVG masters in brand/, the Icon Composer layer in brand/Talari.icon/Assets and the DMG window's background
+in scripts/dmg (drawn by brand/dmg.swift, in the system font Finder uses).
 The mark is three bars on a 256 grid, round at the start like a line of text and cut at 30 degrees at the end, their
 tips on one 30-degree edge; the wordmark is Geist SemiBold, outlined once into brand/wordmark.path.
 """
@@ -190,6 +191,7 @@ def main():
             check=True, capture_output=True,
         )
         print(png.relative_to(ROOT))
+    subprocess.run(["swift", BRAND / "dmg.swift", ROOT / "scripts/dmg", INK, PAPER_TOP, PAPER_BOTTOM], check=True)
 
 
 if __name__ == "__main__":

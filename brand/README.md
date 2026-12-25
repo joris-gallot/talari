@@ -7,7 +7,8 @@ messenger.
 `python3 brand/make.py` draws every file here and the app icon (`Talari.icon`, Icon Composer's format, which `nsh.json`
 names for macOS) from the same geometry: change the drawing there, never in the SVGs. It also exports
 `talari-icon-macos.png` and `talari-icon-macos-dark.png`, the icon as macOS draws it, glass included, with Xcode's
-`ictool`.
+`ictool`, and the DMG window's background (`scripts/dmg/background.png` and its @2x), which `dmg.swift` draws in the
+system font.
 
 The wordmark is "Talari" in [Geist](https://github.com/vercel/geist-font) SemiBold (SIL Open Font License), kerned and
 outlined once into `wordmark.path`, so no file needs the font.
