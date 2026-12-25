@@ -1,12 +1,13 @@
 // One row of the conversation per item kind. Rows are List cells: they read the item where it is used and keep
 // per-item state in data keyed by id, never in a signal of their own.
-import { Clipboard, computed, createMotion, effect, LayoutAnimation, reduceMotion, signal, Text, untracked, View } from "nsh";
+import { type Bounds, Clipboard, computed, createMotion, effect, LayoutAnimation, reduceMotion, signal, Text, untracked, View } from "nsh";
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify } from "../store/chat";
+import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner, type TextSelection } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -15,6 +16,40 @@ const opened = signal<Record<string, boolean>>({});
 /** Whether the reader opened the disclosure or the "Worked for" line with this id (tracked where it is read). */
 export const isOpen = (id: string) => !!opened()[id];
 const setOpen = (id: string, open: boolean) => opened.update((all) => ({ ...all, [id]: open }));
+
+// What is selected in a reply, by the reply's id: one selection at a time in the window.
+let selected: { id: string; text: string; clear: () => void } | null = null;
+// The passage the Quote button offers, kept as it was when a press on the button clears the selection.
+const offer = signal<{ text: string; anchor: Bounds } | null>(null);
+
+/** The selected passage the Quote button offers, where it stands in the window (tracked where it is read). */
+export const quoteOffer = () => offer();
+
+/** Takes the Quote button away (a press elsewhere, a scroll, another conversation). */
+export const dropQuoteOffer = () => offer.set(null);
+
+/** Quotes the offered passage in the composer. */
+export function quoteOffered() {
+  const passage = offer()?.text;
+  offer.set(null);
+  if (!passage) return;
+  selected?.clear();
+  quoteIntoDraft(passage);
+}
+
+function selectIn(id: string, selection: TextSelection) {
+  selected = selection.text ? { id, text: selection.text, clear: selection.clear } : null;
+  const ready = selection.settled && selection.anchor && selection.text.trim();
+  offer.set(ready ? { text: selection.text, anchor: selection.anchor! } : null);
+}
+
+// Quote in the right-click menu: what is selected in this reply, else all of it.
+function quoteReply(item: { id: string; text: string }) {
+  offer.set(null);
+  const mine = selected?.id === item.id ? selected : null;
+  mine?.clear();
+  quoteIntoDraft(mine ? mine.text : item.text);
+}
 
 /** A finished turn's folded work: how long it took; opening it brings the steps back below it. */
 export function WorkRow(props: { item: Of<"work"> }) {
@@ -117,7 +152,13 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
         </Disclosure>
       </If>
       <If when={props.item().text}>
-        <Markdown markdown={props.item().text} streaming={props.item().streaming} caret={props.item().streaming ? <Caret /> : undefined} />
+        <Markdown
+          markdown={props.item().text}
+          streaming={props.item().streaming}
+          caret={props.item().streaming ? <Caret /> : undefined}
+          onSelect={(selection) => selectIn(props.item().id, selection)}
+          onQuote={() => quoteReply(props.item())}
+        />
       </If>
       <If when={props.item().status === "interrupted"}>
         <Text class="text-xs text-muted-foreground">Stopped.</Text>

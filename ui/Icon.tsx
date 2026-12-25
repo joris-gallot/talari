@@ -33,6 +33,7 @@ import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
+import textQuote from "./icons/text-quote.svg";
 import trash2 from "./icons/trash-2.svg";
 import wrench from "./icons/wrench.svg";
 import x from "./icons/x.svg";
@@ -71,6 +72,7 @@ const icons = {
   "settings": settings,
   "sparkles": sparkles,
   "square": square,
+  "text-quote": textQuote,
   "trash-2": trash2,
   "wrench": wrench,
   "x": x,

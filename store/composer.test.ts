@@ -1,5 +1,21 @@
 import { expect, test } from "nsh/test";
-import { draftAttachments, draftText, restoreDraft, setDraftText, showDraftOf, takeDraft } from "./composer";
+import { asQuote, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft } from "./composer";
+
+test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
+  expect(asQuote("  The timer fires.  \r\n\n\n\nRotate the key.\n")).toBe("> The timer fires.\n>\n> Rotate the key.");
+  expect(asQuote(" \n ")).toBe("");
+});
+
+test("a quote joins the draft after what is written, with a line to answer it on", () => {
+  showDraftOf("q1");
+  quoteIntoDraft("Rotate the key.");
+  expect(draftText()).toBe("> Rotate the key.\n\n");
+  setDraftText(`${draftText()}Which key?  `);
+  quoteIntoDraft("Update the env.");
+  expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
+  quoteIntoDraft("   ");
+  expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
+});
 
 test("each conversation keeps its draft, a new one included, and one just created keeps what is written", () => {
   showDraftOf(null);

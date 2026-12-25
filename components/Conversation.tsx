@@ -24,6 +24,7 @@ import {
 import {
   attachDropped,
   attachmentError,
+  composerFocusAsked,
   draftAttachments,
   pickAttachments,
   refuseTooLarge,
@@ -36,9 +37,9 @@ import {
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
-import { AttachmentTile, Button, Icon, IconButton, PromptInput, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
-import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
   const following = signal(true);
@@ -51,6 +52,11 @@ export function Conversation() {
   const online = () => connectionState().kind === "ready";
   // During a turn too: Hermes reads it in that turn.
   const canSend = () => online() && (!!draftText().trim() || draftAttachments().length > 0);
+
+  const toDraftEnd = () => {
+    composer?.focus();
+    composer?.setSelection(draftText().length);
+  };
 
   const toEnd = (animated: boolean) => {
     following.set(true);
@@ -77,9 +83,14 @@ export function Conversation() {
     const id = currentSessionId();
     untracked(() => {
       showDraftOf(id, createdHere(id));
-      composer?.focus();
-      composer?.setSelection(draftText().length);
+      dropQuoteOffer();
+      toDraftEnd();
     });
+  });
+
+  // A quote joined the draft: the composer takes it up.
+  effect(() => {
+    if (composerFocusAsked()) untracked(toDraftEnd);
   });
 
   return (
@@ -108,6 +119,7 @@ export function Conversation() {
                 scrollEventThrottle={100}
                 onScrollDragStart={() => (dragging = true)}
                 onScroll={(e) => {
+                  if (quoteOffer()) dropQuoteOffer();
                   if (dragging) following.set(e.offset.y + e.size.height >= e.contentSize.height - 48);
                 }}
                 onMomentumEnd={() => (dragging = false)}
@@ -194,6 +206,9 @@ export function Conversation() {
           />
         </View>
       </View>
+      <If when={quoteOffer()}>
+        <SelectionAction anchor={quoteOffer()!.anchor} label="Quote" icon="text-quote" onPress={quoteOffered} onDismiss={dropQuoteOffer} />
+      </If>
       <ModelSwitchDialog />
       <View
         class={`absolute inset-3 items-center justify-center gap-2 rounded-lg border-2 border-dashed border-ring/50 bg-background/85 transition-opacity duration-120 motion-reduce:transition-none ${dragOver() ? "opacity-100" : "opacity-0"}`}

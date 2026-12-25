@@ -23,6 +23,7 @@ interface Offered {
 const text = signal("");
 const waiting = signal<DraftAttachment[]>([]);
 const refused = signal<string | null>(null);
+const focusAsks = signal(0);
 let ids = 0;
 // The drafts of the conversations not open, by stored id ("" for a new conversation), while the app runs.
 const parked = new Map<string, { text: string; attachments: DraftAttachment[] }>();
@@ -33,6 +34,31 @@ export const draftText = () => text();
 
 /** Sets the text of the next message, as the user edits it. */
 export const setDraftText = (value: string) => text.set(value);
+
+/**
+ * Adds a passage of a reply to the draft as a Markdown quote, after what is written, with a line to answer it on, and
+ * asks for the composer's focus.
+ */
+export function quoteIntoDraft(passage: string) {
+  const quote = asQuote(passage);
+  if (!quote) return;
+  const before = text().trimEnd();
+  text.set(`${before ? `${before}\n\n` : ""}${quote}\n\n`);
+  focusAsks.update((n) => n + 1);
+}
+
+/** Changes each time the composer should take the focus, the caret at the end (tracked where it is read). */
+export const composerFocusAsked = () => focusAsks();
+
+/** `passage` as a Markdown quote: each line behind `> `, runs of blank lines kept to one, `""` for blank text. */
+export function asQuote(passage: string): string {
+  const lines = passage.replace(/\r\n?/g, "\n").trim().split("\n").map((line) => line.trimEnd());
+  if (!lines[0]) return "";
+  return lines
+    .filter((line, i) => line || lines[i - 1])
+    .map((line) => (line ? `> ${line}` : ">"))
+    .join("\n");
+}
 
 /**
  * Shows the draft of the conversation that opens (`null`: a new one), keeping the previous one's for when it comes

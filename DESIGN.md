@@ -111,6 +111,10 @@ Each conversation keeps its draft: what is written in the composer, and the file
 conversation when another one opens, and come back with it, until it is sent; a new conversation keeps one too. Drafts
 last while the app runs.
 
+A passage of a reply can be quoted: once text selected in a reply is let go, a small "Quote" button stands above it, and
+the right-click menu offers Quote too (the whole reply when nothing is selected). The passage joins the draft as a
+Markdown quote, after what is already written, the caret on the line under it.
+
 Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
@@ -175,6 +179,8 @@ reopened conversation.
 | User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
 | Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |
+| Text selected in a reply | When the drag ends, a "Quote" button fades in above the selection, `fast`; it goes at once on a press elsewhere, Escape, a scroll or another conversation opening |
+| Passage quoted | The quote is in the composer at once, the caret under it and the field focused; the button goes at once |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or an alert icon, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
