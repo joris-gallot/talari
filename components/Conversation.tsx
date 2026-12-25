@@ -48,6 +48,7 @@ export function Conversation() {
   let composer: InputRef | undefined;
   let dragging = false;
   let listHeight = 0;
+  let lastOffset = 0;
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
@@ -134,7 +135,11 @@ export function Conversation() {
                 onScrollDragStart={() => (dragging = true)}
                 onScroll={(e) => {
                   if (quoteOffer()) dropQuoteOffer();
-                  if (dragging) following.set(e.offset.y + e.size.height >= e.contentSize.height - 48);
+                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height - 48;
+                  // A mouse wheel reports no drag: a move back is the user's, as the list itself only moves to its end.
+                  if (atEnd) following.set(true);
+                  else if (dragging || e.offset.y < lastOffset) following.set(false);
+                  lastOffset = e.offset.y;
                 }}
                 onMomentumEnd={() => (dragging = false)}
                 onScrollEnd={() => (dragging = false)}
