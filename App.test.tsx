@@ -108,11 +108,18 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
-  await app.waitFor("Play sounds");
+  await app.waitFor("Appearance");
   expect(app.windowIds()).toEqual(["main", "settings"]);
+  // The segmented control's track is the foreground at 5%: dark text on light, light text on dark.
+  const track = () => app.viewStyle("id:setting-appearance")!.backgroundColor;
+  const light = track();
+  await app.press("role:button[Dark]");
+  expect(track()).not.toBe(light);
+  await app.press("label:Notifications");
+  await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ sounds: false, needsYou: true, replies: false });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", sounds: false, needsYou: true, replies: false });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -122,6 +129,18 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Session token");
   await app.window("settings").pressClose();
   expect(app.windowIds()).toEqual(["main"]);
+
+  // The next launch keeps the appearance picked over the system's.
+  const next = await open("./App.tsx", {
+    platform: "macos",
+    colorScheme: "light",
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": app.storage()["talari.preferences"]! },
+    modules: store.modules,
+  });
+  await next.waitFor("Reconnecting");
+  await next.keyboard.press("mod+,");
+  await next.waitFor("Appearance");
+  expect(next.viewStyle("id:setting-appearance")!.backgroundColor).not.toBe(light);
 });
 
 test("searching with the sidebar hidden shows it and puts the typing in its search", async () => {

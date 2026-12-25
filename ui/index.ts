@@ -15,6 +15,7 @@ export { duration, layoutFade, layoutMove } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
 export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
+export { Segmented } from "./Segmented";
 export { SelectionAction } from "./SelectionAction";
 export { SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";

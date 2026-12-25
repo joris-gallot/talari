@@ -5,6 +5,7 @@ import { RpcError } from "../gateway/client";
 import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import {
+  type Appearance,
   closeSettings,
   currentPreferences,
   type SettingsPage,
@@ -24,6 +25,7 @@ import {
   SettingsNavRow,
   SettingsNote,
   SettingsRow,
+  Segmented,
   sidebarSurface,
   StatusDot,
   type StatusTone,
@@ -32,11 +34,18 @@ import {
 } from "../ui";
 
 const pages: { id: SettingsPage; label: string; icon: IconName }[] = [
+  { id: "general", label: "General", icon: "settings" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "gateway", label: "Gateway", icon: "server" },
 ];
 
-const pageLabel: Record<SettingsPage, string> = { notifications: "Notifications", gateway: "Gateway" };
+const pageLabel: Record<SettingsPage, string> = { general: "General", notifications: "Notifications", gateway: "Gateway" };
+
+const appearances: { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 export function SettingsWindow() {
   // Bumped each time the window takes the focus: what the system decides may have changed meanwhile.
@@ -85,8 +94,15 @@ export function SettingsWindow() {
             </Text>
           </WindowBar>
           {/* Each page scrolls on its own, so a page picked opens at its top. */}
-          <If when={settingsPage() === "gateway"} else={<NotificationsPage focused={focused()} />}>
-            <GatewayPage />
+          <If
+            when={settingsPage() === "general"}
+            else={
+              <If when={settingsPage() === "gateway"} else={<NotificationsPage focused={focused()} />}>
+                <GatewayPage />
+              </If>
+            }
+          >
+            <GeneralPage />
           </If>
         </View>
       </View>
@@ -99,6 +115,24 @@ function PageColumn(props: { children?: JSX.Element }) {
     <Scroll class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
       <View class="w-full max-w-140 gap-6">{props.children}</View>
     </Scroll>
+  );
+}
+
+function GeneralPage() {
+  return (
+    <PageColumn>
+      <SettingsGroup title="Appearance">
+        <SettingsRow label="Colors" detail="System follows macOS as it changes, Auto included.">
+          <Segmented
+            label="Appearance"
+            options={appearances}
+            value={currentPreferences().appearance}
+            onChange={(value) => setPreference("appearance", value)}
+            testID="setting-appearance"
+          />
+        </SettingsRow>
+      </SettingsGroup>
+    </PageColumn>
   );
 }
 

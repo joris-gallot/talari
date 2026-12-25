@@ -1,8 +1,12 @@
 // The app's preferences, kept between launches, and the Settings window: whether it shows and which page.
-import { signal, Storage } from "nsh";
+import { setColorScheme, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 
+export type Appearance = "system" | "light" | "dark";
+
 export interface Preferences {
+  /** The colors the windows show: the system's, as it changes, or one kept whatever it says. */
+  appearance: Appearance;
   /** The chimes. */
   sounds: boolean;
   /** Chime and notify when the agent waits on an approval or a question. */
@@ -11,15 +15,15 @@ export interface Preferences {
   replies: boolean;
 }
 
-export type SettingsPage = "notifications" | "gateway";
+export type SettingsPage = "general" | "notifications" | "gateway";
 
 const storageKey = "talari.preferences";
-const defaults: Preferences = { sounds: true, needsYou: true, replies: true };
+const defaults: Preferences = { appearance: "system", sounds: true, needsYou: true, replies: true };
 export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
 const shown = signal(false);
-const page = signal<SettingsPage>("notifications");
+const page = signal<SettingsPage>("general");
 
 /** The preferences (tracked where they are read). */
 export const currentPreferences = () => preferences();
@@ -39,12 +43,14 @@ export async function restorePreferences() {
   } catch {
     // Unreadable: the defaults stay.
   }
+  setColorScheme(preferences().appearance);
 }
 
 /** Changes one preference and saves them all. */
 export function setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]) {
   const next = { ...preferences(), [key]: value };
   preferences.set(next);
+  if (key === "appearance") setColorScheme(next.appearance);
   void Storage.setItem(storageKey, JSON.stringify(next)).catch(() => {});
 }
 

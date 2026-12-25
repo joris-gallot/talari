@@ -279,18 +279,21 @@ the conversation. The system asks whether Talari may notify after the first mess
 
 ### Settings
 
-Task: choose what Talari tells you, and look after the gateway it uses. Object: the app's preferences and the
-connection. Always available: closing the window (Escape, its close button). States: each page, notifications not
+Task: choose how Talari looks and what it tells you, and look after the gateway it uses. Object: the app's preferences and the
+connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
 reconnecting, token refused, a new token being checked, refused or not saved, saved.
 
 A window of its own (Settings… ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
+(General, Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
-under a card. Switches take effect at once and are kept between launches.
+under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
+first time.
 
+- **General.** Appearance: System (the default, following macOS as it changes, Auto included), Light or Dark, a
+  segmented control whose picked segment is `primary`.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
@@ -306,6 +309,7 @@ A refused token says so in the workspace's header with Update Token…, which op
 | Window opens or closes | The system's own window animation |
 | Page picked | The sidebar row's fill and the detail swap at once (sibling pages never slide), scrolled to the top |
 | Switch flipped | Track color and thumb slide, `fast` |
+| Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
