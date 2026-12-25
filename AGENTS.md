@@ -52,7 +52,8 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 - The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's
   `tui_gateway/contracts/` and `apps/shared/src/json-rpc-gateway.ts`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
-  `execution_generation`.
+  `execution_generation`. On a picked profile every session request names it in `profile` (`routedParams`): the
+  token socket stays on the gateway's own profile whatever its `?profile=`.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and

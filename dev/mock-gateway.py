@@ -22,8 +22,10 @@ a turn's message.complete names its stored rows (persisted_turn), as the gateway
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
 The gateway has three Hermes profiles (profiles.list): its default one, "work" and "research" (with an avatar, from
-profiles.get_asset), each with its own conversations. `?profile=` on the socket and the routes picks one, as the
-Webapp's relay does; the socket's gateway.ready names it (skin_profile), and an unknown profile is closed with 4513.
+profiles.get_asset), each with its own conversations. `?profile=` on the routes picks one; on the socket it is checked
+(an unknown profile is closed with 4513) and named in gateway.ready (skin_profile), but a token socket stays on the
+gateway's own profile: each session request names its own in `profile`, and one that does not is reported on stderr,
+since the real gateway would write it to the default profile.
 `--single-profile` keeps only the default one.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
@@ -757,6 +759,8 @@ def handle(conn):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4000, "message": f"invalid params for {method}: {', '.join(unknown)}: Extra inputs are not permitted"}})))
             continue
+        if profile != "default" and (method.startswith("session.") or method.startswith("prompt.")) and params.get("profile") != profile:
+            print(f"mock: {method} on the {profile} socket without profile={profile}: the gateway would act on the default profile", file=sys.stderr)
         if REQUIRED_PARAMS.get(method, set()) - set(params):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))

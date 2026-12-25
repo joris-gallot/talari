@@ -1,6 +1,6 @@
 // JSON-RPC 2.0 over one WebSocket to a Hermes gateway: requests, events, the handshake and the heartbeat.
 import { connect } from "websocket";
-import { clientIdentity, type GatewayEvent, type ReadyPayload, socketUrl } from "./protocol";
+import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
 export interface Transport {
@@ -66,7 +66,11 @@ export class GatewayClient {
   private ended = false;
   private served: string | null = null;
 
-  private constructor(private readonly transport: Transport) {}
+  private constructor(
+    private readonly transport: Transport,
+    /** The profile picked; `null` for the gateway's own. */
+    private readonly route: string | null,
+  ) {}
 
   /** The profile the socket serves, as the gateway named it in its handshake; `null` when it did not. */
   get profile(): string | null {
@@ -76,12 +80,12 @@ export class GatewayClient {
   /** Opens the gateway's socket on `profile` (`null`: the one it was started with) and completes the handshake. */
   static async connect(origin: string, token: string, profile: string | null = null): Promise<GatewayClient> {
     const connection = await connect(socketUrl(origin, token, profile));
-    return GatewayClient.over(connection);
+    return GatewayClient.over(connection, profile);
   }
 
-  /** Runs the handshake over an open transport (tests give a scripted one). */
-  static async over(transport: Transport): Promise<GatewayClient> {
-    const client = new GatewayClient(transport);
+  /** Runs the handshake over an open transport (tests give a scripted one), its requests routed to `profile`. */
+  static async over(transport: Transport, profile: string | null = null): Promise<GatewayClient> {
+    const client = new GatewayClient(transport, profile);
     const ready = new Promise<ReadyPayload>((resolve, reject) => (client.ready = { resolve, reject }));
     void client.readLoop();
     const timer = setTimeout(() => client.ready?.reject(new RpcError("The gateway did not answer.", "timeout")), readyTimeoutMs);
@@ -109,7 +113,7 @@ export class GatewayClient {
         reject(new RpcError(`${method} timed out.`, "timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      this.transport.write(JSON.stringify({ jsonrpc: "2.0", id, method, params })).catch((error: Error) => {
+      this.transport.write(JSON.stringify({ jsonrpc: "2.0", id, method, params: routedParams(method, params, this.route) })).catch((error: Error) => {
         clearTimeout(timer);
         this.pending.delete(id);
         reject(error);

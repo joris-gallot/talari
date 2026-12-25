@@ -329,6 +329,16 @@ export function socketUrl(origin: string, token: string, profile: string | null 
   return withProfile(`${ws}/api/ws?token=${encodeURIComponent(token)}`, profile);
 }
 
+// The socket's own verbs and the gateway-wide roster: every other method names the profile it acts on, since a token
+// socket stays on the gateway's own profile whatever `?profile=` it opened with. Routing by default keeps a new session
+// verb from writing to the wrong profile: the gateway refuses a `profile` it does not take, it does not ignore it.
+const connectionMethods = new Set(["client.hello", "client.capabilities", "gateway.ping", "profiles.list", "profiles.get_asset"]);
+
+/** `params` as sent for `method` on a window picked to `profile` (`null`: the gateway's own, which needs no route). */
+export function routedParams(method: string, params: Record<string, unknown>, profile: string | null): Record<string, unknown> {
+  return profile && !connectionMethods.has(method) ? { ...params, profile } : params;
+}
+
 /** A route of the gateway scoped to `profile`: its sessions, models and files are that profile's. */
 export function withProfile(url: string, profile: string | null): string {
   if (!profile) return url;
