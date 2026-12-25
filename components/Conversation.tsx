@@ -1,5 +1,5 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
-import type { InputRef, JSX, ListRef } from "nsh";
+import type { InputRef, JSX, ListRef, ViewRef } from "nsh";
 import { cleanup, computed, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
@@ -7,6 +7,7 @@ import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
   chatItems,
   chatLoad,
+  chatShowsMessages,
   chatPlan,
   chatPlanOpen,
   chatSendError,
@@ -42,7 +43,8 @@ import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction,
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
-export function Conversation() {
+/** `topInset`: the height of the bar floating over its top, which the first message rests under; `onScrolledUnder` hears whether messages pass under it. */
+export function Conversation(props: { topInset: number; onScrolledUnder: (under: boolean) => void }) {
   const following = signal(true);
   // Hermes wrote while the reader was scrolled up.
   const unseen = signal(false);
@@ -53,6 +55,10 @@ export function Conversation() {
   let composer: InputRef | undefined;
   let dragging = false;
   let lastOffset = 0;
+  // The room kept under the bar, at the content's top: once it moved up past the conversation's top, messages pass
+  // under the bar. A short conversation rests at the bottom, its room lower down.
+  let spacer: ViewRef | undefined;
+  let area: ViewRef | undefined;
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
@@ -105,6 +111,13 @@ export function Conversation() {
     });
   });
 
+  const measureUnder = async () => {
+    const [room, top] = await Promise.all([spacer?.measure(), area?.measure()]);
+    if (!top) return;
+    // A room scrolled out of the list's rows is no longer laid out: far down, under the bar.
+    props.onScrolledUnder(!room || room.pagePosition.y < top.pagePosition.y - 0.5);
+  };
+
   // What Hermes writes while the reader is scrolled up marks the jump button, until they are back at the end.
   const written = /^(message|reasoning|tool)\.|^(approval|clarify)\.request$/;
   cleanup(
@@ -128,7 +141,7 @@ export function Conversation() {
         void attachDropped(e.uris, e.files);
       }}
     >
-      <View class="flex-1">
+      <View ref={(view) => (area = view)} class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset }}>
         <If when={chatLoad() !== "loading"} else={<Centered><Spinner /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
@@ -141,11 +154,13 @@ export function Conversation() {
                 class="flex-1"
                 contentClass="px-6 pb-4 pt-6"
                 contentInset={{ bottom: dockHeight() }}
-                scrollbarInset={{ bottom: dockHeight() }}
+                scrollbarInset={{ top: props.topInset, bottom: dockHeight() }}
+                header={<View ref={(view) => (spacer = view)} style={{ height: props.topInset }} />}
                 maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 48 }}
                 scrollEventThrottle={100}
                 onScrollDragStart={() => (dragging = true)}
                 onScroll={(e) => {
+                  void measureUnder();
                   if (quoteOffer()) dropQuoteOffer();
                   // The end is past the content by the room kept under the composer.
                   const atEnd = e.offset.y + e.size.height >= e.contentSize.height + dockHeight() - 48;

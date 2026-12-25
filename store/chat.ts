@@ -86,6 +86,9 @@ export const turnRunning = () => running();
 /** Whether the conversation loaded (tracked where it is read). */
 export const chatLoad = () => load();
 
+/** Whether the conversation shows messages rather than a spinner, a failure or the empty state (tracked where it is read). */
+export const chatShowsMessages = () => load() !== "loading" && load() !== "failed" && items().length > 0;
+
 /** Why the last send failed, until the next one (tracked where it is read). */
 export const chatSendError = () => sendError();
 
