@@ -19,9 +19,9 @@ func draw() {
   let y = { (top: CGFloat) in size.height - top }
   NSGradient(starting: color(args[3]), ending: color(args[4]))!.draw(in: NSRect(origin: .zero, size: size), angle: -90)
 
-  // The arc between the two icons (centers at x 160 and 480, y 160, 128 wide), over the gap; the head's two strokes
+  // The arc between the two icons (centers at x 160 and 480, y 140, 128 wide), over the gap; the head's two strokes
   // open 40 degrees either side of the arc's last tangent.
-  let (start, c1, c2, end) = (NSPoint(x: 246, y: y(170)), NSPoint(x: 280, y: y(122)), NSPoint(x: 360, y: y(122)), NSPoint(x: 394, y: y(170)))
+  let (start, c1, c2, end) = (NSPoint(x: 246, y: y(150)), NSPoint(x: 280, y: y(102)), NSPoint(x: 360, y: y(102)), NSPoint(x: 394, y: y(150)))
   let arc = NSBezierPath()
   arc.move(to: start)
   arc.curve(to: end, controlPoint1: c1, controlPoint2: c2)
@@ -45,7 +45,8 @@ func draw() {
     .foregroundColor: ink.withAlphaComponent(0.55),
   ])
   let width = label.size().width
-  label.draw(at: NSPoint(x: (size.width - width) / 2, y: y(300)))
+  // Above 280: a Finder that shows its path and status bars everywhere covers the window's foot.
+  label.draw(at: NSPoint(x: (size.width - width) / 2, y: y(266)))
 }
 
 for (scale, name) in [(1, "background.png"), (2, "background@2x.png")] {

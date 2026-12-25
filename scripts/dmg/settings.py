@@ -15,4 +15,4 @@ filesystem = "HFS+"
 window_rect = ((200, 140), (640, 380))
 icon_size = 128
 text_size = 13
-icon_locations = {name: (160, 160), "Applications": (480, 160)}
+icon_locations = {name: (160, 140), "Applications": (480, 140)}
