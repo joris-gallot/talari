@@ -17,6 +17,7 @@ same turn, after a message.interim that seals the answer, as the gateway runs a 
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
+A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -53,7 +54,7 @@ SESSIONS = [
     {"id": "s2", "title": "Why is the backup timer failing?", "last_active": NOW - 3600 * 3, "message_count": 6},
     {"id": "s3", "title": "Summarize the open issues", "last_active": NOW - 86400 - 3600, "message_count": 6},
     {"id": "s4", "title": "Draft a Renovate config", "last_active": NOW - 86400 * 4, "message_count": 6},
-    {"id": "s5", "title": "Postgres vacuum settings", "last_active": NOW - 86400 * 20, "message_count": 6},
+    {"id": "s5", "title": "Postgres vacuum settings", "last_active": NOW - 1200, "message_count": 6},
     {"id": "s6", "title": "Locked deploy", "last_active": NOW - 86400 * 25, "message_count": 6},
     {"id": "s7", "title": "Old deploy runbook", "last_active": NOW - 86400 * 40, "message_count": 6, "archived": True},
     {"id": "s8", "title": "Q3 planning notes", "last_active": NOW - 86400 * 2, "message_count": 4, "archived": True},
@@ -306,6 +307,10 @@ def record(session, type_, payload):
     if not session or type_ not in ("message.start", "message.delta", "message.complete"):
         return
     with LOCK:
+        # As the gateway's session store does, a message makes the conversation the most recently active.
+        for listed in SESSIONS:
+            if listed["id"] == stored_of(session) and type_ != "message.delta":
+                listed["last_active"] = time.time()
         rows = history(stored_of(session))
         row_id = max((row.get("row_id", 0) for row in rows), default=0) + 1
         if type_ == "message.start" and payload.get("user_text"):

@@ -26,7 +26,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-hero-light.png">
-    <img alt="Talari with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message" src=".github/assets/readme-hero-light.png" width="900">
+    <img alt="Talari with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message. In the sidebar, another conversation is working, one is done and one waits on an answer" src=".github/assets/readme-hero-light.png" width="900">
   </picture>
 </p>
 
