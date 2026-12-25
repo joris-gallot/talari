@@ -1,7 +1,8 @@
 // Tells the user when a conversation they are not looking at needs them or ends a turn: a chime, and a system
 // notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
-// the window is back on that conversation.
-import { effect, lifecycle, Notifications, Sound, untracked } from "nsh";
+// the window is back on that conversation. The preferences choose which of them chime and notify, and whether chimes
+// play at all.
+import { effect, lifecycle, type NotificationPermission, Notifications, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
@@ -9,6 +10,7 @@ import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, onConversationEvent, openConversation } from "./chat";
 import { gateway, onGatewayReady } from "./connection";
 import { findSession, sessionTitle } from "./sessions";
+import { currentPreferences, type Preferences } from "./settings";
 
 const prefix = "chat:";
 const volume = 0.6;
@@ -20,6 +22,14 @@ const chimes: Record<Attention["kind"], string> = {
   approval: requestSound,
   question: requestSound,
   failed: attentionSound,
+};
+
+// Which preference lets each kind through.
+const wantedBy: Record<Attention["kind"], keyof Preferences> = {
+  reply: "replies",
+  failed: "replies",
+  approval: "needsYou",
+  question: "needsYou",
 };
 
 const loaded = new Map<string, Promise<Sound | null>>();
@@ -37,10 +47,16 @@ function titleOf(sessionId: string): string {
   return listed ? sessionTitle(listed) : "Hermes";
 }
 
+/** Whether the system lets Talari notify, as it stands now. */
+export async function notifyPermission(): Promise<NotificationPermission> {
+  return Notifications.permission().catch(() => "unavailable" as const);
+}
+
 /** Asks the system once whether Talari may notify: call it when the user does something that needs it. */
-export async function allowNotifications(): Promise<void> {
-  const permission = await Notifications.permission().catch(() => "unavailable");
-  if (permission === "default") await Notifications.requestPermission().catch(() => {});
+export async function allowNotifications(): Promise<NotificationPermission> {
+  const permission = await notifyPermission();
+  if (permission !== "default") return permission;
+  return Notifications.requestPermission().catch(() => "unavailable" as const);
 }
 
 /** Chimes and notifies for the conversations the window follows, and opens a pressed notification's. Call it once, from a component. */
@@ -50,7 +66,9 @@ export function watchAttention(): void {
     untracked(() => {
       const inFront = lifecycle() === "active";
       if (inFront && sessionId === currentSessionId()) return;
-      chime(chimes[attention.kind]);
+      const preferences = currentPreferences();
+      if (!preferences[wantedBy[attention.kind]]) return;
+      if (preferences.sounds) chime(chimes[attention.kind]);
       if (inFront) return;
       // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
       // above is the notification's sound, the same in front and behind.

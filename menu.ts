@@ -3,6 +3,7 @@ import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { newConversation } from "./store/chat";
 import { connectionSettings } from "./store/connection";
+import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { searchConversations, sidebarShown, toggleSidebar } from "./store/workspace";
 
@@ -20,6 +21,7 @@ function items(workspace: boolean, sidebar: boolean): MenuItem[] {
       label: "Talari",
       submenu: [
         { role: "about" },
+        { label: "Settings…", shortcut: "mod+,", disabled: !workspace, onSelect: () => openSettings() },
         { label: "Check for Updates…", onSelect: checkForUpdates },
         separator,
         { role: "hide" },

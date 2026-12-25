@@ -14,14 +14,15 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 ```text
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
-pages/           ConnectPage, WorkspacePage
+pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,)
 components/      Sidebar, Conversation, ChatRows (app-aware pieces)
 store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
-                 notifications (chimes, and the system's notifications while the app is not in front)
+                 notifications (chimes, and the system's notifications while the app is not in front),
+                 settings (the preferences, kept between launches, and which Settings page shows)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification)

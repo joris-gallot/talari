@@ -84,14 +84,44 @@ test("a gateway whose token is gone from the keychain is asked for again", async
 test("disconnecting forgets the token in the keychain and the address", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {
+    platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }) },
     modules: store.modules,
   });
   await app.waitFor("Reconnecting");
+  await app.press("role:button[Settings]");
+  await app.press("label:Gateway");
+  await app.waitFor(`text:${origin}`);
   await app.press("role:button[Disconnect]");
   await app.waitFor("Connect to Hermes");
   expect(store.saved).toEqual({});
   expect(app.storage()["talari.connection"]).toBe(undefined);
+  expect(app.windowIds()).toEqual(["main"]);
+});
+
+test("Settings opens once, on the page it was left on, and keeps the preferences between launches", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ replies: false }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("Play sounds");
+  expect(app.windowIds()).toEqual(["main", "settings"]);
+  expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
+  await app.press("id:setting-sounds");
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ sounds: false, needsYou: true, replies: false });
+  await app.press("label:Gateway");
+  await app.waitFor("Session token");
+  await app.press("role:button[Save Token]");
+  await app.waitFor("Paste the gateway's session token.");
+  await app.keyboard.press("mod+,");
+  expect(app.windowIds()).toEqual(["main", "settings"]);
+  await app.waitFor("Session token");
+  await app.window("settings").pressClose();
+  expect(app.windowIds()).toEqual(["main"]);
 });
 
 test("searching with the sidebar hidden shows it and puts the typing in its search", async () => {

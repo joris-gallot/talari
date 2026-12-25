@@ -89,6 +89,30 @@ export async function connectWith(next: ConnectionSettings): Promise<void> {
   adopt(client, next);
 }
 
+/**
+ * Moves the connection to a new token for the same gateway once the gateway accepted it and the keychain kept it.
+ * Until then the current connection carries on; a refusal throws as `connectWith` does.
+ */
+export async function replaceToken(token: string): Promise<void> {
+  const saved = settings();
+  if (!saved) return;
+  const next = { origin: saved.origin, token };
+  const client = await GatewayClient.connect(next.origin, next.token);
+  try {
+    await Secrets.set(secretService(), next.origin, next.token);
+  } catch (error) {
+    void client.close();
+    throw new TokenNotSaved(String(error instanceof Error ? error.message : error));
+  }
+  generation++;
+  clearTimeout(retryTimer);
+  const previous = current();
+  current.set(null);
+  void previous?.close();
+  settings.set(next);
+  adopt(client, next);
+}
+
 async function moveToken(origin: string, token: string) {
   try {
     await Secrets.set(secretService(), origin, token);

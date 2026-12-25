@@ -6,6 +6,7 @@ import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
+import { openSettings } from "../store/settings";
 import { findSession, sessionTitle } from "../store/sessions";
 import {
   resizeSidebar,
@@ -93,11 +94,15 @@ function ConnectionStatus() {
         return { tone: "off", label: "Offline" };
     }
   };
+  const refused = () => {
+    const state = connectionState();
+    return state.kind === "offline" && state.cause === "unauthorized";
+  };
   return (
     <View class="flex-row items-center gap-2 px-2">
       <StatusDot tone={status().tone} label={status().label} />
-      <If when={connectionState().kind === "offline"}>
-        <Button label="Retry" size="sm" variant="ghost" onPress={reconnectNow} />
+      <If when={refused()} else={<If when={connectionState().kind === "offline"}><Button label="Retry" size="sm" variant="ghost" onPress={reconnectNow} /></If>}>
+        <Button label="Update Token…" size="sm" variant="ghost" onPress={() => openSettings("gateway")} />
       </If>
     </View>
   );

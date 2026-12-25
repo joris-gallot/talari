@@ -184,8 +184,8 @@ reopened conversation.
 
 ### App menu and updates
 
-The menu bar is the app's own, laid out as a Mac app's: Talari (About, Check for Updates…, Hide, Hide Others, Show All,
-Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K), View
+The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
+Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a
@@ -200,3 +200,38 @@ its turn ends: the conversation's title ("Hermes" before it has one), then "Asks
 reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
 notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
 the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch.
+
+### Settings
+
+Task: choose what Talari tells you, and look after the gateway it uses. Object: the app's preferences and the
+connection. Always available: closing the window (Escape, its close button). States: each page, notifications not
+yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
+reconnecting, token refused, a new token being checked, refused or not saved, saved.
+
+A window of its own (Settings… ⌘, in the Talari menu, or the gear at the foot of the sidebar), 680 by 540, centered on
+the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
+shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
+(Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
+inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
+under a card. Switches take effect at once and are kept between launches.
+
+- **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
+  is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
+  may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
+  there, or this build cannot notify.
+- **Gateway.** The address and the connection's state (with Retry while offline); a new session token, checked against
+  the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
+  Disconnect, which forgets the gateway and its token, closes the window and goes back to the connect page.
+
+A refused token says so in the workspace's header with Update Token…, which opens this page.
+
+| Change | Motion |
+|---|---|
+| Window opens or closes | The system's own window animation |
+| Page picked | The sidebar row's fill and the detail swap at once (sibling pages never slide), scrolled to the top |
+| Switch flipped | Track color and thumb slide, `fast` |
+| Token being checked | Save keeps its size, spinner replaces the icon |
+| Token refused or not saved | Error line under the field, color only |
+| Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
+| Reduced motion | All of the above instant |
+

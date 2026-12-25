@@ -3,7 +3,6 @@ import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "
 import type { SessionSummary } from "../gateway/protocol";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
-import { disconnect } from "../store/connection";
 import {
   ageLabel,
   allSessions,
@@ -35,6 +34,7 @@ import {
   unarchiveSession,
   undoArchive,
 } from "../store/sessions";
+import { openSettings } from "../store/settings";
 import { provideSearchField } from "../store/workspace";
 import { Button, ContextMenu, IconButton, ListItem, ListSection, type RowStatus, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
@@ -219,7 +219,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
         )}
       </If>
       <View class="flex-row items-center border-t border-sidebar-border p-2">
-        <Button label="Disconnect" icon="unplug" variant="ghost" size="sm" onPress={() => void disconnect()} />
+        <Button label="Settings" icon="settings" variant="ghost" size="sm" onPress={() => openSettings()} />
       </View>
     </View>
   );

@@ -3,10 +3,12 @@ import { mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
 import { ConnectPage } from "./pages/ConnectPage";
+import { SettingsWindow } from "./pages/SettingsWindow";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { watchActivity } from "./store/activity";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
+import { restorePreferences } from "./store/settings";
 import { watchForUpdates } from "./store/updates";
 import { restoreLayout } from "./store/workspace";
 import { Spinner } from "./ui";
@@ -21,12 +23,14 @@ function App() {
           <WorkspacePage />
         </If>
       </If>
+      <SettingsWindow />
     </View>
   );
 }
 
 setAppMenu();
 void restoreLayout();
+void restorePreferences();
 void restoreConnection();
 watchForUpdates();
 

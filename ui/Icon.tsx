@@ -4,6 +4,7 @@ import archive from "./icons/archive.svg";
 import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
+import bell from "./icons/bell.svg";
 import brain from "./icons/brain.svg";
 import check from "./icons/check.svg";
 import clock from "./icons/clock.svg";
@@ -30,7 +31,6 @@ import settings from "./icons/settings.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
 import trash2 from "./icons/trash-2.svg";
-import unplug from "./icons/unplug.svg";
 import wrench from "./icons/wrench.svg";
 import x from "./icons/x.svg";
 
@@ -39,6 +39,7 @@ const icons = {
   "archive-restore": archiveRestore,
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
+  "bell": bell,
   "brain": brain,
   "check": check,
   "clock": clock,
@@ -65,7 +66,6 @@ const icons = {
   "sparkles": sparkles,
   "square": square,
   "trash-2": trash2,
-  "unplug": unplug,
   "wrench": wrench,
   "x": x,
 };

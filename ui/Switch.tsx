@@ -1,9 +1,11 @@
-import { Text } from "nsh";
+import { Text, View } from "nsh";
 import { Switch as BaseSwitch } from "nsh/base";
 
 /** An on-off setting on one line: its label on the left, the switch on the right. */
 export function Switch(props: {
   label: string;
+  /** A muted line under the label: what the setting does. */
+  detail?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
@@ -21,7 +23,12 @@ export function Switch(props: {
       trackClass="h-5 w-9 justify-center rounded-full bg-foreground/15 px-0.5 transition-colors duration-180 ease-out checked:bg-primary group-focus-visible:ring-2 group-focus-visible:ring-ring/60 motion-reduce:transition-none"
       thumbClass="size-4 rounded-full bg-muted-foreground shadow-sm checked:bg-background transition-transform duration-180 ease-out checked:translate-x-4 motion-reduce:transition-none"
     >
-      <Text class={props.compact ? "text-xs text-muted-foreground" : "text-sm text-popover-foreground"}>{props.label}</Text>
+      <View class={props.compact ? "" : "min-w-0 flex-1 gap-0.5"}>
+        <Text class={props.compact ? "text-xs text-muted-foreground" : "text-sm text-popover-foreground"}>{props.label}</Text>
+        <If when={props.detail}>
+          <Text class="text-xs text-muted-foreground">{props.detail}</Text>
+        </If>
+      </View>
     </BaseSwitch>
   );
 }
