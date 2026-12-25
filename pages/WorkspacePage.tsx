@@ -44,7 +44,7 @@ export function WorkspacePage() {
             <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
           </If>
           <Text role="header" class="flex-1 px-2 text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
-            {chatTitle() ?? "New conversation"}
+            {headerTitle()}
           </Text>
           <If when={currentSessionId()}>
             <MenuButton icon="ellipsis" label="Conversation actions">
@@ -62,6 +62,13 @@ export function WorkspacePage() {
       />
     </View>
   );
+}
+
+// A title the gateway gave without telling the open conversation shows once the list has it.
+function headerTitle(): string {
+  const id = currentSessionId();
+  const listed = id ? findSession(id) : undefined;
+  return chatTitle() ?? (listed ? sessionTitle(listed) : "New conversation");
 }
 
 /** The open conversation as the lists know it, else as far as the conversation knows it. */
