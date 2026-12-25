@@ -17,7 +17,8 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage
 components/      Sidebar, Conversation, ChatRows (app-aware pieces)
 store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands),
-                 updates (checks against the GitHub releases), workspace (sidebar and search, for the menu bar),
+                 updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
+                 between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back)

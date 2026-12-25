@@ -6,7 +6,7 @@ import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify } from "../store/chat";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, Spinner } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, Spinner } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -30,7 +30,7 @@ export function WorkRow(props: { item: Of<"work"> }) {
         open={props.item().open}
         testID={props.item().id}
         onToggle={() => {
-          if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+          if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
           setOpen(props.item().id, !props.item().open);
         }}
       />

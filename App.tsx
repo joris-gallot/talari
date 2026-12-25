@@ -6,6 +6,7 @@ import { ConnectPage } from "./pages/ConnectPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchForUpdates } from "./store/updates";
+import { restoreLayout } from "./store/workspace";
 import { Spinner } from "./ui";
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
 }
 
 setAppMenu();
+void restoreLayout();
 void restoreConnection();
 watchForUpdates();
 

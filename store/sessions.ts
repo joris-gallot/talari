@@ -2,7 +2,7 @@
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { RestError, SessionsApi } from "../gateway/sessions-api";
-import { duration } from "../ui/motion";
+import { duration, layoutMove } from "../ui/motion";
 import { connectionSettings, onGatewayEvent, onGatewayReady } from "./connection";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
@@ -535,7 +535,7 @@ function fadeNotice() {
 
 /** Rows leaving or coming back: the rows around them glide into place. */
 function animateLayout() {
-  if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
 }
 
 // The Archived section opens as the user left it.

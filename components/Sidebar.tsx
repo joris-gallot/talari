@@ -109,7 +109,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
   });
 
   return (
-    <View class="w-(--sidebar-width) border-r border-sidebar-border bg-sidebar">
+    <View class="flex-1 bg-sidebar">
       <WindowBar surface="sidebar">
         <View class="flex-1" />
         <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("mod+b")} onPress={props.onHide} />

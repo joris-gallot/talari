@@ -7,7 +7,7 @@ import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, Prom
 import { SessionsApi } from "../gateway/sessions-api";
 import { applyEvent, type ChatItem, fromRows, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
-import { duration } from "../ui/motion";
+import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
 
@@ -261,7 +261,7 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
 }
 
 function settleQuestion(promptId: string, state: "open" | "answered" | "skipped" | "closed", shown = "") {
-  if (!reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   items.update((list) => withClarifyState(list, promptId, state, shown));
 }
 
@@ -393,9 +393,9 @@ function onEvent(event: GatewayEvent) {
   if (!event.session_id || event.session_id !== liveId()) return;
   if (typeof event.execution_generation === "number") generation = Math.max(generation, event.execution_generation);
   // The turn's steps fold under its "Worked for" line as it ends.
-  if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   // A question answered elsewhere or timed out: its choices leave as they do on an answer.
-  if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext({ duration: duration.base });
+  if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   batch(() => {
     items.update((list) => applyEvent(list, event, Date.now() / 1000));
     if (event.type === "message.start") running.set(true);

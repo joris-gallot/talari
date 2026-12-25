@@ -25,7 +25,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
   edges, 24 between sections.
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
-- **Layout.** Sidebar 264 (`--sidebar-width`), messages and composer in a centered 760 column (`--column-width`).
+- **Layout.** Sidebar 264 by default (`--sidebar-width`), resizable from 200 to 420, messages and composer in a centered 760 column (`--column-width`).
 - **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
 
 ## Motion tokens
@@ -117,7 +117,8 @@ reopened conversation.
 |---|---|
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the title's weight changes at once |
-| Sidebar collapses or opens | `LayoutAnimation` for that update, `base` |
+| Sidebar collapses or opens | It slides out to the left (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way: `base` ease-out. The conversation bar's Show sidebar and New conversation buttons fade in over the second half of the slide out, and go at once as it slides back in. With reduced motion it goes or comes at once |
+| Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
 | Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |

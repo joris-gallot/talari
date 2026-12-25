@@ -109,6 +109,26 @@ test("searching with the sidebar hidden shows it and puts the typing in its sear
   expect(app.value("label:Search conversations")).toBe("a");
 });
 
+test("the sidebar comes back hidden or at the width it was left at", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const hidden = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.workspace": JSON.stringify({ sidebar: false, width: 300 }) },
+    modules: store.modules,
+  });
+  await hidden.waitFor("label:Show sidebar");
+  await hidden.keyboard.press("mod+b");
+  await hidden.waitFor("label:Hide sidebar");
+  expect(JSON.parse(hidden.storage()["talari.workspace"]!)).toEqual({ sidebar: true, width: 300 });
+
+  const shown = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.workspace": JSON.stringify({ sidebar: true, width: 900 }) },
+    modules: store.modules,
+  });
+  await shown.waitFor("label:Hide sidebar");
+  await shown.wait(100);
+  expect(shown.layout("label:Search conversations")!.width).toBeLessThan(420);
+});
+
 test("files dropped on the conversation wait in the composer until removed", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {

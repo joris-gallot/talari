@@ -1,4 +1,5 @@
 // Motion tokens. DESIGN.md lists which state change uses which.
+import type { LayoutAnimationConfig } from "nsh";
 
 /** Durations in milliseconds, for motions and animated values. */
 export const duration = {
@@ -11,6 +12,9 @@ export const duration = {
   /** Reveals: a popup or a dialog opening, a message arriving. */
   slow: 360,
 } as const;
+
+/** `LayoutAnimation.configureNext` moving frames into place, `base`: a config needs its `update` phase, or nothing moves. */
+export const layoutMove: LayoutAnimationConfig = { duration: duration.base, update: { type: "easeInEaseOut" } };
 
 /** The soft settle presses and washes share (an ease-out with a long tail). */
 const settle = "ease-[cubic-bezier(0.22,1,0.36,1)]";

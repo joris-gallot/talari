@@ -7,8 +7,17 @@ import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
 import { findSession, sessionTitle } from "../store/sessions";
-import { searchConversations, sidebarShown, toggleSidebar } from "../store/workspace";
-import { Button, IconButton, MenuButton, StatusDot, type StatusTone, WindowBar } from "../ui";
+import {
+  resizeSidebar,
+  searchConversations,
+  sidebarLaidOut,
+  sidebarShown,
+  sidebarSlidingWidth,
+  sidebarWidth,
+  sidebarWidths,
+  toggleSidebar,
+} from "../store/workspace";
+import { Button, IconButton, MenuButton, SidebarSplit, StatusDot, type StatusTone, WindowBar } from "../ui";
 
 export function WorkspacePage() {
   // The menu bar shows the same shortcuts; these bindings come before its items.
@@ -19,11 +28,16 @@ export function WorkspacePage() {
   const startRename = (session: SessionSummary) => rename.set({ session, title: sessionTitle(session) });
 
   return (
-    <View class="flex-1 flex-row bg-background">
-      <If when={sidebarShown()}>
-        <Sidebar onHide={toggleSidebar} onRename={startRename} />
-      </If>
-      <View class="flex-1 min-w-0">
+    <View class="flex-1 bg-background">
+      <SidebarSplit
+        width={sidebarWidth()}
+        laidOut={sidebarLaidOut()}
+        slidingWidth={sidebarSlidingWidth()}
+        minWidth={sidebarWidths.min}
+        maxWidth={sidebarWidths.max}
+        onResize={resizeSidebar}
+        sidebar={<Sidebar onHide={toggleSidebar} onRename={startRename} />}
+      >
         <WindowBar bordered>
           <If when={!sidebarShown()}>
             <IconButton icon="panel-left" label="Show sidebar" shortcut={keymap.label("mod+b")} onPress={toggleSidebar} />
@@ -40,7 +54,7 @@ export function WorkspacePage() {
           <ConnectionStatus />
         </WindowBar>
         <Conversation />
-      </View>
+      </SidebarSplit>
       <RenameDialog
         draft={rename()}
         onChange={(title) => rename.update((draft) => (draft ? { ...draft, title } : draft))}
