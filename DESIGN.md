@@ -18,7 +18,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat.
 - **Material.** On macOS the windows stand on the system's sidebar material, so the desktop shows through, blurred,
-  where a sidebar is: the sidebars are the `sidebar` color at 10% over it. Elsewhere the sidebars are opaque. The
+  where a sidebar is: the sidebars are the `sidebar` color at 10% over it in light, 70% in dark (the material
+  alone is a mid gray there). Elsewhere the sidebars are opaque. The
   composer and the plan float over the conversation as glass; every other surface is opaque.
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on what floats over
   content: popups and the conversation's jump button.
