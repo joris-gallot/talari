@@ -1,6 +1,6 @@
-// Tells the user when a conversation they are not looking at needs them or ends a turn: a chime while Talari is in
-// front, a system notification (with the same chime) while it is not. One notification per conversation, the next
-// replacing it, gone once the window is back on that conversation.
+// Tells the user when a conversation they are not looking at needs them or ends a turn: a chime, and a system
+// notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
+// the window is back on that conversation.
 import { effect, lifecycle, Notifications, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
@@ -50,12 +50,11 @@ export function watchAttention(): void {
     untracked(() => {
       const inFront = lifecycle() === "active";
       if (inFront && sessionId === currentSessionId()) return;
-      const sound = chimes[attention.kind];
-      if (inFront) return chime(sound);
-      void Notifications.show({ id: notificationId(sessionId), title: titleOf(sessionId), body: attention.body, sound })
-        .catch(() => false)
-        // Not allowed to notify, or nowhere to: the chime alone.
-        .then((shown) => !shown && chime(sound));
+      chime(chimes[attention.kind]);
+      if (inFront) return;
+      // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
+      // above is the notification's sound, the same in front and behind.
+      void Notifications.show({ id: notificationId(sessionId), title: titleOf(sessionId), body: attention.body, silent: true }).catch(() => {});
     });
   });
 

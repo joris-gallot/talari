@@ -75,7 +75,7 @@ seen is one that ended while the window was in front on its conversation, or who
 since; then the age comes back. Hovering a row (an active one included) swaps that end for an Archive button, the
 row's Archive in one click. Turns ending in conversations the user is not looking at chime: a soft rising pair for
 a reply, a double ping for an approval or a question, a low falling pair for a failure (Talari's own sounds, at 60%).
-While Talari is not the active app the chime is the notification's own sound. The Dock shows how many conversations
+While Talari is not the active app the notification comes silent and the chime plays with it, so it sounds the same. The Dock shows how many conversations
 wait on the user.
 
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
