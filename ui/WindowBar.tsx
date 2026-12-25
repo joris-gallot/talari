@@ -1,24 +1,46 @@
 import type { Bounds, JSX } from "nsh";
-import { View } from "nsh";
+import { signal, View } from "nsh";
 import { TitleBar } from "nsh/base";
-import { glassSurface } from "./surface";
+import { chromeSurface } from "./surface";
 
-// A sidebar's bar is see-through: the sidebar's ground is under it. A glass one floats over content that scrolls under it.
-export type WindowBarSurface = "background" | "sidebar" | "glass";
+// A sidebar's bar is see-through: the sidebar's ground is under it. A chrome one floats over content that scrolls under it.
+export type WindowBarSurface = "background" | "sidebar" | "chrome";
 
-const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", glass: glassSurface };
+const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", chrome: chromeSurface };
+
+// The row's gap, between the leading part and what follows it.
+const rowGap = 4;
 
 /**
  * A pane's part of the window's title bar: it moves the window and keeps clear of the system's window controls.
- * `bordered` draws its hairline; `false` keeps the line's room, clear, so it can fade in.
+ * `leading` stays at its start, and reaches `leadingWidth` from the window's left edge at least (a sidebar's width),
+ * so what follows starts where the pane beside the sidebar does.
+ * `bordered` draws its hairline.
  */
-export function WindowBar(props: { surface?: WindowBarSurface; bordered?: boolean; onLayout?: (e: { bounds: Bounds }) => void; children?: JSX.Element }) {
-  const border = () =>
-    props.bordered === undefined ? "" : `border-b transition-colors duration-120 motion-reduce:transition-none ${props.bordered ? "border-border" : "border-transparent"}`;
+export function WindowBar(props: {
+  surface?: WindowBarSurface;
+  leading?: JSX.Element;
+  leadingWidth?: number;
+  bordered?: boolean;
+  onLayout?: (e: { bounds: Bounds }) => void;
+  children?: JSX.Element;
+}) {
+  // How far the window's controls push the row in.
+  const inset = signal(0);
+  // What follows starts the row's padding (8) past `leadingWidth`, as it would at the start of its own pane.
+  const leadingMin = () => Math.max(0, (props.leadingWidth ?? 0) - rowGap - inset());
   // The padding sits inside: on the TitleBar itself it would replace the inset that clears the window controls.
+  const border = props.bordered ? "border-b border-border" : "";
   return (
-    <TitleBar class={`h-11 ${surfaceClass[props.surface ?? "background"]} ${border()}`} onLayout={props.onLayout}>
-      <View class="flex-1 flex-row items-center gap-1 self-stretch px-2">{props.children}</View>
+    <TitleBar class={`h-11 ${surfaceClass[props.surface ?? "background"]} ${border}`} onLayout={props.onLayout}>
+      <View class="flex-1 flex-row items-center gap-1 self-stretch px-2" onLayout={(e) => inset.set(e.bounds.origin.x)}>
+        <If when={props.leading}>
+          <View class="flex-row items-center gap-1" style={{ minWidth: leadingMin() }}>
+            {props.leading}
+          </View>
+        </If>
+        {props.children}
+      </View>
     </TitleBar>
   );
 }

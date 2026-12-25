@@ -1,10 +1,10 @@
-// The connected app: the conversations beside the open one.
+// The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
 import { keymap, signal, Text, View } from "nsh";
 import { Conversation } from "../components/Conversation";
 import { ConversationMenuItems, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
-import { chatShowsMessages, chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
+import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
 import { openSettings } from "../store/settings";
 import { findSession, sessionTitle } from "../store/sessions";
@@ -26,44 +26,54 @@ export function WorkspacePage() {
   keymap.bind("mod+n", newConversation);
   keymap.bind("mod+k", searchConversations);
   const rename = signal<RenameDraft | null>(null);
-  // The bar floats over the conversation: its height is kept clear above the first message, and its line shows once
-  // messages pass under it.
+  // The bar floats across the window: the sidebar starts under it, the conversation keeps its height clear above the
+  // first message.
   const barHeight = signal(0);
-  const scrolledUnder = signal(false);
   const startRename = (session: SessionSummary) => rename.set({ session, title: sessionTitle(session) });
 
   return (
-    <View class="flex-1">
+    <View class="flex-1 bg-background">
       <SidebarSplit
         width={sidebarWidth()}
         laidOut={sidebarLaidOut()}
         slidingWidth={sidebarSlidingWidth()}
+        top={barHeight()}
         minWidth={sidebarWidths.min}
         maxWidth={sidebarWidths.max}
         onResize={resizeSidebar}
-        sidebar={<Sidebar onHide={toggleSidebar} onRename={startRename} />}
+        sidebar={<Sidebar onRename={startRename} />}
       >
-        <View class="flex-1">
-          <Conversation topInset={barHeight()} onScrolledUnder={scrolledUnder.set} />
-          <View class="absolute left-0 right-0 top-0">
-            <WindowBar surface="glass" bordered={scrolledUnder() && chatShowsMessages()} onLayout={(e) => barHeight.set(e.bounds.size.height)}>
-              <If when={!sidebarShown()}>
-                <IconButton icon="panel-left" label="Show sidebar" shortcut={keymap.label("mod+b")} onPress={toggleSidebar} />
-                <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
-              </If>
-              <Text role="header" class="flex-1 px-2 text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
-                {headerTitle()}
-              </Text>
-              <If when={currentSessionId()}>
-                <MenuButton icon="ellipsis" label="Conversation actions">
-                  <ConversationMenuItems session={() => openSession()!} onRename={startRename} />
-                </MenuButton>
-              </If>
-              <ConnectionStatus />
-            </WindowBar>
-          </View>
-        </View>
+        <Conversation topInset={barHeight()} />
       </SidebarSplit>
+      <View class="absolute left-0 right-0 top-0">
+        <WindowBar
+          surface="chrome"
+          leading={
+            <>
+              <IconButton
+                icon="panel-left"
+                label={sidebarShown() ? "Hide sidebar" : "Show sidebar"}
+                shortcut={keymap.label("mod+b")}
+                onPress={toggleSidebar}
+              />
+              <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
+            </>
+          }
+          leadingWidth={sidebarWidth()}
+          bordered
+          onLayout={(e) => barHeight.set(e.bounds.size.height)}
+        >
+          <Text role="header" class="flex-1 px-2 text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
+            {headerTitle()}
+          </Text>
+          <If when={currentSessionId()}>
+            <MenuButton icon="ellipsis" label="Conversation actions">
+              <ConversationMenuItems session={() => openSession()!} onRename={startRename} />
+            </MenuButton>
+          </If>
+          <ConnectionStatus />
+        </WindowBar>
+      </View>
       <RenameDialog
         draft={rename()}
         onChange={(title) => rename.update((draft) => (draft ? { ...draft, title } : draft))}

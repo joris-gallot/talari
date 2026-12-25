@@ -1,8 +1,12 @@
 import { type JSX, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { sidebarSurface } from "./surface";
+import { chromeSurface } from "./surface";
 
-/** A sidebar beside the main pane, whose edge the user drags to resize it, and which slides out to the window's edge. */
+/**
+ * A sidebar beside the main pane, whose edge the user drags to resize it, and which slides out to the window's edge.
+ * Both stand on the window's ground: the sidebar is blurred chrome over it, under the window's bar; the main pane is
+ * the ground.
+ */
 export function SidebarSplit(props: {
   /** The width it takes: 0 while hidden, animated by the caller's `LayoutAnimation`. */
   width: number;
@@ -10,15 +14,16 @@ export function SidebarSplit(props: {
   laidOut: boolean;
   /** The width its content keeps while it slides, clipped by the window's edge; null lets the content follow the panel. */
   slidingWidth: number | null;
+  /** Where the sidebar starts: under the window's bar, which floats over the main pane. */
+  top: number;
   minWidth: number;
   maxWidth: number;
   onResize: (width: number) => void;
   sidebar: JSX.Element;
   children: JSX.Element;
 }) {
-  // The edge's hairline is the main pane's, over its opaque ground (on the sidebar's material it reads heavier); it
-  // follows the sidebar's edge as it slides, and the handle only draws over it while hovered or dragged. It covers the
-  // point the group keeps between the panes for the handle's line, which would show the bare material.
+  // The edge's hairline is the sidebar's, so it starts under the bar and follows the edge as it slides; the handle only
+  // draws over it while hovered or dragged.
   return (
     <ResizablePanelGroup
       class="flex-1"
@@ -32,13 +37,13 @@ export function SidebarSplit(props: {
         maxSize={props.maxWidth}
         visible={props.laidOut}
         onResize={(event) => props.onResize(event.size)}
-        class={`flex-row justify-end overflow-hidden ${sidebarSurface}`}
+        class="flex-row justify-end overflow-hidden"
       >
-        <View class="flex-1" style={{ minWidth: props.slidingWidth ?? 0 }}>
+        <View class={`flex-1 border-r border-sidebar-border ${chromeSurface}`} style={{ minWidth: props.slidingWidth ?? 0, marginTop: props.top }}>
           {props.sidebar}
         </View>
       </ResizablePanel>
-      <ResizablePanel minSize={360} class={`min-w-0 bg-background ${props.laidOut ? "-ml-px border-l border-sidebar-border" : ""}`}>
+      <ResizablePanel minSize={360} class="min-w-0">
         {props.children}
       </ResizablePanel>
     </ResizablePanelGroup>

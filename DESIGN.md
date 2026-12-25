@@ -17,10 +17,13 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat.
-- **Material.** On macOS the windows stand on the system's sidebar material, so the desktop shows through, blurred,
-  where a sidebar is: the sidebars are the `sidebar` color at 10% over it in light, 70% in dark (the material
-  alone is a mid gray there). Elsewhere the sidebars are opaque. The
-  conversation's bar, the composer and the plan float over the conversation as glass; every other surface is opaque.
+- **Material.** The main window has one ground, the `background` (the place a custom background, a color or a
+  picture, will take), and its chrome floats over it, blurred, with `background` at 40% over the blur in light, 70% in
+  dark: over a picture it would show it blurred. The window's bar, across its whole width, and the sidebar under it
+  are a plain blur, the same whether the window is in front or not (Liquid Glass draws rims along a panel's edges,
+  which read as stray lines, and goes flat in an inactive window). The composer and the plan, which float, are Liquid
+  Glass from macOS 26, a blur before it, where the glass alone reads lighter than the ground. The conversation sits on the ground itself. The Settings window keeps the system's sidebar material
+  (the `sidebar` color at 10% over it in light, 70% in dark); every other surface is opaque.
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on what floats over
   content: popups and the conversation's jump button.
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
@@ -31,7 +34,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
   edges, 24 between sections.
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
-- **Layout.** Sidebar 264 by default (`--sidebar-width`), resizable from 200 to 420, messages and composer in a centered 760 column (`--column-width`).
+- **Layout.** The window's bar is 44 high, across the window; under it, the sidebar, 264 by default (`--sidebar-width`), resizable from 200 to 420, messages and composer in a centered 760 column (`--column-width`).
 - **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
 
 ## Motion tokens
@@ -70,7 +73,7 @@ labels and ages), all at the regular weight; the open conversation's
 title takes the text's color, on the `sidebar-accent` fill (the foreground at 10%, so it reads on the material).
 
 A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
-With more than one, a picker heads the sidebar, under the window's buttons: the profile's avatar (its picture, else
+With more than one, a picker heads the sidebar, under the window's bar: the profile's avatar (its picture, else
 its initial on a `foreground/10` disc), its name, and a chevron. It opens a menu of the profiles in the gateway's order,
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current one
 checked; the Profile menu of the menu bar lists them too, ⌃⌘1 to ⌃⌘9. Picking one moves the window to it: the
@@ -167,9 +170,12 @@ place of its placeholder, in muted text, with a "Tab" key cap at the field's end
 field, to send as it is or to edit; Escape hides it until the next turn. Typing, a turn starting or another
 conversation hides it too. It is never sent for the user.
 
-The conversation's bar (its title, its menu, the connection's state) floats over the top of the conversation as the
-same glass as the composer: scrolled, the messages pass under it, blurred. At the top of the conversation it reads as
-the background, with no line; a hairline comes under it once messages pass under it.
+The window's bar runs across the whole window, over the sidebar and the conversation, the same glass as the composer.
+At its start, after the window's buttons, Hide or Show Sidebar and New Conversation keep their place whether the
+sidebar shows or not; the conversation's title starts where the conversation does (by the sidebar's edge, or after
+those buttons when it is hidden), and its menu and the connection's state end the bar. A hairline runs under the
+bar across the window, always; the sidebar starts under it, its content 12 below it, its edge a hairline
+too. The conversation goes on under the bar, so scrolled, its messages pass under it, blurred.
 
 The composer sits over the end of the conversation, which scrolls down to it: the last message rests just above it.
 The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it in light, 70% in dark, where the glass
@@ -196,7 +202,7 @@ reopened conversation.
 |---|---|
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
-| Sidebar collapses or opens | It slides out to the left (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The conversation bar's Show sidebar and New conversation buttons fade in over the second half of the slide out, and go at once as it slides back in. With reduced motion it goes or comes at once |
+| Sidebar collapses or opens | It slides out to the left under the bar (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The bar's title glides with the sidebar's edge, on the same spring, to rest after the bar's buttons; the buttons stay where they are. With reduced motion it goes or comes at once |
 | Profile menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the picker downward), `fast`; leaves fading, `instant` |
 | Profile picked | The picker's avatar and name change at once and a spinner replaces its chevron while the connection reopens; the list goes to its loading spinner, then the profile's rows appear at once (a list load); the conversation is replaced at once, as when one opens. Sibling profiles never slide |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
@@ -265,7 +271,6 @@ reopened conversation.
 | Tasks added or removed | They come in or leave and the others move: `LayoutAnimation`, `base` |
 | Plan folded or opened | The chevron turns 90°, `fast`; the rows leave or come in, the card's height following: `LayoutAnimation`, `base` |
 | Plan done, or the turn ends | The card fades out and the conversation takes its place back: `LayoutAnimation`, `base` (after 4 s for a finished plan) |
-| Messages pass under the bar | Its hairline fades in, `instant`, and out once the conversation is back at its top |
 | Scrolled up | The jump button fades in and grows from 0.6 above the composer, `base` ease-out. Back at the end, it goes the same way |
 | Written while scrolled up | The jump button's dot fades in, `fast`; it goes with the button |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |

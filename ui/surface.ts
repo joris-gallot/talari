@@ -5,3 +5,9 @@ export const sidebarSurface = platform.os === "macos" ? "bg-sidebar/10 dark:bg-s
 
 /** What floats over the conversation: glass (Liquid Glass from macOS 26, a blur before), washed to keep its text legible. */
 export const glassSurface = "glass backdrop-blur-xl bg-background/40 dark:bg-background/70";
+
+/**
+ * The window's chrome (its bar, the sidebar) over the window's ground: a plain blur, washed like glass. Liquid Glass
+ * would draw rims along the panels' edges and go flat while the window is inactive.
+ */
+export const chromeSurface = "backdrop-blur-xl bg-background/40 dark:bg-background/70";

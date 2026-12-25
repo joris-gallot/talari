@@ -4,7 +4,7 @@ import { modelName } from "../gateway/models";
 import { profileInitial, profileLabel } from "../gateway/profiles";
 import type { SessionSummary } from "../gateway/protocol";
 import { type Activity, conversationActivity } from "../store/activity";
-import { currentSessionId, newConversation, openConversation } from "../store/chat";
+import { currentSessionId, openConversation } from "../store/chat";
 import {
   ageLabel,
   allSessions,
@@ -51,7 +51,6 @@ import {
   type SelectionEntry,
   SearchField,
   Spinner,
-  WindowBar,
 } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
 
@@ -104,7 +103,7 @@ function resultRows(results: readonly SearchResult[]): Row[] {
   }));
 }
 
-export function Sidebar(props: { onHide: () => void; onRename: (session: SessionSummary) => void }) {
+export function Sidebar(props: { onRename: (session: SessionSummary) => void }) {
   // Groups are relative to the day: read the clock again every minute.
   const now = signal(Date.now());
   const tick = setInterval(() => now.set(Date.now()), 60_000);
@@ -128,12 +127,7 @@ export function Sidebar(props: { onHide: () => void; onRename: (session: Session
   });
 
   return (
-    <View class="flex-1">
-      <WindowBar surface="sidebar">
-        <View class="flex-1" />
-        <IconButton icon="panel-left" label="Hide sidebar" shortcut={keymap.label("mod+b")} onPress={props.onHide} />
-        <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
-      </WindowBar>
+    <View class="flex-1 pt-3">
       <If when={profilesShown()}>
         <View class="px-2 pb-2">
           <ProfilePicker />
