@@ -70,6 +70,9 @@ For anything visible, also look at it: `nsh test <file> --target macos` with
 `app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
 holding `{ "origin": "http://127.0.0.1:19777", "token": "x" }`), in light and dark. That token moves to the dev app's
 real keychain on the first run, under the mock's origin only; headless tests stub `talari-native` (`modules`) instead.
+The dev app is signed ad hoc, so its signature changes with each build and macOS can ask for the login password again
+to read that item, even after "Always Allow". A macOS test stuck on the connecting spinner, with nothing on screen, is
+usually waiting on that prompt: ask the user to answer it rather than debugging the app.
 
 ## Releases
 
