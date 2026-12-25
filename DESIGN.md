@@ -55,7 +55,7 @@ composer, stop while running. States: no conversations, loading list, loading th
 or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
 empty conversation, history loading, streaming, tool running, approval waiting, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
-model switch asking to be confirmed, no usage yet,
+model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
 conversation failed, offline and reconnecting.
 
@@ -95,6 +95,17 @@ and switches only on Switch; for a model picked before the first message, the di
 switch applies from the next turn. The usage shows how full the context is as a short meter and a percentage; it opens
 the details: the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the
 gateway knows it.
+
+Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
+once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
+They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
+thumbnail, any other file as a chip (a file icon, its name, its size, muted), each with a remove button in its corner.
+Send needs text or an attachment. Images reach the model as images; other files are staged in the conversation's
+workspace on the gateway, which the agent reads with its tools. A file over 25 MB, or one that cannot be read, is not
+attached: the error line above the composer says which. While files are dragged over the conversation, a drop zone
+covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
+chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
+gateway (a muted tile with an image icon until they arrive, and if they do not).
 
 When the agent asks a question (the clarify tool), a card in the flow shows it with its choices as lettered rows
 (the agent's recommended one first, "(Recommended)" in muted text), a field for another answer, and Skip. A
@@ -147,6 +158,11 @@ reopened conversation.
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |
 | Usage details open | Menu motion, from the usage pill |
+| Attachment added | Its tile fades in and grows from 0.9 at the end of the row, `base` ease-out; the frame grows with `LayoutAnimation`, `base`, for the first one |
+| Attachment removed | Its tile leaves fading, `fast`, and the others close the gap: `LayoutAnimation`, `base` |
+| Files dragged over the conversation | The drop zone fades in, `fast`, and out when they leave or drop |
+| Attachment refused | The error line appears above the composer, color only, as a failed send's |
+| History image loading | A muted tile with an image icon, then the image fades in, `base` |
 | Send and stop swap | One button: the arrow shrinks to 0.6 and fades as the square grows in from 0.6, `base` ease-out, and back; its fill changes color `fast` |
 | Jump to latest | Button fades in while scrolled up, fades out at the bottom, `base` |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |

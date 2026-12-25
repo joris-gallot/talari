@@ -1,0 +1,51 @@
+import { expect, test } from "nsh/test";
+import { attachmentKind, fileSize, promptText, splitAttachments } from "./attachments";
+
+test("images the gateway shows the model are images; anything else is a file", () => {
+  expect(attachmentKind("Shot.PNG", "")).toBe("image");
+  expect(attachmentKind("image.png", "image/png")).toBe("image");
+  expect(attachmentKind("photo", "image/jpeg")).toBe("image");
+  expect(attachmentKind("report.pdf", "application/pdf")).toBe("file");
+  expect(attachmentKind("icon.svg", "image/svg+xml")).toBe("file");
+});
+
+test("sizes read in KB and MB", () => {
+  expect(fileSize(512)).toBe("512 B");
+  expect(fileSize(820_400)).toBe("820 KB");
+  expect(fileSize(3_400_000)).toBe("3.4 MB");
+  expect(fileSize(24_600_000)).toBe("25 MB");
+});
+
+test("the prompt carries the files' refs before the text, and a caption when it is only images", () => {
+  expect(promptText("Fix it", ["@file:uploads/a.log", "@file:`uploads/b c.txt`"], 0)).toBe("@file:uploads/a.log\n@file:`uploads/b c.txt`\n\nFix it");
+  expect(promptText("", [], 2)).toBe("What do you see in this image?");
+  expect(promptText("", ["@file:a.txt"], 1)).toBe("@file:a.txt");
+});
+
+test("a sent or stored message splits into its words and its attachments", () => {
+  const sent = splitAttachments("@file:uploads/a.log\n@file:`uploads/b c.txt`\n\nFix it", "m");
+  expect(sent.text).toBe("Fix it");
+  expect(sent.attachments.map((a) => [a.kind, a.name, a.path])).toEqual([
+    ["file", "a.log", "uploads/a.log"],
+    ["file", "b c.txt", "uploads/b c.txt"],
+  ]);
+
+  // The history's projection of a native image, and a live start's refs.
+  const stored = splitAttachments("What is this?\n\n@image:/home/h/images/upload_1.png", "s");
+  expect(stored).toMatchObject({ text: "What is this?", attachments: [{ kind: "image", name: "upload_1.png", path: "/home/h/images/upload_1.png" }] });
+  const live = splitAttachments("What is this?", "l", ["@image:/i/upload_2.png"]);
+  expect(live.attachments.map((a) => a.path)).toEqual(["/i/upload_2.png"]);
+});
+
+test("an image-only message drops its caption, and hints stand in for the image's part", () => {
+  const raw = splitAttachments("What do you see in this image?\n\n[Image attached at: /i/x.png]\n[image]", "r");
+  expect(raw.text).toBe("");
+  expect(raw.attachments.map((a) => [a.kind, a.path])).toEqual([["image", "/i/x.png"]]);
+
+  const placeholder = splitAttachments("Look\n[image]", "p");
+  expect(placeholder).toMatchObject({ text: "Look", attachments: [{ kind: "image", name: "Image", path: null }] });
+
+  // Only whole lines are refs, and a caption with nothing attached is what the user wrote.
+  expect(splitAttachments("send @file:x.txt to me", "w").attachments).toEqual([]);
+  expect(splitAttachments("What do you see in this image?", "c").text).toBe("What do you see in this image?");
+});

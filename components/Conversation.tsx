@@ -1,23 +1,35 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
-import { computed, effect, List, signal, Text, View } from "nsh";
+import { computed, effect, List, Scroll, signal, Text, View } from "nsh";
+import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSendError, currentSessionId, openConversation, sendMessage, stopTurn, turnRunning } from "../store/chat";
+import {
+  attachDropped,
+  attachmentError,
+  draftAttachments,
+  pickAttachments,
+  refuseTooLarge,
+  removeAttachment,
+  restoreAttachments,
+  takeAttachments,
+} from "../store/composer";
 import { connectionState } from "../store/connection";
-import { Button, IconButton, PromptInput, Spinner } from "../ui";
+import { AttachmentTile, Button, Icon, IconButton, PromptInput, Spinner } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
   const draft = signal("");
   const following = signal(true);
+  const dragOver = signal(false);
   let list: ListRef | undefined;
   let composer: InputRef | undefined;
   let dragging = false;
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
-  const canSend = () => online() && !!draft().trim() && !turnRunning();
+  const canSend = () => online() && (!!draft().trim() || draftAttachments().length > 0) && !turnRunning();
 
   const toEnd = (animated: boolean) => {
     following.set(true);
@@ -27,9 +39,13 @@ export function Conversation() {
   const send = async () => {
     if (!canSend()) return;
     const text = draft();
+    const attachments = takeAttachments();
     draft.set("");
     toEnd(true);
-    if (!(await sendMessage(text))) draft.set(text);
+    if (!(await sendMessage(text, attachments))) {
+      draft.set(text);
+      restoreAttachments(attachments);
+    }
   };
 
   // A conversation that opens is ready to be written to.
@@ -39,7 +55,15 @@ export function Conversation() {
   });
 
   return (
-    <View class="flex-1 bg-background">
+    <View
+      class="flex-1 bg-background"
+      onFileDragEnter={() => dragOver.set(true)}
+      onFileDragLeave={() => dragOver.set(false)}
+      onFileDrop={(e) => {
+        dragOver.set(false);
+        void attachDropped(e.uris, e.files);
+      }}
+    >
       <View class="flex-1">
         <If when={chatLoad() !== "loading"} else={<Centered><Spinner /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
@@ -76,8 +100,8 @@ export function Conversation() {
 
       <View class="items-center px-6 pb-4 pt-2">
         <View class="w-full max-w-(--column-width) gap-2">
-          <If when={chatSendError()}>
-            <Text class="px-1 text-xs text-destructive">{chatSendError()}</Text>
+          <If when={chatSendError() ?? attachmentError()}>
+            <Text class="px-1 text-xs text-destructive">{chatSendError() ?? attachmentError()}</Text>
           </If>
           <PromptInput
             ref={(input) => (composer = input)}
@@ -86,8 +110,37 @@ export function Conversation() {
             onSubmit={() => void send()}
             placeholder={online() ? "Message Hermes" : "Waiting for the gateway"}
             label="Message"
+            pasteMaxSize={attachmentMaxBytes}
+            onPasteFiles={(e) => {
+              refuseTooLarge(e.tooLarge.map((file) => file.name));
+              if (e.uris.length || e.files.length) void attachDropped(e.uris, e.files.map((file) => ({ file, name: file.name, type: file.type, size: file.size })));
+            }}
+            header={
+              <If when={draftAttachments().length}>
+                <Scroll horizontal scrollbar={false} class="-mb-1 shrink-0">
+                  <View class="flex-row gap-1 px-0.5 pt-0.5">
+                    <Each of={draftAttachments()} key={(a) => a.id}>
+                      {(attachment) => (
+                        <AttachmentTile
+                          kind={attachment().kind}
+                          name={attachment().name}
+                          detail={fileSize(attachment().size)}
+                          src={attachment().preview}
+                          onRemove={() => {
+                            removeAttachment(attachment().id);
+                            composer?.focus();
+                          }}
+                          appear
+                        />
+                      )}
+                    </Each>
+                  </View>
+                </Scroll>
+              </If>
+            }
             actions={
               <>
+                <IconButton icon="paperclip" label="Attach files" tooltipPlacement="top" onPress={() => void pickAttachments()} />
                 <ModelPicker />
                 <View class="flex-1" />
                 <UsageButton />
@@ -106,6 +159,14 @@ export function Conversation() {
         </View>
       </View>
       <ModelSwitchDialog />
+      <View
+        class={`absolute inset-3 items-center justify-center gap-2 rounded-lg border-2 border-dashed border-ring/50 bg-background/85 transition-opacity duration-120 motion-reduce:transition-none ${dragOver() ? "opacity-100" : "opacity-0"}`}
+        style={{ pointerEvents: "none" }}
+        accessibilityElementsHidden={!dragOver()}
+      >
+        <Icon name="paperclip" tone="muted" />
+        <Text class="text-sm text-muted-foreground">Drop to attach</Text>
+      </View>
     </View>
   );
 }

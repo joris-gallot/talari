@@ -17,10 +17,11 @@ Early. What works today:
 - searching conversations, archived ones included, and paging through long lists
 - renaming, archiving and deleting a conversation
 - streaming replies with Markdown and code, reasoning, tool calls
+- attaching images and files to a message, by the picker, a drop or a paste
 - answering command approvals and the agent's questions, stopping a running turn
 - picking a conversation's model and reasoning effort, and seeing its context and cost
 
-Not yet: attachments, profile picker, settings.
+Not yet: profile picker, settings.
 
 ## Install
 

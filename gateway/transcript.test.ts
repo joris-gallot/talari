@@ -76,6 +76,24 @@ test("a start without the prompt's text, or the gateway admitting it, confirms t
   expect(play(admitted, [event("message.start", { turn_id: "t1", user_text: "Hello" })])).toHaveLength(1);
 });
 
+test("a message sent with attachments is confirmed by a start that carries their refs", () => {
+  const shown = [{ id: "d0", kind: "file" as const, name: "a.log", path: null, preview: null, size: 10 }];
+  const id = sentPromptId(1);
+  const pending = withPendingPrompt([], id, "Fix it", undefined, shown);
+  const started = play(pending, [event("message.start", { turn_id: "t1", user_text: "@file:uploads/a.log\n\nFix it" })]);
+  expect(started).toHaveLength(1);
+  expect(started[0]).toMatchObject({ pending: false, attachments: shown });
+  // Already admitted: the start adds nothing.
+  expect(play(settlePrompt(pending, id), [event("message.start", { turn_id: "t1", user_text: "@file:uploads/a.log\n\nFix it" })])).toHaveLength(1);
+});
+
+test("another window's message shows its attachments, and a stored one reads them back", () => {
+  const live = play([], [event("message.start", { turn_id: "t2", user_text: "What is this?", user_attachment_refs: ["@image:/i/u.png"] })]);
+  expect(live[0]).toMatchObject({ kind: "user", text: "What is this?", attachments: [{ kind: "image", path: "/i/u.png" }] });
+  const stored = fromRows([{ role: "user", text: "What do you see in this image?\n\n@image:/i/v.png", row_id: 1 }]);
+  expect(stored[0]).toMatchObject({ kind: "user", text: "", attachments: [{ kind: "image", name: "v.png" }] });
+});
+
 test("deltas stream into one reply, which completes", () => {
   const items = play(
     [],

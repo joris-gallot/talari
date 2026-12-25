@@ -7,9 +7,12 @@ Turns report their usage, and model or effort changes come back as session.info.
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
+Attachments go through image.attach_bytes (queued for the next turn, read back from /api/media) and file.attach (an
+@file: ref). "Summarize the open issues" reads back with an image and a file attached.
+
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
-import base64, hashlib, json, re, socket, struct, sys, threading, time
+import base64, hashlib, json, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 19777
@@ -88,6 +91,28 @@ ASKED_MESSAGES = [
     {"role": "assistant", "content": "Here it is:\n\n```json\n{ \"extends\": [\"config:recommended\"], \"schedule\": [\"before 9am on monday\"] }\n```",
      "row_id": 4, "finish_reason": "stop", "timestamp": NOW - 86400 * 4 + 75},
 ]
+
+# A stored attachment, as session.resume projects a user row with a native image and a staged file.
+STORED_IMAGE = "/home/hermes/.hermes/images/upload_k3f9.png"
+def png(width, height, pixel):
+    """A plain RGB PNG, `pixel(x, y)` giving each color."""
+    rows = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(width)) for y in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+# A bar chart: rising graphite bars on paper.
+STORED_PNG = png(160, 120, lambda x, y: (60, 54, 48) if 20 <= x % 40 <= 34 and y > 110 - (x // 40 + 1) * 22 else (236, 231, 224))
+ATTACHED_MESSAGES = [
+    {"role": "user", "content": "@file:uploads/issues-export.csv\n\nSummarize the open issues in this export, and the chart.\n\n@image:" + STORED_IMAGE,
+     "row_id": 1, "timestamp": NOW - 86400 - 3600},
+    {"role": "assistant", "content": "**12 open issues**, 4 of them labelled `bug`. The chart shows them piling up since the last release.",
+     "row_id": 2, "finish_reason": "stop", "timestamp": NOW - 86400 - 3500},
+]
+# Per connection: the images queued for the next turn.
+QUEUED = {}
+UPLOADS = {}
 
 QUESTIONS = [
     {"question": "Which environment should I deploy to?", "choices": ["Staging (Recommended)", "Production"], "multi_select": False},
@@ -220,7 +245,8 @@ def turn(conn, text):
     time.sleep(0.2)
     if "ask" in text.lower():
         return ask_turn(conn, text)
-    event(conn, "message.start", {"turn_id": "t9", "user_text": text})
+    images = QUEUED.pop(conn, [])
+    event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
     time.sleep(0.3)
@@ -369,6 +395,15 @@ def handle(conn):
         req += conn.recv(4096)
     head, _, body = req.partition(b"\r\n\r\n")
     method, url = head.split(b" ")[0].decode(), head.split(b" ")[1].decode()
+    if url.startswith("/api/media"):
+        if b"\r\nx-hermes-session-token: " not in head.lower():
+            return reply(conn, 401, {"detail": "Unauthorized"})
+        path = parse_qs(urlparse(url).query).get("path", [""])[0]
+        data = STORED_PNG if path == STORED_IMAGE else UPLOADS.get(path)
+        if data is None:
+            return reply(conn, 404, {"detail": "File not found"})
+        time.sleep(0.4)
+        return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
     if url.startswith("/api/sessions") or url.startswith("/api/model"):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
@@ -390,7 +425,7 @@ def handle(conn):
         method, params, result = msg.get("method"), msg.get("params", {}), {}
         if method == "session.resume":
             sid = params["session_id"]
-            result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else MESSAGES,
+            result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,
                       "execution_generation": 1, "running": sid == "s5", "prompts": [WAITING] if sid == "s5" else [],
                       "revision": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
@@ -407,6 +442,25 @@ def handle(conn):
             threading.Thread(target=answered, args=(conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
         elif method == "approval.respond":
             threading.Thread(target=finish, args=(conn, params.get("choice")), daemon=True).start()
+        elif method == "image.attach_bytes":
+            data = base64.b64decode(params.get("content_base64") or params.get("data") or "")
+            path = f"/home/hermes/.hermes/images/upload_{len(UPLOADS) + 1}.png"
+            UPLOADS[path] = data
+            QUEUED.setdefault(conn, []).append(path)
+            result = {"attached": True, "path": path, "count": len(QUEUED[conn]), "name": path.rsplit("/", 1)[1],
+                      "remainder": "", "text": f"[User attached image: {path.rsplit('/', 1)[1]}]", "bytes": len(data)}
+        elif method == "image.detach":
+            before = len(QUEUED.get(conn, []))
+            QUEUED[conn] = [p for p in QUEUED.get(conn, []) if p != params.get("path")]
+            result = {"detached": len(QUEUED[conn]) != before, "count": len(QUEUED[conn])}
+        elif method == "file.attach":
+            name = params.get("name") or "upload"
+            if name.startswith("refuse"):
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": 5028, "message": "disk full"}})))
+                continue
+            ref = "uploads/" + name
+            result = {"attached": True, "name": name, "path": "/home/hermes/work/" + ref, "ref_path": ref,
+                      "ref_text": "@file:" + (f"`{ref}`" if " " in ref else ref), "uploaded": True}
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
             threading.Thread(target=turn, args=(conn, params["text"]), daemon=True).start()

@@ -1,4 +1,5 @@
 // The app's styled layer over nsh/base: features import controls from here only.
+export { AttachmentTile, type AttachmentTileSize } from "./AttachmentTile";
 export { Button, type ButtonSize, type ButtonVariant, IconButton, TooltipLabel } from "./Button";
 export { ChoiceRow } from "./Choice";
 export { Dialog } from "./Dialog";

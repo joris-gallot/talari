@@ -1,5 +1,7 @@
-// The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete) and the model list.
+// The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
+// list and stored images.
 import {
+  mediaUrl,
   type ModelOptions,
   modelOptionsUrl,
   type SessionListResult,
@@ -49,6 +51,13 @@ export class SessionsApi {
   /** The models the gateway can switch a conversation to. */
   modelOptions(): Promise<ModelOptions> {
     return this.call<ModelOptions>("GET", modelOptionsUrl(this.origin));
+  }
+
+  /** A stored image (an attachment's `path`) as a `data:` URL. */
+  async media(path: string): Promise<string> {
+    const { data_url: url } = await this.call<{ data_url?: unknown }>("GET", mediaUrl(this.origin, path));
+    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new RestError(200, "not_an_image");
+    return url;
   }
 
   rename(id: string, title: string): Promise<unknown> {

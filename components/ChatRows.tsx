@@ -1,10 +1,12 @@
 // One row of the conversation per item kind. Rows are List cells: they read the item where it is used and keep
 // per-item state in data keyed by id, never in a signal of their own.
 import { Clipboard, computed, createMotion, effect, LayoutAnimation, reduceMotion, signal, Text, untracked, View } from "nsh";
+import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify } from "../store/chat";
-import { Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, Spinner } from "../ui";
+import { storedImage } from "../store/media";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, Spinner } from "../ui";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -56,16 +58,41 @@ export function UserRow(props: { item: Of<"user"> }) {
     });
   });
   return (
-    <View style={rise.style} class="items-end py-2">
-      <View
-        selectable
-        class={`max-w-[80%] rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5 ${props.item().pending ? "opacity-70" : "opacity-100"} transition-opacity duration-240`}
-      >
-        <Text class="text-(length:--text-chat) leading-6 text-background">
-          {props.item().text}
-        </Text>
-      </View>
+    <View style={rise.style} class={`items-end gap-1 py-2 ${props.item().pending ? "opacity-70" : "opacity-100"} transition-opacity duration-240`}>
+      <If when={props.item().attachments?.length}>
+        <View class="max-w-[80%] flex-row flex-wrap justify-end">
+          <Each of={props.item().attachments ?? []} key={(a) => a.id}>
+            {(attachment) => <SentAttachment attachment={attachment} />}
+          </Each>
+        </View>
+      </If>
+      <If when={props.item().text}>
+        <View selectable class="max-w-[80%] rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5">
+          <Text class="text-(length:--text-chat) leading-6 text-background">{props.item().text}</Text>
+        </View>
+      </If>
     </View>
+  );
+}
+
+/** An attachment of a sent message: its local preview, else the image the gateway stored, read back. */
+function SentAttachment(props: { attachment: () => ShownAttachment }) {
+  const src = () => {
+    const { kind, preview, path } = props.attachment();
+    if (kind !== "image") return null;
+    if (preview) return preview;
+    if (!path) return null;
+    const stored = storedImage(path);
+    return stored.state === "ready" ? stored.url : null;
+  };
+  return (
+    <AttachmentTile
+      kind={props.attachment().kind}
+      name={props.attachment().name}
+      detail={props.attachment().size === null ? null : fileSize(props.attachment().size ?? 0)}
+      src={src()}
+      size="md"
+    />
   );
 }
 

@@ -1,10 +1,11 @@
 // A conversation as the UI shows it, built from a snapshot and then from the turn's events.
 // Pure functions: every change returns a new array, with unchanged items reused.
+import { type ShownAttachment, splitAttachments } from "./attachments";
 import type { ApprovalChoice, GatewayEvent, PendingPrompt, TranscriptRow } from "./protocol";
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
-  | { id: string; kind: "user"; text: string; pending: boolean; at?: number }
+  | { id: string; kind: "user"; text: string; pending: boolean; at?: number; attachments?: ShownAttachment[] }
   | {
       id: string;
       kind: "assistant";
@@ -73,7 +74,10 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
     switch (row.role) {
       case "user":
         // Gateway notices persist as `[System: …]` user rows; Hermes never shows them as the user's.
-        if (body && !body.trimStart().startsWith("[System:")) items.push({ id, kind: "user", text: body, pending: false, at });
+        if (body && !body.trimStart().startsWith("[System:")) {
+          const { text: said, attachments } = splitAttachments(body, id);
+          if (said || attachments.length) items.push({ id, kind: "user", text: said, pending: false, at, ...(attachments.length ? { attachments } : {}) });
+        }
         break;
       case "assistant": {
         const reasoning = text(row.display_reasoning ?? row.reasoning ?? row.reasoning_content);
@@ -200,8 +204,14 @@ export function sentPromptId(n: number): string {
 }
 
 /** The user's message, shown before the gateway confirms it. */
-export function withPendingPrompt(items: readonly ChatItem[], id: string, prompt: string, at?: number): ChatItem[] {
-  return [...items, { id, kind: "user", text: prompt, pending: true, at }];
+export function withPendingPrompt(
+  items: readonly ChatItem[],
+  id: string,
+  prompt: string,
+  at?: number,
+  attachments: readonly ShownAttachment[] = [],
+): ChatItem[] {
+  return [...items, { id, kind: "user", text: prompt, pending: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}) }];
 }
 
 function lastStreaming(items: readonly ChatItem[]): number {
@@ -310,14 +320,20 @@ export function applyEvent(items: readonly ChatItem[], event: GatewayEvent, at?:
   const turn = text(p.turn_id) || "turn";
   switch (event.type) {
     case "message.start": {
-      const userText = text(p.user_text);
+      const refs = Array.isArray(p.user_attachment_refs) ? p.user_attachment_refs.filter((r): r is string => typeof r === "string") : [];
+      const sent = text(p.user_text);
+      const said = splitAttachments(sent, `user:${turn}`, refs);
       // The gateway leaves the text out at times (a long or quoted prompt): the oldest message sent is the one.
-      const pending = items.findIndex((item) => item.kind === "user" && item.pending && (!userText || item.text === userText));
+      const pending = items.findIndex((item) => item.kind === "user" && item.pending && (!sent || item.text === said.text));
       if (pending >= 0) return replaceAt(items, pending, { ...(items[pending] as Extract<ChatItem, { kind: "user" }>), pending: false });
       // A message sent from here may already be settled by its admission: it is then the last item.
       const last = items.at(-1);
-      const sentHere = last?.kind === "user" && last.id.startsWith(sentPrefix) && last.text === userText;
-      return userText && !sentHere ? [...items, { id: `user:${turn}`, kind: "user", text: userText, pending: false, at }] : (items as ChatItem[]);
+      const sentHere = last?.kind === "user" && last.id.startsWith(sentPrefix) && last.text === said.text;
+      if (!(said.text || said.attachments.length) || sentHere) return items as ChatItem[];
+      return [
+        ...items,
+        { id: `user:${turn}`, kind: "user", text: said.text, pending: false, at, ...(said.attachments.length ? { attachments: said.attachments } : {}) },
+      ];
     }
     case "message.delta": {
       const chunk = text(p.text);

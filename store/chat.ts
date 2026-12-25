@@ -1,12 +1,14 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
-import { RpcError } from "../gateway/client";
+import { promptText } from "../gateway/attachments";
+import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
-import type { AdmissionStatus, ApprovalChoice, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
 import { applyEvent, type ChatItem, fromRows, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { duration } from "../ui/motion";
+import type { DraftAttachment } from "./composer";
 import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
@@ -41,6 +43,8 @@ const usage = signal<Usage | null>(null);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
+// The conversation created for a first message the gateway has not admitted yet: not in the sidebar until it is.
+let unlisted: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
 let closedByArchive: string | null = null;
 
@@ -103,7 +107,11 @@ export async function openConversation(sessionId: string) {
     sendError.set(null);
   });
   try {
-    const snapshot = await client.request<SessionSnapshot>("session.resume", { session_id: sessionId });
+    const snapshot = await client.request<SessionSnapshot>("session.resume", {
+      session_id: sessionId,
+      // Stored images come back by path (`/api/media`) when shown, not inline in every reopen.
+      inline_images: false,
+    });
     if (mine !== opening) return;
     adoptSnapshot(snapshot);
   } catch {
@@ -111,14 +119,15 @@ export async function openConversation(sessionId: string) {
   }
 }
 
-/** Sends a message, creating the conversation first when it is new. */
-export async function sendMessage(text: string): Promise<boolean> {
+/** Sends a message and its attachments, creating the conversation first when it is new. */
+export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
   const prompt = text.trim();
   const client = gateway();
-  if (!prompt || !client || running()) return false;
+  if ((!prompt && !attachments.length) || !client || running()) return false;
   const pendingId = sentPromptId(pendingIds++);
+  const shown = attachments.map(({ id, kind, name, path, preview, size }) => ({ id, kind, name, path, preview, size }));
   batch(() => {
-    items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000));
+    items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000, shown));
     running.set(true);
     sendError.set(null);
   });
@@ -132,29 +141,64 @@ export async function sendMessage(text: string): Promise<boolean> {
       batch(() => {
         liveId.set(snapshot.session_id);
         storedId.set(snapshot.stored_session_id ?? snapshot.session_id);
+        unlisted = storedId();
         generation = snapshot.execution_generation ?? generation;
         load.set("ready");
       });
-      addSession({ id: storedId()!, title: null, preview: prompt, last_active: Date.now() / 1000 });
       adoptInfo(snapshot.info);
       await applyEarlyPicks();
     }
+    const refs = await stage(client, live, attachments);
     const admission = await client.request<AdmissionStatus>("prompt.submit", {
       session_id: live,
-      text: prompt,
+      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
       submission_id: crypto.randomUUID(),
     });
     generation = Math.max(generation, admission.execution_generation ?? 0);
+    // Listed once its first message is in: the gateway does not list one whose first send failed.
+    if (unlisted && unlisted === storedId()) {
+      addSession({ id: unlisted, title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
+      unlisted = null;
+    }
     items.update((list) => settlePrompt(list, pendingId));
     return true;
   } catch (error) {
     batch(() => {
       running.set(false);
-      items.update((list) => list.filter((item) => !(item.kind === "user" && item.pending && item.text === prompt)));
+      items.update((list) => list.filter((item) => item.id !== pendingId));
       sendError.set(error instanceof Error ? error.message : "The message was not sent.");
     });
     return false;
   }
+}
+
+/**
+ * Hands the attachments to the session for its next turn: images queued as images, other files staged in its
+ * workspace (their `@file:` refs come back for the prompt). One refused takes the queued images back out.
+ */
+async function stage(client: GatewayClient, session: string, attachments: readonly DraftAttachment[]): Promise<string[]> {
+  const refs: string[] = [];
+  const queued: string[] = [];
+  for (const attachment of attachments) {
+    const data = Buffer.from(attachment.bytes).toString("base64");
+    try {
+      if (attachment.kind === "image") {
+        const result = await client.request<AttachedImage>("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
+        if (!result.attached) throw new Error(result.message ?? "");
+        if (result.path) queued.push(result.path);
+      } else {
+        const type = attachment.type || "application/octet-stream";
+        const result = await client.request<AttachedFile>("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
+        if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
+        refs.push(result.ref_text);
+      }
+    } catch (error) {
+      await Promise.all(queued.map((path) => client.request("image.detach", { session_id: session, path }).catch(() => {})));
+      const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
+      throw new Error(`${attachment.name} was not attached${reason}`);
+    }
+  }
+  return refs;
 }
 
 /** Stops the running turn. */

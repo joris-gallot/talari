@@ -12,10 +12,13 @@ import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circleAlert from "./icons/circle-alert.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
+import image from "./icons/image.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import panelLeft from "./icons/panel-left.svg";
+import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
 import plus from "./icons/plus.svg";
 import search from "./icons/search.svg";
@@ -41,10 +44,13 @@ const icons = {
   "circle-alert": circleAlert,
   "copy": copy,
   "ellipsis": ellipsis,
+  "file": file,
   "flame": flame,
+  "image": image,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
   "panel-left": panelLeft,
+  "paperclip": paperclip,
   "pencil": pencil,
   "plus": plus,
   "search": search,

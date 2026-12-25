@@ -108,3 +108,20 @@ test("searching with the sidebar hidden shows it and puts the typing in its sear
   await app.keyboard.press("a");
   expect(app.value("label:Search conversations")).toBe("a");
 });
+
+test("files dropped on the conversation wait in the composer until removed", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+    platform: "macos",
+  });
+  await app.waitFor("Reconnecting");
+  const here = (path: string) => new URL(path, import.meta.url).href;
+  await app.dropFiles("text:What should Hermes do?", [here("./brand/talari-icon-macos.png"), here("./LICENSE")]);
+  await app.waitFor("label:Remove talari-icon-macos.png");
+  await app.waitFor("text:LICENSE");
+  await app.press("label:Remove LICENSE");
+  await app.waitUntil(() => app.count("text:LICENSE") === 0);
+  expect(app.count("label:Remove talari-icon-macos.png")).toBe(1);
+});

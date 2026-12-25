@@ -253,6 +253,27 @@ export function modelOptionsUrl(origin: string): string {
   return `${origin}/api/model/options?explicit_only=1`;
 }
 
+/** A stored image the gateway reads back as a data URL (`GET /api/media`), for clients without its disk. */
+export function mediaUrl(origin: string, path: string): string {
+  return `${origin}/api/media?path=${encodeURIComponent(path)}`;
+}
+
+/** `image.attach_bytes`: the image is queued for the session's next turn (`contracts/prompt_voice.py`). */
+export interface AttachedImage {
+  attached: boolean;
+  path?: string | null;
+  message?: string | null;
+}
+
+/** `file.attach`: the file is staged in the session's workspace; `ref_text` is the `@file:` ref the prompt carries. */
+export interface AttachedFile {
+  attached: boolean;
+  name?: string;
+  path?: string;
+  ref_text?: string;
+  message?: string | null;
+}
+
 /** The gateway socket of an origin from `parseAddress`. */
 export function socketUrl(origin: string, token: string): string {
   const ws = origin.replace(/^http/, "ws");

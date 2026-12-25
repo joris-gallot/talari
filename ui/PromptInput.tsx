@@ -1,4 +1,4 @@
-import type { InputRef, JSX } from "nsh";
+import type { InputRef, JSX, PasteEvent } from "nsh";
 import { platform, signal, View } from "nsh";
 import { Input } from "nsh/base";
 
@@ -11,19 +11,38 @@ export function PromptInput(props: {
   label: string;
   /** The buttons under the field, start to end. */
   actions: JSX.Element;
+  /** What waits above the field (the attachments). */
+  header?: JSX.Element;
+  /** Files pasted in the field; a paste without files inserts its text as usual. */
+  onPasteFiles?: (e: PasteEvent) => void;
+  /** The largest pasted file read, in bytes. */
+  pasteMaxSize?: number;
   ref?: (input: InputRef) => void;
 }) {
   // 20pt is one line at the composer's 15/20 type; it grows to five lines, then scrolls.
   const contentHeight = signal(20);
+  let field: InputRef | undefined;
   return (
     <View class="gap-1 rounded-lg border border-input bg-background p-1.5 transition-colors duration-120 focus-within:border-ring/50">
+      {props.header}
       <Input
-        ref={props.ref}
+        ref={(input) => {
+          field = input;
+          props.ref?.(input);
+        }}
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
         onSubmit={props.onSubmit}
         multiline
         submitBehavior={platform.desktop ? "submit" : "newline"}
+        pasteBehavior={props.onPasteFiles ? "report" : "insert"}
+        pasteMaxSize={props.pasteMaxSize}
+        onPaste={(e) => {
+          if (!props.onPasteFiles) return;
+          // A Finder copy also leaves the file's name as text: the files win over it.
+          if (e.uris.length || e.files.length || e.tooLarge.length) props.onPasteFiles(e);
+          else field?.insertText(e.text);
+        }}
         placeholder={props.placeholder}
         accessibilityLabel={props.label}
         onContentSizeChange={({ size }) => contentHeight.set(Math.min(100, Math.max(20, size.height)))}

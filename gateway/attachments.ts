@@ -1,0 +1,93 @@
+// Attachments as the gateway takes them (`image.attach_bytes`, `file.attach`) and as a user's message carries them
+// back (`@file:` and `@image:` refs, `tui_gateway/session_history.py`). Pure functions.
+
+export type AttachmentKind = "image" | "file";
+
+/** An attachment a message shows: picked here (`preview`, its local image) or read back from the gateway (`path`). */
+export interface ShownAttachment {
+  id: string;
+  kind: AttachmentKind;
+  name: string;
+  /** Where the gateway keeps it, when known: a stored image is read back from there. */
+  path: string | null;
+  /** A URL an `Image` shows, for an image picked in this window. */
+  preview: string | null;
+  /** In bytes, when known. */
+  size: number | null;
+}
+
+/** The largest file attached: the gateway's own cap on an image (`prompt_attachments._ATTACH_BYTES_MAX_BYTES`). */
+export const attachmentMaxBytes = 25 * 1024 * 1024;
+
+// The images the gateway hands the model as images (`cli._IMAGE_EXTENSIONS`); any other file is staged for its tools.
+const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
+const imageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
+
+export function attachmentKind(name: string, type: string): AttachmentKind {
+  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
+  return imageExtensions.has(extension) || imageTypes.has(type.toLowerCase()) ? "image" : "file";
+}
+
+/** A size as the composer writes it: "820 KB", "3.4 MB". */
+export function fileSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1000 * 1000) return `${Math.round(bytes / 1000)} KB`;
+  const mb = bytes / (1000 * 1000);
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
+// What the Hermes desktop sends for a message that is only attachments; history drops them again (`_MEDIA_CAPTIONS`).
+const imageCaption = "What do you see in this image?";
+const captions = new Set([imageCaption, "What's in this attachment?"]);
+
+/** The text `prompt.submit` takes: the staged files' refs, then the message (the Hermes desktop's order). */
+export function promptText(text: string, refs: readonly string[], images: number): string {
+  return [refs.join("\n"), text].filter(Boolean).join("\n\n") || (images ? imageCaption : "");
+}
+
+const refLine = /^@(file|image):(.+)$/;
+const imageHint = /^\[Image attached at: ([^\]\n]+)\]$/;
+const imageNote = /^\[(?:User attached image|The user attached an image): ([^\]\n]+)\]$/;
+const inlineImage = /^(?:\[image\]|\[screenshot\]|data:image\/[^;,]+;base64,\S+)$/;
+
+/** A ref's value without the quotes `format_reference_value` puts around one with spaces. */
+function unquote(value: string): string {
+  const v = value.trim();
+  const first = v[0];
+  return v.length > 1 && (first === "`" || first === '"' || first === "'") && v.endsWith(first) ? v.slice(1, -1) : v;
+}
+
+const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+
+/**
+ * A user's message as sent or stored, split into what they wrote and what they attached. Only whole lines are refs;
+ * `refs` adds the ones a live start reports apart (`user_attachment_refs`). Ids start with `idPrefix`.
+ */
+export function splitAttachments(body: string, idPrefix: string, refs: readonly string[] = []): { text: string; attachments: ShownAttachment[] } {
+  const kept: string[] = [];
+  const found: ShownAttachment[] = [];
+  const notes: string[] = [];
+  const inline: string[] = [];
+  const add = (kind: AttachmentKind, path: string | null, name: string, preview: string | null = null) =>
+    found.push({ id: `${idPrefix}:${found.length}`, kind, name, path, preview, size: null });
+  for (const line of [...body.split("\n"), ...refs]) {
+    const trimmed = line.trim();
+    let match: RegExpMatchArray | null;
+    if ((match = trimmed.match(refLine))) {
+      const path = unquote(match[2]);
+      if (!found.some((a) => a.path === path)) add(match[1] as AttachmentKind, path, baseName(path));
+    } else if ((match = trimmed.match(imageHint))) {
+      const path = match[1].trim();
+      if (!found.some((a) => a.path === path)) add("image", path, baseName(path));
+    } else if ((match = trimmed.match(imageNote))) notes.push(match[1].trim());
+    else if (inlineImage.test(trimmed)) inline.push(trimmed);
+    else if (!trimmed.startsWith("[Examine it with the vision_analyze tool")) kept.push(line);
+  }
+  // Notes and placeholders describe the images the refs name: they stand in only where no ref does.
+  if (!found.some((a) => a.kind === "image")) {
+    for (const name of notes) add("image", null, name);
+    if (!notes.length) for (const item of inline) add("image", null, "Image", item.startsWith("data:") ? item : null);
+  }
+  const text = kept.join("\n").trim();
+  return { text: found.length && captions.has(text) ? "" : text, attachments: found };
+}
