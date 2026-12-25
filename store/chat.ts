@@ -6,6 +6,7 @@ import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
+import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
@@ -43,6 +44,7 @@ const policy = signal<ChatPolicy>(noPolicy);
 const picked = signal<Partial<ChatPolicy>>({});
 const usage = signal<Usage | null>(null);
 const plan = signal<Task[]>([]);
+const suggestion = signal(noSuggestion);
 const planOpen = signal(true);
 let planRevision = -1;
 let planTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,6 +84,12 @@ export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
 
 /** The open conversation's usage, once the gateway reported it (tracked where it is read). */
 export const chatUsage = () => usage();
+
+/** The message Hermes expects next, for a composer that holds a draft or not; `null` when there is none to offer (tracked). */
+export const chatSuggestion = (hasDraft: boolean) => offeredSuggestion(suggestion(), { hasDraft, busy: running() });
+
+/** Hides the suggestion until the next turn brings another. */
+export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
 
 /** Hermes' plan for the running turn, empty when there is none to show (tracked where it is read). */
 export const chatPlan = () => plan();
@@ -136,6 +144,7 @@ export function newConversation() {
     running.set(false);
     load.set("empty");
     sendError.set(null);
+    suggestion.set(noSuggestion);
     resetPlan();
   });
 }
@@ -155,6 +164,7 @@ export async function openConversation(sessionId: string) {
     usage.set(null);
     load.set("loading");
     sendError.set(null);
+    suggestion.set(noSuggestion);
     resetPlan();
   });
   try {
@@ -494,6 +504,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     running.set(!!snapshot.running);
     generation = snapshot.execution_generation ?? 0;
     load.set("ready");
+    suggestion.set(noSuggestion);
     resetPlan();
     // An idle conversation's last plan is history: its turn ended before it was done, or it was done.
     const resumed = snapshot.running ? parseTaskPlan(snapshot.todo_state) : null;
@@ -536,6 +547,7 @@ function onEvent(event: GatewayEvent) {
       : [];
   batch(() => {
     items.update((list) => applyEvent(list, event, Date.now() / 1000));
+    suggestion.update((track) => trackSuggestion(track, event));
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && typeof event.payload?.title === "string") title.set(event.payload.title);

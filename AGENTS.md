@@ -26,7 +26,8 @@ store/           connection (settings, reconnect), sessions (sidebar list), chat
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
-                 tasks.ts (Hermes' plan for a turn, from the todo tool)
+                 tasks.ts (Hermes' plan for a turn, from the todo tool),
+                 suggestion.ts (the message Hermes expects next, offered in the empty composer)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store

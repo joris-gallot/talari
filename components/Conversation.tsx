@@ -10,7 +10,9 @@ import {
   chatPlan,
   chatPlanOpen,
   chatSendError,
+  chatSuggestion,
   currentSessionId,
+  dismissChatSuggestion,
   onDraftReturned,
   openConversation,
   sendMessage,
@@ -135,6 +137,8 @@ export function Conversation() {
             onSubmit={() => void send()}
             placeholder={!online() ? "Waiting for the gateway" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"}
             label="Message"
+            suggestion={online() ? chatSuggestion(!!draft().trim() || draftAttachments().length > 0) : null}
+            onDismissSuggestion={dismissChatSuggestion}
             pasteMaxSize={attachmentMaxBytes}
             onPasteFiles={(e) => {
               refuseTooLarge(e.tooLarge.map((file) => file.name));

@@ -16,6 +16,8 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
 
+After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
+
 A message with "plan" in it runs a turn that plans its work with the todo tool (todo.updated after each step); with
 "unfinished" too, it ends with tasks left.
 
@@ -348,6 +350,7 @@ def plan_turn(conn, text, turn_id="t5"):
     event(conn, "message.delta", {"turn_id": turn_id, "text": "The timer runs again; the old cron entry was already gone."})
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
+    suggest(conn, turn_id, "Watch the next run in the journal")
 
 
 def slow_turn(conn, text, turn_id="t7"):
@@ -397,6 +400,13 @@ def finish(conn, choice):
     time.sleep(0.2)
     event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
     report_usage(conn)
+    suggest(conn, "t9", "Run the backup now to check the new key" if choice != "deny" else "Show me the current key's age")
+
+
+def suggest(conn, turn_id, text):
+    """The next message the user is likely to type, once the session is idle on the turn (prompt.suggestion)."""
+    time.sleep(0.6)
+    event(conn, "prompt.suggestion", {"text": text, "turn_id": turn_id})
 
 
 def ask_turn(conn, text):

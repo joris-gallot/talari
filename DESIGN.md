@@ -125,6 +125,11 @@ it takes its place and the turn continues under it. Stopping the turn first drop
 composer. A turn that ended as it was sent takes it as an ordinary message. The send button shows beside Stop while
 there is something to send.
 
+After a turn, Hermes may suggest what to say next (the gateway's prompt suggestion): the empty composer shows it in
+place of its placeholder, in muted text, with a "Tab" key cap at the field's end. Tab or the right arrow puts it in the
+field, to send as it is or to edit; Escape hides it until the next turn. Typing, a turn starting or another
+conversation hides it too. It is never sent for the user.
+
 When Hermes plans its work (the todo tool), the plan shows above the composer while the turn runs: a card with
 "Tasks" and how many are done ("2 of 5", cancelled ones not counted), then the tasks in order, a subtask indented
 under its parent. A task to do has an empty circle, muted; the one in progress a dotted circle and the foreground
@@ -197,6 +202,8 @@ reopened conversation.
 | Message sent during a turn | Rises in at the end as a sent message does, dimmed with its caption; the reply goes on above it |
 | Message read by Hermes | The caption goes and the bubble takes full opacity, `base`; the turn's next steps come under it |
 | Message dropped by Stop | It leaves at once and its text is back in the composer |
+| Suggestion offered | The placeholder becomes the suggestion at once (a native placeholder); the "Tab" key cap fades in, `fast` |
+| Suggestion taken or hidden | Taken, its text is the field's at once, the caret at its end; the key cap fades out, `fast` |
 | Plan appears | The card fades in and grows up out of the composer, the conversation above making room: `LayoutAnimation`, `base` |
 | Task progresses | Its icon swaps in place (the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out); its text changes color `fast`; the count changes in place |
 | Tasks added or removed | They come in or leave and the others move: `LayoutAnimation`, `base` |
