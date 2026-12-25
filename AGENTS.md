@@ -20,7 +20,8 @@ store/           connection (settings, reconnect), sessions (sidebar list), chat
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
-                 notifications (the system's, while the app is not in front)
+                 activity (what each conversation the window follows is doing, for the sidebar and the Dock),
+                 notifications (chimes, and the system's notifications while the app is not in front)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification)
@@ -28,6 +29,7 @@ ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
+sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 ```

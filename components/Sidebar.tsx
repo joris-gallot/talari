@@ -1,11 +1,13 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
+import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, newConversation, openConversation } from "../store/chat";
 import { disconnect } from "../store/connection";
 import {
   ageLabel,
   allSessions,
+  archiveSession,
   archivedCount,
   archivedListState,
   archivedSectionOpen,
@@ -30,10 +32,11 @@ import {
   sessionTitle,
   setSearchQuery,
   toggleArchivedSection,
+  unarchiveSession,
   undoArchive,
 } from "../store/sessions";
 import { provideSearchField } from "../store/workspace";
-import { Button, ContextMenu, IconButton, ListItem, ListSection, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
+import { Button, ContextMenu, IconButton, ListItem, ListSection, type RowStatus, type SelectionEntry, SearchField, Spinner, WindowBar } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
 
 type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
@@ -237,6 +240,13 @@ function SessionRow(props: {
           title={sessionTitle(props.session())}
           subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
+          status={rowStatus[conversationActivity(props.session().id) ?? "none"]}
+          statusLabel={activityLabel[conversationActivity(props.session().id) ?? "none"]}
+          action={
+            props.session().archived
+              ? { icon: "archive-restore", label: "Unarchive", onPress: () => void unarchiveSession(props.session()) }
+              : { icon: "archive", label: "Archive", onPress: () => void archiveSession(props.session()) }
+          }
           selected={currentSessionId() === props.session().id}
           selectionEntry={props.selectionEntry()?.to === props.session().id ? props.selectionEntry() : null}
           onPress={() => void openConversation(props.session().id)}
@@ -248,6 +258,22 @@ function SessionRow(props: {
     </ContextMenu>
   );
 }
+
+const rowStatus: Record<Activity | "none", RowStatus | null> = {
+  running: "busy",
+  waiting: "waiting",
+  done: "done",
+  failed: "failed",
+  none: null,
+};
+
+const activityLabel: Record<Activity | "none", string | undefined> = {
+  running: "working",
+  waiting: "waiting for you",
+  done: "replied",
+  failed: "failed",
+  none: undefined,
+};
 
 function ArchivedStatus(props: { failed: boolean }) {
   return (

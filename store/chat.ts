@@ -48,6 +48,11 @@ let pendingIds = 0;
 let unlisted: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
 let closedByArchive: string | null = null;
+// The live sessions this window opened, to their stored ids: the gateway keeps sending a conversation's events here
+// after another one opens, until the connection drops.
+const followed = new Map<string, string>();
+// What each conversation in the background streamed since its turn started, for its notification's text.
+const backgroundItems = new Map<string, ChatItem[]>();
 
 /** What the conversation shows (tracked where it is read). */
 export const chatItems = () => items();
@@ -142,6 +147,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
         generation = snapshot.execution_generation ?? generation;
         load.set("ready");
       });
+      follow(snapshot.session_id, storedId()!, { running: true, waiting: false });
       adoptInfo(snapshot.info);
       await applyEarlyPicks();
     }
@@ -375,6 +381,8 @@ function adoptInfo(info: SessionInfo | null | undefined) {
 }
 
 function adoptSnapshot(snapshot: SessionSnapshot) {
+  const id = storedId();
+  if (id) follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
@@ -386,8 +394,29 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   });
 }
 
+/** Follows a conversation's live session from now on, in place of any earlier one of the same conversation. */
+function follow(live: string, id: string, state: { running: boolean; waiting: boolean }) {
+  for (const [other, of] of followed) if (of === id && other !== live) {
+    followed.delete(other);
+    backgroundItems.delete(other);
+  }
+  followed.set(live, id);
+  for (const listener of resumedListeners) listener(id, state);
+}
+
+/** An event of a conversation the window opened earlier: no items to show, only what it asks for. */
+function onBackgroundEvent(event: GatewayEvent, live: string) {
+  const id = followed.get(live);
+  if (!id) return;
+  const seen = event.type === "message.start" ? [] : backgroundItems.get(live) ?? [];
+  const next = applyEvent(seen, event);
+  backgroundItems.set(live, event.type === "message.complete" ? [] : next);
+  emitEvent({ sessionId: id, event, attention: attentionFor(event, next) });
+}
+
 function onEvent(event: GatewayEvent) {
-  if (!event.session_id || event.session_id !== liveId()) return;
+  if (!event.session_id) return;
+  if (event.session_id !== liveId()) return onBackgroundEvent(event, event.session_id);
   if (typeof event.execution_generation === "number") generation = Math.max(generation, event.execution_generation);
   // The turn's steps fold under its "Worked for" line as it ends.
   if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
@@ -401,23 +430,35 @@ function onEvent(event: GatewayEvent) {
   });
   if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
   if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
-  const attention = attentionFor(event, items());
   const id = storedId();
-  if (attention && id) for (const listener of attentionListeners) listener({ ...attention, sessionId: id, title: title() });
+  if (id) emitEvent({ sessionId: id, event, attention: attentionFor(event, items()) });
 }
 
-/** What the open conversation asks of the user, or how its turn ended, with the conversation it is about. */
-export interface ChatAttention extends Attention {
+/** An event of a conversation the window follows, the open one or one opened earlier, and what it asks of the user. */
+export interface ConversationEvent {
   sessionId: string;
-  title: string | null;
+  event: GatewayEvent;
+  /** The agent waits on the user (an approval, a question), or a turn ended: `null` otherwise. */
+  attention: Attention | null;
 }
 
-const attentionListeners = new Set<(attention: ChatAttention) => void>();
+const eventListeners = new Set<(event: ConversationEvent) => void>();
+const resumedListeners = new Set<(sessionId: string, state: { running: boolean; waiting: boolean }) => void>();
 
-/** Runs `listener` when the agent waits on the user (an approval, a question) or a turn ends. */
-export function onChatAttention(listener: (attention: ChatAttention) => void): () => void {
-  attentionListeners.add(listener);
-  return () => attentionListeners.delete(listener);
+function emitEvent(event: ConversationEvent) {
+  for (const listener of eventListeners) listener(event);
+}
+
+/** Runs `listener` for each event of the conversations the window follows. */
+export function onConversationEvent(listener: (event: ConversationEvent) => void): () => void {
+  eventListeners.add(listener);
+  return () => eventListeners.delete(listener);
+}
+
+/** Runs `listener` when the window starts following a conversation: opened, resumed or created, as it stands then. */
+export function onConversationResumed(listener: (sessionId: string, state: { running: boolean; waiting: boolean }) => void): () => void {
+  resumedListeners.add(listener);
+  return () => resumedListeners.delete(listener);
 }
 
 onGatewayEvent(onEvent);
@@ -425,6 +466,10 @@ onGatewayEvent(onEvent);
 // The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
 // gateway (it refuses to delete a session that is still live), stopping its turn first.
 onSessionLeaving(async (id, reason) => {
+  for (const [live, of] of followed) if (of === id) {
+    followed.delete(live);
+    backgroundItems.delete(live);
+  }
   if (storedId() !== id) return;
   const client = gateway();
   const live = liveId();
@@ -449,6 +494,8 @@ onSessionRenamed((id, next) => {
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
+  followed.clear();
+  backgroundItems.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
 });

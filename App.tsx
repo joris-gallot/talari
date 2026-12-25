@@ -4,6 +4,7 @@ import { Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
 import { ConnectPage } from "./pages/ConnectPage";
 import { WorkspacePage } from "./pages/WorkspacePage";
+import { watchActivity } from "./store/activity";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
 import { watchForUpdates } from "./store/updates";
@@ -11,6 +12,7 @@ import { restoreLayout } from "./store/workspace";
 import { Spinner } from "./ui";
 
 function App() {
+  watchActivity();
   watchAttention();
   return (
     <View class="flex-1 bg-background">

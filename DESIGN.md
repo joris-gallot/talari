@@ -15,7 +15,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   chroma; surfaces step apart by lightness only (dark: sidebar 0.145 < background 0.165 < card 0.19 < popover 0.21).
   `primary` is graphite, no hue: the ink in light and the paper in dark, spent on the send button, switches, checks
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
-  for errors and refusals, `success` only for a finished tool call, and the reasoning levels' heat.
+  for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
+  for a conversation waiting on the user, and the reasoning levels' heat.
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on popups.
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
 - **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
@@ -66,6 +67,16 @@ Archived section under the dated groups (closed by default, with their count), w
 seconds after an archive, a notice at the foot of the sidebar names the conversation and offers Undo, which brings it
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
 it, open or closed, across launches.
+
+A row's end shows its conversation's age, or what it is doing, for the conversations this window opened since it
+connected: a spinner while a turn runs, a `warning` hand while the agent waits on an approval or a question, a
+`success` check once a turn ended that the user has not seen, a `destructive` cross once one failed unseen. A turn
+seen is one that ended while the window was in front on its conversation, or whose conversation the user opened
+since; then the age comes back. Hovering a row (an active one included) swaps that end for an Archive button, the
+row's Archive in one click. Turns ending in conversations the user is not looking at chime: a soft rising pair for
+a reply, a double ping for an approval or a question, a low falling pair for a failure (Talari's own sounds, at 60%).
+While Talari is not the active app the chime is the notification's own sound. The Dock shows how many conversations
+wait on the user.
 
 While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
@@ -133,6 +144,8 @@ reopened conversation.
 | Undo notice | Comes in above the sidebar's foot, fading `base` (`LayoutAnimation`, opacity); leaves fading the same way after 8 s, on Undo, or replaced by the next archive's notice |
 | Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
+| A row's state changes | Its end swaps age and icons in place: the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out (the icon swap). At once under reduced motion; the spinner rests as a still ring |
+| Row hovered | The end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
 | A conversation opens | Messages replace the previous ones at once, scrolled to the end |
 | User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |
@@ -182,8 +195,8 @@ fixed look; development runs never see it.
 
 ### Notifications
 
-While Talari is not the active app, the open conversation notifies when the agent waits on the user and when its turn
-ends: the conversation's title ("Hermes" before it has one), then "Asks to run" and the command, the question, the
+While Talari is not the active app, a conversation the window opened notifies when the agent waits on the user and when
+its turn ends: the conversation's title ("Hermes" before it has one), then "Asks to run" and the command, the question, the
 reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
 notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
 the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch.

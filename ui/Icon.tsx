@@ -10,10 +10,13 @@ import clock from "./icons/clock.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circleAlert from "./icons/circle-alert.svg";
+import circleCheck from "./icons/circle-check.svg";
+import circleX from "./icons/circle-x.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
+import hand from "./icons/hand.svg";
 import image from "./icons/image.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
@@ -42,10 +45,13 @@ const icons = {
   "chevron-right": chevronRight,
   "chevrons-up-down": chevronsUpDown,
   "circle-alert": circleAlert,
+  "circle-check": circleCheck,
+  "circle-x": circleX,
   "copy": copy,
   "ellipsis": ellipsis,
   "file": file,
   "flame": flame,
+  "hand": hand,
   "image": image,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
@@ -66,7 +72,7 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export type IconSize = "xs" | "sm" | "md";
-export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success" | "effort-max" | "effort-ultra";
+export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success" | "warning" | "effort-max" | "effort-ultra";
 
 const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
 
@@ -77,6 +83,7 @@ const toneClass: Record<IconTone, string> = {
   "on-primary": "tint-primary-foreground",
   "destructive": "tint-destructive",
   "success": "tint-success",
+  "warning": "tint-warning",
   "effort-max": "tint-effort-max",
   "effort-ultra": "tint-effort-ultra",
 };

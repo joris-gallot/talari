@@ -1,6 +1,8 @@
 import { createMotion, effect, reduceMotion, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Icon } from "./Icon";
+import { IconButton } from "./Button";
+import { Icon, type IconName, type IconTone } from "./Icon";
+import { Spinner } from "./Spinner";
 import { duration, rowMotion } from "./motion";
 
 /**
@@ -12,11 +14,29 @@ export interface SelectionEntry {
   played: boolean;
 }
 
-/** A row of a navigation list: a title, a muted second line, a short muted note at the end, and the current item's fill. */
+/** What a row's item is doing, shown at its end in place of the note. */
+export type RowStatus = "busy" | "waiting" | "done" | "failed";
+
+const statusIcon: Record<Exclude<RowStatus, "busy">, { name: IconName; tone: IconTone }> = {
+  waiting: { name: "hand", tone: "warning" },
+  done: { name: "circle-check", tone: "success" },
+  failed: { name: "circle-x", tone: "destructive" },
+};
+
+const shown = (on: boolean) => (on ? "scale-100 opacity-100" : "scale-[0.6] opacity-0");
+
+/**
+ * A row of a navigation list: a title, a muted second line, a short muted note at the end (or the item's status), and
+ * the current item's fill. An `action` takes the end's place while the row is hovered.
+ */
 export function ListItem(props: {
   title: string;
   subtitle?: string;
   trailing?: string;
+  status?: RowStatus | null;
+  /** What the status says, for screen readers. */
+  statusLabel?: string;
+  action?: { icon: IconName; label: string; onPress: () => void };
   selected?: boolean;
   selectionEntry?: SelectionEntry | null;
   onPress: () => void;
@@ -38,38 +58,67 @@ export function ListItem(props: {
     });
   });
   return (
-    <Button
-      onPress={props.onPress}
-      selected={props.selected}
-      accessibilityLabel={props.title}
-      testID={props.testID}
-      class={`min-h-8 flex-row items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
-    >
-      {/* The fill sweeps in clipped to the row, so it never covers the rows it comes past. */}
-      <View
-        accessibilityElementsHidden
-        onLayout={(event) => (height = event.bounds.size.height)}
-        style={{ pointerEvents: "none" }}
-        class={`absolute inset-0 overflow-hidden rounded-md transition-opacity duration-120 ease-out motion-reduce:transition-none ${props.selected ? "opacity-100" : "opacity-0"}`}
+    <View class="group">
+      <Button
+        onPress={props.onPress}
+        selected={props.selected}
+        accessibilityLabel={props.statusLabel ? `${props.title}, ${props.statusLabel}` : props.title}
+        testID={props.testID}
+        class={`min-h-8 flex-row items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
       >
-        <View style={{ transform: slide.transform }} class="absolute inset-0 rounded-md bg-sidebar-accent" />
-      </View>
-      <View class="min-w-0 flex-1 gap-0.5">
-        <Text class={`text-sm text-sidebar-foreground ${props.selected ? "font-medium" : "font-normal"}`} style={{ numberOfLines: 1 }}>
-          {props.title}
-        </Text>
-        <If when={props.subtitle}>
-          <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
-            {props.subtitle}
+        {/* The fill sweeps in clipped to the row, so it never covers the rows it comes past. */}
+        <View
+          accessibilityElementsHidden
+          onLayout={(event) => (height = event.bounds.size.height)}
+          style={{ pointerEvents: "none" }}
+          class={`absolute inset-0 overflow-hidden rounded-md transition-opacity duration-120 ease-out motion-reduce:transition-none ${props.selected ? "opacity-100" : "opacity-0"}`}
+        >
+          <View style={{ transform: slide.transform }} class="absolute inset-0 rounded-md bg-sidebar-accent" />
+        </View>
+        <View class="min-w-0 flex-1 gap-0.5">
+          <Text class={`text-sm text-sidebar-foreground ${props.selected ? "font-medium" : "font-normal"}`} style={{ numberOfLines: 1 }}>
+            {props.title}
           </Text>
-        </If>
-      </View>
-      <If when={props.trailing}>
-        <Text class="text-xs tabular-nums text-muted-foreground" accessibilityElementsHidden>
-          {props.trailing}
-        </Text>
+          <If when={props.subtitle}>
+            <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {props.subtitle}
+            </Text>
+          </If>
+        </View>
+        <View
+          accessibilityElementsHidden
+          class={`min-w-6 items-end justify-center transition-opacity duration-120 ease-out motion-reduce:transition-none ${props.action ? "group-hover:opacity-0" : ""}`}
+        >
+          <If when={props.trailing}>
+            <Text class={`text-xs tabular-nums text-muted-foreground transition duration-240 ease-out motion-reduce:transition-none ${shown(!props.status)}`}>
+              {props.trailing}
+            </Text>
+          </If>
+          <View class={`absolute inset-y-0 right-0 justify-center transition duration-240 ease-out motion-reduce:transition-none ${shown(props.status === "busy")}`}>
+            <If when={props.status === "busy"}>
+              <Spinner size="sm" />
+            </If>
+          </View>
+          <Each of={["waiting", "done", "failed"] as const}>
+            {(status) => (
+              <View class={`absolute inset-y-0 right-0 justify-center transition duration-240 ease-out motion-reduce:transition-none ${shown(props.status === status())}`}>
+                <Icon name={statusIcon[status()].name} tone={statusIcon[status()].tone} size="sm" />
+              </View>
+            )}
+          </Each>
+        </View>
+      </Button>
+      <If when={props.action}>
+        {(action) => (
+          <View
+            style={{ pointerEvents: "box-none" }}
+            class="absolute inset-y-0 right-1 justify-center opacity-0 transition-opacity duration-120 ease-out group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none"
+          >
+            <IconButton icon={action().icon} label={action().label} size="sm" onPress={action().onPress} />
+          </View>
+        )}
       </If>
-    </Button>
+    </View>
   );
 }
 

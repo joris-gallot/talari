@@ -11,6 +11,9 @@ Attachments go through image.attach_bytes (staged, read back from /api/media) an
 canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
 `attachments`. "Summarize the open issues" reads back with an image and a file attached.
 
+Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
+turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
+
 Run `python3 dev/mock-gateway.py [port]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, hashlib, json, re, socket, struct, sys, threading, time, zlib
@@ -133,6 +136,8 @@ WAITING = {"kind": "clarify", "prompt_id": "qw", "execution_generation": 1, "que
            "choices": ["Yes, lower the scale factor (Recommended)", "No, keep the defaults"], "multi_select": False}
 # Per connection: the questions still to ask and the answers so far.
 ASKING = {}
+# Per live session: the approval its running turn waits on.
+PENDING = {}
 
 # /api/model/options, as hermes_cli/inventory.py builds it (only the fields Talari reads, plus a few it ignores).
 def caps(efforts, ctx, off=None):
@@ -212,7 +217,7 @@ def mutate(conn, params):
         policy["model"], policy["provider"] = payload["model"], payload.get("provider", policy["provider"])
     elif operation == "reasoning":
         policy["reasoning_effort"] = payload["effort"]
-    threading.Thread(target=lambda: (time.sleep(0.1), event(conn, "session.info", info(conn))), daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(0.1), event(conn, "session.info", info(conn), session=params["session_id"])), daemon=True).start()
     return {"session_id": params["session_id"], "operation": operation, "revision": 2}
 
 
@@ -245,7 +250,18 @@ def read_frame(conn):
     return data.decode()
 
 
-def event(conn, type_, payload, session="live1"):
+# The live session the running thread's events belong to (a turn, its approval's or answer's follow-up).
+CURRENT = threading.local()
+
+
+def in_session(session, target, *args):
+    CURRENT.session = session
+    target(*args)
+
+
+def event(conn, type_, payload, session=""):
+    if session == "":
+        session = getattr(CURRENT, "session", "live1")
     conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
 
 
@@ -264,12 +280,16 @@ def turn(conn, text, images=()):
     for chunk in ["Here is the change. ", "I will replace the key line:\n\n", "```sh\nsudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env\n```\n"]:
         event(conn, "message.delta", {"turn_id": "t9", "text": chunk})
         time.sleep(0.1)
-    event(conn, "approval.request", {"prompt_id": "a1", "command": "sudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env",
-                                     "description": "Edits a system file with sudo.", "choices": ["once", "session", "deny"]})
+    asked = {"prompt_id": "a1", "command": "sudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env",
+             "description": "Edits a system file with sudo.", "choices": ["once", "session", "deny"]}
+    # Resuming the conversation while it waits reads the approval back, as the snapshot's prompts.
+    PENDING[CURRENT.session] = {"kind": "approval", "execution_generation": 1, **asked}
+    event(conn, "approval.request", asked)
 
 
 def finish(conn, choice):
     """The turn after its approval: the edit runs (or not), then the turn ends."""
+    PENDING.pop(getattr(CURRENT, "session", None), None)
     event(conn, "approval.settled", {"prompt_id": "a1"})
     if choice != "deny":
         event(conn, "tool.start", {"tool_id": "c10", "name": "terminal", "preview": "sudo sed -i ... /etc/backup/env"})
@@ -441,8 +461,9 @@ def handle(conn):
             continue
         if method == "session.resume":
             sid = params["session_id"]
-            result = {"session_id": "live1", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,
-                      "execution_generation": 1, "running": sid == "s5", "prompts": [WAITING] if sid == "s5" else [],
+            result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,
+                      "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING,
+                      "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
                       "revision": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
@@ -455,9 +476,9 @@ def handle(conn):
             result = mutate(conn, params)
         elif method == "clarify.respond":
             result = {"status": "resolved", "prompt_id": params.get("prompt_id")}
-            threading.Thread(target=answered, args=(conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
+            threading.Thread(target=in_session, args=(params.get("session_id"), answered, conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
         elif method == "approval.respond":
-            threading.Thread(target=finish, args=(conn, params.get("choice")), daemon=True).start()
+            threading.Thread(target=in_session, args=(params.get("session_id"), finish, conn, params.get("choice")), daemon=True).start()
         elif method == "image.attach_bytes":
             data = base64.b64decode(params.get("content_base64") or params.get("data") or "")
             path = f"/home/hermes/.hermes/images/upload_{len(UPLOADS) + 1}.png"
@@ -481,7 +502,7 @@ def handle(conn):
             result = {"status": "started", "execution_generation": 1}
             images = [a["path"] for a in params.get("attachments") or [] if a.get("path") in UPLOADS]
             QUEUED.pop(conn, None)
-            threading.Thread(target=turn, args=(conn, params["text"], images), daemon=True).start()
+            threading.Thread(target=in_session, args=(params["session_id"], turn, conn, params["text"], images), daemon=True).start()
         conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})))
     conn.close()
 

@@ -6,7 +6,7 @@ export { Dialog } from "./Dialog";
 export { Disclosure, DisclosureToggle } from "./Disclosure";
 export { Field, InlineField } from "./Field";
 export { Icon, type IconName, type IconSize, IconSwap, type IconTone } from "./Icon";
-export { ListItem, ListSection, type SelectionEntry } from "./ListItem";
+export { ListItem, ListSection, type RowStatus, type SelectionEntry } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
 export { Markdown, type MarkdownTone } from "./Markdown";
 export { heatColor, type Level, LevelTrack } from "./LevelTrack";
