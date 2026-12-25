@@ -1,6 +1,6 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
-import { cleanup, computed, effect, List, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
@@ -11,6 +11,7 @@ import {
   chatPlanOpen,
   chatSendError,
   chatSuggestion,
+  createdHere,
   currentSessionId,
   dismissChatSuggestion,
   onDraftReturned,
@@ -27,8 +28,11 @@ import {
   pickAttachments,
   refuseTooLarge,
   removeAttachment,
-  restoreAttachments,
-  takeAttachments,
+  draftText,
+  restoreDraft,
+  setDraftText,
+  showDraftOf,
+  takeDraft,
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
@@ -37,7 +41,6 @@ import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls"
 import { ApprovalRow, AssistantRow, ClarifyRow, isOpen, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 export function Conversation() {
-  const draft = signal("");
   const following = signal(true);
   const dragOver = signal(false);
   let list: ListRef | undefined;
@@ -47,7 +50,7 @@ export function Conversation() {
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
   // During a turn too: Hermes reads it in that turn.
-  const canSend = () => online() && (!!draft().trim() || draftAttachments().length > 0);
+  const canSend = () => online() && (!!draftText().trim() || draftAttachments().length > 0);
 
   const toEnd = (animated: boolean) => {
     following.set(true);
@@ -56,13 +59,10 @@ export function Conversation() {
 
   const send = async () => {
     if (!canSend()) return;
-    const text = draft();
-    const attachments = takeAttachments();
-    draft.set("");
+    const draft = takeDraft();
     toEnd(true);
-    if (!(await sendMessage(text, attachments))) {
-      draft.set(text);
-      restoreAttachments(attachments);
+    if (!(await sendMessage(draft.text, draft.attachments))) {
+      restoreDraft(draft);
       return;
     }
     // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
@@ -70,12 +70,16 @@ export function Conversation() {
   };
 
   // What a stopped turn had not read yet comes back to be sent again.
-  cleanup(onDraftReturned((text) => draft.set(draft().trim() ? `${text}\n${draft()}` : text)));
+  cleanup(onDraftReturned((text) => restoreDraft({ text, attachments: [] })));
 
-  // A conversation that opens is ready to be written to.
+  // A conversation that opens shows its draft, ready to be written to.
   effect(() => {
-    currentSessionId();
-    composer?.focus();
+    const id = currentSessionId();
+    untracked(() => {
+      showDraftOf(id, createdHere(id));
+      composer?.focus();
+      composer?.setSelection(draftText().length);
+    });
   });
 
   return (
@@ -132,12 +136,12 @@ export function Conversation() {
           </If>
           <PromptInput
             ref={(input) => (composer = input)}
-            value={draft()}
-            onChange={draft.set}
+            value={draftText()}
+            onChange={setDraftText}
             onSubmit={() => void send()}
             placeholder={!online() ? "Waiting for the gateway" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"}
             label="Message"
-            suggestion={online() ? chatSuggestion(!!draft().trim() || draftAttachments().length > 0) : null}
+            suggestion={online() ? chatSuggestion(!!draftText().trim() || draftAttachments().length > 0) : null}
             onDismissSuggestion={dismissChatSuggestion}
             pasteMaxSize={attachmentMaxBytes}
             onPasteFiles={(e) => {

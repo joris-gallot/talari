@@ -1,4 +1,4 @@
-// What the composer holds for the next message besides its text: the files attached to it.
+// What the composer holds for the next message: its text and the files attached, and each conversation's draft.
 import { readFile, stat } from "fs/promises";
 import { batch, LayoutAnimation, Picker, reduceMotion, signal } from "nsh";
 import { fileURLToPath } from "url";
@@ -20,9 +20,38 @@ interface Offered {
   read: () => Promise<Uint8Array> | null;
 }
 
+const text = signal("");
 const waiting = signal<DraftAttachment[]>([]);
 const refused = signal<string | null>(null);
 let ids = 0;
+// The drafts of the conversations not open, by stored id ("" for a new conversation), while the app runs.
+const parked = new Map<string, { text: string; attachments: DraftAttachment[] }>();
+let shownFor: string | null = null;
+
+/** The text of the next message (tracked where it is read). */
+export const draftText = () => text();
+
+/** Sets the text of the next message, as the user edits it. */
+export const setDraftText = (value: string) => text.set(value);
+
+/**
+ * Shows the draft of the conversation that opens (`null`: a new one), keeping the previous one's for when it comes
+ * back. `created`: the new conversation the draft was being written in just got its id, and keeps it.
+ */
+export function showDraftOf(id: string | null, created = false) {
+  if (id === shownFor) return;
+  const leaving = shownFor ?? "";
+  shownFor = id;
+  if (created) return;
+  if (text() || waiting().length) parked.set(leaving, { text: text(), attachments: waiting() });
+  const back = parked.get(id ?? "");
+  parked.delete(id ?? "");
+  batch(() => {
+    text.set(back?.text ?? "");
+    waiting.set(back?.attachments ?? []);
+    refused.set(null);
+  });
+}
 
 /** The files attached to the next message (tracked where it is read). */
 export const draftAttachments = () => waiting();
@@ -63,19 +92,23 @@ export function removeAttachment(id: string) {
   if (gone.preview) URL.revokeObjectURL(gone.preview);
 }
 
-/** Empties the composer's attachments for a send; their previews stay with the message sent. */
-export function takeAttachments(): DraftAttachment[] {
-  const taken = waiting();
+/** Empties the composer for a send: its text and attachments (their previews stay with the message sent). */
+export function takeDraft(): { text: string; attachments: DraftAttachment[] } {
+  const taken = { text: text(), attachments: waiting() };
   batch(() => {
+    text.set("");
     waiting.set([]);
     refused.set(null);
   });
   return taken;
 }
 
-/** Puts back the attachments of a message that was not sent. */
-export function restoreAttachments(list: readonly DraftAttachment[]) {
-  if (list.length) waiting.update((now) => [...list, ...now]);
+/** Puts back a message that was not sent, before what was written since. */
+export function restoreDraft(draft: { text: string; attachments: readonly DraftAttachment[] }) {
+  batch(() => {
+    if (draft.text) text.set(text().trim() ? `${draft.text}\n${text()}` : draft.text);
+    if (draft.attachments.length) waiting.update((now) => [...draft.attachments, ...now]);
+  });
 }
 
 async function offeredPath(uri: string): Promise<Offered> {

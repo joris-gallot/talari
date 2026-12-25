@@ -107,6 +107,10 @@ switch applies from the next turn. The usage shows how full the context is as a 
 the details: the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the
 gateway knows it.
 
+Each conversation keeps its draft: what is written in the composer, and the files attached, stay with the
+conversation when another one opens, and come back with it, until it is sent; a new conversation keeps one too. Drafts
+last while the app runs.
+
 Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
@@ -167,7 +171,7 @@ reopened conversation.
 | A row's state changes | Its end swaps age and icons in place: the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out (the icon swap). At once under reduced motion; the spinner rests as a still ring |
 | Row hovered | The end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
-| A conversation opens | Messages replace the previous ones at once, scrolled to the end |
+| A conversation opens | Messages replace the previous ones at once, scrolled to the end; the composer shows that conversation's draft at once, the caret at its end |
 | User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
 | Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |

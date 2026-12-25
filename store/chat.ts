@@ -53,6 +53,8 @@ let opening = 0;
 let pendingIds = 0;
 // The conversation created for a first message the gateway has not admitted yet: not in the sidebar until it is.
 let unlisted: string | null = null;
+// The open conversation when it began as a new one in this window, until another one opens.
+let created: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
 let closedByArchive: string | null = null;
 // The live sessions this window opened, to their stored ids: the gateway keeps sending a conversation's events here
@@ -66,6 +68,9 @@ export const chatItems = () => items();
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
+
+/** Whether `id`, the open conversation, began as a new one here: its first message created it. */
+export const createdHere = (id: string | null) => id !== null && id === created;
 
 /** The open conversation's title (tracked where it is read). */
 export const chatTitle = () => title();
@@ -132,7 +137,7 @@ function takePlan(next: TaskPlan) {
 /** Starts an empty conversation; the gateway creates it with the first message. */
 export function newConversation() {
   opening++;
-  closedByArchive = null;
+  closedByArchive = created = null;
   batch(() => {
     policy.set(noPolicy);
     picked.set({});
@@ -154,7 +159,7 @@ export async function openConversation(sessionId: string) {
   const client = gateway();
   if (!client) return;
   const mine = ++opening;
-  closedByArchive = null;
+  closedByArchive = created = null;
   batch(() => {
     storedId.set(sessionId);
     liveId.set(null);
@@ -211,8 +216,8 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       live = snapshot.session_id;
       batch(() => {
         liveId.set(snapshot.session_id);
-        storedId.set(snapshot.stored_session_id ?? snapshot.session_id);
-        unlisted = storedId();
+        unlisted = created = snapshot.stored_session_id ?? snapshot.session_id;
+        storedId.set(created);
         generation = snapshot.execution_generation ?? generation;
         load.set("ready");
       });
