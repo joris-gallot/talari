@@ -6,7 +6,7 @@
 
 <p align="center">
   A desktop client for Hermes Agent gateways.<br>
-  Native macOS app built with Native Shell.
+  Native macOS app built with <a href="https://nsh.dev">Native Shell</a>.
 </p>
 
 <p align="center">
