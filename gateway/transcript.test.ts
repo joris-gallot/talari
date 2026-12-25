@@ -6,6 +6,9 @@ import {
   clarifyReply,
   foldTurns,
   fromRows,
+  lastTurn,
+  lastUserRow,
+  resendText,
   sentPromptId,
   settlePrompt,
   type ShownItem,
@@ -410,4 +413,42 @@ test("stopping a turn drops the messages it had not read", () => {
   // The stop ends the running call too: done, but the turn did not go on to read the message.
   items = play(items, [event("tool.complete", { tool_id: "c1", summary: "interrupted" }), event("message.complete", { turn_id: "t1", status: "interrupted" })]);
   expect(items.map((item) => item.id)).toEqual(["sent:0", "tool:c1"]);
+});
+
+test("the last turn is the last message and its answer; one that attached files cannot go again as it was", () => {
+  const items: ChatItem[] = [
+    { id: "u1", kind: "user", text: "First", pending: false },
+    { id: "a1", kind: "assistant", text: "One.", reasoning: "", streaming: false, status: "complete" },
+    { id: "u2", kind: "user", text: "Second", pending: false },
+    { id: "t2", kind: "tool", toolId: "t2", name: "terminal", detail: "ls", state: "done", durationS: null },
+    { id: "a2", kind: "assistant", text: "Two.", reasoning: "", streaming: false, status: "complete" },
+    { id: "a3", kind: "assistant", text: "", reasoning: "thinking", streaming: false, status: "complete" },
+  ];
+  expect(lastTurn(items)).toEqual({ message: "u2", answer: "a2", resendable: true });
+  expect(lastTurn(items.slice(0, 3))).toEqual({ message: "u2", answer: null, resendable: true });
+  const attached: ChatItem[] = [{ id: "u", kind: "user", text: "See", pending: false, attachments: [{ id: "f", kind: "file", name: "a.txt", path: null, preview: null, size: null }] }];
+  expect(lastTurn(attached)?.resendable).toBe(false);
+  expect(lastTurn([])).toBe(null);
+});
+
+test("a rewind names the user's last message as the gateway counts them", () => {
+  expect(lastUserRow([
+    { role: "user", content: "Check the timer", row_id: 1 },
+    { role: "assistant", content: "Done.", row_id: 2 },
+    { role: "user", content: "Read it again", row_id: 3, display_kind: "steer" },
+    { role: "user", content: "[System: model switched]", row_id: 4 },
+    { role: "user", content: "Archived", row_id: 5, archived: true },
+    { role: "user", content: "Hidden", row_id: 6, display_kind: "hidden" },
+    { role: "assistant", content: "Again.", row_id: 7 },
+  ])).toBe(3);
+  expect(lastUserRow([{ role: "user", content: "No id" }])).toBe(null);
+});
+
+test("a rewound message goes again only as text alone", () => {
+  expect(resendText("Deploy it")).toBe("Deploy it");
+  expect(resendText([{ type: "text", text: "Deploy " }, "it"])).toBe("Deploy it");
+  expect(resendText([{ type: "text", text: "See" }, { type: "image_url", image_url: "x" }])).toBe(null);
+  expect(resendText([{ type: "text", text: "x", cache_control: {} }])).toBe(null);
+  expect(resendText("  ")).toBe(null);
+  expect(resendText(null)).toBe(null);
 });

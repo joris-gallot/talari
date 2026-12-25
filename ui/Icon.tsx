@@ -28,6 +28,7 @@ import panelLeft from "./icons/panel-left.svg";
 import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
 import plus from "./icons/plus.svg";
+import rotateCcw from "./icons/rotate-ccw.svg";
 import search from "./icons/search.svg";
 import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
@@ -67,6 +68,7 @@ const icons = {
   "paperclip": paperclip,
   "pencil": pencil,
   "plus": plus,
+  "rotate-ccw": rotateCcw,
   "search": search,
   "server": server,
   "settings": settings,

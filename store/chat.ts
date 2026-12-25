@@ -1,14 +1,14 @@
 // The open conversation: its items, its running turn, and the commands on it.
-import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
 import { type Attention, attentionFor } from "../gateway/attention";
 import { type GatewayClient, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
-import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
-import { applyEvent, type ChatItem, fromRows, isWaitingSteer, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { connectionSettings, gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
@@ -46,6 +46,8 @@ const usage = signal<Usage | null>(null);
 const plan = signal<Task[]>([]);
 const suggestion = signal(noSuggestion);
 const planOpen = signal(true);
+// A turn being taken back: no other one, and no Retry or Edit, until it is.
+const rewinding = signal(false);
 let planRevision = -1;
 let planTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
@@ -71,6 +73,9 @@ export const currentSessionId = () => storedId();
 
 /** Whether `id`, the open conversation, began as a new one here: its first message created it. */
 export const createdHere = (id: string | null) => id !== null && id === created;
+
+/** The last turn's ends while it can be taken back: idle, loaded and live (tracked where it is read). */
+export const chatLastTurn = computed(() => (running() || rewinding() || load() !== "ready" || !liveId() ? null : lastTurn(items())));
 
 /** The open conversation's title (tracked where it is read). */
 export const chatTitle = () => title();
@@ -449,8 +454,67 @@ async function applyEarlyPicks() {
   if (effort) await pick({ effort }, "reasoning", { effort });
 }
 
+/** Takes the last turn back and sends its message again, as it was. */
+export async function retryLastTurn(): Promise<boolean> {
+  const turn = chatLastTurn();
+  const message = turn?.resendable ? userText(turn.message) : null;
+  if (!message) return false;
+  const rewound = await rewindLastTurn();
+  return rewound ? sendMessage(resendText(rewound.content) ?? message) : false;
+}
+
+/** Takes the last turn back; its message's text goes back to the composer (`onDraftReturned`), to send again. */
+export async function undoLastTurn(): Promise<boolean> {
+  const turn = chatLastTurn();
+  const message = turn ? userText(turn.message) : null;
+  if (message === null) return false;
+  const rewound = await rewindLastTurn();
+  if (!rewound) return false;
+  if (message) for (const listener of returnedListeners) listener(message);
+  return true;
+}
+
+const userText = (id: string) => {
+  const item = items().find((one) => one.id === id);
+  return item?.kind === "user" ? item.text : null;
+};
+
+/**
+ * Takes the open conversation's last turn back (`session.mutate` rewind, `hermes_cli/gateway_chat_commands.py`): the
+ * gateway drops the user's last message and all after it, named by its stored row from a fresh snapshot, then the
+ * conversation is read again. The message it dropped, or null when nothing was taken back.
+ */
+async function rewindLastTurn(): Promise<{ content: unknown } | null> {
+  const client = gateway();
+  const stored = storedId();
+  if (!client || !stored || running() || rewinding()) return null;
+  batch(() => {
+    rewinding.set(true);
+    sendError.set(null);
+  });
+  try {
+    const before = await client.request<SessionSnapshot>("session.resume", { session_id: stored });
+    if (storedId() !== stored) return null;
+    adoptSnapshot(before);
+    const target = lastUserRow(before.messages ?? []);
+    if (target === null) return null;
+    const receipt = await mutate<RewindReceipt>("rewind", { target_message_id: target });
+    if (!receipt?.rewound_count) return null;
+    const after = await client.request<SessionSnapshot>("session.resume", { session_id: stored });
+    if (storedId() !== stored) return null;
+    if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+    adoptSnapshot(after);
+    return { content: receipt.target_message?.content };
+  } catch (error) {
+    sendError.set(error instanceof Error ? error.message : "The last turn was not taken back.");
+    return null;
+  } finally {
+    rewinding.set(false);
+  }
+}
+
 /** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
-async function mutate(operation: string, payload: Record<string, unknown>): Promise<{ status?: string } | null> {
+async function mutate<T extends { status?: string } = { status?: string }>(operation: string, payload: Record<string, unknown>): Promise<T | null> {
   const client = gateway();
   const settings = connectionSettings();
   const live = liveId();
@@ -458,7 +522,7 @@ async function mutate(operation: string, payload: Record<string, unknown>): Prom
   if (!client || !settings || !live || !stored) return null;
   const identity = await new SessionsApi(settings.origin, settings.token).identity(stored);
   const send = (revision: number, turn: number) =>
-    client.request<{ status?: string }>("session.mutate", {
+    client.request<T>("session.mutate", {
       session_id: live,
       request_id: identity.request_id,
       expected_revision: revision,

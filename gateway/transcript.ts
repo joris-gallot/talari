@@ -504,6 +504,53 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
   }
 }
 
+/** The last turn's ends, for Retry and Edit: the user's message, its answer, and whether it can go again as it was. */
+export interface LastTurn {
+  message: string;
+  answer: string | null;
+  /** Text alone: a message that attached files cannot be sent again as it was. */
+  resendable: boolean;
+}
+
+/** The conversation's last turn, from its last message on; none before any. */
+export function lastTurn(items: readonly ChatItem[]): LastTurn | null {
+  const at = items.findLastIndex((item) => item.kind === "user" && !item.pending);
+  if (at < 0) return null;
+  const message = items[at] as Extract<ChatItem, { kind: "user" }>;
+  const answer = items.findLastIndex((item, i) => i > at && item.kind === "assistant" && !!item.text);
+  return { message: message.id, answer: answer < 0 ? null : items[answer].id, resendable: !message.attachments?.length && !!message.text.trim() };
+}
+
+/**
+ * The stored id of the user's last message, as the gateway counts their turns (`hermes_cli/gateway_chat_commands.py`):
+ * not a notice, a hidden row or one a compression archived. A rewind names it.
+ */
+export function lastUserRow(rows: readonly TranscriptRow[]): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.role !== "user" || row.archived || typeof row.row_id !== "number" || !Number.isInteger(row.row_id)) continue;
+    if (row.display_kind && row.display_kind !== "steer") continue;
+    if (rowText(row).trimStart().startsWith("[System:")) continue;
+    return row.row_id;
+  }
+  return null;
+}
+
+/** A rewound message's text, to send again; null when it was not text alone (`session_rules/turns.py`'s rule). */
+export function resendText(content: unknown): string | null {
+  const parts = typeof content === "string" ? [content] : Array.isArray(content) ? content : null;
+  if (!parts) return null;
+  let said = "";
+  for (const part of parts) {
+    if (typeof part === "string") said += part;
+    else if (part && typeof part === "object" && ["text", "input_text", "output_text"].includes((part as { type?: unknown }).type as string)
+      && Object.keys(part).every((key) => key === "type" || key === "text") && typeof (part as { text?: unknown }).text === "string") {
+      said += (part as { text: string }).text;
+    } else return null;
+  }
+  return said.trim() ? said : null;
+}
+
 /** The line a finished turn's work folds under: how long the turn took, and whether the reader opened it. */
 export interface WorkItem {
   id: string;

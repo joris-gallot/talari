@@ -76,7 +76,12 @@ export function Conversation() {
   };
 
   // What a stopped turn had not read yet comes back to be sent again.
-  cleanup(onDraftReturned((text) => restoreDraft({ text, attachments: [] })));
+  cleanup(
+    onDraftReturned((text) => {
+      restoreDraft({ text, attachments: [] });
+      toDraftEnd();
+    }),
+  );
 
   // A conversation that opens shows its draft, ready to be written to.
   effect(() => {

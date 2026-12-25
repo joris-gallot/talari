@@ -115,6 +115,12 @@ A passage of a reply can be quoted: once text selected in a reply is let go, a s
 the right-click menu offers Quote too (the whole reply when nothing is selected). The passage joins the draft as a
 Markdown quote, after what is already written, the caret on the line under it.
 
+The last turn can be taken back while no turn runs. Retry, beside Copy under the last answer, takes the turn back and
+sends its message again. Edit, a pencil beside the last message while the pointer is over it, takes the turn back and
+puts the message in the composer, to change and send again; Undo Last Message in the menu bar does the same. A message
+that attached files offers neither Retry nor Edit (Hermes cannot take its files again): Undo still takes it back, its
+text alone coming back. Older turns stay as they are.
+
 Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
@@ -181,6 +187,9 @@ reopened conversation.
 | Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |
 | Text selected in a reply | When the drag ends, a "Quote" button fades in above the selection, `fast`; it goes at once on a press elsewhere, Escape, a scroll or another conversation opening |
 | Passage quoted | The quote is in the composer at once, the caret under it and the field focused; the button goes at once |
+| Pointer over the last message | A pencil fades in beside the bubble, `fast`, and out when the pointer leaves |
+| Turn taken back (Edit, Undo) | Its message and replies leave and the list closes up: `LayoutAnimation`, `base`; the message's text is in the composer at once, the caret at its end |
+| Retry | The answer and its steps leave the same way; the message comes back as a sent one does and the new answer streams under it |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or an alert icon, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
@@ -226,7 +235,8 @@ reopened conversation.
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
-Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K), View
+Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
+Conversation (Retry Last Message ⌘R, Undo Last Message), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a

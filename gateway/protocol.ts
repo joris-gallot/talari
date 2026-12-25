@@ -74,6 +74,8 @@ export interface TranscriptRow {
   display_content?: string | null;
   display_kind?: string | null;
   row_id?: string | number;
+  /** Folded away by a compression: shown in the history, no longer a turn of the conversation. */
+  archived?: boolean;
   /** When the row was stored, in Unix seconds. */
   timestamp?: number | null;
   name?: string | null;
@@ -91,6 +93,13 @@ export interface TranscriptRow {
 export interface StoredToolCall {
   id?: string;
   function?: { name?: string; arguments?: string };
+}
+
+/** What a `session.mutate` rewind answers: how many rows it dropped, and the user's message it dropped from. */
+export interface RewindReceipt {
+  status?: string;
+  rewound_count?: number;
+  target_message?: { content?: unknown } | null;
 }
 
 /** What `session.create` and `session.resume` answer. */

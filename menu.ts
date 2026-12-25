@@ -1,7 +1,7 @@
 // The menu bar, laid out as a Mac app's (DESIGN.md, App menu and updates).
 import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
-import { newConversation } from "./store/chat";
+import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
 import { connectionSettings } from "./store/connection";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
@@ -18,10 +18,13 @@ const inWindow = (command: () => void) => () => {
 
 /** Sets the menu bar, and keeps its labels and enabled states in step with the app. */
 export function setAppMenu(): void {
-  effect(() => Menu.setApplicationMenu(items(!!connectionSettings(), sidebarShown())));
+  effect(() => {
+    const turn = chatLastTurn();
+    Menu.setApplicationMenu(items(!!connectionSettings(), sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }));
+  });
 }
 
-function items(workspace: boolean, sidebar: boolean): MenuItem[] {
+function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -50,6 +53,13 @@ function items(workspace: boolean, sidebar: boolean): MenuItem[] {
         { role: "selectAll" },
         separator,
         { label: "Search Conversations", shortcut: "mod+k", disabled: !workspace, onSelect: inWindow(searchConversations) },
+      ],
+    },
+    {
+      label: "Conversation",
+      submenu: [
+        { label: "Retry Last Message", shortcut: "mod+r", disabled: !workspace || !last.retry, onSelect: inWindow(() => void retryLastTurn()) },
+        { label: "Undo Last Message", disabled: !workspace || !last.undo, onSelect: inWindow(() => void undoLastTurn()) },
       ],
     },
     {

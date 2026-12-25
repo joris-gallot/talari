@@ -4,7 +4,7 @@ import { type Bounds, Clipboard, computed, createMotion, effect, LayoutAnimation
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify } from "../store/chat";
+import { answerApproval, answerClarify, chatLastTurn, retryLastTurn, undoLastTurn } from "../store/chat";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
 import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner, type TextSelection } from "../ui";
@@ -78,6 +78,11 @@ const risen = new Set<string>();
 
 export function UserRow(props: { item: Of<"user"> }) {
   const rise = createMotion();
+  // The last message, sent as text alone: Edit takes its turn back and puts it in the composer.
+  const editable = () => {
+    const turn = chatLastTurn();
+    return !!turn?.resendable && turn.message === props.item().id;
+  };
   const id = computed(() => props.item().id);
   effect(() => {
     const now = id();
@@ -93,7 +98,7 @@ export function UserRow(props: { item: Of<"user"> }) {
     });
   });
   return (
-    <View style={rise.style} class={`items-end gap-1 py-2 ${props.item().pending ? "opacity-70" : "opacity-100"} transition-opacity duration-240`}>
+    <View style={rise.style} class={`group items-end gap-1 py-2 ${props.item().pending ? "opacity-70" : "opacity-100"} transition-opacity duration-240`}>
       <If when={props.item().attachments?.length}>
         <View class="max-w-[80%] flex-row flex-wrap justify-end">
           <Each of={props.item().attachments ?? []} key={(a) => a.id}>
@@ -102,8 +107,15 @@ export function UserRow(props: { item: Of<"user"> }) {
         </View>
       </If>
       <If when={props.item().text}>
-        <View selectable class="max-w-[80%] rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5">
-          <Text class="text-(length:--text-chat) leading-6 text-background">{props.item().text}</Text>
+        <View class="w-full flex-row items-center justify-end gap-1">
+          <If when={editable()}>
+            <View class="opacity-0 transition-opacity duration-180 ease-out group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+              <IconButton icon="pencil" label="Edit message" size="sm" onPress={() => void undoLastTurn()} />
+            </View>
+          </If>
+          <View selectable class="max-w-[80%] shrink rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5">
+            <Text class="text-(length:--text-chat) leading-6 text-background">{props.item().text}</Text>
+          </View>
         </View>
       </If>
       <If when={props.item().steer}>
@@ -205,6 +217,10 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
     copiedTimer = setTimeout(() => copied.set(null), 1500);
   };
   const done = () => copied() === props.item().id;
+  const retryable = () => {
+    const turn = chatLastTurn();
+    return !!turn?.resendable && turn.answer === props.item().id;
+  };
   return (
     <View style={appear.style} class={`-ml-1.5 flex-row ${shown() ? "" : "hidden"}`}>
       <IconButton
@@ -214,6 +230,9 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
         size="sm"
         onPress={() => void copy()}
       />
+      <If when={retryable()}>
+        <IconButton icon="rotate-ccw" label="Retry" size="sm" onPress={() => void retryLastTurn()} />
+      </If>
     </View>
   );
 }

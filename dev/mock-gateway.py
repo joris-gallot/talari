@@ -16,6 +16,7 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
+Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -219,6 +220,8 @@ def report_usage(conn):
 def mutate(conn, params):
     """session.mutate's model and reasoning picks; Opus asks first (gateway/session_mutation_model.py's guard)."""
     payload, operation = params.get("payload", {}), params.get("operation")
+    if operation == "rewind":
+        return rewind(conn, params)
     policy = POLICY.setdefault(conn, dict(model="claude-sonnet-5-5", provider="anthropic", reasoning_effort="medium", turns=1))
     if conn in RUNNING:
         change = {"reasoning_effort": payload.get("effort")} if operation == "reasoning" else \
@@ -278,7 +281,65 @@ def in_session(session, target, *args):
 def event(conn, type_, payload, session=""):
     if session == "":
         session = getattr(CURRENT, "session", "live1")
+    record(session, type_, payload)
     conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
+
+
+# What each conversation holds, as session.resume reads it back: its stored rows, then the turns run since, kept from
+# their events (a turn's message from message.start, its answer from the deltas until message.complete).
+HISTORY = {}
+ANSWERS = {}
+
+
+def stored_of(session):
+    return "s0" if session == "live1" else session[len("live-"):] if session.startswith("live-") else session
+
+
+def history(sid):
+    if sid not in HISTORY:
+        base = ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else [] if sid == "s0" else MESSAGES
+        HISTORY[sid] = [dict(row) for row in base]
+    return HISTORY[sid]
+
+
+def record(session, type_, payload):
+    if not session or type_ not in ("message.start", "message.delta", "message.complete"):
+        return
+    with LOCK:
+        rows = history(stored_of(session))
+        row_id = max((row.get("row_id", 0) for row in rows), default=0) + 1
+        if type_ == "message.start" and payload.get("user_text"):
+            rows.append({"role": "user", "content": payload["user_text"], "row_id": row_id, "timestamp": time.time()})
+            ANSWERS[session] = ""
+        elif type_ == "message.delta":
+            ANSWERS[session] = ANSWERS.get(session, "") + payload.get("text", "")
+        elif type_ == "message.complete" and ANSWERS.get(session):
+            rows.append({"role": "assistant", "content": ANSWERS.pop(session), "row_id": row_id, "finish_reason": "stop", "timestamp": time.time()})
+
+
+class Refused(Exception):
+    """An authority refusal: its JSON-RPC code and reason."""
+    def __init__(self, code, reason, message):
+        super().__init__(message)
+        self.code, self.reason = code, reason
+
+
+def rewind(conn, params):
+    """session.mutate rewind: an idle session drops the named user message and every row after it
+    (tests/contracts/_reference/authority/mutation_commands.py)."""
+    if conn in RUNNING:
+        raise Refused(4009, "session_busy", "session_busy")
+    with LOCK:
+        rows = history(stored_of(params["session_id"]))
+        target = params.get("payload", {}).get("target_message_id")
+        at = next((i for i, row in enumerate(rows) if row.get("row_id") == target and row["role"] == "user"), None)
+        if at is None:
+            raise Refused(4001, "invalid_params", "target user message is no longer in session history")
+        dropped = rows[at:]
+        del rows[at:]
+    return {"session_id": params["session_id"], "operation": "rewind", "status": "applied", "revision": 2,
+            "rewound_count": len(dropped), "target_message": {"role": "user", "content": dropped[0]["content"], "id": target},
+            "new_head_id": rows[-1]["row_id"] if rows else None}
 
 
 # Steered messages each connection's running turn has not read yet, and the turns asked to stop.
@@ -590,12 +651,13 @@ def handle(conn):
             continue
         if method == "session.resume":
             sid = params["session_id"]
-            result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": ASKED_MESSAGES if sid == "s4" else ATTACHED_MESSAGES if sid == "s3" else MESSAGES,
+            result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
                       "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING,
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
                       "revision": 1, "info": {"title": next((s["title"] for s in SESSIONS if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
+            HISTORY["s0"] = []
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
                       "info": {**info(conn), "usage": None}}
             POLICY[conn]["turns"] = 0
@@ -611,7 +673,12 @@ def handle(conn):
             STOPPED.add(conn)
             result = {"status": "interrupted"}
         elif method == "session.mutate":
-            result = mutate(conn, params)
+            try:
+                result = mutate(conn, params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": refused.code, "message": str(refused), "data": {"reason": refused.reason}}})))
+                continue
         elif method == "clarify.respond":
             result = {"status": "resolved", "prompt_id": params.get("prompt_id")}
             threading.Thread(target=in_session, args=(params.get("session_id"), answered, conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
