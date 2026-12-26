@@ -1,7 +1,8 @@
 import { Image, signal, Text, View } from "nsh";
 import { Button, Menu, MenuItem, MenuSeparator } from "nsh/base";
+import { TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
-import { rowMotion } from "./motion";
+import { controlMotion, rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
 
 /** A profile of a `ProfileMenu`: its picture (else its initial on its color), its name, and the model it runs on. */
@@ -180,5 +181,24 @@ function Check(props: { shown: boolean }) {
         <Icon name="check" size="sm" tone="primary" />
       </If>
     </View>
+  );
+}
+
+/** A profile as a quiet command in a bar: its avatar and its name (muted, at most 160 wide), a wash under the pointer and a tooltip. */
+export function ProfileChip(props: { item: ProfileMenuItem; tooltip: string; onPress: () => void; testID?: string }) {
+  return (
+    <Button
+      onPress={props.onPress}
+      accessibilityLabel={props.item.label}
+      accessibilityHint={props.tooltip}
+      tooltip={<TooltipLabel text={props.tooltip} />}
+      testID={props.testID}
+      class={`group h-7 flex-row items-center gap-1.5 rounded-md px-1.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${controlMotion}`}
+    >
+      <ProfileAvatar item={props.item} size="sm" />
+      <Text class="max-w-40 text-sm text-muted-foreground group-hover:text-foreground" style={{ numberOfLines: 1 }}>
+        {props.item.label}
+      </Text>
+    </Button>
   );
 }

@@ -64,13 +64,10 @@ export function WorkspacePage() {
           bordered
           onLayout={(e) => barHeight.set(e.bounds.size.height)}
         >
-          <View
-            role="header"
-            accessibilityLabel={conversationAgent() ? `${headerTitle()}, ${conversationAgent()!.label}` : headerTitle()}
-            class="min-w-0 flex-1 flex-row items-center gap-1.5 px-2"
-          >
+          {/* The agent's button lines its avatar up where the title alone starts. */}
+          <View class={`min-w-0 flex-1 flex-row items-center gap-1 ${conversationAgent() ? "pl-0.5 pr-2" : "px-2"}`}>
             <If when={conversationAgent()}>{(item) => <ConversationAgent item={item()} />}</If>
-            <Text class="shrink text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
+            <Text role="header" class="shrink text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
               {headerTitle()}
             </Text>
           </View>

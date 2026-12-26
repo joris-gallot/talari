@@ -91,7 +91,9 @@ conversation opened last; else on the gateway's default one. Until its first mes
 agent button before the model button (its avatar and name), which opens the same menu without "All agents", upward;
 picking one moves the new conversation there and its model to that agent's default. Once the first message is sent,
 the conversation's agent is fixed and the button goes; from then on the window's bar names it before the
-conversation's title, as a path: its avatar (20), its name (muted), a chevron, then the title. The title truncates
+conversation's title, as a path: its avatar (20), its name (muted), a chevron, then the title. The avatar and name
+are a button (a wash under the pointer, the name in the text's color, the tooltip "Settings for" and its name) that opens Agent
+Settings on that agent. The title truncates
 first; the agent's name keeps its width up to 160. A new conversation's bar reads "New conversation"
 alone, as the composer's button names its agent. With one agent, no filter, no avatars, no agent button and no agent
 in the bar show.
@@ -293,6 +295,7 @@ reopened conversation.
 | Scrolled up | The jump button fades in and grows from 0.6 above the composer, `base` ease-out. Back at the end, it goes the same way |
 | Written while scrolled up | The jump button's dot fades in, `fast`; it goes with the button |
 | Conversation's agent fixed (first message sent, or a conversation opened) | Its avatar and name show before the title in the bar at once |
+| Pointer over the bar's agent | Its wash fades in and its name darkens, `fast`; pressed, it scales to 0.97 |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
 

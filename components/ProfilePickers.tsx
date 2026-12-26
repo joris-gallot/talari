@@ -1,12 +1,12 @@
 // The gateway's profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
-import { computed, Text } from "nsh";
+import { computed } from "nsh";
 import { modelName } from "../gateway/models";
 import { profileInitial, profileLabel } from "../gateway/profiles";
 import { openAgents } from "../store/agents";
 import { chatProfile, chatProfileOpen, setChatProfile } from "../store/chat";
 import { loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
-import { Icon, ProfileAvatar, ProfileMenu, type ProfileMenuItem } from "../ui";
+import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
 /** The roster as the menus show it (tracked where it is read). */
 const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.name)!));
@@ -63,14 +63,11 @@ export function RowAvatar(props: { profile: string | null | undefined }) {
 /** The open conversation's agent once its first message fixed it, when the gateway has several (tracked where it is read). */
 export const conversationAgent = () => (profilesShown() && !chatProfileOpen() ? itemOf(chatProfile()) : null);
 
-/** The window bar's path to the open conversation: its agent's avatar and name, then a chevron, before the title. */
+/** The window bar's path to the open conversation: its agent (pressed, it opens Agent Settings on it), then a chevron, before the title. */
 export function ConversationAgent(props: { item: ProfileMenuItem }) {
   return (
     <>
-      <ProfileAvatar item={props.item} size="sm" />
-      <Text class="max-w-40 text-sm text-muted-foreground" style={{ numberOfLines: 1 }}>
-        {props.item.label}
-      </Text>
+      <ProfileChip item={props.item} tooltip={`Settings for ${props.item.label}`} onPress={() => openAgents(props.item.id)} testID="conversation-agent" />
       <Icon name="chevron-right" size="xs" tone="muted" />
     </>
   );
