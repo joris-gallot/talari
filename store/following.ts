@@ -4,6 +4,7 @@ import { type Attention, attentionFor } from "../gateway/attention";
 import type { GatewayEvent } from "../gateway/events";
 import { applyEvent, type ChatItem } from "../gateway/transcript";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
+import { emitter } from "./emitter";
 
 /** An event of a conversation the window follows, the open one or one opened earlier, and what it asks of the user. */
 export interface ConversationEvent {
@@ -23,26 +24,20 @@ export interface FollowedState {
 const followed = new Map<string, string>();
 // What each conversation in the background streamed since its turn started, for its notification's text.
 const backgroundItems = new Map<string, ChatItem[]>();
-const eventListeners = new Set<(event: ConversationEvent) => void>();
-const resumedListeners = new Set<(sessionId: string, state: FollowedState) => void>();
+const conversationEvents = emitter<[event: ConversationEvent]>();
+const conversationResumed = emitter<[sessionId: string, state: FollowedState]>();
 
 /** Runs `listener` for each event of the conversations the window follows. */
-export function onConversationEvent(listener: (event: ConversationEvent) => void): () => void {
-  eventListeners.add(listener);
-  return () => eventListeners.delete(listener);
-}
+export const onConversationEvent = conversationEvents.on;
 
 /** Runs `listener` when the window starts following a conversation: opened, resumed or created, as it stands then. */
-export function onConversationResumed(listener: (sessionId: string, state: FollowedState) => void): () => void {
-  resumedListeners.add(listener);
-  return () => resumedListeners.delete(listener);
-}
+export const onConversationResumed = conversationResumed.on;
 
 /** Follows a conversation's live session from now on, in place of any earlier one of the same conversation. */
 export function follow(live: string, id: string, state: FollowedState) {
   unfollow(id, live);
   followed.set(live, id);
-  for (const listener of resumedListeners) listener(id, state);
+  conversationResumed.emit(id, state);
 }
 
 /** Stops following a conversation (archived or deleted), but for its live session `keep`. */
@@ -69,7 +64,7 @@ export function onBackgroundEvent(event: GatewayEvent, live: string) {
 }
 
 function emit(event: ConversationEvent) {
-  for (const listener of eventListeners) listener(event);
+  conversationEvents.emit(event);
 }
 
 function forgetAll() {

@@ -7,6 +7,7 @@ import type { SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
+import { emitter } from "./emitter";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
 export type SearchState = "idle" | "searching" | "done" | "failed";
@@ -35,9 +36,9 @@ const unlisted = new Map<string, SessionSummary>();
 // Writes in flight, applied over every list that loads meanwhile.
 const leaving = new Set<string>();
 const renaming = new Map<string, string>();
-const leavingListeners = new Set<(id: string, reason: LeaveReason) => Promise<void> | void>();
-const renamedListeners = new Set<(id: string, title: string) => void>();
-const restoredListeners = new Set<(id: string) => void>();
+const sessionLeaving = emitter<[id: string, reason: LeaveReason], Promise<void> | void>();
+const sessionRenamed = emitter<[id: string, title: string]>();
+const sessionRestored = emitter<[id: string]>();
 let revision = 0;
 let archivedRevision = 0;
 let searchRevision = 0;
@@ -232,16 +233,10 @@ export function setSearchQuery(text: string) {
 export type LeaveReason = "archive" | "delete";
 
 /** Runs before a conversation is archived or deleted, so the open conversation can let go of it first. */
-export function onSessionLeaving(listener: (id: string, reason: LeaveReason) => Promise<void> | void): () => void {
-  leavingListeners.add(listener);
-  return () => leavingListeners.delete(listener);
-}
+export const onSessionLeaving = sessionLeaving.on;
 
 /** Hears each rename the gateway accepted. */
-export function onSessionRenamed(listener: (id: string, title: string) => void): () => void {
-  renamedListeners.add(listener);
-  return () => renamedListeners.delete(listener);
-}
+export const onSessionRenamed = sessionRenamed.on;
 
 /** Renames a conversation, showing the new title at once; it goes back if the gateway refuses it. */
 export async function renameSession(session: SessionSummary, title: string): Promise<void> {
@@ -254,7 +249,7 @@ export async function renameSession(session: SessionSummary, title: string): Pro
   retitle(session.id, next);
   try {
     await client.rename(session.id, next);
-    for (const listener of renamedListeners) listener(session.id, next);
+    sessionRenamed.emit(session.id, next);
   } catch (error) {
     retitle(session.id, previous);
     actionError.set(failure("rename", session, error));
@@ -274,10 +269,7 @@ export function deleteSession(session: SessionSummary): Promise<void> {
 }
 
 /** Hears each conversation brought back from the archive. */
-export function onSessionRestored(listener: (id: string) => void): () => void {
-  restoredListeners.add(listener);
-  return () => restoredListeners.delete(listener);
-}
+export const onSessionRestored = sessionRestored.on;
 
 /** Takes back the last archive while its notice shows. */
 export function undoArchive() {
@@ -310,7 +302,7 @@ export async function unarchiveSession(session: SessionSummary): Promise<void> {
       total.update((n) => n + 1);
       archivedTotal.update((n) => Math.max(0, n - 1));
     });
-    for (const listener of restoredListeners) listener(session.id);
+    sessionRestored.emit(session.id);
   } catch (error) {
     animateLayout();
     batch(() => {
@@ -346,7 +338,7 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
     hits.update((list) => list?.filter((h) => h.session.id !== session.id) ?? null);
   });
   try {
-    for (const listener of leavingListeners) await listener(session.id, reason);
+    await sessionLeaving.emitInTurn(session.id, reason);
     await write(client);
     const wasListed = !unlisted.delete(session.id);
     const archiveComplete = !hasMoreArchived();

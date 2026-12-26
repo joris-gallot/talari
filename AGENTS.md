@@ -28,7 +28,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
-                 keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it)
+                 keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it),
+                 emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`),

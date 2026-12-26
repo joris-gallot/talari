@@ -6,6 +6,7 @@ import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gatew
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { objectUrlOf } from "./media";
+import { emitter } from "./emitter";
 
 /** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
 const profileToneCount = 6;
@@ -13,7 +14,7 @@ const profileToneCount = 6;
 const roster = signal<ProfileRow[]>([]);
 const avatars = keyed<string>();
 const askedAvatars = new Set<string>();
-const loadedListeners = new Set<(rows: readonly ProfileRow[]) => void>();
+const profilesLoaded = emitter<[rows: readonly ProfileRow[]]>();
 let revision = 0;
 
 /** The gateway's profiles, in its order (tracked where it is read). */
@@ -38,10 +39,7 @@ export function profileTone(name: string): number {
 }
 
 /** Hears each roster the gateway answers with. */
-export function onProfilesLoaded(listener: (rows: readonly ProfileRow[]) => void): () => void {
-  loadedListeners.add(listener);
-  return () => loadedListeners.delete(listener);
-}
+export const onProfilesLoaded = profilesLoaded.on;
 
 /** Lists the profiles again; a gateway that does not list them keeps the window on its own. */
 export async function loadProfiles() {
@@ -52,7 +50,7 @@ export async function loadProfiles() {
     const rows = profileRows(await client.request("profiles.list", { include_sessions: false }));
     if (mine !== revision) return;
     roster.set(rows);
-    for (const listener of loadedListeners) listener(rows);
+    profilesLoaded.emit(rows);
     for (const row of rows) if (row.has_avatar && !askedAvatars.has(row.name)) void loadAvatar(row.name);
   } catch {
     // Kept as it was: the next connection asks again.

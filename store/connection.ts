@@ -5,6 +5,7 @@ import { type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent } from "../gateway/events";
 import { SessionsApi } from "../gateway/sessions-api";
+import { emitter } from "./emitter";
 
 export interface ConnectionSettings {
   /** The gateway's origin, as `parseAddress` gives it. */
@@ -81,9 +82,9 @@ const current = signal<GatewayClient | null>(null);
 
 let retryTimer: number | undefined;
 let generation = 0;
-const eventListeners = new Set<(event: GatewayEvent) => void>();
-const readyListeners = new Set<() => void>();
-const forgottenListeners = new Set<() => void>();
+const gatewayEvents = emitter<[event: GatewayEvent]>();
+const gatewayReady = emitter<[]>();
+const gatewayForgotten = emitter<[]>();
 
 /** The saved settings, `null` before the first connection (tracked where it is read). */
 export const connectionSettings = () => settings();
@@ -101,22 +102,13 @@ export function gatewayApi(profile: string | null = null): SessionsApi | null {
 }
 
 /** Hears every gateway event, across reconnections. */
-export function onGatewayEvent(listener: (event: GatewayEvent) => void): () => void {
-  eventListeners.add(listener);
-  return () => eventListeners.delete(listener);
-}
+export const onGatewayEvent = gatewayEvents.on;
 
 /** Runs each time a connection becomes ready (the first one and every reconnection). */
-export function onGatewayReady(listener: () => void): () => void {
-  readyListeners.add(listener);
-  return () => readyListeners.delete(listener);
-}
+export const onGatewayReady = gatewayReady.on;
 
 /** Runs once the user disconnected: what a store kept of that gateway goes with it, as the next may be another. */
-export function onGatewayForgotten(listener: () => void): () => void {
-  forgottenListeners.add(listener);
-  return () => forgottenListeners.delete(listener);
-}
+export const onGatewayForgotten = gatewayForgotten.on;
 
 /** Reads the saved settings and connects when there are some. */
 export async function restoreConnection() {
@@ -201,7 +193,7 @@ export async function disconnect() {
   await Storage.removeItem(storageKey).catch(() => {});
   settings.set(null);
   state.set({ kind: "setup" });
-  for (const listener of forgottenListeners) listener();
+  gatewayForgotten.emit();
 }
 
 /** Takes a client already connected to `origin` as the connection: tests give one over a scripted gateway. */
@@ -249,7 +241,7 @@ async function open(next: ConnectionSettings, tries: number) {
 function adopt(client: GatewayClient, next: ConnectionSettings) {
   const mine = generation;
   client.onEvent((event) => {
-    for (const listener of eventListeners) listener(event);
+    gatewayEvents.emit(event);
   });
   client.onClose((cause) => {
     if (mine !== generation) return;
@@ -259,7 +251,7 @@ function adopt(client: GatewayClient, next: ConnectionSettings) {
   });
   current.set(client);
   state.set({ kind: "ready" });
-  for (const listener of readyListeners) listener();
+  gatewayReady.emit();
 }
 
 function scheduleRetry(next: ConnectionSettings, tries: number, cause?: CloseCause) {

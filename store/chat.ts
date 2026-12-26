@@ -18,6 +18,7 @@ import { emitOpenEvent, follow, onBackgroundEvent, unfollow } from "./following"
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
+import { emitter } from "./emitter";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -406,20 +407,17 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
   }
 }
 
-const confirmListeners = new Set<(model: string, provider: string, ask: { token: string; message: string }) => void>();
+const earlyPickToConfirm = emitter<[model: string, provider: string, ask: { token: string; message: string }]>();
 
 /** Runs `listener` when a model picked before the conversation existed turns out to need a confirmation. */
-export function onEarlyPickToConfirm(listener: (model: string, provider: string, ask: { token: string; message: string }) => void) {
-  confirmListeners.add(listener);
-  return () => confirmListeners.delete(listener);
-}
+export const onEarlyPickToConfirm = earlyPickToConfirm.on;
 
 /** The conversation's picks made before it existed, now that it does. */
 async function applyEarlyPicks() {
   const { model, provider, effort } = picked();
   if (model && provider) {
     const outcome = await pick({ model, provider }, "model", { model, provider });
-    if (outcome.kind === "confirm") for (const listener of confirmListeners) listener(model, provider, outcome);
+    if (outcome.kind === "confirm") earlyPickToConfirm.emit(model, provider, outcome);
   }
   if (effort) await pick({ effort }, "reasoning", { effort });
 }
@@ -440,7 +438,7 @@ export async function undoLastTurn(): Promise<boolean> {
   if (message === null) return false;
   const rewound = await rewindLastTurn();
   if (!rewound) return false;
-  if (message) for (const listener of returnedListeners) listener(message);
+  if (message) draftReturned.emit(message);
   return true;
 }
 
@@ -613,7 +611,7 @@ function onEvent(event: GatewayEvent) {
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && event.title !== null) title.set(event.title);
   });
-  if (dropped.length) for (const listener of returnedListeners) listener(dropped.join("\n"));
+  if (dropped.length) draftReturned.emit(dropped.join("\n"));
   if (event.type === "session.info") adoptInfo(event.info);
   if (event.type === "session.usage" && event.usage) usage.set(event.usage);
   if (event.type === "todo.updated" && event.plan) takePlan(event.plan);
@@ -623,13 +621,10 @@ function onEvent(event: GatewayEvent) {
   if (id) emitOpenEvent(id, event, items());
 }
 
-const returnedListeners = new Set<(text: string) => void>();
+const draftReturned = emitter<[text: string]>();
 
 /** Hears the text of messages a stopped turn dropped before reading them, for the composer to take back. */
-export function onDraftReturned(listener: (text: string) => void): () => void {
-  returnedListeners.add(listener);
-  return () => returnedListeners.delete(listener);
-}
+export const onDraftReturned = draftReturned.on;
 
 onGatewayEvent(onEvent);
 
