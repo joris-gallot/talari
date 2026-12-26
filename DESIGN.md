@@ -349,7 +349,8 @@ first time.
   its name and its model, the one picked checked on the selection fill (the default agent the first time). Under it,
   the picked agent's card: its avatar, 56 across, with Choose Image… (the system's image picker; the image is scaled
   down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has one; Name,
-  the title the Hermes app shows (empty, the agent takes its display name back); Description. A field is saved when
+  the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or two
+  sentences Hermes routes work by, in a field three lines high that scrolls past them (Shift-Return breaks a line). A field is saved when
   Return is pressed or the focus leaves it, if it changed; a refusal shows under it. Then Default model, the model a new
   conversation of this agent starts on: the model button of the composer, its popup under it when there is room and
   lined up with its end, without the reasoning section; a costly pick asks first in a dialog, as a conversation's does. Every change shows at once in the sidebar,

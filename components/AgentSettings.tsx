@@ -169,10 +169,10 @@ function AgentCard(props: { name: string }) {
                 description.set(value);
                 descriptionError.set(null);
               }}
-              placeholder="What this agent is for"
+              placeholder="What this agent is for, in a sentence or two"
               error={descriptionError()}
-              maxLength={300}
-              returnKeyType="done"
+              multiline
+              maxLength={500}
               onSubmit={() => void saveDescription()}
               onBlur={() => void saveDescription()}
               testID="agent-description"

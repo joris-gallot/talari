@@ -19,6 +19,8 @@ export function Field(props: {
   onSubmit?: () => void;
   /** The focus left the field (a value saved as it is left). */
   onBlur?: () => void;
+  /** Three lines high, wrapping: Return still submits, Shift-Return breaks a line. */
+  multiline?: boolean;
   maxLength?: number;
   testID?: string;
   ref?: (input: InputRef) => void;
@@ -34,6 +36,8 @@ export function Field(props: {
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
         onBlur={() => props.onBlur?.()}
+        multiline={props.multiline}
+        submitBehavior={props.multiline ? "blurAndSubmit" : undefined}
         maxLength={props.maxLength}
         testID={props.testID}
         placeholder={props.placeholder}
@@ -45,7 +49,7 @@ export function Field(props: {
         keyboardType={props.keyboardType}
         returnKeyType={props.returnKeyType}
         selectTextOnFocus={props.selectOnFocus}
-        class={`h-8 rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 ${
+        class={`${props.multiline ? "h-18 py-1.5 leading-5" : "h-8"} rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 ${
           props.error ? "border-destructive" : "border-input focus:border-ring"
         }`}
       />
