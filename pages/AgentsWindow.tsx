@@ -67,6 +67,7 @@ export function AgentsWindow() {
                       leading={<ProfileAvatar item={itemOf(row().name)} size="md" />}
                       label={profileLabel(row())}
                       detail={row().model ? modelName(row().model!) : null}
+                      provider={row().provider}
                       selected={row().name === shownAgent() && !agentUnfolded(row().name)}
                       expanded={agentUnfolded(row().name)}
                       onPress={() => pressAgent(row().name)}

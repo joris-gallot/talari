@@ -3,10 +3,11 @@ import { type JSX, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
+import { ProviderLogo } from "./ProviderLogo";
 
 /**
  * A row of a Settings-like window's sidebar: a page (its icon in a small square) or an item (`leading`, an avatar,
- * and a muted `detail` under its name), the current one's fill. With `expanded`, it heads a tree's branch: a chevron
+ * and a muted `detail` under its name, after its model provider's logo with `provider`), the current one's fill. With `expanded`, it heads a tree's branch: a chevron
  * at its end turns as its rows (`SettingsNavSubRow`) show under it.
  */
 export function SettingsNavRow(props: {
@@ -14,6 +15,7 @@ export function SettingsNavRow(props: {
   leading?: JSX.Element;
   label: string;
   detail?: string | null;
+  provider?: string | null;
   selected: boolean;
   expanded?: boolean;
   onPress: () => void;
@@ -45,9 +47,12 @@ export function SettingsNavRow(props: {
           {props.label}
         </Text>
         <If when={props.detail}>
-          <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
-            {props.detail}
-          </Text>
+          <View class="flex-row items-center gap-1">
+            <If when={props.provider}>{(provider) => <ProviderLogo provider={provider()} size="xs" />}</If>
+            <Text class="shrink text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {props.detail}
+            </Text>
+          </View>
         </If>
       </View>
       <If when={props.expanded !== undefined}>

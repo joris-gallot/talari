@@ -375,7 +375,7 @@ A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
 surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
-model (muted) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
+model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
 General and Personality. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
