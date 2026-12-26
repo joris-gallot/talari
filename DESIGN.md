@@ -90,8 +90,11 @@ A new conversation (⌘N, the bar's plus) starts on the filter's agent; with no 
 conversation opened last; else on the gateway's default one. Until its first message, the composer's actions show an
 agent button before the model button (its avatar and name), which opens the same menu without "All agents", upward;
 picking one moves the new conversation there and its model to that agent's default. Once the first message is sent,
-the conversation's agent is fixed and the button goes. With one agent, no filter, no avatars and no agent button
-show.
+the conversation's agent is fixed and the button goes; from then on the window's bar names it before the
+conversation's title, as a path: its avatar (20), its name (muted), a chevron, then the title. The title truncates
+first; the agent's name keeps its width up to 160. A new conversation's bar reads "New conversation"
+alone, as the composer's button names its agent. With one agent, no filter, no avatars, no agent button and no agent
+in the bar show.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
@@ -289,6 +292,7 @@ reopened conversation.
 | Plan done, or the turn ends | The card fades out and the conversation takes its place back: `LayoutAnimation`, `base` (after 4 s for a finished plan) |
 | Scrolled up | The jump button fades in and grows from 0.6 above the composer, `base` ease-out. Back at the end, it goes the same way |
 | Written while scrolled up | The jump button's dot fades in, `fast`; it goes with the button |
+| Conversation's agent fixed (first message sent, or a conversation opened) | Its avatar and name show before the title in the bar at once |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
 

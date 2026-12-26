@@ -2,6 +2,7 @@
 import { keymap, signal, Text, View } from "nsh";
 import { Conversation } from "../components/Conversation";
 import { ConversationMenuItems, type RenameDraft, RenameDialog } from "../components/ConversationActions";
+import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
@@ -63,9 +64,16 @@ export function WorkspacePage() {
           bordered
           onLayout={(e) => barHeight.set(e.bounds.size.height)}
         >
-          <Text role="header" class="flex-1 px-2 text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
-            {headerTitle()}
-          </Text>
+          <View
+            role="header"
+            accessibilityLabel={conversationAgent() ? `${headerTitle()}, ${conversationAgent()!.label}` : headerTitle()}
+            class="min-w-0 flex-1 flex-row items-center gap-1.5 px-2"
+          >
+            <If when={conversationAgent()}>{(item) => <ConversationAgent item={item()} />}</If>
+            <Text class="shrink text-sm font-medium text-foreground" style={{ numberOfLines: 1 }}>
+              {headerTitle()}
+            </Text>
+          </View>
           <If when={currentSessionId()}>
             <MenuButton icon="ellipsis" label="Conversation actions">
               <ConversationMenuItems session={() => openSession()!} onRename={startRename} />
