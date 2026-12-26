@@ -1,15 +1,16 @@
+import { appInfo } from "nsh";
 import { expect, test } from "nsh/test";
 import { closeCause, GatewayClient, RpcError } from "./client";
 import type { GatewayEvent } from "./protocol";
 import { gatewayReady as ready, ScriptedGateway } from "./scripted";
 
-test("the handshake waits for gateway.ready, then says hello with Talari's identity", async () => {
+test("the handshake waits for gateway.ready, then says hello with Talari's identity and version", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
   expect(gateway.sent[0]).toMatchObject({
     method: "client.hello",
-    params: { capabilities: { server_requests: true, client: { name: "talari", kind: "desktop" } } },
+    params: { capabilities: { server_requests: true, client: { name: "talari", version: appInfo().version, kind: "desktop" } } },
   });
   await client.close();
 });

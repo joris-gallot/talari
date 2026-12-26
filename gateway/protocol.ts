@@ -298,8 +298,8 @@ export interface AdmissionStatus {
 /** The choices an approval card offers, as the gateway names them. */
 export type ApprovalChoice = "once" | "session" | "always" | "deny";
 
-/** The client's identity, for attribution only: it grants nothing. */
-export const clientIdentity = { name: "talari", version: "0.1.0", kind: "desktop" } as const;
+/** The client's identity, for attribution only: it grants nothing. `version`: the app's, as built. */
+export const clientIdentity = (version: string | null) => ({ name: "talari", version: version ?? "0.0.0", kind: "desktop" }) as const;
 
 /** A gateway's address as the user writes it, checked. */
 export type ParsedAddress = { ok: true; origin: string } | { ok: false; reason: "empty" | "invalid" | "scheme" };

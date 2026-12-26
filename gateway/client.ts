@@ -1,4 +1,5 @@
 // JSON-RPC 2.0 over one WebSocket to a Hermes gateway: requests, events, the handshake and the heartbeat.
+import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, socketUrl } from "./protocol";
 
@@ -144,7 +145,7 @@ export class GatewayClient {
   }
 
   private async hello(ready: ReadyPayload) {
-    const capabilities = { server_requests: true, client: clientIdentity };
+    const capabilities = { server_requests: true, client: clientIdentity(appInfo().version) };
     if (ready.resumed_handshake) await this.request("client.hello", { capabilities, watermarks: {} });
     else await this.request("client.capabilities", { server_requests: true });
   }
