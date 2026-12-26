@@ -43,7 +43,7 @@ const liveId = signal<string | null>(null);
 const title = signal<string | null>(null);
 const running = signal(false);
 const load = signal<ChatLoad>("empty");
-const sendError = signal<string | null>(null);
+const chatFailure = signal<string | null>(null);
 const policy = signal<ChatPolicy>(noPolicy);
 // A pick the gateway keeps for the next turn, or made before the conversation exists: shown over `policy` until it
 // says so itself.
@@ -117,8 +117,8 @@ export const chatLoad = () => load();
 /** Whether the conversation shows messages rather than a spinner, a failure or the empty state (tracked where it is read). */
 export const chatShowsMessages = () => load() !== "loading" && load() !== "failed" && items().length > 0;
 
-/** Why the last send failed, until the next one (tracked where it is read). */
-export const chatSendError = () => sendError();
+/** Why the last action on the conversation failed (a send, a pick, a branch, a rewind), until the next one (tracked where it is read). */
+export const chatError = () => chatFailure();
 
 /** The open conversation's model and effort, picks not yet applied included (tracked where it is read). */
 export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
@@ -152,7 +152,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     picked.set({});
     usage.set(null);
     load.set(next ? "loading" : "empty");
-    sendError.set(null);
+    chatFailure.set(null);
     suggestion.set(noSuggestion);
     resetPlan();
   });
@@ -207,7 +207,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   batch(() => {
     items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000, shown));
     running.set(true);
-    sendError.set(null);
+    chatFailure.set(null);
   });
   try {
     let live = liveId();
@@ -259,7 +259,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
-      sendError.set(messageOf(error, "The message was not sent."));
+      chatFailure.set(messageOf(error, "The message was not sent."));
     });
     return false;
   }
@@ -277,7 +277,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const mine = opening;
   batch(() => {
     items.update((list) => withSteer(list, pendingId, prompt, Date.now() / 1000, shownOf(attachments)));
-    sendError.set(null);
+    chatFailure.set(null);
   });
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
@@ -299,7 +299,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
     if (mine !== opening) return false;
     batch(() => {
       drop();
-      sendError.set(messageOf(error, "The message was not sent."));
+      chatFailure.set(messageOf(error, "The message was not sent."));
     });
     return false;
   }
@@ -349,7 +349,7 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
   } catch {
     if (live !== liveId()) return;
     settleQuestion(promptId, "open");
-    sendError.set("The answer was not sent.");
+    chatFailure.set("The answer was not sent.");
   }
 }
 
@@ -377,7 +377,7 @@ export async function setChatEffort(effort: string): Promise<PickOutcome> {
 async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning", payload: Record<string, unknown>): Promise<PickOutcome> {
   const before = picked();
   picked.update((now) => ({ ...now, ...change }));
-  sendError.set(null);
+  chatFailure.set(null);
   // Not created yet: the first message applies it.
   if (!liveId()) return { kind: "applied" };
   const mine = opening;
@@ -401,7 +401,7 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
     if (mine !== opening) return { kind: "left" };
     picked.set(before);
     const what = operation === "model" ? "model" : "reasoning effort";
-    sendError.set(`The ${what} was not changed${error instanceof Error && error.message ? `: ${error.message}` : "."}`);
+    chatFailure.set(`The ${what} was not changed${error instanceof Error && error.message ? `: ${error.message}` : "."}`);
     return { kind: "failed" };
   }
 }
@@ -466,7 +466,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
   const parent = title();
   batch(() => {
     branching.set(true);
-    sendError.set(null);
+    chatFailure.set(null);
   });
   try {
     const receipt = await mutate("branch", row === null ? {} : { through_message_id: row });
@@ -479,7 +479,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     return true;
   } catch (error) {
     const reason = branchRefusal[refusalOf(error) ?? ""];
-    sendError.set(reason ?? messageOf(error, "The conversation was not branched."));
+    chatFailure.set(reason ?? messageOf(error, "The conversation was not branched."));
     return false;
   } finally {
     branching.set(false);
@@ -502,7 +502,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
   if (!client || !stored || running() || rewinding()) return null;
   batch(() => {
     rewinding.set(true);
-    sendError.set(null);
+    chatFailure.set(null);
   });
   try {
     const before = await client.request("session.resume", { session_id: stored });
@@ -518,7 +518,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
     adoptSnapshot(after);
     return { content: receipt.target_message?.content };
   } catch (error) {
-    sendError.set(messageOf(error, "The last turn was not taken back."));
+    chatFailure.set(messageOf(error, "The last turn was not taken back."));
     return null;
   } finally {
     rewinding.set(false);

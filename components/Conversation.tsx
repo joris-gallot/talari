@@ -8,7 +8,7 @@ import {
   chatItems,
   chatLoad,
   chatShowsMessages,
-  chatSendError,
+  chatError,
   chatSuggestion,
   createdHere,
   currentSessionId,
@@ -187,8 +187,8 @@ export function Conversation(props: { topInset: number }) {
           <If when={chatPlan().length}>
             <Plan />
           </If>
-          <If when={chatSendError() ?? attachmentError()}>
-            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatSendError() ?? attachmentError()}</Text>
+          <If when={chatError() ?? attachmentError()}>
+            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatError() ?? attachmentError()}</Text>
           </If>
           <PromptInput
             ref={(input) => (composer = input)}

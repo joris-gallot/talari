@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { chatLoad, chatSendError, chatTitle, openConversation, sendMessage, turnRunning } from "./chat";
+import { chatLoad, chatError, chatTitle, openConversation, sendMessage, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 
 type Reply = { result?: unknown; error?: unknown };
@@ -79,7 +79,7 @@ test("a send that fails after the user left its conversation shows no error on t
   expect(turnRunning()).toBe(true);
   await release("prompt.submit", { error: { code: 5000, message: "The gateway is busy." } });
   expect(await sending).toBe(false);
-  expect(chatSendError()).toBe(null);
+  expect(chatError()).toBe(null);
   // The turn shown is the open conversation's, still running.
   expect(turnRunning()).toBe(true);
 });
