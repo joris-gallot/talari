@@ -1,6 +1,7 @@
 // The commands on one conversation, shared by its row's context menu and the header's menu, and their dialogs.
 import type { SessionSummary } from "../gateway/protocol";
-import { archiveSession, deleteSession, renameSession, sessionTitle, unarchiveSession } from "../store/sessions";
+import { sessionTitle } from "../gateway/sessions";
+import { archiveSession, deleteSession, renameSession, unarchiveSession } from "../store/sessions";
 import { Button, ConfirmDialog, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
 
 /** A rename being typed: the conversation, and the title so far. */

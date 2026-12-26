@@ -8,7 +8,8 @@ import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { connectionState, reconnectNow } from "../store/connection";
 import { openSettings } from "../store/settings";
-import { findSession, sessionTitle } from "../store/sessions";
+import { sessionTitle } from "../gateway/sessions";
+import { findSession } from "../store/sessions";
 import {
   resizeSidebar,
   searchConversations,

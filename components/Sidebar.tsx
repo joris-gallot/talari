@@ -1,10 +1,18 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
+import {
+  ageLabel,
+  lastActive,
+  type SearchResult,
+  type SessionGroup,
+  sessionGroup,
+  sessionGroupLabel,
+  sessionTitle,
+} from "../gateway/sessions";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
 import {
-  ageLabel,
   allSessions,
   archiveSession,
   archivedCount,
@@ -14,21 +22,15 @@ import {
   archiveToUndo,
   dismissSessionError,
   hasMoreSessions,
-  lastActive,
   loadMoreSessions,
   loadingMoreSessions,
   refreshArchived,
   refreshSessions,
-  type SearchResult,
   searchQuery,
   searchResults,
-  type SessionGroup,
   sessionActionError,
-  sessionGroup,
-  sessionGroupLabel,
   sessionListState,
   sessionSearchState,
-  sessionTitle,
   setSearchQuery,
   toggleArchivedSection,
   unarchiveSession,

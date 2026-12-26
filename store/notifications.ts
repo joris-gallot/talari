@@ -10,7 +10,8 @@ import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
 import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
-import { findSession, sessionTitle } from "./sessions";
+import { sessionTitle } from "../gateway/sessions";
+import { findSession } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
 import { showMainWindow } from "./workspace";
 

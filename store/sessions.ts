@@ -1,7 +1,7 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
-import { previewText } from "../gateway/attachments";
-import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
+import { type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
+import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
 import { RestError, type SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -9,12 +9,6 @@ import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
 export type SearchState = "idle" | "searching" | "done" | "failed";
-
-/** A row of search results: the conversation, and the text that matched when the gateway found it by content. */
-export interface SearchResult {
-  session: SessionSummary;
-  snippet: string | null;
-}
 
 const sessions = signal<SessionSummary[]>([]);
 const listState = signal<ListState>("idle");
@@ -222,7 +216,7 @@ export function setSearchQuery(text: string) {
     const answers = await Promise.allSettled(
       scopes.map(async (profile) => {
         const result = await api(profile)!.search(trimmed);
-        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => fromHit(hit, profile));
+        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => searchResultOf(hit, profile));
       }),
     );
     if (mine !== searchRevision) return;
@@ -377,122 +371,6 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
   }
 }
 
-/** A conversation's title, or a fallback from its first words. */
-export function sessionTitle(session: SessionSummary): string {
-  return session.title?.trim() || previewText(session.preview ?? "").slice(0, 60) || "New conversation";
-}
-
-/** When the conversation was last active, in epoch milliseconds (0 when unknown). */
-export const lastActive = (session: SessionSummary) => (session.last_active || session.started_at || 0) * 1000;
-
-/**
- * The first page just loaded, then the older pages already loaded. An older row missing from the new first page while
- * more recent than its last row was deleted or archived elsewhere, and goes.
- */
-export function mergeFirstPage(page: readonly SessionSummary[], previous: readonly SessionSummary[], pageSize: number): SessionSummary[] {
-  if (page.length < pageSize) return [...page];
-  const ids = new Set(page.map((s) => s.id));
-  const boundary = lastActive(page[page.length - 1]);
-  return [...page, ...previous.filter((s) => !ids.has(s.id) && lastActive(s) <= boundary)];
-}
-
-/** The list with a later page after it; a row that moved up between the two loads stays where it is. */
-export function appendPage(current: readonly SessionSummary[], page: readonly SessionSummary[]): SessionSummary[] {
-  const ids = new Set(current.map((s) => s.id));
-  return [...current, ...page.filter((s) => !ids.has(s.id))];
-}
-
-/**
- * The list with a conversation in its place by last activity, most recent first. Past the last loaded row of a list with
- * more pages it is left to the page that holds it: listing it early would shift the next page's offset.
- */
-export function insertByActivity(list: readonly SessionSummary[], session: SessionSummary, complete: boolean): SessionSummary[] {
-  const rest = list.filter((s) => s.id !== session.id);
-  const at = rest.findIndex((s) => lastActive(s) < lastActive(session));
-  if (at < 0 && !complete) return rest;
-  return insertAt(rest, at < 0 ? rest.length : at, session);
-}
-
-/** Ranked hits first (a listed conversation stands for its hit: its title is the freshest), then listed matches. */
-export function mergeSearchResults(listed: readonly SessionSummary[], text: string, ranked: readonly SearchResult[] | null): SearchResult[] {
-  const needle = text.toLowerCase();
-  const local = listed.filter((s) => sessionTitle(s).toLowerCase().includes(needle) || !!s.preview?.toLowerCase().includes(needle));
-  if (!ranked) return local.map((session) => ({ session, snippet: null }));
-  const byId = new Map(listed.map((s) => [s.id, s]));
-  const out = ranked.map((hit) => ({ session: byId.get(hit.session.id) ?? hit.session, snippet: hit.snippet }));
-  const seen = new Set(out.map((r) => r.session.id));
-  for (const session of local) if (!seen.has(session.id)) out.push({ session, snippet: null });
-  return out;
-}
-
-/** Rankings of several searches as one: the first hit of each, then the second of each, and so on, without repeats. */
-export function interleave(rankings: readonly (readonly SearchResult[])[]): SearchResult[] {
-  const out: SearchResult[] = [];
-  const seen = new Set<string>();
-  const longest = Math.max(0, ...rankings.map((ranking) => ranking.length));
-  for (let rank = 0; rank < longest; rank++) {
-    for (const ranking of rankings) {
-      const hit = ranking[rank];
-      if (hit && !seen.has(hit.session.id)) {
-        seen.add(hit.session.id);
-        out.push(hit);
-      }
-    }
-  }
-  return out;
-}
-
-function fromHit(hit: SessionSearchHit, profile: string | null): SearchResult {
-  const snippet = plainSnippet(hit.snippet ?? "");
-  return {
-    session: {
-      id: hit.session_id,
-      profile,
-      title: hit.title,
-      preview: hit.preview,
-      last_active: hit.last_active ?? hit.session_started,
-      archived: hit.archived,
-    },
-    snippet: snippet && snippet !== hit.preview?.trim() ? snippet : null,
-  };
-}
-
-const minute = 60_000;
-const hour = 60 * minute;
-const day = 24 * hour;
-
-/** A compact age for a row: `now`, `5m`, `3h`, `2d`, `3w`, `4mo`, `1y`. */
-export function ageLabel(at: number, now: number): string {
-  const elapsed = Math.max(0, now - at);
-  if (elapsed < minute) return "now";
-  if (elapsed < hour) return `${Math.floor(elapsed / minute)}m`;
-  if (elapsed < day) return `${Math.floor(elapsed / hour)}h`;
-  if (elapsed < 7 * day) return `${Math.floor(elapsed / day)}d`;
-  if (elapsed < 30 * day) return `${Math.floor(elapsed / (7 * day))}w`;
-  if (elapsed < 365 * day) return `${Math.floor(elapsed / (30 * day))}mo`;
-  return `${Math.floor(elapsed / (365 * day))}y`;
-}
-
-export type SessionGroup = "today" | "yesterday" | "week" | "older";
-
-export const sessionGroupLabel: Record<SessionGroup, string> = {
-  today: "Today",
-  yesterday: "Yesterday",
-  week: "Previous 7 days",
-  older: "Older",
-};
-
-/** Which date group a conversation falls in, from `now`. */
-export function sessionGroup(session: SessionSummary, now: number): SessionGroup {
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const at = lastActive(session);
-  if (at >= startOfToday.getTime()) return "today";
-  if (at >= startOfToday.getTime() - day) return "yesterday";
-  if (at >= startOfToday.getTime() - 7 * day) return "week";
-  return "older";
-}
-
 type Action = LeaveReason | "rename" | "unarchive";
 
 const actionVerb: Record<Action, string> = {
@@ -579,11 +457,6 @@ function listedCount(list: readonly SessionSummary[]) {
 function withUnlisted(listed: SessionSummary[]): SessionSummary[] {
   for (const session of listed) unlisted.delete(session.id);
   return [...unlisted.values(), ...listed];
-}
-
-function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
-  const at = Math.min(index, list.length);
-  return [...list.slice(0, at), item, ...list.slice(at)];
 }
 
 function offerUndo(session: SessionSummary) {

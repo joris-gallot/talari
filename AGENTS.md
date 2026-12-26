@@ -34,6 +34,7 @@ gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over 
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
+                 sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
