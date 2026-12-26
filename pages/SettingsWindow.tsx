@@ -18,6 +18,7 @@ import {
 } from "../store/settings";
 import {
   Button,
+  ConfirmDialog,
   Field,
   type IconName,
   SettingsCell,
@@ -228,6 +229,7 @@ function tokenError(error: unknown): string {
 
 function GatewayPage() {
   const token = signal("");
+  const disconnecting = signal(false);
   const busy = signal(false);
   const error = signal<string | null>(null);
   const saved = signal(false);
@@ -302,14 +304,23 @@ function GatewayPage() {
           <Button
             label="Disconnect"
             variant="danger"
-            onPress={() => {
-              closeSettings();
-              closeAgents();
-              void disconnect();
-            }}
+            onPress={() => disconnecting.set(true)}
           />
         </SettingsRow>
       </SettingsGroup>
+      <ConfirmDialog
+        open={disconnecting()}
+        title="Disconnect from this gateway?"
+        description="Talari forgets its address and its token. To connect again, you will need the session token from the gateway."
+        confirmLabel="Disconnect"
+        onConfirm={() => {
+          closeSettings();
+          closeAgents();
+          void disconnect();
+        }}
+        onClose={() => disconnecting.set(false)}
+        testID="disconnect-dialog"
+      />
     </PageColumn>
   );
 }

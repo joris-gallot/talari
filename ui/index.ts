@@ -2,6 +2,7 @@
 export { AttachmentTile, type AttachmentTileSize } from "./AttachmentTile";
 export { Button, type ButtonSize, type ButtonVariant, IconButton, TooltipLabel } from "./Button";
 export { ChoiceRow } from "./Choice";
+export { ConfirmDialog } from "./ConfirmDialog";
 export { Dialog } from "./Dialog";
 export { Disclosure, DisclosureToggle } from "./Disclosure";
 export { Field, InlineField, TextEditor } from "./Field";

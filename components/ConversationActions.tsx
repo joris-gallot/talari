@@ -1,8 +1,7 @@
-// The commands on one conversation, shared by its row's context menu and the header's menu, and the rename dialog.
-import { AlertDialog } from "nsh/base";
+// The commands on one conversation, shared by its row's context menu and the header's menu, and their dialogs.
 import type { SessionSummary } from "../gateway/protocol";
 import { archiveSession, deleteSession, renameSession, sessionTitle, unarchiveSession } from "../store/sessions";
-import { Button, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
+import { Button, ConfirmDialog, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
 
 /** A rename being typed: the conversation, and the title so far. */
 export interface RenameDraft {
@@ -10,10 +9,16 @@ export interface RenameDraft {
   title: string;
 }
 
-export function ConversationMenuItems(props: { session: () => SessionSummary; onRename: (session: SessionSummary) => void }) {
+/** What the page hosting the dialogs does when a menu asks to rename or delete a conversation. */
+export interface ConversationCommands {
+  onRename: (session: SessionSummary) => void;
+  onDelete: (session: SessionSummary) => void;
+}
+
+export function ConversationMenuItems(props: { session: () => SessionSummary; commands: ConversationCommands }) {
   return (
     <>
-      <MenuItem icon="pencil" label="Rename" onSelect={() => props.onRename(props.session())} />
+      <MenuItem icon="pencil" label="Rename" onSelect={() => props.commands.onRename(props.session())} />
       <If
         when={props.session().archived}
         else={<MenuItem icon="archive" label="Archive" onSelect={() => void archiveSession(props.session())} />}
@@ -21,23 +26,27 @@ export function ConversationMenuItems(props: { session: () => SessionSummary; on
         <MenuItem icon="archive-restore" label="Unarchive" onSelect={() => void unarchiveSession(props.session())} />
       </If>
       <MenuSeparator />
-      <MenuItem icon="trash-2" label="Delete" destructive onSelect={() => void confirmDelete(props.session())} />
+      <MenuItem icon="trash-2" label="Delete" destructive onSelect={() => props.commands.onDelete(props.session())} />
     </>
   );
 }
 
-/** Deletes after the user confirmed in the system's alert. */
-export async function confirmDelete(session: SessionSummary) {
-  const { action } = await AlertDialog.show({
-    title: `Delete “${sessionTitle(session)}”?`,
-    description: "Its messages are deleted from the gateway. This can't be undone.",
-    actions: [
-      { id: "cancel", label: "Cancel", role: "cancel" },
-      { id: "delete", label: "Delete", role: "destructive" },
-    ],
-    closeOnEscape: true,
-  });
-  if (action === "delete") await deleteSession(session);
+/** Asks before deleting `session`, then deletes it on Delete. */
+export function DeleteDialog(props: { session: SessionSummary | null; onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      open={!!props.session}
+      title={props.session ? `Delete “${sessionTitle(props.session)}”?` : ""}
+      description="Its messages are deleted from the gateway. This can't be undone."
+      confirmLabel="Delete"
+      onConfirm={() => {
+        const target = props.session;
+        if (target) void deleteSession(target);
+      }}
+      onClose={props.onClose}
+      testID="delete-dialog"
+    />
+  );
 }
 
 export function RenameDialog(props: {

@@ -37,6 +37,10 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
 - **Layout.** The window's bar is 44 high, across the window; under it, the sidebar, 264 by default (`--sidebar-width`), resizable from 200 to 420, messages and composer in a centered 760 column (`--column-width`).
 - **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
+- **Confirmations.** An action that cannot be undone (deleting a conversation, resetting an agent's tools, dropping an
+  edit, disconnecting) asks first in the app's dialog (`ui/ConfirmDialog`), never the system's alert: a title that asks
+  the question with what it acts on, a line on what is lost, then Cancel and the action named again, in `danger`.
+  Escape, Cancel or a press outside keep everything as it was.
 
 ## Motion tokens
 
@@ -100,7 +104,7 @@ in the bar show.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
-dialog; Delete asks first in the system's alert, Archive does not: archived conversations stay one click away in the
+dialog; Delete asks first in the app's confirmation dialog, Archive does not: archived conversations stay one click away in the
 Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive. For 8
 seconds after an archive, a notice at the foot of the sidebar names the conversation and offers Undo, which brings it
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
@@ -236,7 +240,7 @@ reopened conversation.
 | Context menu or header menu opens | Grows from 0.97 and fades in, sliding 4pt from its anchor, `fast` ease-out; leaves fading, `instant`, on a choice, Escape or a click outside (a right click on another row moves the context menu there) |
 | Menu item hover | Wash `instant` (destructive item: a `destructive/10` wash) |
 | Rename dialog | Scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
-| Delete asked | The system's alert, with the platform's motion |
+| Delete asked | The confirmation dialog, with the rename dialog's motion |
 | Conversation archived or deleted | Its row leaves and the rows below close the gap: `LayoutAnimation`, `base`; an archived one joins the Archived section (its count changes in place) |
 | Undo notice | Comes in above the sidebar's foot, fading `base` (`LayoutAnimation`, opacity); leaves fading the same way after 8 s, on Undo, or replaced by the next archive's notice |
 | Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
@@ -354,7 +358,8 @@ first time.
   there, or this build cannot notify.
 - **Gateway.** The address and the connection's state (with Retry while offline); a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
-  Disconnect, which forgets the gateway and its token, closes the window and goes back to the connect page.
+  Disconnect, which asks first in the confirmation dialog (the token is lost with it), then forgets the gateway and
+  its token, closes the window and goes back to the connect page.
 
 A refused token says so in the workspace's header with Update Token, which opens this page.
 
@@ -367,6 +372,7 @@ A refused token says so in the workspace's header with Update Token, which opens
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
+| Disconnect asked | The confirmation dialog: scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Reduced motion | All of the above instant |
 
 ### Agent Settings
@@ -414,7 +420,7 @@ is connected; disconnecting closes it.
   (or ⌘S in the window) reads the gateway's text again first: when it changed meanwhile, a dialog says so and offers
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
   `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
-  window closing; Revert drops it.
+  window closing; Revert drops it, once confirmed in the confirmation dialog.
 - **Skills.** The same column as General. A search field (filtering by name as it is typed) and, at its end, how many
   are on ("31 of 43 on"); then a card of the skills installed for the agent, by name, each with a switch.
   `hermes-agent` stays on (Hermes keeps it): its switch is disabled, its line says so. A search with no match says so
@@ -453,10 +459,11 @@ is connected; disconnecting closes it.
 | Personality loading | A spinner in the editor's place; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
-| Personality changed meanwhile | The dialog opens (the platform's); Keep Theirs puts their text in the editor at once |
+| Personality changed meanwhile | The app's dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`); Keep Theirs puts their text in the editor at once |
+| Personality reverted | The confirmation dialog opens, as above; on Revert, the editor takes the gateway's text at once |
 | Tools or skills loading | A spinner in the cards' place; the cards show at once |
 | Skills, tools or MCP servers searched | The rows narrow down as the text changes, at once |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
-| Reset to Defaults | The dialog opens (the platform's); on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
+| Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
 | Reduced motion | All of the above instant |
 

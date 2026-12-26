@@ -18,6 +18,7 @@ import {
 } from "../store/profiles";
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   Field,
   ModelMenu,
@@ -263,6 +264,7 @@ export function AgentPersonality(props: { name: string }) {
     return !!now && soulEdited(now);
   };
   const saved = savedFlash();
+  const reverting = signal(false);
   const save = async (replace = false) => {
     const name = props.name;
     if ((await saveSoul(name, replace)) && name === props.name) saved.flash();
@@ -272,6 +274,7 @@ export function AgentPersonality(props: { name: string }) {
     const name = props.name;
     untracked(() => {
       saved.clear();
+      reverting.set(false);
       void loadSoul(name);
     });
   });
@@ -321,11 +324,20 @@ export function AgentPersonality(props: { name: string }) {
                 {line().text}
               </SettingsNote>
             </View>
-            <Button label="Revert" variant="ghost" size="sm" disabled={!edited() || edit()?.saving} onPress={() => revertSoul(props.name)} />
+            <Button label="Revert" variant="ghost" size="sm" disabled={!edited() || edit()?.saving} onPress={() => reverting.set(true)} />
             <Button label="Save" variant="primary" size="sm" disabled={!edited()} loading={edit()?.saving} onPress={() => void save()} />
           </View>
         </If>
       </View>
+      <ConfirmDialog
+        open={reverting()}
+        title={`Revert ${agentName()}'s personality?`}
+        description="Your changes since it was last saved are thrown away. This can't be undone."
+        confirmLabel="Revert"
+        onConfirm={() => revertSoul(props.name)}
+        onClose={() => reverting.set(false)}
+        testID="agent-soul-revert"
+      />
       <Dialog
         open={edit()?.theirs != null}
         title="Personality changed elsewhere"
@@ -387,10 +399,6 @@ export function AgentTools(props: { name: string }) {
     const row = profileRow(props.name);
     return row ? profileLabel(row) : props.name;
   };
-  const reset = () => {
-    resetting.set(false);
-    resetToolsets(props.name);
-  };
   return (
     <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="tools" />}>
       <View class="gap-3">
@@ -443,18 +451,14 @@ export function AgentTools(props: { name: string }) {
           </If>
         </SettingsGroup>
       </View>
-      <Dialog
+      <ConfirmDialog
         open={resetting()}
         title={`Reset ${agentName()}'s tools?`}
         description={`${agentName()} goes back to Hermes' default tools, and the ones picked for it are forgotten. New conversations use the defaults; the open ones keep theirs.`}
+        confirmLabel="Reset"
+        onConfirm={() => resetToolsets(props.name)}
         onClose={() => resetting.set(false)}
         testID="toolsets-reset-confirm"
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" onPress={() => resetting.set(false)} />
-            <Button label="Reset" variant="danger" onPress={reset} />
-          </>
-        }
       />
     </If>
   );

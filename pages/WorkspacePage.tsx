@@ -1,7 +1,7 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
 import { keymap, signal, Text, View } from "nsh";
 import { Conversation } from "../components/Conversation";
-import { ConversationMenuItems, type RenameDraft, RenameDialog } from "../components/ConversationActions";
+import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
@@ -30,7 +30,11 @@ export function WorkspacePage() {
   // The bar floats across the window: the sidebar starts under it, the conversation keeps its height clear above the
   // first message.
   const barHeight = signal(0);
-  const startRename = (session: SessionSummary) => rename.set({ session, title: sessionTitle(session) });
+  const deleting = signal<SessionSummary | null>(null);
+  const commands: ConversationCommands = {
+    onRename: (session) => rename.set({ session, title: sessionTitle(session) }),
+    onDelete: (session) => deleting.set(session),
+  };
 
   return (
     <View class="flex-1 bg-background">
@@ -42,7 +46,7 @@ export function WorkspacePage() {
         minWidth={sidebarWidths.min}
         maxWidth={sidebarWidths.max}
         onResize={resizeSidebar}
-        sidebar={<Sidebar onRename={startRename} />}
+        sidebar={<Sidebar commands={commands} />}
       >
         <Conversation topInset={barHeight()} />
       </SidebarSplit>
@@ -73,7 +77,7 @@ export function WorkspacePage() {
           </View>
           <If when={currentSessionId()}>
             <MenuButton icon="ellipsis" label="Conversation actions">
-              <ConversationMenuItems session={() => openSession()!} onRename={startRename} />
+              <ConversationMenuItems session={() => openSession()!} commands={commands} />
             </MenuButton>
           </If>
           <ConnectionStatus />
@@ -84,6 +88,7 @@ export function WorkspacePage() {
         onChange={(title) => rename.update((draft) => (draft ? { ...draft, title } : draft))}
         onClose={() => rename.set(null)}
       />
+      <DeleteDialog session={deleting()} onClose={() => deleting.set(null)} />
     </View>
   );
 }

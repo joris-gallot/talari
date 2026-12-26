@@ -48,7 +48,7 @@ import {
   SearchField,
   Spinner,
 } from "../ui";
-import { ConversationMenuItems } from "./ConversationActions";
+import { type ConversationCommands, ConversationMenuItems } from "./ConversationActions";
 import { ProfileFilter, RowAvatar } from "./ProfilePickers";
 
 type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
@@ -100,7 +100,7 @@ function resultRows(results: readonly SearchResult[]): Row[] {
   }));
 }
 
-export function Sidebar(props: { onRename: (session: SessionSummary) => void }) {
+export function Sidebar(props: { commands: ConversationCommands }) {
   // Groups are relative to the day: read the clock again every minute.
   const now = signal(Date.now());
   const tick = setInterval(() => now.set(Date.now()), 60_000);
@@ -206,7 +206,7 @@ export function Sidebar(props: { onRename: (session: SessionSummary) => void }) 
                         markArchived={() => data().markArchived}
                         now={now}
                         selectionEntry={selectionEntry}
-                        onRename={props.onRename}
+                        commands={props.commands}
                       />
                     </If>
                   );
@@ -243,7 +243,7 @@ function SessionRow(props: {
   markArchived: () => boolean;
   now: () => number;
   selectionEntry: () => (SelectionEntry & { to: string }) | null;
-  onRename: (session: SessionSummary) => void;
+  commands: ConversationCommands;
 }) {
   return (
     <ContextMenu
@@ -267,7 +267,7 @@ function SessionRow(props: {
         />
       }
     >
-      <ConversationMenuItems session={props.session} onRename={props.onRename} />
+      <ConversationMenuItems session={props.session} commands={props.commands} />
     </ContextMenu>
   );
 }

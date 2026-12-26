@@ -81,7 +81,7 @@ test("a gateway whose token is gone from the keychain is asked for again", async
   await app.waitFor("Connect to Hermes");
 });
 
-test("disconnecting forgets the token in the keychain and the address", async () => {
+test("disconnecting asks first, then forgets the token in the keychain and the address", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
@@ -93,6 +93,11 @@ test("disconnecting forgets the token in the keychain and the address", async ()
   await app.press("label:Gateway");
   await app.waitFor(`text:${origin}`);
   await app.press("role:button[Disconnect]");
+  await app.waitFor("Disconnect from this gateway?");
+  await app.press("role:button[Cancel]");
+  expect(store.saved).not.toEqual({});
+  await app.press("role:button[Disconnect]");
+  await app.press("id:disconnect-dialog >> role:button[Disconnect]");
   await app.waitFor("Connect to Hermes");
   expect(store.saved).toEqual({});
   expect(app.storage()["talari.connection"]).toBe(undefined);
