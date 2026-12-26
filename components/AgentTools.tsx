@@ -1,0 +1,239 @@
+// Agent Settings' Skills, Tools and MCP Servers sections (DESIGN.md, Agent Settings): what an agent can use, each a switch.
+import { computed, type JSX, signal, untracked, View } from "nsh";
+import { profileLabel } from "../gateway/profiles";
+import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
+import { agentTools, loadTools, resetToolsets, switchMcpServer, switchSkill, switchToolset } from "../store/tools";
+import { profileRow } from "../store/profiles";
+import {
+  Button,
+  ConfirmDialog,
+  type IconName,
+  SearchField,
+  SettingsCell,
+  SettingsDivider,
+  SettingsGroup,
+  SettingsNote,
+  SettingsRow,
+  Switch,
+  SwitchesSkeleton,
+} from "../ui";
+
+const count = new Intl.NumberFormat("en-US");
+const newConversationsNote = "New conversations with this agent use these; the open ones keep theirs.";
+
+// Hermes' toolsets (`hermes tools`), by id; one Talari does not know takes the wrench.
+const toolsetIcons: Record<string, IconName> = {
+  web: "globe",
+  browser: "app-window",
+  terminal: "square-terminal",
+  file: "folder",
+  code_execution: "code",
+  vision: "eye",
+  image_gen: "image",
+  tts: "volume-2",
+  stt: "mic",
+  skills: "book-open",
+  todo: "list-checks",
+  memory: "brain",
+  session_search: "history",
+  connections: "plug",
+  clarify: "message-circle-question-mark",
+  delegation: "users",
+  cronjob: "clock",
+  computer_use: "mouse-pointer",
+  mobile_device: "smartphone",
+};
+
+/** The agent's Skills section: its installed skills, found by name and each switched on or off at once. */
+export function AgentSkills(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  const skillsToolOff = () => tools()?.toolsets.find((toolset) => toolset.name === "skills")?.enabled === false;
+  const note = () => {
+    const error = tools()?.error;
+    if (error?.at === "skills") return { text: error.message, tone: "destructive" as const };
+    if (skillsToolOff()) return { text: "This agent's Skills tool is off: it cannot use these until it is on, in Tools.", tone: "muted" as const };
+    return { text: newConversationsNote, tone: "muted" as const };
+  };
+  return (
+    <SwitchSection
+      agent={props.name}
+      what="skills"
+      one="skill"
+      items={tools()?.skills ?? []}
+      match={matchingSkills}
+      row={(skill) => {
+        const kept = essentialSkills.has(skill.name);
+        return { label: skill.name, detail: kept ? "Hermes always keeps it on." : undefined, checked: skill.enabled || kept, disabled: kept };
+      }}
+      onSwitch={(skill, on) => switchSkill(props.name, skill.name, on)}
+      empty="No skills are installed for this agent."
+      footnote={<SettingsNote tone={note().tone}>{note().text}</SettingsNote>}
+      testID="agent-skills"
+      rowID="skill"
+    />
+  );
+}
+
+/** The agent's Tools section: its toolsets, found by name or tool and each switched on or off at once. */
+export function AgentTools(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  const resetting = signal(false);
+  const onCount = () => (tools()?.toolsets ?? []).filter((t) => t.enabled).length;
+  const agentName = () => {
+    const row = profileRow(props.name);
+    return row ? profileLabel(row) : props.name;
+  };
+  return (
+    <SwitchSection
+      agent={props.name}
+      what="tools"
+      one="tool"
+      items={tools()?.toolsets ?? []}
+      match={matchingToolsets}
+      row={(toolset) => ({
+        icon: toolsetIcons[toolset.name] ?? "wrench",
+        label: toolsetLabel(toolset),
+        detail: toolset.description || undefined,
+        checked: toolset.enabled,
+        // The last one on stays: none would bring Hermes' defaults back.
+        disabled: toolset.enabled && onCount() === 1,
+      })}
+      onSwitch={(toolset, on) => switchToolset(props.name, toolset.name, on)}
+      empty="This agent has no tools."
+      footnote={
+        <View class="flex-row items-center gap-3">
+          <View class="min-w-0 flex-1">
+            <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
+              {tools()?.error?.at === "toolsets" ? tools()!.error!.message : newConversationsNote}
+            </SettingsNote>
+          </View>
+          <If when={tools()?.pinned}>
+            <View class="-my-1 -mr-2">
+              <Button label="Reset to Defaults" variant="ghost" size="sm" onPress={() => resetting.set(true)} />
+            </View>
+          </If>
+        </View>
+      }
+      testID="agent-toolsets"
+      rowID="toolset"
+    >
+      <ConfirmDialog
+        open={resetting()}
+        title={`Reset ${agentName()}'s tools?`}
+        description={`${agentName()} goes back to Hermes' default tools, and the ones picked for it are forgotten. New conversations use the defaults; the open ones keep theirs.`}
+        confirmLabel="Reset"
+        onConfirm={() => resetToolsets(props.name)}
+        onClose={() => resetting.set(false)}
+        testID="toolsets-reset-confirm"
+      />
+    </SwitchSection>
+  );
+}
+
+/** The agent's MCP Servers section: the servers in its config, found by name and each switched on or off at once. */
+export function AgentMcp(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  return (
+    <SwitchSection
+      agent={props.name}
+      what="MCP servers"
+      one="MCP server"
+      items={tools()?.mcp ?? []}
+      match={matchingMcpServers}
+      row={(server) => ({ icon: "server", label: server.name, detail: mcpReach(server), checked: server.enabled })}
+      onSwitch={(server, on) => switchMcpServer(props.name, server.name, on)}
+      empty="This agent has no MCP servers."
+      footnote={
+        <SettingsNote tone={tools()?.error?.at === "mcp" ? "destructive" : "muted"}>
+          {tools()?.error?.at === "mcp" ? tools()!.error!.message : newConversationsNote}
+        </SettingsNote>
+      }
+      testID="agent-mcp"
+      rowID="mcp"
+    />
+  );
+}
+
+/**
+ * A section of an agent's switches, read as it shows the agent: a search and how many are on, then a card of
+ * switches with its note; a skeleton while they load, Retry when they could not be read.
+ */
+function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
+  agent: string;
+  /** What the section lists, as its search and its states say it ("MCP servers"), and one of them ("MCP server"). */
+  what: string;
+  one: string;
+  items: readonly T[];
+  match: (items: readonly T[], query: string) => T[];
+  row: (item: T) => { label: string; detail?: string; icon?: IconName; checked: boolean; disabled?: boolean };
+  onSwitch: (item: T, on: boolean) => void;
+  /** What the card says when the agent has none. */
+  empty: string;
+  footnote: JSX.Element;
+  testID: string;
+  /** Each switch's test id is this, a dash, then the item's name. */
+  rowID: string;
+  children?: JSX.Element;
+}) {
+  const query = signal("");
+  const state = () => agentTools(props.agent)?.state;
+  void loadTools(untracked(() => props.agent));
+  const shown = computed(() => props.match(props.items, query()));
+  const on = () => props.items.filter((item) => item.enabled).length;
+  return (
+    <If
+      when={state() === "ready"}
+      else={
+        <If when={state() === "failed"} else={<SwitchesSkeleton label={`Loading this agent's ${props.what}`} />}>
+          <View class="items-center gap-3 py-16">
+            <SettingsNote>{`Could not read this agent's ${props.what} from the gateway.`}</SettingsNote>
+            <Button label="Retry" size="sm" onPress={() => void loadTools(props.agent, true)} />
+          </View>
+        </If>
+      }
+    >
+      <View class="gap-3">
+        <If when={props.items.length > 0}>
+          <View class="flex-row items-center gap-3">
+            <View class="min-w-0 flex-1">
+              <SearchField value={query()} onChange={(value) => query.set(value)} label={`Search ${props.what}`} placeholder={`Search ${props.what}`} />
+            </View>
+            <SettingsNote>{`${count.format(on())} of ${count.format(props.items.length)} on`}</SettingsNote>
+          </View>
+        </If>
+        <SettingsGroup footnote={props.footnote} testID={props.testID}>
+          <If
+            when={shown().length}
+            else={
+              <SettingsRow>
+                <SettingsNote>{props.items.length ? `No ${props.one} matches “${query().trim()}”.` : props.empty}</SettingsNote>
+              </SettingsRow>
+            }
+          >
+            <Each of={shown()} key={(item) => item.name}>
+              {(item, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <SettingsDivider />
+                  </If>
+                  <SettingsCell>
+                    <Switch
+                      icon={props.row(item()).icon}
+                      label={props.row(item()).label}
+                      detail={props.row(item()).detail}
+                      checked={props.row(item()).checked}
+                      disabled={props.row(item()).disabled}
+                      onChange={(value) => props.onSwitch(item(), value)}
+                      testID={`${props.rowID}-${item().name}`}
+                    />
+                  </SettingsCell>
+                </>
+              )}
+            </Each>
+          </If>
+        </SettingsGroup>
+      </View>
+      {props.children}
+    </If>
+  );
+}

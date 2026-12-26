@@ -1,7 +1,9 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
 import { effect, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentGeneral, AgentMcp, AgentPersonality, AgentSkills, AgentTools } from "../components/AgentSettings";
+import { AgentGeneral } from "../components/AgentGeneral";
+import { AgentPersonality } from "../components/AgentPersonality";
+import { AgentMcp, AgentSkills, AgentTools } from "../components/AgentTools";
 import { NewAgentDialog } from "../components/NewAgentDialog";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
