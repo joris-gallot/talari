@@ -32,7 +32,8 @@ gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over 
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
-                 tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them)
+                 tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
+                 scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store

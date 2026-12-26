@@ -1,55 +1,7 @@
 import { expect, test } from "nsh/test";
-import { closeCause, GatewayClient, RpcError, type Transport } from "./client";
+import { closeCause, GatewayClient, RpcError } from "./client";
 import type { GatewayEvent } from "./protocol";
-
-/** A gateway on the other end of the socket, answering requests with `answer`. */
-class ScriptedGateway implements Transport {
-  sent: Record<string, unknown>[] = [];
-  closeCode: number | null = null;
-  private inbox: (string | null)[] = [];
-  private waiting: ((frame: string | null) => void) | null = null;
-
-  constructor(private answer: (method: string, params: unknown) => { result?: unknown; error?: unknown }) {}
-
-  push(message: unknown) {
-    this.deliver(JSON.stringify(message));
-  }
-
-  end(code: number) {
-    this.closeCode = code;
-    this.deliver(null);
-  }
-
-  async write(data: string) {
-    const message = JSON.parse(data) as { id: string; method: string; params: unknown };
-    this.sent.push(message);
-    const reply = this.answer(message.method, message.params);
-    queueMicrotask(() => this.push({ jsonrpc: "2.0", id: message.id, ...reply }));
-  }
-
-  read(): Promise<string | null> {
-    const next = this.inbox.shift();
-    if (next !== undefined) return Promise.resolve(next);
-    return new Promise((resolve) => (this.waiting = resolve));
-  }
-
-  async close() {
-    this.end(1000);
-  }
-
-  private deliver(frame: string | null) {
-    const waiting = this.waiting;
-    this.waiting = null;
-    if (waiting) waiting(frame);
-    else this.inbox.push(frame);
-  }
-}
-
-const ready = (resumed: boolean) => ({
-  jsonrpc: "2.0",
-  method: "event",
-  params: { type: "gateway.ready", payload: { heartbeat: false, resumed_handshake: resumed } },
-});
+import { gatewayReady as ready, ScriptedGateway } from "./scripted";
 
 test("the handshake waits for gateway.ready, then says hello with Talari's identity", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));

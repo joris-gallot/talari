@@ -1,7 +1,7 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
-import { chatPolicy, chatProfile, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
+import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 
 export type CatalogState = "idle" | "loading" | "ready" | "failed";
@@ -11,6 +11,8 @@ export interface PendingSwitch {
   choice: ModelChoice;
   message: string;
   token: string;
+  /** The conversation it was asked for: confirmed only there. */
+  sessionId: string | null;
 }
 
 interface Catalog {
@@ -55,8 +57,11 @@ export const modelList = () => catalog().choices;
 /** Whether the model list loaded (tracked where it is read). */
 export const modelListState = () => catalog().state;
 
-/** The switch waiting for the user's confirmation (tracked where it is read). */
-export const modelSwitchToConfirm = () => pendingSwitch();
+/** The switch waiting for the user's confirmation, while its conversation is open (tracked where it is read). */
+export const modelSwitchToConfirm = () => {
+  const ask = pendingSwitch();
+  return ask && ask.sessionId === currentSessionId() ? ask : null;
+};
 
 /** The open conversation's model: its own, else its profile's default (tracked where it is read). */
 export function currentModel(): { model: string | null; choice: ModelChoice | null } {
@@ -105,17 +110,17 @@ export async function chooseModel(id: string) {
   const choice = modelList().find((c) => c.id === id);
   if (!choice) return;
   const outcome = await setChatModel(choice.model, choice.provider);
-  if (outcome.kind === "confirm") pendingSwitch.set({ choice, message: outcome.message, token: outcome.token });
+  if (outcome.kind === "confirm") pendingSwitch.set({ choice, message: outcome.message, token: outcome.token, sessionId: currentSessionId() });
 }
 
 /** Applies the switch the gateway asked to confirm. */
 export async function confirmModelSwitch() {
-  const ask = pendingSwitch();
-  if (!ask) return;
+  const ask = modelSwitchToConfirm();
   pendingSwitch.set(null);
+  if (!ask) return;
   const outcome = await setChatModel(ask.choice.model, ask.choice.provider, ask.token);
   // Asked again (the target or the conversation moved meanwhile): show the new reason.
-  if (outcome.kind === "confirm") pendingSwitch.set({ choice: ask.choice, message: outcome.message, token: outcome.token });
+  if (outcome.kind === "confirm") pendingSwitch.set({ ...ask, message: outcome.message, token: outcome.token });
 }
 
 export function cancelModelSwitch() {
@@ -139,7 +144,7 @@ onGatewayForgotten(() => {
 // The first message went out on the previous model; confirming switches from the next turn.
 onEarlyPickToConfirm((model, provider, ask) => {
   const choice = findChoice(modelList(), model, provider);
-  if (choice) pendingSwitch.set({ choice, message: ask.message, token: ask.token });
+  if (choice) pendingSwitch.set({ choice, message: ask.message, token: ask.token, sessionId: currentSessionId() });
 });
 onGatewayEvent((event) => {
   if (event.type !== "model_catalog.changed") return;

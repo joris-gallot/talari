@@ -155,6 +155,14 @@ export async function disconnect() {
   for (const listener of forgottenListeners) listener();
 }
 
+/** Takes a client already connected to `origin` as the connection: tests give one over a scripted gateway. */
+export function adoptGateway(client: GatewayClient, origin: string) {
+  generation++;
+  clearTimeout(retryTimer);
+  settings.set({ origin, token: "" });
+  adopt(client, { origin, token: "" });
+}
+
 /** Retries now, while offline. */
 export function reconnectNow() {
   const saved = settings();

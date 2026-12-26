@@ -24,11 +24,12 @@ export interface ChatPolicy {
   effort: string | null;
 }
 
-/** How a model or effort pick ended: applied (or kept for the next turn), to be confirmed, or refused. */
+/** How a model or effort pick ended: applied (or kept for the next turn), to be confirmed, refused, or left behind as another conversation opened. */
 export type PickOutcome =
   | { kind: "applied" }
   | { kind: "confirm"; token: string; message: string }
-  | { kind: "failed" };
+  | { kind: "failed" }
+  | { kind: "left" };
 
 const noPolicy: ChatPolicy = { model: null, provider: null, effort: null };
 
@@ -174,25 +175,36 @@ function takePlan(next: TaskPlan) {
   if (step.linger) planTimer = setTimeout(() => showPlan([]), finishedPlanMs);
 }
 
-/** Starts an empty conversation; the gateway creates it with the first message. */
-export function newConversation() {
-  opening++;
+/**
+ * Leaves the open conversation for the next (`next`: a stored one about to load, `null`: a new one), and returns the
+ * next one's epoch: what an await started for the one left finds the epoch moved, and leaves this one alone.
+ */
+function switchConversation(next: { id: string; profile: string | null } | null): number {
+  const mine = ++opening;
   closedByArchive = created = null;
+  generation = 0;
   batch(() => {
-    chosenProfile.set(null);
+    chosenProfile.set(next?.profile ?? null);
+    if (next) lastProfile.set(next.profile);
+    storedId.set(next?.id ?? null);
+    liveId.set(null);
+    items.set([]);
+    title.set(null);
+    running.set(false);
     policy.set(noPolicy);
     picked.set({});
     usage.set(null);
-    items.set([]);
-    storedId.set(null);
-    liveId.set(null);
-    title.set(null);
-    running.set(false);
-    load.set("empty");
+    load.set(next ? "loading" : "empty");
     sendError.set(null);
     suggestion.set(noSuggestion);
     resetPlan();
   });
+  return mine;
+}
+
+/** Starts an empty conversation; the gateway creates it with the first message. */
+export function newConversation() {
+  switchConversation(null);
 }
 
 /** Opens a stored conversation, on its profile when known; opening another one first drops this load. */
@@ -200,23 +212,8 @@ export async function openConversation(sessionId: string, profile?: string | nul
   const on = profile !== undefined ? profile : (findSession(sessionId)?.profile ?? profileOf.get(sessionId) ?? null);
   const client = gateway()?.forProfile(on);
   if (!client) return;
-  const mine = ++opening;
-  closedByArchive = created = null;
   profileOf.set(sessionId, on);
-  batch(() => {
-    chosenProfile.set(on);
-    lastProfile.set(on);
-    storedId.set(sessionId);
-    liveId.set(null);
-    items.set([]);
-    policy.set(noPolicy);
-    picked.set({});
-    usage.set(null);
-    load.set("loading");
-    sendError.set(null);
-    suggestion.set(noSuggestion);
-    resetPlan();
-  });
+  const mine = switchConversation({ id: sessionId, profile: on });
   try {
     const snapshot = await client.request<SessionSnapshot>("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
@@ -237,14 +234,17 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   const prompt = text.trim();
   const client = requests();
   if ((!prompt && !attachments.length) || !client) return false;
+  let mine = opening;
   const live = liveId();
   if (running() && live) {
     const steered = await steer(client, live, prompt, attachments);
     if (steered !== "ended") return steered;
     // The turn ended as it was sent: once its end has arrived here, the message starts the next one.
-    if (!(await settled())) return false;
+    if (!(await settled()) || mine !== opening) return false;
   }
   if (running()) return false;
+  let id = storedId();
+  const on = chatProfile();
   const pendingId = sentPromptId(pendingIds++);
   const shown = shownOf(attachments);
   batch(() => {
@@ -255,16 +255,15 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   try {
     let live = liveId();
     if (!live) {
-      const mine = ++opening;
+      mine = ++opening;
       // Its profile is fixed from here: the one it is created on.
-      const on = chatProfile();
       chosenProfile.set(on);
       const snapshot = await client.request<SessionSnapshot>("session.create", { request_id: crypto.randomUUID(), source: "gui" });
       if (mine !== opening) return false;
       live = snapshot.session_id;
       batch(() => {
         liveId.set(snapshot.session_id);
-        unlisted = created = snapshot.stored_session_id ?? snapshot.session_id;
+        unlisted = created = id = snapshot.stored_session_id ?? snapshot.session_id;
         profileOf.set(created, on);
         lastProfile.set(on);
         storedId.set(created);
@@ -288,15 +287,18 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       if (images.length && error instanceof RpcError && error.code === 4000 && error.message.includes("attachments")) return submit([]);
       throw error;
     });
-    generation = Math.max(generation, admission.execution_generation ?? 0);
     // Listed once its first message is in: the gateway does not list one whose first send failed.
-    if (unlisted && unlisted === storedId()) {
-      addSession({ id: unlisted, profile: chosenProfile(), title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
+    if (unlisted && unlisted === id) {
+      addSession({ id: unlisted, profile: on, title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
       unlisted = null;
     }
+    // The user went to another conversation meanwhile: this one's turn is followed in the background.
+    if (mine !== opening) return true;
+    generation = Math.max(generation, admission.execution_generation ?? 0);
     items.update((list) => settlePrompt(list, pendingId));
     return true;
   } catch (error) {
+    if (mine !== opening) return false;
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
@@ -315,6 +317,7 @@ const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "un
  */
 async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[]): Promise<boolean | "ended"> {
   const pendingId = sentPromptId(pendingIds++);
+  const mine = opening;
   batch(() => {
     items.update((list) => withSteer(list, pendingId, prompt, Date.now() / 1000, shownOf(attachments)));
     sendError.set(null);
@@ -336,6 +339,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       drop();
       return "ended";
     }
+    if (mine !== opening) return false;
     batch(() => {
       drop();
       sendError.set(error instanceof Error ? error.message : "The message was not sent.");
@@ -458,8 +462,11 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
   sendError.set(null);
   // Not created yet: the first message applies it.
   if (!liveId()) return { kind: "applied" };
+  const mine = opening;
   try {
     const result = await mutate(operation, payload);
+    // Another conversation opened meanwhile: its picks are its own, and a confirmation would land on it.
+    if (mine !== opening) return { kind: "left" };
     if (result?.status === "confirmation_required") {
       picked.set(before);
       const ask = result as unknown as ModelConfirmation;
@@ -474,6 +481,7 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
     }
     return { kind: "applied" };
   } catch (error) {
+    if (mine !== opening) return { kind: "left" };
     picked.set(before);
     const what = operation === "model" ? "model" : "reasoning effort";
     sendError.set(`The ${what} was not changed${error instanceof Error && error.message ? `: ${error.message}` : "."}`);
