@@ -2,7 +2,7 @@
 import { appInfo, signal, Storage } from "nsh";
 import { Secrets } from "talari-native";
 import { type CloseCause, GatewayClient } from "../gateway/client";
-import { codeOf } from "../gateway/errors";
+import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent } from "../gateway/events";
 import { SessionsApi } from "../gateway/sessions-api";
 
@@ -145,7 +145,7 @@ export async function connectWith(next: ConnectionSettings): Promise<void> {
     generation++;
     void client.close();
     state.set({ kind: "setup" });
-    throw new TokenNotSaved(String(error instanceof Error ? error.message : error));
+    throw new TokenNotSaved(messageOf(error, String(error)));
   }
   await save(next.origin);
   settings.set(next);
@@ -169,7 +169,7 @@ export async function replaceToken(token: string): Promise<void> {
     await Secrets.set(secretService(), next.origin, next.token);
   } catch (error) {
     void client.close();
-    throw new TokenNotSaved(String(error instanceof Error ? error.message : error));
+    throw new TokenNotSaved(messageOf(error, String(error)));
   }
   generation++;
   clearTimeout(retryTimer);

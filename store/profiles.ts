@@ -1,6 +1,6 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { batch, Picker, signal } from "nsh";
-import { codeOf, refusalOf } from "../gateway/errors";
+import { codeOf, messageOf, refusalOf } from "../gateway/errors";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -88,7 +88,7 @@ export async function createAgent(id: string, title: string, description: string
     // A failure that is not a refusal (5062) may come after the profile was made.
     await loadProfiles();
     if (!profileRow(id) || (codeOf(error) !== null && codeOf(error) !== 5062)) {
-      return { kind: "failed", message: error instanceof Error && error.message ? error.message : "The gateway did not make this agent." };
+      return { kind: "failed", message: messageOf(error, "The gateway did not make this agent.") };
     }
   }
   await loadProfiles();
@@ -210,7 +210,7 @@ async function configure(name: string, change: Record<string, unknown>, section:
     }
     if (!result.applied[section]) return { kind: "failed", message: "The gateway did not save it." };
   } catch (error) {
-    return { kind: "failed", message: error instanceof Error && error.message ? error.message : "The gateway did not save it." };
+    return { kind: "failed", message: messageOf(error, "The gateway did not save it.") };
   }
   await loadProfiles();
   return { kind: "saved" };

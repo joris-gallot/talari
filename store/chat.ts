@@ -2,7 +2,7 @@
 import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
-import { codeOf, GatewayError, refusalOf } from "../gateway/errors";
+import { codeOf, GatewayError, messageOf, refusalOf } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent } from "../gateway/events";
@@ -259,7 +259,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
-      sendError.set(error instanceof Error ? error.message : "The message was not sent.");
+      sendError.set(messageOf(error, "The message was not sent."));
     });
     return false;
   }
@@ -299,7 +299,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
     if (mine !== opening) return false;
     batch(() => {
       drop();
-      sendError.set(error instanceof Error ? error.message : "The message was not sent.");
+      sendError.set(messageOf(error, "The message was not sent."));
     });
     return false;
   }
@@ -479,7 +479,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     return true;
   } catch (error) {
     const reason = branchRefusal[refusalOf(error) ?? ""];
-    sendError.set(reason ?? (error instanceof Error ? error.message : "The conversation was not branched."));
+    sendError.set(reason ?? messageOf(error, "The conversation was not branched."));
     return false;
   } finally {
     branching.set(false);
@@ -518,7 +518,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
     adoptSnapshot(after);
     return { content: receipt.target_message?.content };
   } catch (error) {
-    sendError.set(error instanceof Error ? error.message : "The last turn was not taken back.");
+    sendError.set(messageOf(error, "The last turn was not taken back."));
     return null;
   } finally {
     rewinding.set(false);
