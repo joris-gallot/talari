@@ -1,6 +1,7 @@
 import type { InputRef, ViewRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { Input, type ScrollbarTheme } from "nsh/base";
+import { SavedNote } from "./Settings";
 
 // The platform's indicator sits inside the padding; this bar lies on the editor's frame, against its border, as an overlay scroller.
 const editorScrollbar: ScrollbarTheme = {
@@ -20,6 +21,8 @@ export function Field(props: {
   /** Shown once the app has checked the value. */
   error?: string | null;
   help?: string;
+  /** The value was just saved: the help line says so (`savedFlash`). */
+  saved?: boolean;
   placeholder?: string;
   masked?: boolean;
   keyboardType?: "default" | "url";
@@ -63,10 +66,14 @@ export function Field(props: {
           props.error ? "border-destructive" : "border-input focus:border-ring"
         }`}
       />
-      <If when={message()}>
-        <Text ref={line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`}>
-          {message()}
-        </Text>
+      <If when={props.saved && !props.error} else={
+        <If when={message()}>
+          <Text ref={line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`}>
+            {message()}
+          </Text>
+        </If>
+      }>
+        <SavedNote />
       </If>
     </View>
   );

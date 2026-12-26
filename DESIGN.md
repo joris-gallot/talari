@@ -395,7 +395,9 @@ is connected; disconnecting closes it.
   scaled down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has
   one; Name, the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or
   two sentences Hermes routes work by, in a field three lines high that scrolls past them (Shift-Return breaks a
-  line). A field is saved when Return is pressed or the focus leaves it, if it changed; a refusal shows under it.
+  line), its help saying Hermes reads it to pick this agent for a task. A field is saved when Return is pressed or the focus leaves it, if it changed; once the gateway took it, its
+  help line says Saved for 2 seconds (a check in `success`, the text muted, read out by screen readers), then its
+  help comes back; a refusal shows under it instead.
   Then Default model, the model a new conversation of this agent starts on: the model button of the composer, its
   popup under it when there is room and lined up with its end, without the reasoning section; a costly pick asks
   first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
@@ -407,7 +409,8 @@ is connected; disconnecting closes it.
   placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters,
   out of about how many Hermes reads on the agent's default model (6% of its window, 20,000 at least) when the model
   list knows that window ("Hermes keeps the start and the end, and leaves out the middle" in `destructive` past it), and that new conversations start with it while
-  the ongoing ones keep theirs; then Revert and Save (`primary`), both disabled while the text is the gateway's. Save
+  the ongoing ones keep theirs; then Revert and Save (`primary`), both disabled while the text is the gateway's. Once
+  saved, the line says Saved for 2 seconds, as a field's does, then the count comes back. Save
   (or ⌘S in the window) reads the gateway's text again first: when it changed meanwhile, a dialog says so and offers
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
   `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
@@ -428,7 +431,7 @@ is connected; disconnecting closes it.
 | Window opens or closes | The system's own window animation |
 | Agent picked | The sidebar row's fill moves to it at once; the detail swaps at once, scrolled to the top |
 | Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
-| Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
+| Agent's name or description saved | The field keeps its text; its help line turns to the check and Saved at once, and back after 2 s, at once; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Section picked | The row's fill moves to it at once; the detail swaps at once |
 | Agent unfolded | The chevron turns 90°, `fast`; the rows under it move down, `base`, and its sections fade in, easing in and out, once they have made room (after 120 ms, `slow`): `layoutUnfold` |
@@ -436,7 +439,7 @@ is connected; disconnecting closes it.
 | Personality scrolled | Its bar fades in, `instant`, and out, `base`, 1.2 s after the last scroll or hover; the thumb widens under the pointer, `fast` |
 | Personality loading | A spinner in the editor's place; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
-| Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`; a refusal's line takes `destructive`, color only |
+| Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
 | Personality changed meanwhile | The dialog opens (the platform's); Keep Theirs puts their text in the editor at once |
 | Tools loading | A spinner in the cards' place; the cards show at once |
 | A tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |

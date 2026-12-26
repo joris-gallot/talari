@@ -104,12 +104,12 @@ export function revertSoul(agent: string) {
 }
 
 /**
- * Writes the edit. The gateway's text is read again first: changed since the editor took it, nothing is written and
+ * Writes the edit, true once the gateway took it. The gateway's text is read again first: changed since the editor took it, nothing is written and
  * `theirs` holds it, until `replace` (write over it) or `keepTheirs`.
  */
-export async function saveSoul(agent: string, replace = false) {
+export async function saveSoul(agent: string, replace = false): Promise<boolean> {
   const edit = souls()[agent];
-  if (!edit || edit.saving || !soulEdited(edit)) return;
+  if (!edit || edit.saving || !soulEdited(edit)) return false;
   const draft = edit.draft;
   update(agent, (now) => ({ ...now, saving: true, error: null, theirs: null }));
   if (!replace) {
@@ -118,11 +118,11 @@ export async function saveSoul(agent: string, replace = false) {
       current = await readSoul(agent);
     } catch {
       update(agent, (now) => ({ ...now, saving: false, error: "Could not reach the gateway to save it. Try again." }));
-      return;
+      return false;
     }
     if (current !== edit.base) {
       update(agent, (now) => ({ ...now, saving: false, theirs: current }));
-      return;
+      return false;
     }
   }
   const change = await writeSoul(agent, draft);
@@ -131,6 +131,7 @@ export async function saveSoul(agent: string, replace = false) {
       ? { ...now, saving: false, base: draft }
       : { ...now, saving: false, error: change.kind === "failed" ? change.message : "The gateway did not save it." },
   );
+  return change.kind === "saved";
 }
 
 /** Takes the gateway's text that changed meanwhile, over the edit. */

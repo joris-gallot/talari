@@ -27,6 +27,7 @@ import {
   SettingsGroup,
   SettingsNote,
   SettingsRow,
+  savedFlash,
   Spinner,
   Switch,
   TextEditor,
@@ -46,6 +47,8 @@ export function AgentGeneral(props: { name: string }) {
   const avatarError = signal<string | null>(null);
   const modelError = signal<string | null>(null);
   const sendingAvatar = signal(false);
+  const titleSaved = savedFlash();
+  const descriptionSaved = savedFlash();
   // What was last sent, so Return then leaving the field saves once.
   let sentTitle: string | null = null;
   let sentDescription: string | null = null;
@@ -59,6 +62,8 @@ export function AgentGeneral(props: { name: string }) {
       description.set(now?.description ?? "");
       sentTitle = sentDescription = null;
       for (const error of [titleError, descriptionError, avatarError, modelError]) error.set(null);
+      titleSaved.clear();
+      descriptionSaved.clear();
     });
   });
 
@@ -69,7 +74,8 @@ export function AgentGeneral(props: { name: string }) {
     sentTitle = next;
     const change = await renameAgent(props.name, next);
     titleError.set(failure(change));
-    if (change.kind !== "saved") sentTitle = null;
+    if (change.kind === "saved") titleSaved.flash();
+    else sentTitle = null;
   };
   const saveDescription = async () => {
     const now = row();
@@ -78,7 +84,8 @@ export function AgentGeneral(props: { name: string }) {
     sentDescription = next;
     const change = await describeAgent(props.name, next);
     descriptionError.set(failure(change));
-    if (change.kind !== "saved") sentDescription = null;
+    if (change.kind === "saved") descriptionSaved.flash();
+    else sentDescription = null;
   };
   const sendAvatar = async (pick: () => Promise<AgentChange | null>) => {
     sendingAvatar.set(true);
@@ -123,10 +130,12 @@ export function AgentGeneral(props: { name: string }) {
             onChange={(value) => {
               title.set(value);
               titleError.set(null);
+              titleSaved.clear();
             }}
             placeholder={row()?.display_name?.trim() || props.name}
             help="Empty, the agent goes by its profile's name."
             error={titleError()}
+            saved={titleSaved.shown()}
             maxLength={64}
             returnKeyType="done"
             onSubmit={() => void saveTitle()}
@@ -139,9 +148,12 @@ export function AgentGeneral(props: { name: string }) {
             onChange={(value) => {
               description.set(value);
               descriptionError.set(null);
+              descriptionSaved.clear();
             }}
             placeholder="What this agent is for, in a sentence or two"
+            help="Hermes reads it to pick this agent for a task."
             error={descriptionError()}
+            saved={descriptionSaved.shown()}
             multiline
             maxLength={500}
             onSubmit={() => void saveDescription()}
@@ -249,13 +261,20 @@ export function AgentPersonality(props: { name: string }) {
     const now = edit();
     return !!now && soulEdited(now);
   };
-  const save = (replace = false) => void saveSoul(props.name, replace);
+  const saved = savedFlash();
+  const save = async (replace = false) => {
+    const name = props.name;
+    if ((await saveSoul(name, replace)) && name === props.name) saved.flash();
+  };
   // Read as the tab shows an agent; an edit in progress is kept.
   effect(() => {
     const name = props.name;
-    untracked(() => void loadSoul(name));
+    untracked(() => {
+      saved.clear();
+      void loadSoul(name);
+    });
   });
-  keymap.bind("mod+s", () => save(), { scope: "window", when: "always" });
+  keymap.bind("mod+s", () => void save(), { scope: "window", when: "always" });
   const length = () => Array.from(edit()?.draft ?? "").length;
   // What Hermes reads on the agent's default model; a conversation on another model reads its own share.
   const limit = () => {
@@ -297,10 +316,12 @@ export function AgentPersonality(props: { name: string }) {
           />
           <View class="flex-row items-center gap-3">
             <View class="min-w-0 flex-1">
-              <SettingsNote tone={line().tone}>{line().text}</SettingsNote>
+              <SettingsNote tone={line().tone} saved={saved.shown() && !edited() && !edit()?.error}>
+                {line().text}
+              </SettingsNote>
             </View>
             <Button label="Revert" variant="ghost" size="sm" disabled={!edited() || edit()?.saving} onPress={() => revertSoul(props.name)} />
-            <Button label="Save" variant="primary" size="sm" disabled={!edited()} loading={edit()?.saving} onPress={() => save()} />
+            <Button label="Save" variant="primary" size="sm" disabled={!edited()} loading={edit()?.saving} onPress={() => void save()} />
           </View>
         </If>
       </View>
@@ -313,7 +334,7 @@ export function AgentPersonality(props: { name: string }) {
         actions={
           <>
             <Button label="Keep Theirs" variant="ghost" onPress={() => keepTheirs(props.name)} />
-            <Button label="Replace" variant="primary" onPress={() => save(true)} />
+            <Button label="Replace" variant="primary" onPress={() => void save(true)} />
           </>
         }
       />

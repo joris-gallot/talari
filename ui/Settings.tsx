@@ -1,5 +1,5 @@
 // The Settings window's parts: its pages' sidebar rows and the inset-grouped cards of a page.
-import { type JSX, Text, View } from "nsh";
+import { cleanup, type JSX, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
@@ -109,9 +109,46 @@ export function SettingsGroup(props: { title?: string; action?: JSX.Element; foo
   );
 }
 
-/** A footnote's text: muted, under its card. */
-export function SettingsNote(props: { children?: JSX.Element; tone?: "muted" | "destructive" }) {
-  return <Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.children}</Text>;
+/** A footnote's text: muted, under its card; with `saved`, the check and Saved in its place. */
+export function SettingsNote(props: { children?: JSX.Element; tone?: "muted" | "destructive"; saved?: boolean }) {
+  return (
+    <If
+      when={props.saved}
+      else={<Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.children}</Text>}
+    >
+      <SavedNote />
+    </If>
+  );
+}
+
+/** What a help line says for a moment once a change is saved: a check and Saved, read out by screen readers. */
+export function SavedNote() {
+  return (
+    <View class="flex-row items-center gap-1" accessibilityLiveRegion="polite" accessibilityLabel="Saved">
+      <Icon name="check" size="xs" tone="success" />
+      <Text class="text-xs text-muted-foreground">Saved</Text>
+    </View>
+  );
+}
+
+/** Whether a Saved note shows: `flash()` once a change is saved shows it for `ms`, `clear()` hides it. */
+export function savedFlash(ms = 2000) {
+  const shown = signal(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const clear = () => {
+    clearTimeout(timer);
+    shown.set(false);
+  };
+  cleanup(() => clearTimeout(timer));
+  return {
+    shown: () => shown(),
+    flash() {
+      clearTimeout(timer);
+      shown.set(true);
+      timer = setTimeout(() => shown.set(false), ms);
+    },
+    clear,
+  };
 }
 
 /** A row of a card: its label (and what it does) at the start, its value or control at the end. */
