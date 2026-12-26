@@ -29,7 +29,7 @@ export async function stageAttachments(
     const data = Buffer.from(attachment.bytes).toString("base64");
     try {
       if (attachment.kind === "image") {
-        const result = await client.request<AttachedImage>("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
+        const result = await client.request("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
         if (!result.attached) throw new Error(result.message ?? "");
         if (result.path) {
           queued.push(result.path);
@@ -37,7 +37,7 @@ export async function stageAttachments(
         }
       } else {
         const type = attachment.type || "application/octet-stream";
-        const result = await client.request<AttachedFile>("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
+        const result = await client.request("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
         if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
         refs.push(result.ref_text);
       }

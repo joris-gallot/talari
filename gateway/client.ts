@@ -2,7 +2,7 @@
 import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { GatewayError } from "./errors";
-import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, socketUrl } from "./protocol";
+import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
 export interface Transport {
@@ -43,7 +43,7 @@ const pingIntervalMs = 15_000;
 
 /** Requests on one profile's conversations: each names the profile, as the gateway routes it. */
 export interface ProfileRequests {
-  request<T>(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<T>;
+  request<M extends RpcMethod>(method: M, params: RpcParams<M>, timeoutMs?: number): Promise<RpcResult<M>>;
 }
 
 export class GatewayClient {
@@ -90,14 +90,18 @@ export class GatewayClient {
 
   /** The requests of `profile`'s conversations (`null`: a gateway without profiles, sent as they are). */
   forProfile(profile: string | null): ProfileRequests {
-    return { request: (method, params = {}, timeoutMs) => this.request(method, routedParams(method, params, profile), timeoutMs) };
+    return { request: (method, params, timeoutMs) => this.send(method, routedParams(method, params, profile), timeoutMs) };
   }
 
   /** Calls `method` as it is, on the socket's own profile; rejects with a `GatewayError` when the gateway refuses it. */
-  request<T>(method: string, params: Record<string, unknown> = {}, timeoutMs = requestTimeoutMs): Promise<T> {
+  request<M extends RpcMethod>(method: M, params: RpcParams<M>, timeoutMs?: number): Promise<RpcResult<M>> {
+    return this.send(method, params, timeoutMs);
+  }
+
+  private send<M extends RpcMethod>(method: M, params: object, timeoutMs = requestTimeoutMs): Promise<RpcResult<M>> {
     if (this.ended) return Promise.reject(new GatewayError("Not connected.", "closed"));
     const id = `t${this.nextId++}`;
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<RpcResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new GatewayError(`${method} timed out.`, "timeout"));

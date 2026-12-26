@@ -409,14 +409,74 @@ export function socketUrl(origin: string, token: string): string {
   return `${ws}/api/ws?token=${encodeURIComponent(token)}`;
 }
 
+/** What `profiles.configure` writes: only the sections sent, each checked by the gateway. */
+export type ProfileConfiguration = {
+  ui_meta?: Record<string, Record<string, unknown>>;
+  /** The `ui_meta` revision each key was read at: a key changed since is not written (compare-and-swap). */
+  ui_meta_expected_revisions?: Record<string, number>;
+  description?: string;
+  soul?: string;
+  enabled_toolsets?: string[];
+  disabled_skills?: string[];
+  enabled_mcp_servers?: string[];
+  model?: string;
+  provider?: string;
+  /** Writes a model the gateway guards as costly, once the user confirmed it. */
+  confirm_expensive_model?: boolean;
+};
+
+/** What a `session.mutate` answers, by operation: a rewind's, a branch's, or a model pick to confirm. */
+export type MutationReceipt = RewindReceipt & BranchReceipt & Partial<Omit<ModelConfirmation, "status">>;
+
+type SessionTurn = { session_id: string; execution_generation: number };
+
+/** The requests Talari sends, by method: the params each takes and what the gateway answers (`unknown`: not read). */
+export interface RpcMethods {
+  "client.hello": { params: { capabilities: Record<string, unknown>; watermarks: Record<string, unknown> }; result: unknown };
+  "client.capabilities": { params: { server_requests: boolean }; result: unknown };
+  "gateway.ping": { params: Record<string, never>; result: unknown };
+  "session.create": { params: { request_id: string; source: "gui" }; result: SessionSnapshot };
+  "session.resume": { params: { session_id: string }; result: SessionSnapshot };
+  "session.close": { params: { session_id: string }; result: unknown };
+  "session.interrupt": { params: SessionTurn; result: unknown };
+  "session.steer": { params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] }; result: { status: string } };
+  "session.mutate": {
+    params: {
+      session_id: string;
+      request_id: string;
+      expected_revision: number;
+      expected_generation: number;
+      operation: "model" | "reasoning" | "rewind" | "branch";
+      payload: Record<string, unknown>;
+    };
+    result: MutationReceipt;
+  };
+  "prompt.submit": { params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[] }; result: AdmissionStatus };
+  "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice }; result: unknown };
+  "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };
+  "image.attach_bytes": { params: { session_id: string; content_base64: string; filename: string }; result: AttachedImage };
+  "image.detach": { params: { session_id: string; path: string }; result: unknown };
+  "file.attach": { params: { session_id: string; name: string; data_url: string }; result: AttachedFile };
+  "profiles.list": { params: { include_sessions: boolean }; result: unknown };
+  "profiles.create": { params: { name: string; description?: string }; result: ProfileCreated };
+  "profiles.describe": { params: { name: string }; result: ProfileDescription };
+  "profiles.configure": { params: ProfileConfiguration & { name: string }; result: ProfileConfigured };
+  "profiles.get_asset": { params: { name: string; asset: "avatar" }; result: ProfileAsset };
+  "profiles.set_asset": { params: { name: string; asset: "avatar"; data?: string; clear?: true }; result: unknown };
+}
+
+export type RpcMethod = keyof RpcMethods;
+export type RpcParams<M extends RpcMethod> = RpcMethods[M]["params"];
+export type RpcResult<M extends RpcMethod> = RpcMethods[M]["result"];
+
 // The socket's own verbs and the gateway-wide roster: every other method names the profile it acts on, since a token
 // socket stays on the gateway's own profile. Routing by default keeps a new session verb from writing to the wrong
 // profile: the gateway refuses a `profile` it does not take, it does not ignore it.
-const connectionMethods = new Set(["client.hello", "client.capabilities", "gateway.ping", "profiles.list", "profiles.get_asset"]);
+const connectionMethods = new Set<RpcMethod>(["client.hello", "client.capabilities", "gateway.ping", "profiles.list", "profiles.get_asset"]);
 
 /** `params` as sent for `method` on a conversation of `profile` (`null`: a gateway without profiles, no route). */
-export function routedParams(method: string, params: Record<string, unknown>, profile: string | null): Record<string, unknown> {
-  return profile && !connectionMethods.has(method) ? { ...params, profile } : params;
+export function routedParams(method: RpcMethod, params: object, profile: string | null): Record<string, unknown> {
+  return profile && !connectionMethods.has(method) ? { ...params, profile } : { ...params };
 }
 
 /** A route of the gateway scoped to `profile`: its sessions, models and files are that profile's. */

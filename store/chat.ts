@@ -5,7 +5,7 @@ import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, refusalOf } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
-import type { AdmissionStatus, ApprovalChoice, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, GatewayEvent, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
@@ -171,7 +171,7 @@ export async function openConversation(sessionId: string, profile?: string | nul
   profileOf.set(sessionId, on);
   const mine = switchConversation({ id: sessionId, profile: on });
   try {
-    const snapshot = await client.request<SessionSnapshot>("session.resume", { session_id: sessionId });
+    const snapshot = await client.request("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
     adoptSnapshot(snapshot);
   } catch {
@@ -214,7 +214,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       mine = ++opening;
       // Its profile is fixed from here: the one it is created on.
       chosenProfile.set(on);
-      const snapshot = await client.request<SessionSnapshot>("session.create", { request_id: crypto.randomUUID(), source: "gui" });
+      const snapshot = await client.request("session.create", { request_id: crypto.randomUUID(), source: "gui" });
       if (mine !== opening) return false;
       live = snapshot.session_id;
       batch(() => {
@@ -232,7 +232,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     }
     const { refs, images } = await stageAttachments(client, live, attachments);
     const submit = (named: readonly PromptAttachment[]) =>
-      client.request<AdmissionStatus>("prompt.submit", {
+      client.request("prompt.submit", {
         session_id: live,
         text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
         submission_id: crypto.randomUUID(),
@@ -281,7 +281,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const { refs, images } = await stageAttachments(client, live, attachments);
-    const result = await client.request<{ status: string }>("session.steer", {
+    const result = await client.request("session.steer", {
       session_id: live,
       execution_generation: generation,
       text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
@@ -338,7 +338,7 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
   const asked = promptGeneration(promptId);
   settleQuestion(promptId, reply ? "answered" : "skipped", reply?.shown);
   try {
-    const result = await client.request<{ status?: string }>(
+    const result = await client.request(
       "clarify.respond",
       { session_id: live, execution_generation: asked, prompt_id: promptId, answer: reply?.answer ?? "" },
       300_000,
@@ -386,8 +386,7 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
     if (mine !== opening) return { kind: "left" };
     if (result?.status === "confirmation_required") {
       picked.set(before);
-      const ask = result as unknown as ModelConfirmation;
-      return { kind: "confirm", token: ask.confirm, message: ask.confirm_message ?? "" };
+      return { kind: "confirm", token: result.confirm ?? "", message: result.confirm_message ?? "" };
     }
     // Applied now: the conversation's policy is the pick. Deferred: it stays shown as picked until the next turn takes it.
     if (result?.status !== "deferred") {
@@ -469,7 +468,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     sendError.set(null);
   });
   try {
-    const receipt = await mutate<BranchReceipt>("branch", row === null ? {} : { through_message_id: row });
+    const receipt = await mutate("branch", row === null ? {} : { through_message_id: row });
     const child = receipt?.branched_session_id;
     if (!child) return false;
     const on = chatProfile();
@@ -505,14 +504,14 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
     sendError.set(null);
   });
   try {
-    const before = await client.request<SessionSnapshot>("session.resume", { session_id: stored });
+    const before = await client.request("session.resume", { session_id: stored });
     if (storedId() !== stored) return null;
     adoptSnapshot(before);
     const target = lastUserRow(before.messages ?? []);
     if (target === null) return null;
-    const receipt = await mutate<RewindReceipt>("rewind", { target_message_id: target });
+    const receipt = await mutate("rewind", { target_message_id: target });
     if (!receipt?.rewound_count) return null;
-    const after = await client.request<SessionSnapshot>("session.resume", { session_id: stored });
+    const after = await client.request("session.resume", { session_id: stored });
     if (storedId() !== stored) return null;
     if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
     adoptSnapshot(after);
@@ -526,7 +525,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
 }
 
 /** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
-async function mutate<T extends { status?: string } = { status?: string }>(operation: string, payload: Record<string, unknown>): Promise<T | null> {
+async function mutate(operation: RpcParams<"session.mutate">["operation"], payload: Record<string, unknown>): Promise<MutationReceipt | null> {
   const client = requests();
   const api = gatewayApi(chatProfile());
   const live = liveId();
@@ -534,7 +533,7 @@ async function mutate<T extends { status?: string } = { status?: string }>(opera
   if (!client || !api || !live || !stored) return null;
   const identity = await api.identity(stored);
   const send = (revision: number, turn: number) =>
-    client.request<T>("session.mutate", {
+    client.request("session.mutate", {
       session_id: live,
       request_id: identity.request_id,
       expected_revision: revision,

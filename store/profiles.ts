@@ -83,7 +83,7 @@ export async function createAgent(id: string, title: string, description: string
   const client = gateway();
   if (!client) return { kind: "failed", message: offlineMessage };
   try {
-    await client.request<ProfileCreated>("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);
+    await client.request("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);
   } catch (error) {
     // A failure that is not a refusal (5062) may come after the profile was made.
     await loadProfiles();
@@ -120,7 +120,7 @@ export function describeAgent(name: string, description: string): Promise<AgentC
 export async function readAgent(name: string): Promise<ProfileDescription> {
   const client = gateway();
   if (!client) throw new Error("Not connected to the gateway.");
-  return client.request<ProfileDescription>("profiles.describe", { name });
+  return client.request("profiles.describe", { name });
 }
 
 /** An agent's SOUL.md as the gateway has it now; rejects when it cannot read it. */
@@ -202,7 +202,7 @@ async function configure(name: string, change: Record<string, unknown>, section:
   const client = gateway();
   if (!client) return offline;
   try {
-    const result = await client.request<ProfileConfigured>("profiles.configure", { name, ...change });
+    const result = await client.request("profiles.configure", { name, ...change });
     if (result.confirm_required) return { kind: "confirm", message: result.confirm_message ?? "" };
     if (result.applied.ui_meta_conflicts) {
       await loadProfiles();
@@ -222,7 +222,7 @@ async function loadAvatar(name: string) {
   askedAvatars.add(name);
   const latest = avatars.read(name);
   try {
-    const asset = await client.request<ProfileAsset>("profiles.get_asset", { name, asset: "avatar" });
+    const asset = await client.request("profiles.get_asset", { name, asset: "avatar" });
     if (latest() && asset?.found && typeof asset.data === "string" && asset.data.startsWith("data:image/")) {
       replaceAvatar(name, objectUrlOf(asset.data));
     }

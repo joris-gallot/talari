@@ -26,16 +26,16 @@ test("an older gateway gets client.capabilities instead", async () => {
 
 test("requests resolve with their result and reject with the gateway's reason", async () => {
   const gateway = new ScriptedGateway((method) =>
-    method === "session.list"
-      ? { result: { sessions: [{ session_id: "s1" }] } }
+    method === "session.close"
+      ? { result: { closed: true } }
       : method === "session.interrupt"
         ? { error: { code: 4001, message: "stale", data: { reason: "stale_generation" } } }
         : { result: {} },
   );
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
-  expect(await client.request("session.list")).toEqual({ sessions: [{ session_id: "s1" }] });
-  const refused = await client.request("session.interrupt").catch((error: unknown) => error);
+  expect(await client.request("session.close", { session_id: "s1" })).toEqual({ closed: true });
+  const refused = await client.request("session.interrupt", { session_id: "s1", execution_generation: 1 }).catch((error: unknown) => error);
   expect(refused instanceof GatewayError).toBe(true);
   expect((refused as GatewayError).reason).toBe("stale_generation");
   await client.close();
@@ -55,7 +55,7 @@ test("events reach listeners, and the end of the socket rejects what is pending 
   gateway.end(4401);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(cause).toBe("unauthorized");
-  await expect(client.request("session.list")).rejects.toThrow("Not connected.");
+  await expect(client.request("gateway.ping", {})).rejects.toThrow("Not connected.");
 });
 
 test("the handshake keeps the profile the gateway says the socket serves", async () => {
@@ -81,9 +81,9 @@ test("a profile's requests name it and the socket's own verbs do not", async () 
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
   const sandbox = client.forProfile("sandbox");
-  await sandbox.request("session.create", { source: "gui" });
-  await sandbox.request("prompt.submit", { session_id: "s1", text: "Hi" });
-  await sandbox.request("profiles.list", {});
+  await sandbox.request("session.create", { request_id: "r1", source: "gui" });
+  await sandbox.request("prompt.submit", { session_id: "s1", text: "Hi", submission_id: "p1" });
+  await sandbox.request("profiles.list", { include_sessions: false });
   expect(gateway.sent.map((frame) => [frame.method, (frame.params as { profile?: string }).profile])).toEqual([
     ["client.hello", undefined],
     ["session.create", "sandbox"],
@@ -97,8 +97,8 @@ test("without a profile, requests go as they are", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
-  await client.forProfile(null).request("session.create", { source: "gui" });
-  expect(gateway.sent[1]).toMatchObject({ method: "session.create", params: { source: "gui" } });
+  await client.forProfile(null).request("session.create", { request_id: "r1", source: "gui" });
+  expect(gateway.sent[1]).toMatchObject({ method: "session.create", params: { request_id: "r1", source: "gui" } });
   expect("profile" in (gateway.sent[1].params as object)).toBe(false);
   await client.close();
 });
