@@ -34,7 +34,8 @@ toolsets (Hermes' defaults until a profile has its own selection, which an empty
 servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused. It lists
 each profile's installed skills too (research has none), off when in disabled_skills, except hermes-agent.
 profiles.create makes a profile with the default one's skills and model, under an id as Hermes takes them; one whose
-id holds "slow" takes 3 seconds, one whose id holds "refused" is refused.
+id holds "slow" takes 3 seconds, one whose id holds "refused" is refused. DELETE /api/profiles/{name} deletes one and its
+conversations (not the default one).
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -857,10 +858,28 @@ def profile_sessions(conn, query):
                              "limit": limit, "offset": offset, "errors": [], "storage": {}})
 
 
+def delete_profile(conn, name):
+    """DELETE /api/profiles/{name} (hermes_cli/web_routers/profiles.py): the profile and all it holds; the default one
+    is refused (400), one it does not have is 404. It takes a second, as stopping the profile's gateway does."""
+    if name == "default":
+        return reply(conn, 400, {"detail": "Cannot delete the default profile (~/.hermes)."})
+    if not any(p["name"] == name for p in PROFILES):
+        return reply(conn, 404, {"detail": f"No profile named '{name}'."})
+    time.sleep(1)
+    with LOCK:
+        PROFILES[:] = [p for p in PROFILES if p["name"] != name]
+        for table in (PROFILE_SESSIONS, SOULS, SKILLS, MCP_SERVERS, TOOLSET_PINS, DISABLED_SKILLS, AVATARS):
+            table.pop(name, None)
+    return reply(conn, 200, {"ok": True, "path": f"/root/.hermes/profiles/{name}"})
+
+
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
     if method == "GET" and path == "/api/profiles/sessions":
         return profile_sessions(conn, query)
+    named = re.fullmatch(r"/api/profiles/([^/]+)", path)
+    if method == "DELETE" and named:
+        return delete_profile(conn, unquote(named.group(1)))
     SESSIONS = PROFILE_SESSIONS.get(query.get("profile") or "default")
     if SESSIONS is None:
         return reply(conn, 404, {"detail": "profile_unknown"})
@@ -938,7 +957,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith("/api/sessions") or url.startswith("/api/model") or url.startswith("/api/profiles/sessions"):
+    if url.startswith("/api/sessions") or url.startswith("/api/model") or url.startswith("/api/profiles/"):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

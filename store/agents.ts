@@ -3,7 +3,9 @@ import { LayoutAnimation, reduceMotion, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayReady } from "./connection";
 import { layoutFold, layoutUnfold } from "../ui/motion";
-import { type AgentCreation, createAgent, defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
+import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
+import { refreshSessions } from "./sessions";
+import { forgetTools } from "./tools";
 
 export const agentsWindowId = "agents";
 
@@ -73,6 +75,22 @@ export async function newAgent(id: string, title: string, description: string): 
     unfolded.update((all) => ({ ...all, [made.name]: true }));
   }
   return made;
+}
+
+/** Deletes an agent; once deleted, the window shows the default one on General and the sidebar drops its conversations. */
+export async function removeAgent(agent: string): Promise<AgentChange> {
+  const done = await deleteAgent(agent);
+  if (done.kind === "saved") {
+    if (picked() === agent) {
+      picked.set(null);
+      section.set("general");
+    }
+    unfolded.update(({ [agent]: _gone, ...rest }) => rest);
+    souls.update(({ [agent]: _gone, ...rest }) => rest);
+    forgetTools(agent);
+    void refreshSessions();
+  }
+  return done;
 }
 
 // The agent shown, unfolded without being touched, stays so as another shows.

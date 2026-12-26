@@ -12,7 +12,7 @@ import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUser
 import { gateway, gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
-import { defaultProfile, profileList, profileRow } from "./profiles";
+import { defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
@@ -760,6 +760,12 @@ onGatewayEvent(onEvent);
 
 // The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
 // gateway (it refuses to delete a session that is still live), stopping its turn first.
+// A conversation on a profile the gateway no longer has (deleted in Agent Settings) gives way to a new one.
+onProfilesLoaded((rows) => {
+  const on = chosenProfile();
+  if (on && rows.length > 0 && !rows.some((row) => row.name === on)) newConversation();
+});
+
 onSessionLeaving(async (id, reason) => {
   for (const [live, of] of followed) if (of === id) {
     followed.delete(live);

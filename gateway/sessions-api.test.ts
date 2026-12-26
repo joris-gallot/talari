@@ -98,3 +98,12 @@ test("the list across profiles names its scope once, whatever profile the routes
 test("a hit's text loses the match markers", () => {
   expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
 });
+
+test("deleting a profile goes to its own route, unscoped, with the session token", async () => {
+  const gateway = scripted(() => [200, { ok: true, path: "/root/.hermes/profiles/travel" }]);
+  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).removeProfile("travel");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["DELETE http://gw/api/profiles/travel"]);
+  expect(gateway.sent[0]!.headers["X-Hermes-Session-Token"]).toBe("tok");
+  const refusing = scripted(() => [400, { detail: "Cannot delete the default profile" }]);
+  await expect(new SessionsApi("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ status: 400 });
+});

@@ -1,10 +1,11 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list and stored images.
+// list, stored images, and deleting a profile.
 import {
   mediaUrl,
   type ModelOptions,
   modelOptionsUrl,
   profileSessionsUrl,
+  profileUrl,
   type SessionListResult,
   type SessionMutationIdentity,
   type SessionMutationSnapshot,
@@ -85,6 +86,11 @@ export class SessionsApi {
       .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
       .join("&");
     return this.call("DELETE", `${sessionUrl(this.origin, id)}?${query}`);
+  }
+
+  /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */
+  removeProfile(name: string): Promise<unknown> {
+    return this.call("DELETE", profileUrl(this.origin, name), undefined, false);
   }
 
   private async patch(id: string, change: Record<string, unknown>): Promise<unknown> {

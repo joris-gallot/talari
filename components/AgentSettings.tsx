@@ -3,7 +3,7 @@ import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
 import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
-import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
+import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, removeAgent, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import { agentTools, loadTools, resetToolsets, switchMcpServer, switchSkill, switchToolset } from "../store/tools";
 import {
@@ -100,6 +100,7 @@ export function AgentGeneral(props: { name: string }) {
   };
 
   return (
+    <>
     <SettingsGroup
       testID="agent-card"
       footnote={modelError() ? <SettingsNote tone="destructive">{modelError()}</SettingsNote> : undefined}
@@ -169,6 +170,53 @@ export function AgentGeneral(props: { name: string }) {
         <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
       </SettingsRow>
     </SettingsGroup>
+    <If when={!row()?.is_default && props.name !== "default"}>
+      <DeleteAgent name={props.name} />
+    </If>
+    </>
+  );
+}
+
+/** Delete Agent, at the end of General: asks first, then deletes the agent and all it holds on the gateway. */
+function DeleteAgent(props: { name: string }) {
+  const asking = signal(false);
+  const deleting = signal(false);
+  const error = signal<string | null>(null);
+  effect(() => {
+    void props.name;
+    untracked(() => {
+      asking.set(false);
+      error.set(null);
+    });
+  });
+  const label = () => {
+    const row = profileRow(props.name);
+    return row ? profileLabel(row) : props.name;
+  };
+  const remove = async () => {
+    deleting.set(true);
+    error.set(null);
+    const done = await removeAgent(props.name);
+    deleting.set(false);
+    if (done.kind === "failed") error.set(done.message);
+  };
+  return (
+    <>
+    <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID="agent-delete">
+      <SettingsRow label="Delete Agent" detail="Its conversations, personality and settings are deleted from the gateway with it.">
+        <Button label="Delete Agent" variant="danger" loading={deleting()} onPress={() => !deleting() && asking.set(true)} />
+      </SettingsRow>
+    </SettingsGroup>
+      <ConfirmDialog
+        open={asking()}
+        title={`Delete ${label()}?`}
+        description={`${label()}'s conversations, personality and settings are deleted from the gateway. This can't be undone.`}
+        confirmLabel="Delete"
+        onConfirm={() => void remove()}
+        onClose={() => asking.set(false)}
+        testID="agent-delete-confirm"
+      />
+    </>
   );
 }
 

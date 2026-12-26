@@ -24,6 +24,11 @@ const pending = new Map<string, number>();
 /** An agent's tools, `null` before they were asked for (tracked where it is read). */
 export const agentTools = (agent: string) => all()[agent] ?? null;
 
+/** Forgets what was read of an agent's tools (it was deleted: another may take its name). */
+export function forgetTools(agent: string) {
+  all.update(({ [agent]: _gone, ...rest }) => rest);
+}
+
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
 export async function loadTools(agent: string, again = false) {
   const known = all()[agent];

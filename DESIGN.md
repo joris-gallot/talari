@@ -241,6 +241,7 @@ reopened conversation.
 | Menu item hover | Wash `instant` (destructive item: a `destructive/10` wash) |
 | Rename dialog | Scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Delete asked | The confirmation dialog, with the rename dialog's motion |
+| Agent deleted (in Agent Settings) | Its conversations leave the list at once; the open one, if its, gives way to a new conversation at once |
 | Conversation archived or deleted | Its row leaves and the rows below close the gap: `LayoutAnimation`, `base`; an archived one joins the Archived section (its count changes in place) |
 | Undo notice | Comes in above the sidebar's foot, fading `base` (`LayoutAnimation`, opacity); leaves fading the same way after 8 s, on Undo, or replaced by the next archive's notice |
 | Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
@@ -383,7 +384,7 @@ window (its close button, ⌘W), picking another agent and another of its sectio
 picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
-refused, a reset asking to be confirmed, no MCP servers, no skills, a search with no match, the Skills tool off.
+refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
@@ -415,6 +416,12 @@ is connected; disconnecting closes it.
   Then Default model, the model a new conversation of this agent starts on: the model button of the composer, its
   popup under it when there is room and lined up with its end, without the reasoning section; a costly pick asks
   first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
+  Last, for any agent but the default one (Hermes keeps it), a card of its own: Delete Agent, its detail saying its
+  conversations, personality and settings go with it, and Delete Agent in `danger`, which asks first in the
+  confirmation dialog. Delete Agent shows a spinner while the gateway deletes it (it stops what runs for the agent
+  first, which can take some seconds); then the window shows the default agent, the agent's conversations leave the
+  sidebar, an open one of them gives way to a new conversation, and a filter or a new conversation on it goes back to
+  all agents or the default one. A refusal shows under the card, in `destructive`.
 - **Personality.** The agent's SOUL.md, the text Hermes reads first in every new conversation: a column 720 at most
   that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, 16 in on each side, its own scroll
   bar against the border: a 6 thumb, `foreground` at 25%, 8 and at 40% under the pointer, shown while the text scrolls or the
@@ -463,6 +470,9 @@ is connected; disconnecting closes it.
 | Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
 | Agent's name or description saved | The field keeps its text; its help line turns to the check and Saved at once, and back after 2 s, at once; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
+| Delete Agent pressed | The confirmation dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`) |
+| Agent being deleted | Delete Agent keeps its size, a spinner in place of its label, and takes no second press |
+| Agent deleted | Its row leaves the tree and the detail swaps to the default agent's General at once; its conversations leave the sidebar at once |
 | Section picked | The row's fill moves to it at once; the detail swaps at once |
 | Agent unfolded | The chevron turns 90°, `fast`; the rows under it move down, `base`, and its sections fade in, easing in and out, once they have made room (after 120 ms, `slow`): `layoutUnfold` |
 | Agent folded | The chevron turns back, `fast`; its sections fade out, `instant`, and the rows under it move up after 80 ms, `base`: `layoutFold` |

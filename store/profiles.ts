@@ -1,9 +1,10 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { Picker, signal } from "nsh";
 import { RpcError } from "../gateway/client";
+import { RestError } from "../gateway/sessions-api";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
-import { gateway, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, onGatewayReady } from "./connection";
 import { objectUrlOf } from "./media";
 
 /** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
@@ -93,6 +94,21 @@ export async function createAgent(id: string, title: string, description: string
   await loadProfiles();
   if (title.trim() && title.trim() !== id) await renameAgent(id, title.trim());
   return { kind: "created", name: id };
+}
+
+/** Deletes an agent and all it holds; one the gateway no longer has counts as deleted. */
+export async function deleteAgent(name: string): Promise<AgentChange> {
+  const api = gatewayApi();
+  if (!api) return offline;
+  try {
+    await api.removeProfile(name);
+  } catch (error) {
+    if (!(error instanceof RestError && error.status === 404)) {
+      return { kind: "failed", message: error instanceof RestError && error.detail ? error.detail : "The gateway did not delete this agent." };
+    }
+  }
+  await loadProfiles();
+  return { kind: "saved" };
 }
 
 /** Sets what an agent is for, in a line. */

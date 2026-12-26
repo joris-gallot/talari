@@ -359,6 +359,11 @@ export function sessionUrl(origin: string, id: string): string {
   return `${origin}/api/sessions/${encodeURIComponent(id)}`;
 }
 
+/** A profile's own route (`DELETE /api/profiles/{name}`), never scoped by `?profile=`. */
+export function profileUrl(origin: string, name: string): string {
+  return `${origin}/api/profiles/${encodeURIComponent(name)}`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();
