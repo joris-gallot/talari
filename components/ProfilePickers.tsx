@@ -1,4 +1,4 @@
-// The gateway's profiles in the window: the sidebar's filter, the new conversation's pick, and a row's avatar.
+// The gateway's profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, and a row's avatar.
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
 import { profileInitial, profileLabel } from "../gateway/profiles";
@@ -30,7 +30,7 @@ export function ProfileFilter() {
     <ProfileMenu
       items={menuItems()}
       value={profileRow(profileFilter()) ? profileFilter() : null}
-      allLabel="All profiles"
+      allLabel="All agents"
       onSelect={setProfileFilter}
       onOpen={() => void loadProfiles()}
       testID="profile-filter"

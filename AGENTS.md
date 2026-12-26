@@ -46,6 +46,8 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 - Features never import controls from `nsh/base` and never style controls: add a variant to `ui/` instead.
 - Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons. Model providers' logos are
   the one exception: `ui/ProviderLogo` (LobeHub SVGs in `ui/logos/`, brand colors kept, black ones tinted).
+- A Hermes profile is an "agent" in everything the user reads (labels, menus, accessibility names); the code and the
+  protocol keep Hermes' word, `profile`.
 - Stores keep their signals private and export readers and commands. Pages read the store; they do not reach into
   each other.
 - Per-item state of a `List` row lives in data keyed by id, never in a signal created in the row.

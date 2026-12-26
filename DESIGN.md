@@ -16,7 +16,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   `primary` is graphite, no hue: the ink in light and the paper in dark, spent on the send button, switches, checks
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
-  for a conversation waiting on the user, and the reasoning levels' heat. Profiles' avatars, when they have no
+  for a conversation waiting on the user, and the reasoning levels' heat. Agents' avatars, when they have no
   picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
 - **Material.** The main window has one ground, the `background` (the place a custom background, a color or a
   picture, will take), and its chrome floats over it, blurred, with `background` at 40% over the blur in light, 70% in
@@ -67,28 +67,29 @@ empty conversation, history loading, streaming, tool running, approval waiting, 
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
-conversation failed, offline and reconnecting, one profile or several, filtered to a profile, a saved filter's profile gone.
+conversation failed, offline and reconnecting, one agent or several, filtered to an agent, a saved filter's agent gone.
 
 The sidebar's rows read quiet: titles in the text's color at 85% (lighter than the full color, darker than the muted
 labels and ages), all at the regular weight; the open conversation's
 title takes the text's color, on the `sidebar-accent` fill (the foreground at 10%, so it reads on the material).
 
 A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
-With more than one, the sidebar lists every profile's conversations together, by activity, each row led by its
-profile's avatar (its picture, else its initial on a disc in the profile's color: `profile-1` to `profile-6`, given in
+The interface calls them agents, the word a user thinks in; "profile" stays Hermes' own name, in the code and the
+protocol. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
+agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, given in
 the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
-Dock's count). A filter heads the sidebar, under the window's bar: "All profiles" (a layers icon on a neutral disc) or one profile's
-avatar and name, and a chevron. It opens a menu, "All profiles" first, then the profiles in the gateway's order, each
-with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
-checked; the Profile menu of the menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
-list and its search to that profile; the open conversation stays. The filter is kept for the next launch; a profile
-the gateway no longer has falls back to all.
-A new conversation (⌘N, the bar's plus) starts on the filter's profile; with no filter, on the profile of the
-conversation opened last; else on the gateway's default profile. Until its first message, the composer's actions
-show a profile button before the model button (its avatar and name), which opens the same menu without "All
-profiles", upward; picking one moves the new conversation there and its model to that profile's default. Once the
-first message is sent, the conversation's profile is fixed and the button goes. With one profile, no filter, no
-avatars and no profile button show.
+Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
+agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in the gateway's order,
+each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
+checked; the Agent menu of the menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
+list and its search to that agent; the open conversation stays. The filter is kept for the next launch; an agent the
+gateway no longer has falls back to all.
+A new conversation (⌘N, the bar's plus) starts on the filter's agent; with no filter, on the agent of the
+conversation opened last; else on the gateway's default one. Until its first message, the composer's actions show an
+agent button before the model button (its avatar and name), which opens the same menu without "All agents", upward;
+picking one moves the new conversation there and its model to that agent's default. Once the first message is sent,
+the conversation's agent is fixed and the button goes. With one agent, no filter, no avatars and no agent button
+show.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
@@ -212,11 +213,11 @@ reopened conversation.
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
 | Sidebar collapses or opens | It slides out to the left under the bar (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The bar's title glides with the sidebar's edge, on the same spring, to rest after the bar's buttons; the buttons stay where they are. With reduced motion it goes or comes at once |
-| Profile menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the filter downward, or from the composer's profile button upward), `fast`; leaves fading, `instant` |
-| Filter picked | The filter's avatar and name change at once; the list goes to its loading spinner, then the profile's rows appear at once (a list load). The open conversation stays as it is |
-| Profile picked in the composer | The button's avatar and name change at once, and the model button's label with them, `instant` |
-| First message sent | The profile button goes at once, the model button taking its place, as the message appears |
-| Another profile's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |
+| Agent menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the filter downward, or from the composer's agent button upward), `fast`; leaves fading, `instant` |
+| Filter picked | The filter's avatar and name change at once; the list goes to its loading spinner, then the agent's rows appear at once (a list load). The open conversation stays as it is |
+| Agent picked in the composer | The button's avatar and name change at once, and the model button's label with them, `instant` |
+| First message sent | The agent button goes at once, the model button taking its place, as the message appears |
+| Another agent's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list scrolled | Its rows fade out over 12pt at the top edge, under the search field, and at the bottom one, above Settings, wherever more rows lie past that edge (the platform's fading edges) |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
@@ -293,8 +294,8 @@ reopened conversation.
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
 Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
-Conversation (Retry Last Message ⌘R, Undo Last Message), Profile (the sidebar's filter: All Profiles ⌃⌘0, then the gateway's
-profiles ⌃⌘1 to ⌃⌘9, the current choice checked; only with more than one), View
+Conversation (Retry Last Message ⌘R, Undo Last Message), Agent (the sidebar's filter: All Agents ⌃⌘0, then the gateway's
+agents ⌃⌘1 to ⌃⌘9, the current choice checked; only with more than one), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a

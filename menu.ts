@@ -30,12 +30,12 @@ export function setAppMenu(): void {
   });
 }
 
-/** The sidebar's filter: every profile (⌃⌘0), or one of the gateway's (⌃⌘1 to ⌃⌘9); no menu with only one. */
+/** The sidebar's filter, as the Agent menu: every profile (⌃⌘0), or one of the gateway's (⌃⌘1 to ⌃⌘9); none with only one. */
 function profileMenu(profiles: readonly ProfileRow[], filter: string | null): MenuItem[] {
   if (profiles.length < 2) return [];
   const current = profiles.some((row) => row.name === filter) ? filter : null;
   const submenu: MenuItem[] = [
-    { label: "All Profiles", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
+    { label: "All Agents", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
     separator,
     ...profiles.map((row, index) => ({
       label: profileLabel(row),
@@ -44,7 +44,7 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
       onSelect: inWindow(() => setProfileFilter(row.name)),
     })),
   ];
-  return [{ label: "Profile", submenu }];
+  return [{ label: "Agent", submenu }];
 }
 
 function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }, profile: MenuItem[]): MenuItem[] {

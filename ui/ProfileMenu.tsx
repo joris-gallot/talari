@@ -88,7 +88,7 @@ export function ProfileMenu(props: {
           hasPopup
           expanded={open()}
           selected={open()}
-          accessibilityLabel={`Profile: ${label() || "none"}`}
+          accessibilityLabel={`Agent: ${label() || "none"}`}
           testID={props.testID}
           class={`flex-row items-center rounded-md hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${triggerClass[place()]} ${rowMotion}`}
         >
