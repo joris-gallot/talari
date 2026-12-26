@@ -5,16 +5,15 @@ import { RestError } from "../gateway/sessions-api";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
+import { keyed } from "./keyed";
 import { objectUrlOf } from "./media";
 
 /** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
 export const profileToneCount = 6;
 
 const roster = signal<ProfileRow[]>([]);
-const avatars = signal<Record<string, string>>({});
+const avatars = keyed<string>();
 const askedAvatars = new Set<string>();
-// Bumped when the gateway is forgotten: a picture asked of the previous one does not land.
-let gatewayEpoch = 0;
 const loadedListeners = new Set<(rows: readonly ProfileRow[]) => void>();
 let revision = 0;
 
@@ -31,7 +30,7 @@ export const profileRow = (name: string | null) => (name ? (roster().find((row) 
 export const defaultProfile = () => defaultProfileOf(roster(), gateway()?.profile ?? null);
 
 /** A profile's picture as an `Image` source, `null` while it has none or it has not arrived (tracked where it is read). */
-export const profileAvatar = (name: string) => avatars()[name] ?? null;
+export const profileAvatar = (name: string) => avatars.get(name);
 
 /** A profile's color, 1 to `profileToneCount`, by its place in the gateway's order (tracked where it is read). */
 export function profileTone(name: string): number {
@@ -165,9 +164,7 @@ export async function setAgentAvatar(name: string, dataUrl: string | null): Prom
   } catch (error) {
     return { kind: "failed", message: avatarRefusal[error instanceof RpcError ? String(error.code) : ""] ?? "The gateway did not take this picture." };
   }
-  const previous = avatars()[name];
-  avatars.update(({ [name]: _gone, ...rest }) => (dataUrl ? { ...rest, [name]: objectUrlOf(dataUrl) } : rest));
-  if (previous) URL.revokeObjectURL(previous);
+  replaceAvatar(name, dataUrl ? objectUrlOf(dataUrl) : null);
   askedAvatars.add(name);
   await loadProfiles();
   return { kind: "saved" };
@@ -224,13 +221,11 @@ async function loadAvatar(name: string) {
   const client = gateway();
   if (!client) return;
   askedAvatars.add(name);
-  const epoch = gatewayEpoch;
+  const latest = avatars.read(name);
   try {
     const asset = await client.request<ProfileAsset>("profiles.get_asset", { name, asset: "avatar" });
-    if (epoch !== gatewayEpoch) return;
-    if (asset?.found && typeof asset.data === "string" && asset.data.startsWith("data:image/")) {
-      const url = objectUrlOf(asset.data);
-      avatars.update((all) => ({ ...all, [name]: url }));
+    if (latest() && asset?.found && typeof asset.data === "string" && asset.data.startsWith("data:image/")) {
+      replaceAvatar(name, objectUrlOf(asset.data));
     }
   } catch {
     // The initial stays.
@@ -241,19 +236,23 @@ onGatewayReady(() => void loadProfiles());
 /** Lets go of a deleted agent's picture: an agent created later under its name starts without it. */
 export function forgetAvatar(name: string) {
   askedAvatars.delete(name);
-  const url = avatars()[name];
-  if (!url) return;
-  avatars.update(({ [name]: _gone, ...rest }) => rest);
-  URL.revokeObjectURL(url);
+  replaceAvatar(name, null);
+}
+
+// Shows an agent's new picture (`null`: none), letting go of the one before; one still being read lands nowhere.
+function replaceAvatar(name: string, url: string | null) {
+  const previous = avatars.get(name);
+  avatars.remove(name);
+  if (url) avatars.put(name, url);
+  if (previous) URL.revokeObjectURL(previous);
 }
 
 onGatewayForgotten(() => {
   revision++;
-  gatewayEpoch++;
   askedAvatars.clear();
-  for (const url of Object.values(avatars())) URL.revokeObjectURL(url);
+  for (const url of Object.values(avatars.all())) URL.revokeObjectURL(url);
   batch(() => {
     roster.set([]);
-    avatars.set({});
+    avatars.clear();
   });
 });

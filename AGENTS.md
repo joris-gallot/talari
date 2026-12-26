@@ -25,7 +25,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  settings (the preferences, kept between launches, and which Settings page shows),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
-                 tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one)
+                 tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
+                 keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
