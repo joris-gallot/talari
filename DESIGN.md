@@ -392,7 +392,9 @@ is connected; disconnecting closes it.
   popup under it when there is room and lined up with its end, without the reasoning section; a costly pick asks
   first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
 - **Personality.** The agent's SOUL.md, the text Hermes reads first in every new conversation: a column 720 at most
-  that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, its own scroll),
+  that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, 16 in on each side, its own scroll
+  bar against the border: a 6 thumb, `foreground` at 25%, 8 and at 40% under the pointer, shown while the text scrolls or the
+  pointer is over it, fading in `instant` and out `base` after 1.2 s),
   read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails). Empty, its
   placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters,
   out of about how many Hermes reads on the agent's default model (6% of its window, 20,000 at least) when the model
@@ -413,6 +415,7 @@ is connected; disconnecting closes it.
 | Section picked | The row's fill moves to it at once; the detail swaps at once |
 | Agent unfolded | The chevron turns 90°, `fast`; the rows under it move down, `base`, and its sections fade in, easing in and out, once they have made room (after 120 ms, `slow`): `layoutUnfold` |
 | Agent folded | The chevron turns back, `fast`; its sections fade out, `instant`, and the rows under it move up after 80 ms, `base`: `layoutFold` |
+| Personality scrolled | Its bar fades in, `instant`, and out, `base`, 1.2 s after the last scroll or hover; the thumb widens under the pointer, `fast` |
 | Personality loading | A spinner in the editor's place; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`; a refusal's line takes `destructive`, color only |

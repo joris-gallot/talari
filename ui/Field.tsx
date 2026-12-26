@@ -1,6 +1,16 @@
 import type { InputRef, ViewRef } from "nsh";
 import { signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { Input, type ScrollbarTheme } from "nsh/base";
+
+// The platform's indicator sits inside the padding; this bar lies on the editor's frame, against its border, as an overlay scroller.
+const editorScrollbar: ScrollbarTheme = {
+  mode: "hover",
+  motion: { idle: 1200, enter: 120, exit: 240, entrance: "fade", thumbHoverEntrance: "fade" },
+  vertical: {
+    class: "absolute inset-y-0 right-0 w-3 items-end py-1.5 pr-1",
+    thumbClass: "w-1.5 rounded-full bg-foreground/25 transition-all duration-180 hover:w-2 hover:bg-foreground/40 active:w-2 active:bg-foreground/40 motion-reduce:transition-none",
+  },
+};
 
 /** A labelled text field with its help or error line under it. */
 export function Field(props: {
@@ -105,6 +115,7 @@ export function TextEditor(props: {
       accessibilityLabel={props.label}
       readonly={props.readonly}
       testID={props.testID}
+      scrollbar={editorScrollbar}
       class="flex-1 rounded-lg border border-border bg-card px-4 py-3 text-sm leading-6 text-card-foreground placeholder:text-muted-foreground transition-colors duration-120 focus:border-ring"
     />
   );
