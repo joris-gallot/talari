@@ -1,6 +1,7 @@
 import { appInfo } from "nsh";
 import { expect, test } from "nsh/test";
-import { closeCause, GatewayClient, RpcError } from "./client";
+import { closeCause, GatewayClient } from "./client";
+import { GatewayError } from "./errors";
 import type { GatewayEvent } from "./protocol";
 import { gatewayReady as ready, ScriptedGateway } from "./scripted";
 
@@ -35,8 +36,8 @@ test("requests resolve with their result and reject with the gateway's reason", 
   const client = await GatewayClient.over(gateway);
   expect(await client.request("session.list")).toEqual({ sessions: [{ session_id: "s1" }] });
   const refused = await client.request("session.interrupt").catch((error: unknown) => error);
-  expect(refused instanceof RpcError).toBe(true);
-  expect((refused as RpcError).reason).toBe("stale_generation");
+  expect(refused instanceof GatewayError).toBe(true);
+  expect((refused as GatewayError).reason).toBe("stale_generation");
   await client.close();
 });
 

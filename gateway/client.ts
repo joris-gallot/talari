@@ -1,6 +1,7 @@
 // JSON-RPC 2.0 over one WebSocket to a Hermes gateway: requests, events, the handshake and the heartbeat.
 import { appInfo } from "nsh";
 import { connect } from "websocket";
+import { GatewayError } from "./errors";
 import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
@@ -12,18 +13,6 @@ export interface Transport {
 }
 
 /** A refused request, with the gateway's code and, for authority refusals, its reason. */
-export class RpcError extends Error {
-  constructor(
-    message: string,
-    readonly code: number | string,
-    readonly reason: string | null = null,
-    /** The refusal's details (a fenced write's fresh `revision` and `execution_generation`). */
-    readonly data: Record<string, unknown> | null = null,
-  ) {
-    super(message);
-  }
-}
-
 /** Why a connection ended, in the words the UI shows. */
 export type CloseCause = "unauthorized" | "refused" | "not-ready" | "lost" | "closed";
 
@@ -84,7 +73,7 @@ export class GatewayClient {
     const client = new GatewayClient(transport);
     const ready = new Promise<ReadyPayload>((resolve, reject) => (client.ready = { resolve, reject }));
     void client.readLoop();
-    const timer = setTimeout(() => client.ready?.reject(new RpcError("The gateway did not answer.", "timeout")), readyTimeoutMs);
+    const timer = setTimeout(() => client.ready?.reject(new GatewayError("The gateway did not answer.", "timeout")), readyTimeoutMs);
     try {
       const payload = await ready;
       client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
@@ -104,14 +93,14 @@ export class GatewayClient {
     return { request: (method, params = {}, timeoutMs) => this.request(method, routedParams(method, params, profile), timeoutMs) };
   }
 
-  /** Calls `method` as it is, on the socket's own profile; rejects with an `RpcError` when the gateway refuses it. */
+  /** Calls `method` as it is, on the socket's own profile; rejects with a `GatewayError` when the gateway refuses it. */
   request<T>(method: string, params: Record<string, unknown> = {}, timeoutMs = requestTimeoutMs): Promise<T> {
-    if (this.ended) return Promise.reject(new RpcError("Not connected.", "closed"));
+    if (this.ended) return Promise.reject(new GatewayError("Not connected.", "closed"));
     const id = `t${this.nextId++}`;
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new RpcError(`${method} timed out.`, "timeout"));
+        reject(new GatewayError(`${method} timed out.`, "timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
       this.transport.write(JSON.stringify({ jsonrpc: "2.0", id, method, params })).catch((error: Error) => {
@@ -200,7 +189,7 @@ export class GatewayClient {
     this.pending.delete(id);
     clearTimeout(pending.timer);
     const error = message.error as { code: number; message: string; data?: { reason?: string } & Record<string, unknown> } | undefined;
-    if (error) pending.reject(new RpcError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
+    if (error) pending.reject(new GatewayError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
     else pending.resolve(message.result);
   }
 
@@ -209,10 +198,10 @@ export class GatewayClient {
     this.ended = true;
     clearInterval(this.ping);
     const cause = closeCause(code);
-    this.ready?.reject(new RpcError("The connection closed.", cause));
+    this.ready?.reject(new GatewayError("The connection closed.", cause));
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
-      pending.reject(new RpcError("The connection closed.", cause));
+      pending.reject(new GatewayError("The connection closed.", cause));
     }
     this.pending.clear();
     for (const listener of this.closeListeners) listener(cause);

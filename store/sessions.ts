@@ -2,7 +2,8 @@
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 import { type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
-import { RestError, type SessionsApi } from "../gateway/sessions-api";
+import { codeOf, refusalOf } from "../gateway/errors";
+import type { SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
@@ -390,7 +391,7 @@ const refusalReason: Record<string, string> = {
 };
 
 function failure(action: Action, session: SessionSummary, error: unknown): string {
-  const detail = error instanceof RestError && error.detail ? refusalReason[error.detail] : undefined;
+  const detail = refusalReason[refusalOf(error) ?? ""];
   return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
@@ -402,7 +403,7 @@ async function listPage(client: SessionsApi, offset: number, shelf: SessionShelf
     try {
       return await client.listAcross(offset, shelf, filter(), limit);
     } catch (error) {
-      if (!(error instanceof RestError && error.status === 404)) throw error;
+      if (codeOf(error) !== 404) throw error;
       acrossUnsupported = true;
     }
   }

@@ -1,7 +1,6 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { batch, Picker, signal } from "nsh";
-import { RpcError } from "../gateway/client";
-import { RestError } from "../gateway/sessions-api";
+import { codeOf, refusalOf } from "../gateway/errors";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -88,7 +87,7 @@ export async function createAgent(id: string, title: string, description: string
   } catch (error) {
     // A failure that is not a refusal (5062) may come after the profile was made.
     await loadProfiles();
-    if (!profileRow(id) || (error instanceof RpcError && error.code !== 5062)) {
+    if (!profileRow(id) || (codeOf(error) !== null && codeOf(error) !== 5062)) {
       return { kind: "failed", message: error instanceof Error && error.message ? error.message : "The gateway did not make this agent." };
     }
   }
@@ -104,8 +103,8 @@ export async function deleteAgent(name: string): Promise<AgentChange> {
   try {
     await api.removeProfile(name);
   } catch (error) {
-    if (!(error instanceof RestError && error.status === 404)) {
-      return { kind: "failed", message: error instanceof RestError && error.detail ? error.detail : "The gateway did not delete this agent." };
+    if (codeOf(error) !== 404) {
+      return { kind: "failed", message: refusalOf(error) ?? "The gateway did not delete this agent." };
     }
   }
   await loadProfiles();
@@ -162,7 +161,7 @@ export async function setAgentAvatar(name: string, dataUrl: string | null): Prom
   try {
     await client.request("profiles.set_asset", dataUrl ? { name, asset: "avatar", data: dataUrl } : { name, asset: "avatar", clear: true }, 60_000);
   } catch (error) {
-    return { kind: "failed", message: avatarRefusal[error instanceof RpcError ? String(error.code) : ""] ?? "The gateway did not take this picture." };
+    return { kind: "failed", message: avatarRefusal[String(codeOf(error) ?? "")] ?? "The gateway did not take this picture." };
   }
   replaceAvatar(name, dataUrl ? objectUrlOf(dataUrl) : null);
   askedAvatars.add(name);

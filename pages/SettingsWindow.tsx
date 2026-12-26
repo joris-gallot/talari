@@ -1,7 +1,7 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
 import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { RpcError } from "../gateway/client";
+import { codeOf } from "../gateway/errors";
 import { openAgents } from "../store/agents";
 import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
@@ -235,7 +235,7 @@ function connectionStatus(): { tone: StatusTone; label: string } {
 
 function tokenError(error: unknown): string {
   if (error instanceof TokenNotSaved) return "Could not save the token in your keychain. Allow Talari to use it, then try again.";
-  if (error instanceof RpcError && error.code === "unauthorized") return "The gateway refused this token. Copy it again from the server.";
+  if (codeOf(error) === "unauthorized") return "The gateway refused this token. Copy it again from the server.";
   return "Could not reach the gateway to check this token. Try again once it answers.";
 }
 

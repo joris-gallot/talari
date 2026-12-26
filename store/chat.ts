@@ -1,7 +1,8 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
-import { type ProfileRequests, RpcError } from "../gateway/client";
+import type { ProfileRequests } from "../gateway/client";
+import { codeOf, GatewayError, refusalOf } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { AdmissionStatus, ApprovalChoice, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
@@ -239,7 +240,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       });
     // An older gateway refuses the key (4000) and takes the images it queued instead.
     const admission = await submit(images).catch((error: unknown) => {
-      if (images.length && error instanceof RpcError && error.code === 4000 && error.message.includes("attachments")) return submit([]);
+      if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
       throw error;
     });
     // Listed once its first message is in: the gateway does not list one whose first send failed.
@@ -290,7 +291,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
     drop();
     return "ended";
   } catch (error) {
-    if (error instanceof RpcError && error.reason && undeliveredSteer.has(error.reason)) {
+    if (undeliveredSteer.has(refusalOf(error) ?? "")) {
       drop();
       return "ended";
     }
@@ -477,7 +478,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     void refreshSessions();
     return true;
   } catch (error) {
-    const reason = error instanceof RpcError && error.reason ? branchRefusal[error.reason] : undefined;
+    const reason = branchRefusal[refusalOf(error) ?? ""];
     sendError.set(reason ?? (error instanceof Error ? error.message : "The conversation was not branched."));
     return false;
   } finally {
@@ -544,7 +545,7 @@ async function mutate<T extends { status?: string } = { status?: string }>(opera
   try {
     return await send(identity.expected_revision, identity.expected_generation ?? generation);
   } catch (error) {
-    const fresh = error instanceof RpcError && (error.reason === "revision_conflict" || error.reason === "stale_generation") ? error.data : null;
+    const fresh = error instanceof GatewayError && (error.reason === "revision_conflict" || error.reason === "stale_generation") ? error.data : null;
     if (typeof fresh?.revision !== "number") throw error;
     return send(fresh.revision, typeof fresh.execution_generation === "number" ? fresh.execution_generation : generation);
   }

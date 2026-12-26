@@ -18,6 +18,7 @@ import {
   sessionUrl,
   withProfile,
 } from "./protocol";
+import { GatewayError } from "./errors";
 
 /** The `fetch` the routes go through (tests give a scripted one). */
 export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
@@ -27,15 +28,6 @@ export type Fetch = (url: string, init?: { method?: string; headers?: Record<str
 }>;
 
 /** A route that answered with an error status; `detail` is the gateway's reason (`revision_conflict`, `session_busy`...). */
-export class RestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly detail: string | null,
-  ) {
-    super(detail ? `${detail} (HTTP ${status})` : `HTTP ${status}`);
-  }
-}
-
 export class SessionsApi {
   constructor(
     private readonly origin: string,
@@ -66,7 +58,7 @@ export class SessionsApi {
   /** A stored image (an attachment's `path`) as a `data:` URL. */
   async media(path: string): Promise<string> {
     const { data_url: url } = await this.call<{ data_url?: unknown }>("GET", mediaUrl(this.origin, path));
-    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new RestError(200, "not_an_image");
+    if (typeof url !== "string" || !url.startsWith("data:image/")) throw new GatewayError("The gateway did not send an image.", 200, "not_an_image");
     return url;
   }
 
@@ -101,7 +93,7 @@ export class SessionsApi {
   /** Every write names the revision it read: the gateway refuses it (409) if the conversation changed since. */
   async identity(id: string): Promise<SessionMutationIdentity> {
     const snapshot = await this.call<SessionMutationSnapshot>("GET", `${sessionUrl(this.origin, id)}/mutation-snapshot`);
-    if (!snapshot.exists) throw new RestError(404, "not_found");
+    if (!snapshot.exists) throw new GatewayError("The conversation no longer exists.", 404, "not_found");
     return {
       request_id: crypto.randomUUID(),
       expected_revision: snapshot.runtime_revision,
@@ -116,7 +108,8 @@ export class SessionsApi {
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail;
-      throw new RestError(response.status, typeof detail === "string" ? detail : null);
+      const reason = typeof detail === "string" ? detail : null;
+      throw new GatewayError(reason ? `${reason} (HTTP ${response.status})` : `HTTP ${response.status}`, response.status, reason);
     }
     return payload as T;
   }

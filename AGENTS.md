@@ -30,6 +30,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
                  keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
+                 errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),

@@ -1,7 +1,8 @@
 // The gateway connection: its saved settings, its state, and reconnecting after a loss.
 import { appInfo, signal, Storage } from "nsh";
 import { Secrets } from "talari-native";
-import { type CloseCause, GatewayClient, RpcError } from "../gateway/client";
+import { type CloseCause, GatewayClient } from "../gateway/client";
+import { codeOf } from "../gateway/errors";
 import type { GatewayEvent } from "../gateway/protocol";
 import { SessionsApi } from "../gateway/sessions-api";
 
@@ -176,7 +177,8 @@ async function attempt(next: ConnectionSettings, tries: number): Promise<Gateway
   try {
     return await GatewayClient.connect(next.origin, next.token);
   } catch (error) {
-    const cause: CloseCause = error instanceof RpcError && typeof error.code === "string" ? (error.code as CloseCause) : "lost";
+    const code = codeOf(error);
+    const cause: CloseCause = typeof code === "string" ? (code as CloseCause) : "lost";
     state.set({ kind: "offline", cause, retryAt: null });
     throw error;
   }
@@ -191,7 +193,7 @@ async function open(next: ConnectionSettings, tries: number) {
   } catch (error) {
     if (mine !== generation) return;
     // A refused token will not get better by waiting.
-    if (error instanceof RpcError && error.code === "unauthorized") return;
+    if (codeOf(error) === "unauthorized") return;
     scheduleRetry(next, tries + 1);
   }
 }

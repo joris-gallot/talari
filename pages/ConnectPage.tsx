@@ -1,7 +1,7 @@
 // First run (or after Disconnect): the gateway's address and its session token.
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
-import { RpcError } from "../gateway/client";
+import { codeOf } from "../gateway/errors";
 import { parseAddress } from "../gateway/protocol";
 import { connectWith, TokenNotSaved } from "../store/connection";
 import { Button, Field, WindowBar } from "../ui";
@@ -16,7 +16,7 @@ const addressErrors = {
 function connectError(error: unknown): { field: "address" | "token"; message: string } {
   if (error instanceof TokenNotSaved)
     return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
-  const code = error instanceof RpcError ? error.code : null;
+  const code = codeOf(error);
   switch (code) {
     case "unauthorized":
       return { field: "token", message: "The gateway refused this token. Copy it again from the server." };

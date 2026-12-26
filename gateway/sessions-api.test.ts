@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { plainSnippet } from "./protocol";
-import { type Fetch, RestError, SessionsApi } from "./sessions-api";
+import { GatewayError } from "./errors";
+import { type Fetch, SessionsApi } from "./sessions-api";
 
 interface Sent {
   method: string;
@@ -57,11 +58,11 @@ test("a delete carries its fence in the query, having no body", async () => {
 test("a refusal surfaces the gateway's reason, and a missing session is not written to", async () => {
   const busy = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [409, { detail: "session_busy" }]));
   const error = await new SessionsApi("http://gw", "tok", null, busy.fetch).remove("s1").catch((e: unknown) => e);
-  expect(error instanceof RestError && error.status === 409 && error.detail === "session_busy").toBe(true);
+  expect(error instanceof GatewayError && error.code === 409 && error.reason === "session_busy").toBe(true);
 
   const gone = scripted(() => [200, { ...snapshot, exists: false, runtime_generation: null }]);
   const missing = await new SessionsApi("http://gw", "tok", null, gone.fetch).rename("s1", "x").catch((e: unknown) => e);
-  expect(missing instanceof RestError && missing.detail === "not_found").toBe(true);
+  expect(missing instanceof GatewayError && missing.reason === "not_found").toBe(true);
   expect(gone.sent).toHaveLength(1);
 });
 
@@ -105,5 +106,5 @@ test("deleting a profile goes to its own route, unscoped, with the session token
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["DELETE http://gw/api/profiles/travel"]);
   expect(gateway.sent[0]!.headers["X-Hermes-Session-Token"]).toBe("tok");
   const refusing = scripted(() => [400, { detail: "Cannot delete the default profile" }]);
-  await expect(new SessionsApi("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ status: 400 });
+  await expect(new SessionsApi("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ code: 400 });
 });
