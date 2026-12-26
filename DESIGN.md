@@ -367,12 +367,14 @@ first time.
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
   there, or this build cannot notify.
-- **Gateway.** The address and the connection's state (with Retry while offline); a new session token, checked against
+- **Gateway.** The address and the connection's state, as the workspace's header says it (Connecting, Connected,
+  Reconnecting with Retry, Token refused), without Working; a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
   Disconnect, which asks first in the confirmation dialog (the token is lost with it), then forgets the gateway and
   its token, closes the window and goes back to the connect page.
 
-A refused token says so in the workspace's header with Update Token, which opens this page.
+A refused token says so in the workspace's header with Update Token, which opens this page. A token or a connection
+refused says the same here as on the connect page.
 
 | Change | Motion |
 |---|---|

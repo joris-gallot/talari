@@ -1,13 +1,12 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
 import { keymap, signal, Text, View } from "nsh";
+import { ConnectionStatus } from "../components/ConnectionStatus";
 import { Conversation } from "../components/Conversation";
 import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
-import { connectionState, reconnectNow } from "../store/connection";
-import { openSettings } from "../store/settings";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "../store/sessions";
 import {
@@ -20,7 +19,7 @@ import {
   sidebarWidths,
   toggleSidebar,
 } from "../store/workspace";
-import { Button, IconButton, MenuButton, SidebarSplit, StatusDot, type StatusTone, WindowBar } from "../ui";
+import { Button, IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
 export function WorkspacePage() {
   // The menu bar shows the same shortcuts; these bindings come before its items.
@@ -81,7 +80,9 @@ export function WorkspacePage() {
               <ConversationMenuItems session={() => openSession()!} commands={commands} />
             </MenuButton>
           </If>
-          <ConnectionStatus />
+          <View class="px-2">
+            <ConnectionStatus working={turnRunning()} offerToken />
+          </View>
         </WindowBar>
       </View>
       <RenameDialog
@@ -106,33 +107,4 @@ function openSession(): SessionSummary | null {
   const id = currentSessionId();
   if (!id) return null;
   return findSession(id) ?? { id, title: chatTitle() };
-}
-
-function ConnectionStatus() {
-  const status = (): { tone: StatusTone; label: string } => {
-    const state = connectionState();
-    switch (state.kind) {
-      case "ready":
-        return turnRunning() ? { tone: "busy", label: "Working" } : { tone: "ok", label: "Connected" };
-      case "connecting":
-      case "loading":
-        return { tone: "busy", label: "Connecting" };
-      case "offline":
-        return state.cause === "unauthorized" ? { tone: "error", label: "Token refused" } : { tone: "off", label: "Reconnecting" };
-      default:
-        return { tone: "off", label: "Offline" };
-    }
-  };
-  const refused = () => {
-    const state = connectionState();
-    return state.kind === "offline" && state.cause === "unauthorized";
-  };
-  return (
-    <View class="flex-row items-center gap-2 px-2">
-      <StatusDot tone={status().tone} label={status().label} />
-      <If when={refused()} else={<If when={connectionState().kind === "offline"}><Button label="Retry" size="sm" variant="ghost" onPress={reconnectNow} /></If>}>
-        <Button label="Update Token" size="sm" variant="ghost" onPress={() => openSettings("gateway")} />
-      </If>
-    </View>
-  );
 }

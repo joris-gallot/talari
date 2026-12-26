@@ -1,9 +1,8 @@
 // First run (or after Disconnect): the gateway's address and its session token.
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
-import { codeOf } from "../gateway/errors";
 import { parseAddress } from "../gateway/protocol";
-import { connectWith, TokenNotSaved } from "../store/connection";
+import { connectFailure, connectWith, missingToken } from "../store/connection";
 import { Button, Field, WindowBar } from "../ui";
 
 const addressErrors = {
@@ -11,25 +10,6 @@ const addressErrors = {
   invalid: "Enter an address like http://127.0.0.1:9120.",
   scheme: "Use an http:// or https:// address.",
 } as const;
-
-/** What a failed connection means for the person typing. */
-function connectError(error: unknown): { field: "address" | "token"; message: string } {
-  if (error instanceof TokenNotSaved)
-    return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
-  const code = codeOf(error);
-  switch (code) {
-    case "unauthorized":
-      return { field: "token", message: "The gateway refused this token. Copy it again from the server." };
-    case "refused":
-      return { field: "address", message: "The gateway refused the connection: chat may be disabled on it." };
-    case "not-ready":
-      return { field: "address", message: "The gateway is starting. Try again in a moment." };
-    case "timeout":
-      return { field: "address", message: "The gateway did not answer. Check the address and that it is running." };
-    default:
-      return { field: "address", message: "Could not reach the gateway. Check the address and your tunnel or network." };
-  }
-}
 
 export function ConnectPage() {
   const address = signal("http://127.0.0.1:9120");
@@ -47,7 +27,7 @@ export function ConnectPage() {
     return failure()?.field === "address" ? failure()!.message : null;
   };
   const tokenError = () => {
-    if (tried() && !token().trim()) return "Paste the gateway's session token.";
+    if (tried() && !token().trim()) return missingToken;
     return failure()?.field === "token" ? failure()!.message : null;
   };
 
@@ -61,7 +41,7 @@ export function ConnectPage() {
     try {
       await connectWith({ origin: result.origin, token: token().trim() });
     } catch (error) {
-      const next = connectError(error);
+      const next = connectFailure(error);
       failure.set(next);
       (next.field === "token" ? tokenField : addressField)?.focus();
     } finally {

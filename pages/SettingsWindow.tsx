@@ -1,9 +1,9 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
 import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { codeOf } from "../gateway/errors";
+import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents } from "../store/agents";
-import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
+import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
 import {
@@ -30,8 +30,6 @@ import {
   SettingsRow,
   Segmented,
   sidebarSurface,
-  StatusDot,
-  type StatusTone,
   Switch,
   WindowBar,
 } from "../ui";
@@ -219,26 +217,6 @@ function NotificationsPage(props: { focused: number }) {
   );
 }
 
-function connectionStatus(): { tone: StatusTone; label: string } {
-  const state = connectionState();
-  switch (state.kind) {
-    case "ready":
-      return { tone: "ok", label: "Connected" };
-    case "offline":
-      return state.cause === "unauthorized" ? { tone: "error", label: "Token refused" } : { tone: "off", label: "Reconnecting" };
-    case "setup":
-      return { tone: "off", label: "Not connected" };
-    default:
-      return { tone: "busy", label: "Connecting" };
-  }
-}
-
-function tokenError(error: unknown): string {
-  if (error instanceof TokenNotSaved) return "Could not save the token in your keychain. Allow Talari to use it, then try again.";
-  if (codeOf(error) === "unauthorized") return "The gateway refused this token. Copy it again from the server.";
-  return "Could not reach the gateway to check this token. Try again once it answers.";
-}
-
 function GatewayPage() {
   const token = signal("");
   const disconnecting = signal(false);
@@ -248,7 +226,7 @@ function GatewayPage() {
 
   const save = async () => {
     saved.set(false);
-    if (!token().trim()) return error.set("Paste the gateway's session token.");
+    if (!token().trim()) return error.set(missingToken);
     error.set(null);
     busy.set(true);
     try {
@@ -256,7 +234,7 @@ function GatewayPage() {
       token.set("");
       saved.set(true);
     } catch (failure) {
-      error.set(tokenError(failure));
+      error.set(connectFailure(failure).message);
     } finally {
       busy.set(false);
     }
@@ -273,10 +251,7 @@ function GatewayPage() {
         <SettingsDivider />
         <SettingsRow label="Status">
           <View class="flex-row items-center gap-2">
-            <StatusDot tone={connectionStatus().tone} label={connectionStatus().label} />
-            <If when={connectionState().kind === "offline"}>
-              <Button label="Retry" size="sm" variant="ghost" onPress={reconnectNow} />
-            </If>
+            <ConnectionStatus />
           </View>
         </SettingsRow>
       </SettingsGroup>

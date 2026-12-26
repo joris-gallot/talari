@@ -22,6 +22,54 @@ export type ConnectionState =
 /** The gateway took the token, but the system's credential store would not keep it. */
 export class TokenNotSaved extends Error {}
 
+/** The connection as the user reads it: the same words in the workspace's header and in Settings. */
+export interface ConnectionStatus {
+  tone: "ok" | "busy" | "off" | "error";
+  label: string;
+  /** What helps: trying again now, or another token. */
+  remedy: "retry" | "token" | null;
+}
+
+const settingUp: ConnectionStatus = { tone: "off", label: "Not connected", remedy: null };
+const connecting: ConnectionStatus = { tone: "busy", label: "Connecting", remedy: null };
+
+export function connectionStatus(): ConnectionStatus {
+  const now = state();
+  switch (now.kind) {
+    case "ready":
+      return { tone: "ok", label: "Connected", remedy: null };
+    case "offline":
+      return now.cause === "unauthorized"
+        ? { tone: "error", label: "Token refused", remedy: "token" }
+        : { tone: "off", label: "Reconnecting", remedy: "retry" };
+    case "setup":
+      return settingUp;
+    case "loading":
+    case "connecting":
+      return connecting;
+  }
+}
+
+/** Where a failed connection or token check went wrong, and what to tell the person typing. */
+export function connectFailure(error: unknown): { field: "address" | "token"; message: string } {
+  if (error instanceof TokenNotSaved)
+    return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
+  switch (codeOf(error)) {
+    case "unauthorized":
+      return { field: "token", message: "The gateway refused this token. Copy it again from the server." };
+    case "refused":
+      return { field: "address", message: "The gateway refused the connection: chat may be disabled on it." };
+    case "not-ready":
+      return { field: "address", message: "The gateway is starting. Try again in a moment." };
+    case "timeout":
+      return { field: "address", message: "The gateway did not answer. Check the address and that it is running." };
+    default:
+      return { field: "address", message: "Could not reach the gateway. Check the address and your tunnel or network." };
+  }
+}
+
+export const missingToken = "Paste the gateway's session token.";
+
 // The origin is kept in the app's storage; the token in the system's credential store, under the origin.
 const storageKey = "talari.connection";
 const secretService = () => appInfo().id ?? "talari";
