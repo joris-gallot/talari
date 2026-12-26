@@ -5,22 +5,34 @@ import { AgentGeneral, AgentPersonality } from "../components/AgentSettings";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
-import { type AgentTab, agentsShown, agentsWindowId, agentTab, closeAgents, pickAgent, showAgentTab, shownAgent } from "../store/agents";
+import {
+  type AgentSection,
+  agentSection,
+  agentsShown,
+  agentsWindowId,
+  agentUnfolded,
+  closeAgents,
+  pressAgent,
+  showAgentSection,
+  shownAgent,
+} from "../store/agents";
 import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
-import { PageTabs, ProfileAvatar, SettingsNavRow, sidebarSurface, WindowBar } from "../ui";
+import { Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar } from "../ui";
 
-const tabs: { value: AgentTab; label: string }[] = [
-  { value: "general", label: "General" },
-  { value: "personality", label: "Personality" },
+const sections: { id: AgentSection; label: string }[] = [
+  { id: "general", label: "General" },
+  { id: "personality", label: "Personality" },
 ];
+
+const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality" };
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
   // Another agent opens at its top; General mounts its scroll anew, at its top, each time it shows.
   effect(() => {
     shownAgent();
-    if (agentTab() === "general") scroll?.scrollTo({ y: 0, animated: false });
+    if (agentSection() === "general") scroll?.scrollTo({ y: 0, animated: false });
   });
   const title = () => {
     const row = profileRow(shownAgent());
@@ -50,14 +62,29 @@ export function AgentsWindow() {
             <View role="list" class="gap-0.5">
               <Each of={profileList()} key={(row) => row.name}>
                 {(row) => (
-                  <SettingsNavRow
-                    leading={<ProfileAvatar item={itemOf(row().name)} size="md" />}
-                    label={profileLabel(row())}
-                    detail={row().model ? modelName(row().model!) : null}
-                    selected={row().name === shownAgent()}
-                    onPress={() => pickAgent(row().name)}
-                    testID={`agent-${row().name}`}
-                  />
+                  <View class="gap-0.5">
+                    <SettingsNavRow
+                      leading={<ProfileAvatar item={itemOf(row().name)} size="md" />}
+                      label={profileLabel(row())}
+                      detail={row().model ? modelName(row().model!) : null}
+                      selected={row().name === shownAgent() && !agentUnfolded(row().name)}
+                      expanded={agentUnfolded(row().name)}
+                      onPress={() => pressAgent(row().name)}
+                      testID={`agent-${row().name}`}
+                    />
+                    <If when={agentUnfolded(row().name)}>
+                      <Each of={sections}>
+                        {(section) => (
+                          <SettingsNavSubRow
+                            label={section().label}
+                            selected={row().name === shownAgent() && agentSection() === section().id}
+                            onPress={() => showAgentSection(row().name, section().id)}
+                            testID={`agent-${row().name}-${section().id}`}
+                          />
+                        )}
+                      </Each>
+                    </If>
+                  </View>
                 )}
               </Each>
             </View>
@@ -65,14 +92,15 @@ export function AgentsWindow() {
         </View>
         <View class="flex-1 border-l border-sidebar-border bg-background">
           <WindowBar>
-            <Text role="header" class="flex-1 px-2 text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
-              {title()}
-            </Text>
-            <If when={shownAgent()}>
-              <View class="pr-2">
-                <PageTabs label="Agent settings" options={tabs} value={agentTab()} onChange={showAgentTab} testID="agent-tabs" />
-              </View>
-            </If>
+            <View role="header" accessibilityLabel={shownAgent() ? `${title()}, ${sectionLabel[agentSection()]}` : title()} class="min-w-0 flex-1 flex-row items-center gap-1.5 px-2">
+              <Text class="shrink text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
+                {title()}
+              </Text>
+              <If when={shownAgent()}>
+                <Icon name="chevron-right" size="xs" tone="muted" />
+                <Text class="text-sm text-muted-foreground">{sectionLabel[agentSection()]}</Text>
+              </If>
+            </View>
           </WindowBar>
           <If
             when={shownAgent()}
@@ -84,7 +112,7 @@ export function AgentsWindow() {
           >
             {(name) => (
               <If
-                when={agentTab() === "general"}
+                when={agentSection() === "general"}
                 else={<AgentPersonality name={name()} />}
               >
                 <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">

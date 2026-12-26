@@ -18,7 +18,6 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat. Agents' avatars, when they have no
   picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
-  A picked tab sits on `tab`, the lightest step above its track (light: paper; dark: 0.33, so it reads on the dark track).
 - **Material.** The main window has one ground, the `background` (the place a custom background, a color or a
   picture, will take), and its chrome floats over it, blurred, with `background` at 40% over the blur in light, 70% in
   dark: over a picture it would show it blurred. The window's bar, across its whole width, and the sidebar under it
@@ -367,7 +366,7 @@ A refused token says so in the workspace's header with Update Token, which opens
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on and
 who they are (their personality). Object: an agent, as the gateway's profile holds it. Always available: closing the
-window (its close button, ⌘W), picking another agent and another tab. States: no agent listed (disconnected), an agent
+window (its close button, ⌘W), picking another agent and another of its sections. States: no agent listed (disconnected), an agent
 picked, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile.
@@ -375,12 +374,14 @@ changed on the gateway meanwhile.
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
-surface lists the agents in the gateway's order, each a row 44 high with its avatar, its name and its model (muted),
-the picked one on the selection fill; the default agent is picked the first time, and an agent the gateway no longer
-lists gives way to it. The detail carries the agent's name in its bar and, at the bar's end, the tabs: General and
-Personality, a segmented track (`foreground/5`) whose picked tab sits on a `tab` pill with a small shadow; the
-tab stays as the agent changes, and the window opens on General the first time. The window lasts while the gateway is
-connected; disconnecting closes it.
+surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
+model (muted) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
+General and Personality. The picked section is on the selection fill (the agent's row instead, while it is folded).
+Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
+unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
+The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. The
+detail's bar says where it is: the agent's name, a chevron and the section (muted). The window lasts while the gateway
+is connected; disconnecting closes it.
 
 - **General.** The same centered column of inset-grouped cards as Settings (560 at most). The agent's card: its avatar, 56 across, with Choose Image (the system's image picker; the image is
   scaled down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has
@@ -392,13 +393,13 @@ connected; disconnecting closes it.
   first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
 - **Personality.** The agent's SOUL.md, the text Hermes reads first in every new conversation: a column 720 at most
   that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, its own scroll),
-  read from the gateway as the tab shows the agent (a spinner meanwhile, a line and Retry if it fails). Empty, its
+  read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails). Empty, its
   placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters
   ("Hermes reads about the first 20,000" in `destructive` past that) and that new conversations start with it while
   the ongoing ones keep theirs; then Revert and Save (`primary`), both disabled while the text is the gateway's. Save
   (or ⌘S in the window) reads the gateway's text again first: when it changed meanwhile, a dialog says so and offers
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
-  `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, tabs and the
+  `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
   window closing; Revert drops it.
 
 | Change | Motion |
@@ -408,7 +409,8 @@ connected; disconnecting closes it.
 | Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
 | Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
-| Tab picked | The pill slides to it (the platform's spring); the content swaps at once |
+| Section picked | The row's fill moves to it at once; the detail swaps at once |
+| Agent unfolded or folded | The chevron turns 90°, `fast`; its sections come in or leave, fading, and the rows under them move: `LayoutAnimation`, `base` |
 | Personality loading | A spinner in the editor's place; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`; a refusal's line takes `destructive`, color only |

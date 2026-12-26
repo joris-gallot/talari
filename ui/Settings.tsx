@@ -6,7 +6,8 @@ import { rowMotion } from "./motion";
 
 /**
  * A row of a Settings-like window's sidebar: a page (its icon in a small square) or an item (`leading`, an avatar,
- * and a muted `detail` under its name), the current one's fill.
+ * and a muted `detail` under its name), the current one's fill. With `expanded`, it heads a tree's branch: a chevron
+ * at its end turns as its rows (`SettingsNavSubRow`) show under it.
  */
 export function SettingsNavRow(props: {
   icon?: IconName;
@@ -14,6 +15,7 @@ export function SettingsNavRow(props: {
   label: string;
   detail?: string | null;
   selected: boolean;
+  expanded?: boolean;
   onPress: () => void;
   testID?: string;
 }) {
@@ -21,6 +23,7 @@ export function SettingsNavRow(props: {
     <Button
       onPress={props.onPress}
       selected={props.selected}
+      expanded={props.expanded}
       accessibilityLabel={props.detail ? `${props.label}, ${props.detail}` : props.label}
       testID={props.testID}
       class={`group flex-row items-center gap-2 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${props.detail ? "h-11" : "h-8"} ${
@@ -47,6 +50,36 @@ export function SettingsNavRow(props: {
           </Text>
         </If>
       </View>
+      <If when={props.expanded !== undefined}>
+        <Icon
+          name="chevron-right"
+          size="xs"
+          tone="muted"
+          class={`transition-transform duration-180 motion-reduce:transition-none ${props.expanded ? "rotate-90" : ""}`}
+        />
+      </If>
+    </Button>
+  );
+}
+
+/** A row of a tree's branch in a Settings-like sidebar, lined up with its head's name (after a 28 avatar). */
+export function SettingsNavSubRow(props: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
+  return (
+    <Button
+      onPress={props.onPress}
+      selected={props.selected}
+      accessibilityLabel={props.label}
+      testID={props.testID}
+      class={`group h-7 flex-row items-center rounded-md pl-11 pr-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${
+        props.selected ? "bg-sidebar-accent" : "hover:bg-foreground/5 active:bg-foreground/10"
+      } ${rowMotion}`}
+    >
+      <Text
+        class={`text-sm ${props.selected ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}
+        style={{ numberOfLines: 1 }}
+      >
+        {props.label}
+      </Text>
     </Button>
   );
 }

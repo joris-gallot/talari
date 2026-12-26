@@ -1,12 +1,13 @@
-// The Agent Settings window: whether it shows, the agent and tab it shows, and each agent's personality being edited.
-import { signal } from "nsh";
+// The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
+import { LayoutAnimation, reduceMotion, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayReady } from "./connection";
+import { layoutFade } from "../ui/motion";
 import { defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
 
 export const agentsWindowId = "agents";
 
-export type AgentTab = "general" | "personality";
+export type AgentSection = "general" | "personality";
 
 /** An agent's SOUL.md in the editor: the gateway's text as last read (`base`), the edit over it, and where saving stands. */
 export interface SoulEdit {
@@ -21,7 +22,9 @@ export interface SoulEdit {
 
 const shown = signal(false);
 const picked = signal<string | null>(null);
-const tab = signal<AgentTab>("general");
+const section = signal<AgentSection>("general");
+// Folded or unfolded in the tree, by agent, as the user left it; an agent never touched is unfolded while shown.
+const unfolded = signal<Record<string, boolean>>({});
 const souls = signal<Record<string, SoulEdit>>({});
 const reads = new Map<string, number>();
 
@@ -31,8 +34,11 @@ export const agentsShown = () => shown();
 /** The agent the window shows: the one picked while the gateway lists it, else the default one (tracked where it is read). */
 export const shownAgent = () => (profileRow(picked()) ? picked() : defaultProfile());
 
-/** The tab the window shows (tracked where it is read). */
-export const agentTab = () => tab();
+/** The section the window shows (tracked where it is read). */
+export const agentSection = () => section();
+
+/** Whether an agent's sections show under it in the tree (tracked where it is read). */
+export const agentUnfolded = (agent: string) => unfolded()[agent] ?? agent === shownAgent();
 
 /** Opens the Agent Settings window, or brings it to the front; on `agent` when given, else on the one it shows. */
 export function openAgents(agent?: string | null) {
@@ -41,11 +47,27 @@ export function openAgents(agent?: string | null) {
   else shown.set(true);
 }
 
-/** Shows another agent in the window. */
-export const pickAgent = (agent: string) => picked.set(agent);
+/** An agent's row pressed: another agent shows, on the same section, and unfolds; the one shown folds or unfolds. */
+export function pressAgent(agent: string) {
+  const next = agent === shownAgent() ? !agentUnfolded(agent) : true;
+  if (!reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  keepShownUnfolded();
+  picked.set(agent);
+  unfolded.update((all) => ({ ...all, [agent]: next }));
+}
 
-/** Shows another tab in the window. */
-export const showAgentTab = (next: AgentTab) => tab.set(next);
+/** Shows one of an agent's sections. */
+export function showAgentSection(agent: string, next: AgentSection) {
+  keepShownUnfolded();
+  picked.set(agent);
+  section.set(next);
+}
+
+// The agent shown, unfolded without being touched, stays so as another shows.
+function keepShownUnfolded() {
+  const shown = shownAgent();
+  if (shown && unfolded()[shown] === undefined) unfolded.update((all) => ({ ...all, [shown]: true }));
+}
 
 /** The Agent Settings window closed, or is to close. */
 export const closeAgents = () => shown.set(false);
