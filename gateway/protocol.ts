@@ -21,8 +21,10 @@ export interface ReadyPayload {
 export interface ProfileRow {
   name: string;
   is_default?: boolean;
-  /** Its name as shown; the default profile's is the machine's when it has none of its own. */
+  /** Its name as shown; the default profile's is the machine's when it has none of its own and no title. */
   display_name?: string;
+  /** What clients keep on it; `hermes-bots.title` is the name the Hermes app gives the agent. */
+  ui_meta?: { "hermes-bots"?: { title?: unknown } | null } | null;
   model?: string | null;
   provider?: string | null;
   has_avatar?: boolean;

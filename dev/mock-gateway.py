@@ -21,8 +21,8 @@ session.mutate branch copies a conversation through a row into a new one, titled
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
-The gateway has three Hermes profiles (profiles.list): its default one, "work" and "research" (with an avatar, from
-profiles.get_asset), each with its own conversations. `/api/profiles/sessions` lists them all, each row naming its
+The gateway has three Hermes profiles (profiles.list): its default one (titled "Noa" in its ui_meta, as the Hermes app
+names an agent), "work" and "research" (with an avatar, from profiles.get_asset), each with its own conversations. `/api/profiles/sessions` lists them all, each row naming its
 profile (`profile=all`, or one name); `?profile=` on the other routes picks one. One token socket serves them all: each
 session request names its profile in `profile` (a new conversation is created there, with its default model), and one
 that does not is reported on stderr, since the real gateway would act on its own profile.
@@ -89,7 +89,8 @@ PROFILE_SESSIONS = {"default": SESSIONS} if SINGLE_PROFILE else {"default": SESS
 # profiles.list rows (tui_gateway/methods_profiles.py), only the fields Talari reads and a few it ignores.
 PROFILES = [
     {"name": "default", "path": "/root/.hermes", "is_default": True, "model": "claude-sonnet-5-5", "provider": "anthropic",
-     "description": "", "display_name": "hermes-vps", "display_name_from_machine": True, "skill_count": 41, "has_avatar": False},
+     "description": "", "display_name": "", "skill_count": 41, "has_avatar": False,
+     "ui_meta": {"hermes-bots": {"title": "Noa"}}, "ui_meta_revisions": {"hermes-bots": 1}},
     {"name": "work", "path": "/root/.hermes/profiles/work", "is_default": False, "model": "gpt-5.5", "provider": "openai",
      "description": "Mail and documents", "display_name": "Work", "skill_count": 12, "has_avatar": False},
     {"name": "research", "path": "/root/.hermes/profiles/research", "is_default": False, "model": "gemini-3.5-pro",

@@ -26,9 +26,12 @@ test("a new conversation starts on the filter's profile, else the last one opene
   expect(newConversationProfile(rows, "gone", "gone", "default")).toBe("default");
 });
 
-test("a profile reads by its display name, its initial from it", () => {
+test("a profile reads by its title, else its display name, else its id, its initial from that", () => {
   expect(profileLabel(rows[0])).toBe("hermes-vps");
   expect(profileLabel(rows[1])).toBe("work");
+  expect(profileLabel({ name: "default", display_name: "", ui_meta: { "hermes-bots": { title: " Noa " } } })).toBe("Noa");
+  expect(profileLabel({ name: "work", display_name: "Work", ui_meta: { "hermes-bots": { title: "" } } })).toBe("Work");
+  expect(profileLabel({ name: "work", ui_meta: { "hermes-bots": { title: 3 } } })).toBe("work");
   expect(profileInitial(rows[1])).toBe("W");
   expect(profileInitial({ name: "étude" })).toBe("É");
 });

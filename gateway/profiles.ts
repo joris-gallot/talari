@@ -22,9 +22,13 @@ export function newConversationProfile(rows: readonly ProfileRow[], filter: stri
   return listed(filter) ?? listed(lastOpened) ?? fallback;
 }
 
-/** A profile's name as shown: its display name when it has one. */
+/**
+ * A profile's name as shown, as the Hermes app picks it: the title it gave the agent, else its display name (the
+ * machine's, for an untitled default), else its id.
+ */
 export function profileLabel(row: ProfileRow): string {
-  return row.display_name?.trim() || row.name;
+  const title = row.ui_meta?.["hermes-bots"]?.title;
+  return (typeof title === "string" ? title.trim() : "") || row.display_name?.trim() || row.name;
 }
 
 /** The letter of a profile without a picture. */

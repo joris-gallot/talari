@@ -75,7 +75,8 @@ title takes the text's color, on the `sidebar-accent` fill (the foreground at 10
 
 A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
 The interface calls them agents, the word a user thinks in; "profile" stays Hermes' own name, in the code and the
-protocol. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
+protocol. An agent reads by the name the Hermes app gave it (its title), else its display name (the
+machine's, for an untitled default agent), else its id. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
 agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, given in
 the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
 Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
