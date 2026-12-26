@@ -218,6 +218,7 @@ reopened conversation.
 | First message sent | The profile button goes at once, the model button taking its place, as the message appears |
 | Another profile's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
+| Conversation list scrolled | Its rows fade out over 12pt at the top edge, under the search field, and at the bottom one, above Settings, wherever more rows lie past that edge (the platform's fading edges) |
 | Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
 | Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |

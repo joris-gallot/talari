@@ -163,7 +163,7 @@ export function Sidebar(props: { onRename: (session: SessionSummary) => void }) 
                 testID="session-list"
                 class="flex-1"
                 contentClass="px-2 pb-3"
-                fadingEdgeLength={{ start: 12 }}
+                fadingEdgeLength={12}
                 onLoadMore={() => void loadMoreSessions()}
                 footer={
                   <If when={!searching() && loadingMoreSessions()}>
