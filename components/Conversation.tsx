@@ -8,18 +8,14 @@ import {
   chatItems,
   chatLoad,
   chatShowsMessages,
-  chatPlan,
-  chatPlanOpen,
   chatSendError,
   chatSuggestion,
   createdHere,
   currentSessionId,
   dismissChatSuggestion,
-  onConversationEvent,
   onDraftReturned,
   openConversation,
   sendMessage,
-  setChatPlanOpen,
   stopTurn,
   turnRunning,
   chatProfileOpen,
@@ -39,7 +35,9 @@ import {
   takeDraft,
 } from "../store/composer";
 import { connectionState } from "../store/connection";
+import { onConversationEvent } from "../store/following";
 import { allowNotifications } from "../store/notifications";
+import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { AttachmentTile, Button, Icon, IconButton, LoadingSpinner, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";

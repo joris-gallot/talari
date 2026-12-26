@@ -18,6 +18,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, ProfilePickers, NewAgentDialog, and Agent Settings'
                  sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section)
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter), chat (open conversation, its profile, commands),
+                 plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
@@ -29,7 +30,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
                  keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
-                 attachments.ts (what a message attaches, as sent and as read back),
+                 attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),

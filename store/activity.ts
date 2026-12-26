@@ -1,7 +1,8 @@
 // What each conversation the window follows is doing, for the sidebar: a turn running, the agent waiting on the user,
 // or a turn ended that the user has not seen (done or failed). The Dock counts the conversations waiting.
 import { batch, effect, lifecycle, Notifications, signal, untracked } from "nsh";
-import { currentSessionId, onConversationEvent, onConversationResumed } from "./chat";
+import { currentSessionId } from "./chat";
+import { onConversationEvent, onConversationResumed } from "./following";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { onSessionLeaving } from "./sessions";
 

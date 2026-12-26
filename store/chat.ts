@@ -1,17 +1,19 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
-import { type Attention, attentionFor } from "../gateway/attention";
 import { type ProfileRequests, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
-import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
-import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
+import { parseTaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { layoutFade, layoutMove } from "../ui/motion";
+import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
+import { emitOpenEvent, follow, onBackgroundEvent, unfollow } from "./following";
+import { endPlan, resetPlan, takePlan } from "./plan";
 import { defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 
@@ -45,9 +47,7 @@ const policy = signal<ChatPolicy>(noPolicy);
 // says so itself.
 const picked = signal<Partial<ChatPolicy>>({});
 const usage = signal<Usage | null>(null);
-const plan = signal<Task[]>([]);
 const suggestion = signal(noSuggestion);
-const planOpen = signal(true);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
 const branching = signal(false);
@@ -55,8 +55,6 @@ const branching = signal(false);
 const chosenProfile = signal<string | null>(null);
 // The profile of the conversation opened last, which a new one starts on when the sidebar is not filtered.
 const lastProfile = signal<string | null>(null);
-let planRevision = -1;
-let planTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -66,11 +64,6 @@ let unlisted: string | null = null;
 let created: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
 let closedByArchive: string | null = null;
-// The live sessions this window opened, to their stored ids: the gateway keeps sending a conversation's events here
-// after another one opens, until the connection drops.
-const followed = new Map<string, string>();
-// What each conversation in the background streamed since its turn started, for its notification's text.
-const backgroundItems = new Map<string, ChatItem[]>();
 // The profile of each conversation the window has seen, for one opened again by id (a notification, a reconnection).
 const profileOf = new Map<string, string | null>();
 
@@ -136,44 +129,6 @@ export const chatSuggestion = (hasDraft: boolean) => offeredSuggestion(suggestio
 
 /** Hides the suggestion until the next turn brings another. */
 export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
-
-/** Hermes' plan for the running turn, empty when there is none to show (tracked where it is read). */
-export const chatPlan = () => plan();
-
-/** Whether the plan shows its tasks or folds to one line (tracked where it is read). */
-export const chatPlanOpen = () => planOpen();
-
-/** Folds or opens the plan, for the rest of the conversation. */
-export function setChatPlanOpen(open: boolean) {
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutFade);
-  planOpen.set(open);
-}
-
-// A finished plan stays this long for its last check.
-const finishedPlanMs = 4_000;
-
-function showPlan(tasks: Task[]) {
-  if (planTimer) clearTimeout(planTimer);
-  planTimer = null;
-  const ids = (list: readonly Task[]) => list.map((task) => task.id).join("\n");
-  if (ids(tasks) !== ids(plan()) && !reduceMotion()) LayoutAnimation.configureNext(layoutFade);
-  plan.set(tasks);
-}
-
-function resetPlan() {
-  showPlan([]);
-  planRevision = -1;
-  planOpen.set(true);
-}
-
-function takePlan(next: TaskPlan) {
-  const step = planStep(plan(), planRevision, next);
-  if (!step) return;
-  planRevision = step.revision;
-  if (!step.tasks.length && !plan().length) return;
-  showPlan(step.tasks);
-  if (step.linger) planTimer = setTimeout(() => showPlan([]), finishedPlanMs);
-}
 
 /**
  * Leaves the open conversation for the next (`next`: a stored one about to load, `null`: a new one), and returns the
@@ -274,7 +229,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       adoptInfo(snapshot.info);
       await applyEarlyPicks();
     }
-    const { refs, images } = await stage(client, live, attachments);
+    const { refs, images } = await stageAttachments(client, live, attachments);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request<AdmissionStatus>("prompt.submit", {
         session_id: live,
@@ -324,7 +279,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   });
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
-    const { refs, images } = await stage(client, live, attachments);
+    const { refs, images } = await stageAttachments(client, live, attachments);
     const result = await client.request<{ status: string }>("session.steer", {
       session_id: live,
       execution_generation: generation,
@@ -352,45 +307,6 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
 async function settled(): Promise<boolean> {
   for (let waited = 0; running() && waited < 3_000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
   return !running();
-}
-
-/**
- * Hands the attachments to the session for its next turn: images staged as images, other files staged in its
- * workspace (their `@file:` refs come back for the prompt). A canonical gateway joins only the images the prompt
- * names (a client that announces itself manages them), an older one the images it queued: the prompt names them
- * either way. One refused takes the queued images back out.
- */
-async function stage(
-  client: ProfileRequests,
-  session: string,
-  attachments: readonly DraftAttachment[],
-): Promise<{ refs: string[]; images: PromptAttachment[] }> {
-  const refs: string[] = [];
-  const images: PromptAttachment[] = [];
-  const queued: string[] = [];
-  for (const attachment of attachments) {
-    const data = Buffer.from(attachment.bytes).toString("base64");
-    try {
-      if (attachment.kind === "image") {
-        const result = await client.request<AttachedImage>("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
-        if (!result.attached) throw new Error(result.message ?? "");
-        if (result.path) {
-          queued.push(result.path);
-          images.push({ path: result.path, mime: result.mime || attachment.type || "image/png" });
-        }
-      } else {
-        const type = attachment.type || "application/octet-stream";
-        const result = await client.request<AttachedFile>("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
-        if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
-        refs.push(result.ref_text);
-      }
-    } catch (error) {
-      await Promise.all(queued.map((path) => client.request("image.detach", { session_id: session, path }).catch(() => {})));
-      const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
-      throw new Error(`${attachment.name} was not attached${reason}`);
-    }
-  }
-  return { refs, images };
 }
 
 /** Stops the running turn. */
@@ -676,26 +592,6 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   });
 }
 
-/** Follows a conversation's live session from now on, in place of any earlier one of the same conversation. */
-function follow(live: string, id: string, state: { running: boolean; waiting: boolean }) {
-  for (const [other, of] of followed) if (of === id && other !== live) {
-    followed.delete(other);
-    backgroundItems.delete(other);
-  }
-  followed.set(live, id);
-  for (const listener of resumedListeners) listener(id, state);
-}
-
-/** An event of a conversation the window opened earlier: no items to show, only what it asks for. */
-function onBackgroundEvent(event: GatewayEvent, live: string) {
-  const id = followed.get(live);
-  if (!id) return;
-  const seen = event.type === "message.start" ? [] : backgroundItems.get(live) ?? [];
-  const next = applyEvent(seen, event);
-  backgroundItems.set(live, event.type === "message.complete" ? [] : next);
-  emitEvent({ sessionId: id, event, attention: attentionFor(event, next) });
-}
-
 function onEvent(event: GatewayEvent) {
   if (!event.session_id) return;
   if (event.session_id !== liveId()) return onBackgroundEvent(event, event.session_id);
@@ -724,9 +620,9 @@ function onEvent(event: GatewayEvent) {
     if (next) takePlan(next);
   }
   // A turn that ends before its plan is done takes it along; a finished one keeps its moment.
-  if (event.type === "message.complete" && planActive(plan())) showPlan([]);
+  if (event.type === "message.complete") endPlan();
   const id = storedId();
-  if (id) emitEvent({ sessionId: id, event, attention: attentionFor(event, items()) });
+  if (id) emitOpenEvent(id, event, items());
 }
 
 const returnedListeners = new Set<(text: string) => void>();
@@ -735,33 +631,6 @@ const returnedListeners = new Set<(text: string) => void>();
 export function onDraftReturned(listener: (text: string) => void): () => void {
   returnedListeners.add(listener);
   return () => returnedListeners.delete(listener);
-}
-
-/** An event of a conversation the window follows, the open one or one opened earlier, and what it asks of the user. */
-export interface ConversationEvent {
-  sessionId: string;
-  event: GatewayEvent;
-  /** The agent waits on the user (an approval, a question), or a turn ended: `null` otherwise. */
-  attention: Attention | null;
-}
-
-const eventListeners = new Set<(event: ConversationEvent) => void>();
-const resumedListeners = new Set<(sessionId: string, state: { running: boolean; waiting: boolean }) => void>();
-
-function emitEvent(event: ConversationEvent) {
-  for (const listener of eventListeners) listener(event);
-}
-
-/** Runs `listener` for each event of the conversations the window follows. */
-export function onConversationEvent(listener: (event: ConversationEvent) => void): () => void {
-  eventListeners.add(listener);
-  return () => eventListeners.delete(listener);
-}
-
-/** Runs `listener` when the window starts following a conversation: opened, resumed or created, as it stands then. */
-export function onConversationResumed(listener: (sessionId: string, state: { running: boolean; waiting: boolean }) => void): () => void {
-  resumedListeners.add(listener);
-  return () => resumedListeners.delete(listener);
 }
 
 onGatewayEvent(onEvent);
@@ -775,10 +644,7 @@ onProfilesLoaded((rows) => {
 });
 
 onSessionLeaving(async (id, reason) => {
-  for (const [live, of] of followed) if (of === id) {
-    followed.delete(live);
-    backgroundItems.delete(live);
-  }
+  unfollow(id);
   if (storedId() !== id) return;
   const client = requests();
   const live = liveId();
@@ -803,16 +669,12 @@ onSessionRenamed((id, next) => {
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
-  followed.clear();
-  backgroundItems.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
 });
 onGatewayForgotten(() => {
   newConversation();
   unlisted = null;
-  followed.clear();
-  backgroundItems.clear();
   profileOf.clear();
   lastProfile.set(null);
 });
