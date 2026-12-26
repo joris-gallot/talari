@@ -4,6 +4,8 @@ import { IconButton } from "./Button";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { Spinner } from "./Spinner";
 import { duration, rowMotion } from "./motion";
+import { Chevron } from "./Chevron";
+import { focusRing, wash } from "./classes";
 
 /**
  * How a row's selection fill came in when the row became the current one: from above (`-1`) or below (`1`), or
@@ -66,7 +68,7 @@ export function ListItem(props: {
         selected={props.selected}
         accessibilityLabel={props.statusLabel ? `${props.title}, ${props.statusLabel}` : props.title}
         testID={props.testID}
-        class={`min-h-8 flex-row items-center gap-2 rounded-md px-2.5 py-1.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+        class={`min-h-8 flex-row items-center gap-2 rounded-md px-2.5 py-1.5 ${wash} ${focusRing} ${rowMotion}`}
       >
         {/* The fill sweeps in clipped to the row, so it never covers the rows it comes past. */}
         <View
@@ -136,15 +138,10 @@ export function ListSection(props: { label: string; count: number; open: boolean
       expanded={props.open}
       accessibilityLabel={`${props.label}, ${props.count}`}
       testID={props.testID}
-      class={`mt-3 h-7 flex-row items-center gap-1 rounded-md px-2.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+      class={`mt-3 h-7 flex-row items-center gap-1 rounded-md px-2.5 ${wash} ${focusRing} ${rowMotion}`}
     >
       <Text class="text-xs font-medium text-muted-foreground">{props.label}</Text>
-      <Icon
-        name="chevron-right"
-        size="xs"
-        tone="muted"
-        class={`transition-transform duration-180 ease-out motion-reduce:transition-none ${props.open ? "rotate-90" : ""}`}
-      />
+      <Chevron open={!!props.open} />
       <View class="flex-1" />
       <Text class="text-xs tabular-nums text-muted-foreground" accessibilityElementsHidden>
         {String(props.count)}

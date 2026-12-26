@@ -2,6 +2,7 @@ import type { AnimatedNode, CanvasRenderingContext2D, CanvasSize, JSX } from "ns
 import { Canvas, cleanup, createAnimatedValue, Easing, effect, reduceMotion, Text, token, untracked, View } from "nsh";
 import { Slider } from "nsh/base";
 import { Icon } from "./Icon";
+import { focusRing } from "./classes";
 
 /** One step of a `LevelTrack`: `rank` (0 to 1) sets its heat color, else its place on the track; a `costly` one shows a flame. */
 export interface Level {
@@ -216,7 +217,7 @@ export function LevelTrack(props: {
           class="absolute inset-0"
           trackClass="h-full cursor-pointer justify-center px-1.5"
           indicatorClass="h-full"
-          thumbClass="h-8 w-2.5 cursor-grab rounded-full data-dragging:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring/60"
+          thumbClass={`h-8 w-2.5 cursor-grab rounded-full data-dragging:cursor-grabbing ${focusRing}`}
         />
       </View>
       <If when={props.ends}>

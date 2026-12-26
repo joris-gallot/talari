@@ -4,6 +4,8 @@ import { Button } from "nsh/base";
 import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
 import { rowMotion } from "./motion";
 import { glassSurface } from "./surface";
+import { Chevron } from "./Chevron";
+import { focusRing } from "./classes";
 
 export type TaskState = "pending" | "in_progress" | "completed" | "cancelled";
 
@@ -34,7 +36,7 @@ export function TaskCard(props: {
         onPress={props.onToggle}
         expanded={props.open}
         accessibilityLabel={`Tasks, ${props.done} of ${props.total} done`}
-        class={`flex-row items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+        class={`flex-row items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-foreground/5 ${focusRing} ${rowMotion}`}
       >
         <Icon name="list-checks" size="sm" tone="muted" />
         <Text class="text-sm font-medium text-foreground">Tasks</Text>
@@ -46,12 +48,7 @@ export function TaskCard(props: {
             <Text class="line-clamp-1 text-sm text-muted-foreground">{props.current}</Text>
           </If>
         </View>
-        <Icon
-          name="chevron-right"
-          size="xs"
-          tone="muted"
-          class={`transition-transform duration-180 motion-reduce:transition-none ${props.open ? "rotate-90" : ""}`}
-        />
+        <Chevron open={!!props.open} />
       </Button>
       <If when={props.open}>
         <Scroll class="max-h-44 shrink-0">

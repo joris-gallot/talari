@@ -4,6 +4,7 @@ import { TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
 import { controlMotion, rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
+import { focusRing, menuRow, popupSurface, wash } from "./classes";
 
 /** A profile of a `ProfileMenu`: its picture (else its initial on its color), its name, and the model it runs on. */
 export interface ProfileMenuItem {
@@ -76,7 +77,7 @@ export function ProfileMenu(props: {
   const label = () => current()?.label ?? props.allLabel ?? "";
   return (
     <Menu
-      popupClass="w-62 gap-px rounded-md border border-border bg-popover p-1 shadow-lg transition duration-180 ease-out motion-reduce:transition-none"
+      popupClass={`w-62 gap-px ${popupSurface}`}
       popupStartingClass={place() === "composer" ? "opacity-0 scale-97 translate-y-1" : "opacity-0 scale-97 -translate-y-1"}
       popupEndingClass="opacity-0 duration-120 ease-in"
       placement={place() === "composer" ? "top" : "bottom"}
@@ -93,7 +94,7 @@ export function ProfileMenu(props: {
           selected={open()}
           accessibilityLabel={`Agent: ${label() || "none"}`}
           testID={props.testID}
-          class={`flex-row items-center rounded-md hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${triggerClass[place()]} ${rowMotion}`}
+          class={`flex-row items-center rounded-md ${wash} selected:bg-foreground/10 ${focusRing} ${triggerClass[place()]} ${rowMotion}`}
         >
           <ProfileAvatar item={current()} size={place() === "composer" ? "xs" : "sm"} />
           <Text class={triggerText[place()]} style={{ numberOfLines: 1 }}>
@@ -111,7 +112,7 @@ export function ProfileMenu(props: {
             onSelect={() => props.onSelect(null)}
             accessibilityLabel={all()}
             testID="profile-all"
-            class="h-11 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
+            class={`h-11 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
           >
             <ProfileAvatar item={null} size="md" />
             <Text class="flex-1 text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
@@ -130,7 +131,7 @@ export function ProfileMenu(props: {
             accessibilityLabel={item().label}
             accessibilityDescription={item().model ?? undefined}
             testID={`profile-${item().id}`}
-            class="h-11 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
+            class={`h-11 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
           >
             <ProfileAvatar item={item()} size="md" />
             <View class="flex-1 gap-0.5">
@@ -160,7 +161,7 @@ export function ProfileMenu(props: {
               onSelect={() => onEdit()()}
               accessibilityLabel="Agent Settings"
               testID="profile-edit"
-              class="h-8 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
+              class={`h-8 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
             >
               <View class="w-7 items-center">
                 <Icon name="settings" size="sm" tone="muted" />
@@ -193,7 +194,7 @@ export function ProfileChip(props: { item: ProfileMenuItem; tooltip: string; onP
       accessibilityHint={props.tooltip}
       tooltip={<TooltipLabel text={props.tooltip} />}
       testID={props.testID}
-      class={`group h-7 flex-row items-center gap-1.5 rounded-md px-1.5 hover:bg-foreground/5 active:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${controlMotion}`}
+      class={`group h-7 flex-row items-center gap-1.5 rounded-md px-1.5 ${wash} ${focusRing} ${controlMotion}`}
     >
       <ProfileAvatar item={props.item} size="sm" />
       <Text class="max-w-40 text-sm text-muted-foreground group-hover:text-foreground" style={{ numberOfLines: 1 }}>

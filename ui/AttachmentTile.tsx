@@ -3,6 +3,7 @@ import { Button as BaseButton } from "nsh/base";
 import { TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
 import { duration } from "./motion";
+import { focusRing } from "./classes";
 
 export type AttachmentTileSize = "sm" | "md";
 
@@ -71,7 +72,7 @@ export function AttachmentTile(props: {
         <BaseButton
           onPress={() => props.onRemove?.()}
           accessibilityLabel={`Remove ${props.name}`}
-          class="absolute right-0 top-0 size-5 items-center justify-center rounded-full border border-input bg-background transition-colors duration-120 hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/60"
+          class={`absolute right-0 top-0 size-5 items-center justify-center rounded-full border border-input bg-background transition-colors duration-120 hover:bg-secondary ${focusRing}`}
         >
           <Icon name="x" size="xs" tone="muted" />
         </BaseButton>

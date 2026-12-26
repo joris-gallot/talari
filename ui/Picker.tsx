@@ -6,10 +6,11 @@ import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
 import { LoadingSpinner } from "./Skeleton";
+import { focusRing, popupSurface, wash } from "./classes";
 
 // Popups above the composer grow from 0.97 and slide 4pt up from it (`fast`), and fade out faster (`instant`).
 const popup = {
-  popupClass: "rounded-md border border-border bg-popover p-1 shadow-lg transition duration-180 ease-out motion-reduce:transition-none",
+  popupClass: `${popupSurface}`,
   popupStartingClass: "opacity-0 scale-97 translate-y-1",
   popupEndingClass: "opacity-0 duration-120 ease-in",
 } as const;
@@ -104,7 +105,7 @@ export function ModelMenu(props: {
           selected={open()}
           accessibilityLabel={name()}
           testID={props.testID}
-          class={`h-7 max-w-72 flex-row items-center gap-1.5 rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+          class={`h-7 max-w-72 flex-row items-center gap-1.5 rounded-md px-2 ${wash} selected:bg-foreground/10 ${focusRing} ${rowMotion}`}
         >
           <If when={props.provider} else={<Icon name="sparkles" size="sm" tone="muted" />}>
             {(provider) => <ProviderLogo provider={provider()} size="sm" />}
@@ -138,7 +139,7 @@ export function ModelMenu(props: {
                   accessibilityLabel={provider().name}
                   tooltip={<TooltipLabel text={provider().name} placement="top" />}
                   testID={`provider-${provider().id}`}
-                  class="mb-1.5 size-8 items-center justify-center rounded-md transition-colors duration-120 hover:bg-foreground/5 selected:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:transition-none"
+                  class={`mb-1.5 size-8 items-center justify-center rounded-md transition-colors duration-120 hover:bg-foreground/5 selected:bg-foreground/5 ${focusRing} motion-reduce:transition-none`}
                 >
                   <ProviderLogo provider={provider().id} size="md" />
                 </Tab>
@@ -228,7 +229,7 @@ export function DetailsButton(props: { name: string; children: JSX.Element; cont
           selected={open()}
           accessibilityLabel={props.name}
           testID={props.testID}
-          class={`h-7 flex-row items-center gap-1.5 rounded-md px-2 hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+          class={`h-7 flex-row items-center gap-1.5 rounded-md px-2 ${wash} selected:bg-foreground/10 ${focusRing} ${rowMotion}`}
         >
           {props.children}
         </Button>

@@ -5,6 +5,8 @@ import { TooltipLabel } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
+import { Chevron } from "./Chevron";
+import { focusRing, wash } from "./classes";
 
 /**
  * A row of a Settings-like window's sidebar: a page (its icon in a small square) or an item (`leading`, an avatar,
@@ -32,8 +34,8 @@ export function SettingsNavRow(props: {
       accessibilityLabel={props.detail ? `${props.label}, ${props.detail}` : props.label}
       tooltip={props.opensWindow ? <TooltipLabel text={props.opensWindow} /> : undefined}
       testID={props.testID}
-      class={`group flex-row items-center gap-2 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${props.detail ? "h-11" : "h-8"} ${
-        props.selected ? "bg-sidebar-accent" : "hover:bg-foreground/5 active:bg-foreground/10"
+      class={`group flex-row items-center gap-2 rounded-md px-2 ${focusRing} ${props.detail ? "h-11" : "h-8"} ${
+        props.selected ? "bg-sidebar-accent" : `${wash}`
       } ${rowMotion}`}
     >
       <If when={props.icon} else={props.leading}>
@@ -60,12 +62,7 @@ export function SettingsNavRow(props: {
         </If>
       </View>
       <If when={props.expanded !== undefined}>
-        <Icon
-          name="chevron-right"
-          size="xs"
-          tone="muted"
-          class={`transition-transform duration-180 motion-reduce:transition-none ${props.expanded ? "rotate-90" : ""}`}
-        />
+        <Chevron open={!!props.expanded} />
       </If>
       <If when={props.opensWindow}>
         <Icon name="arrow-up-right" size="xs" tone="muted" />
@@ -82,8 +79,8 @@ export function SettingsNavSubRow(props: { label: string; selected: boolean; onP
       selected={props.selected}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`group h-7 flex-row items-center rounded-md pl-11 pr-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${
-        props.selected ? "bg-sidebar-accent" : "hover:bg-foreground/5 active:bg-foreground/10"
+      class={`group h-7 flex-row items-center rounded-md pl-11 pr-2 ${focusRing} ${
+        props.selected ? "bg-sidebar-accent" : `${wash}`
       } ${rowMotion}`}
     >
       <Text

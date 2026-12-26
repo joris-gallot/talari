@@ -3,6 +3,7 @@ import { Button as BaseButton, Tooltip } from "nsh/base";
 import { Icon, type IconName, IconSwap, type IconTone } from "./Icon";
 import { controlMotion, duration, iconControlMotion } from "./motion";
 import { Spinner } from "./Spinner";
+import { focusRing, wash } from "./classes";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline" | "danger" | "floating";
 export type ButtonSize = "sm" | "md";
@@ -10,8 +11,8 @@ export type ButtonSize = "sm" | "md";
 const surface: Record<ButtonVariant, string> = {
   primary: "bg-primary hover:bg-primary/90 active:bg-primary/80",
   secondary: "bg-secondary hover:bg-accent active:bg-accent",
-  ghost: "bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
-  outline: "border border-input bg-transparent hover:bg-foreground/5 active:bg-foreground/10",
+  ghost: `bg-transparent ${wash}`,
+  outline: `border border-input bg-transparent ${wash}`,
   danger: "bg-destructive/10 hover:bg-destructive/20 active:bg-destructive/30",
   // Over content: a raised popover surface.
   floating: "border border-border bg-popover shadow-md hover:bg-accent active:bg-accent",
@@ -45,7 +46,6 @@ const squareRadius: Record<ButtonSize, string> = { sm: "rounded-sm", md: "rounde
 
 const labelSize: Record<ButtonSize, string> = { sm: "text-xs", md: "text-sm" };
 
-const focus = "focus-visible:ring-2 focus-visible:ring-ring/60";
 
 /** A command with a text label; `loading` keeps its size and blocks presses. */
 export function Button(props: {
@@ -68,7 +68,7 @@ export function Button(props: {
       disabled={props.disabled || props.loading}
       busy={props.loading}
       accessibilityLabel={props.label}
-      class={`flex-row items-center ${props.block ? "w-full justify-start" : "justify-center"} ${frame[size()]} ${surface[variant()]} ${focus} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center ${props.block ? "w-full justify-start" : "justify-center"} ${frame[size()]} ${surface[variant()]} ${focusRing} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size="sm" tone={iconTone[variant()]} /> : null}>
         <Spinner size="sm" tone={iconTone[variant()]} />
@@ -126,7 +126,7 @@ export function IconButton(props: {
           <TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />
         )
       }
-      class={`items-center justify-center ${square[size()]} ${variant() === "floating" ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focus} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
+      class={`items-center justify-center ${square[size()]} ${variant() === "floating" ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focusRing} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
       {props.children ??
         (props.swap ? (

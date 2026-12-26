@@ -3,6 +3,8 @@ import { Button, Collapsible } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
 import { ShimmerText } from "./Shimmer";
+import { Chevron } from "./Chevron";
+import { focusRing } from "./classes";
 
 /** A labelled section that opens and closes in place (reasoning, tool output). The owner keeps `open`. */
 export function Disclosure(props: {
@@ -32,16 +34,11 @@ export function DisclosureToggle(props: { label: string; icon: IconName; open: b
       expanded={props.open}
       accessibilityLabel={props.label}
       testID={props.testID}
-      class={`flex-row items-center gap-1.5 self-start rounded-sm px-1 py-0.5 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+      class={`flex-row items-center gap-1.5 self-start rounded-sm px-1 py-0.5 hover:bg-foreground/5 ${focusRing} ${rowMotion}`}
     >
       <Icon name={props.icon} size="sm" tone="muted" />
       <ShimmerText text={props.label} live={!!props.live} class="font-mono text-xs font-medium" />
-      <Icon
-        name="chevron-right"
-        size="xs"
-        tone="muted"
-        class={`transition-transform duration-180 motion-reduce:transition-none ${props.open ? "rotate-90" : ""}`}
-      />
+      <Chevron open={!!props.open} />
     </Button>
   );
 }

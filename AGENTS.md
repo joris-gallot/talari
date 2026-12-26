@@ -40,7 +40,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
-ui/              styled controls over nsh/base: features import from ui/ only
+ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
