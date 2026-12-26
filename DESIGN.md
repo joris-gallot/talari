@@ -349,7 +349,7 @@ first time.
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
   Disconnect, which forgets the gateway and its token, closes the window and goes back to the connect page.
 
-A refused token says so in the workspace's header with Update Token…, which opens this page.
+A refused token says so in the workspace's header with Update Token, which opens this page.
 
 | Change | Motion |
 |---|---|

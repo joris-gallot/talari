@@ -120,7 +120,7 @@ function ConnectionStatus() {
     <View class="flex-row items-center gap-2 px-2">
       <StatusDot tone={status().tone} label={status().label} />
       <If when={refused()} else={<If when={connectionState().kind === "offline"}><Button label="Retry" size="sm" variant="ghost" onPress={reconnectNow} /></If>}>
-        <Button label="Update Token…" size="sm" variant="ghost" onPress={() => openSettings("gateway")} />
+        <Button label="Update Token" size="sm" variant="ghost" onPress={() => openSettings("gateway")} />
       </If>
     </View>
   );

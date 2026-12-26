@@ -13,7 +13,7 @@ export interface RenameDraft {
 export function ConversationMenuItems(props: { session: () => SessionSummary; onRename: (session: SessionSummary) => void }) {
   return (
     <>
-      <MenuItem icon="pencil" label="Rename…" onSelect={() => props.onRename(props.session())} />
+      <MenuItem icon="pencil" label="Rename" onSelect={() => props.onRename(props.session())} />
       <If
         when={props.session().archived}
         else={<MenuItem icon="archive" label="Archive" onSelect={() => void archiveSession(props.session())} />}
@@ -21,7 +21,7 @@ export function ConversationMenuItems(props: { session: () => SessionSummary; on
         <MenuItem icon="archive-restore" label="Unarchive" onSelect={() => void unarchiveSession(props.session())} />
       </If>
       <MenuSeparator />
-      <MenuItem icon="trash-2" label="Delete…" destructive onSelect={() => void confirmDelete(props.session())} />
+      <MenuItem icon="trash-2" label="Delete" destructive onSelect={() => void confirmDelete(props.session())} />
     </>
   );
 }
