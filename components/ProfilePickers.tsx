@@ -10,7 +10,8 @@ import { ProfileAvatar, ProfileMenu, type ProfileMenuItem } from "../ui";
 /** The roster as the menus show it (tracked where it is read). */
 const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.name)!));
 
-function itemOf(name: string | null): ProfileMenuItem | null {
+/** A profile as the menus and avatars show it, `null` when the gateway does not list it (tracked where it is read). */
+export function itemOf(name: string | null): ProfileMenuItem | null {
   const row = profileRow(name);
   if (!row) return null;
   return {

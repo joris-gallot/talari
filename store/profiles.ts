@@ -1,7 +1,8 @@
-// The gateway's Hermes profiles: their roster, pictures and colors, for the sidebar, the composer and the menu bar.
-import { signal } from "nsh";
-import { defaultProfileOf, profileRows } from "../gateway/profiles";
-import type { ProfileAsset, ProfileRow } from "../gateway/protocol";
+// The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
+import { Picker, signal } from "nsh";
+import { RpcError } from "../gateway/client";
+import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
+import type { ProfileAsset, ProfileConfigured, ProfileRow } from "../gateway/protocol";
 import { gateway, onGatewayReady } from "./connection";
 import { objectUrlOf } from "./media";
 
@@ -55,6 +56,90 @@ export async function loadProfiles() {
   } catch {
     // Kept as it was: the next connection asks again.
   }
+}
+
+/** How a change to an agent ended: written, refused with what to show, or a model to confirm first. */
+export type AgentChange = { kind: "saved" } | { kind: "failed"; message: string } | { kind: "confirm"; message: string };
+
+/** Gives an agent the name the Hermes app shows (empty: its display name comes back). */
+export async function renameAgent(name: string, title: string): Promise<AgentChange> {
+  const row = profileRow(name);
+  if (!row) return { kind: "failed", message: "This agent is no longer on the gateway." };
+  return configure(name, {
+    ui_meta: { "hermes-bots": titledMeta(row, title) },
+    ui_meta_expected_revisions: { "hermes-bots": row.ui_meta_revisions?.["hermes-bots"] ?? 0 },
+  }, "ui_meta");
+}
+
+/** Sets what an agent is for, in a line. */
+export function describeAgent(name: string, description: string): Promise<AgentChange> {
+  return configure(name, { description: description.trim() }, "description");
+}
+
+/** Sets the model an agent's new conversations start on; a guarded one asks to be confirmed, then goes with `confirmed`. */
+export function setAgentModel(name: string, model: string, provider: string, confirmed = false): Promise<AgentChange> {
+  return configure(name, { model, provider, ...(confirmed ? { confirm_expensive_model: true } : {}) }, "model");
+}
+
+/** Gives an agent a picture (a PNG, JPEG or WebP `data:` URL), or takes it away (`null`). */
+export async function setAgentAvatar(name: string, dataUrl: string | null): Promise<AgentChange> {
+  const client = gateway();
+  if (!client) return offline;
+  try {
+    await client.request("profiles.set_asset", dataUrl ? { name, asset: "avatar", data: dataUrl } : { name, asset: "avatar", clear: true }, 60_000);
+  } catch (error) {
+    return { kind: "failed", message: avatarRefusal[error instanceof RpcError ? String(error.code) : ""] ?? "The gateway did not take this picture." };
+  }
+  const previous = avatars()[name];
+  avatars.update(({ [name]: _gone, ...rest }) => (dataUrl ? { ...rest, [name]: objectUrlOf(dataUrl) } : rest));
+  if (previous) URL.revokeObjectURL(previous);
+  askedAvatars.add(name);
+  await loadProfiles();
+  return { kind: "saved" };
+}
+
+/** Asks the system's picker for an agent's picture and sends it, scaled down; `null` when the user cancels. */
+export async function chooseAgentAvatar(name: string): Promise<AgentChange | null> {
+  let picked: Awaited<ReturnType<typeof Picker.pickImages>>;
+  try {
+    picked = await Picker.pickImages({ maxDimension: avatarPixels, quality: 0.85 });
+  } catch {
+    return { kind: "failed", message: "The image picker did not open." };
+  }
+  const file = picked[0]?.file;
+  if (!file) return null;
+  if (!avatarTypes.has(file.type)) return { kind: "failed", message: avatarRefusal["4070"] };
+  return setAgentAvatar(name, `data:${file.type};base64,${Buffer.from(await file.bytes()).toString("base64")}`);
+}
+
+// Twice the largest disc on a 2x display leaves room; the gateway takes up to 2 MB.
+const avatarPixels = 512;
+const avatarTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
+
+const offline: AgentChange = { kind: "failed", message: "Not connected to the gateway." };
+
+// `profiles.set_asset`'s refusals (tui_gateway/methods_profiles.py).
+const avatarRefusal: Record<string, string> = {
+  "4069": "This picture is over 2 MB.",
+  "4070": "Use a PNG, JPEG or WebP picture.",
+};
+
+async function configure(name: string, change: Record<string, unknown>, section: "ui_meta" | "description" | "model"): Promise<AgentChange> {
+  const client = gateway();
+  if (!client) return offline;
+  try {
+    const result = await client.request<ProfileConfigured>("profiles.configure", { name, ...change });
+    if (result.confirm_required) return { kind: "confirm", message: result.confirm_message ?? "" };
+    if (result.applied.ui_meta_conflicts) {
+      await loadProfiles();
+      return { kind: "failed", message: "It changed elsewhere meanwhile: try again." };
+    }
+    if (!result.applied[section]) return { kind: "failed", message: "The gateway did not save it." };
+  } catch (error) {
+    return { kind: "failed", message: error instanceof Error && error.message ? error.message : "The gateway did not save it." };
+  }
+  await loadProfiles();
+  return { kind: "saved" };
 }
 
 async function loadAvatar(name: string) {

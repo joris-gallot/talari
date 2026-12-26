@@ -30,8 +30,8 @@ export interface ModelMenuTab {
 }
 
 /**
- * The model of a conversation, from one popup above its button: provider tabs, a search over every provider, the tab's
- * models, then `footer` (the reasoning effort).
+ * The model of a conversation, from one popup above its button (under it with `placement` "bottom", in a form):
+ * provider tabs, a search over every provider, the tab's models, then `footer` (the reasoning effort).
  */
 export function ModelMenu(props: {
   /** The model as the button shows it, and what follows it muted (the effort). */
@@ -49,6 +49,9 @@ export function ModelMenu(props: {
   onRetry: () => void;
   footer?: JSX.Element;
   footerShown?: boolean;
+  placement?: "top" | "bottom";
+  /** Which of the button's edges the popup lines up with: its start (the default), or its end, at a form's trailing edge. */
+  align?: "start" | "end";
   testID?: string;
 }) {
   const open = signal(false);
@@ -81,6 +84,7 @@ export function ModelMenu(props: {
     <Popover
       {...popup}
       popupClass={`w-80 ${popup.popupClass} p-0`}
+      popupStartingClass={props.placement === "bottom" ? "opacity-0 scale-97 -translate-y-1" : popup.popupStartingClass}
       open={open()}
       onOpenChange={(event) => {
         if (event.open) {
@@ -89,8 +93,8 @@ export function ModelMenu(props: {
         }
         open.set(event.open);
       }}
-      placement="top"
-      align="start"
+      placement={props.placement ?? "top"}
+      align={props.align ?? "start"}
       offset={6}
       trigger={
         <Button

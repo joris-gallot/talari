@@ -324,15 +324,17 @@ the conversation. The system asks whether Talari may notify after the first mess
 
 ### Settings
 
-Task: choose how Talari looks and what it tells you, and look after the gateway it uses. Object: the app's preferences and the
-connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
+Task: choose how Talari looks and what it tells you, shape the gateway's agents, and look after the gateway it uses.
+Object: the app's preferences, the agents and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
-reconnecting, token refused, a new token being checked, refused or not saved, saved.
+reconnecting, token refused, a new token being checked, refused or not saved, saved, an agent picked, its picture
+being sent or refused, a name or description being saved or refused, its model list loading or failed, a model
+asking to be confirmed.
 
 A window of its own (Settings… ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(General, Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
+(General, Notifications, Agents, Gateway; Agents only on a gateway that lists them); the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
 under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
 first time.
@@ -343,6 +345,15 @@ first time.
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
   there, or this build cannot notify.
+- **Agents.** With more than one agent, an untitled card lists them first in the gateway's order, each a row with its avatar,
+  its name and its model, the one picked checked on the selection fill (the default agent the first time). Under it,
+  the picked agent's card: its avatar, 56 across, with Choose Image… (the system's image picker; the image is scaled
+  down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has one; Name,
+  the title the Hermes app shows (empty, the agent takes its display name back); Description. A field is saved when
+  Return is pressed or the focus leaves it, if it changed; a refusal shows under it. Then Default model, the model a new
+  conversation of this agent starts on: the model button of the composer, its popup under it when there is room and
+  lined up with its end, without the reasoning section; a costly pick asks first in a dialog, as a conversation's does. Every change shows at once in the sidebar,
+  the composer and the menus.
 - **Gateway.** The address and the connection's state (with Retry while offline); a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
   Disconnect, which forgets the gateway and its token, closes the window and goes back to the connect page.
@@ -358,5 +369,9 @@ A refused token says so in the workspace's header with Update Token…, which op
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
+| Agent picked | The row's fill and check move to it at once; its card below takes its values at once |
+| Agent's picture sent | Choose Image… shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
+| Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only |
+| Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Reduced motion | All of the above instant |
 

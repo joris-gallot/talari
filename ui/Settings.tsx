@@ -36,7 +36,7 @@ export function SettingsGroup(props: { title?: string; footnote?: JSX.Element; c
           {props.title}
         </Text>
       </If>
-      <View class="rounded-lg border border-border bg-card">{props.children}</View>
+      <View class="overflow-hidden rounded-lg border border-border bg-card">{props.children}</View>
       <If when={props.footnote}>
         <View class="px-3">{props.footnote}</View>
       </If>
@@ -74,4 +74,41 @@ export function SettingsCell(props: { children?: JSX.Element }) {
 /** The inset hairline between two rows of a card. */
 export function SettingsDivider() {
   return <View class="ml-3 h-px bg-border" />;
+}
+
+/** A row of a card picking one of its siblings: what leads it, its label and detail, the picked one checked on the selection fill. */
+export function SettingsChoiceRow(props: {
+  leading?: JSX.Element;
+  label: string;
+  detail?: string | null;
+  selected: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Button
+      onPress={props.onPress}
+      selected={props.selected}
+      accessibilityLabel={props.detail ? `${props.label}, ${props.detail}` : props.label}
+      testID={props.testID}
+      class={`min-h-10 flex-row items-center gap-3 px-3 py-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${
+        props.selected ? "bg-foreground/5" : "hover:bg-foreground/5 active:bg-foreground/10"
+      } ${rowMotion}`}
+    >
+      {props.leading}
+      <View class="min-w-0 flex-1 gap-0.5">
+        <Text class="text-sm text-card-foreground" style={{ numberOfLines: 1 }}>
+          {props.label}
+        </Text>
+        <If when={props.detail}>
+          <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+            {props.detail}
+          </Text>
+        </If>
+      </View>
+      <If when={props.selected}>
+        <Icon name="check" size="sm" tone="primary" />
+      </If>
+    </Button>
+  );
 }

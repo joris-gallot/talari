@@ -28,12 +28,25 @@ const revisions = new Map<string, number>();
 
 const keyOf = (profile: string | null) => profile ?? "";
 
-/** The open conversation's profile's catalog, loading it the first time it is asked for (tracked where it is read). */
-function catalog(): Catalog {
-  const profile = chatProfile();
+/** A profile's catalog, loading it the first time it is asked for (tracked where it is read). */
+function catalogOf(profile: string | null): Catalog {
   const known = catalogs()[keyOf(profile)];
   if (!known) queueMicrotask(() => void loadFor(profile, true));
   return known ?? emptyCatalog;
+}
+
+/** The open conversation's profile's catalog (tracked where it is read). */
+const catalog = () => catalogOf(chatProfile());
+
+/** Every model a profile can start its conversations on, for the Agents settings (tracked where it is read). */
+export const profileModelList = (profile: string) => catalogOf(profile).choices;
+
+/** Whether a profile's model list loaded (tracked where it is read). */
+export const profileModelListState = (profile: string) => catalogOf(profile).state;
+
+/** Loads a profile's model list again, as after its default model changed. */
+export function loadProfileModels(profile: string) {
+  return loadFor(profile, false);
 }
 
 /** Every model the open conversation's profile can switch to (tracked where it is read). */

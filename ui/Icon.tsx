@@ -5,6 +5,7 @@ import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import bell from "./icons/bell.svg";
+import bot from "./icons/bot.svg";
 import brain from "./icons/brain.svg";
 import check from "./icons/check.svg";
 import clock from "./icons/clock.svg";
@@ -47,6 +48,7 @@ const icons = {
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
   "bell": bell,
+  "bot": bot,
   "brain": brain,
   "check": check,
   "clock": clock,

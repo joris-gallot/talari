@@ -27,11 +27,26 @@ export function newConversationProfile(rows: readonly ProfileRow[], filter: stri
  * machine's, for an untitled default), else its id.
  */
 export function profileLabel(row: ProfileRow): string {
+  return profileTitle(row) || row.display_name?.trim() || row.name;
+}
+
+/** The name the Hermes app gave a profile, `""` when it gave none. */
+export function profileTitle(row: ProfileRow): string {
   const title = row.ui_meta?.["hermes-bots"]?.title;
-  return (typeof title === "string" ? title.trim() : "") || row.display_name?.trim() || row.name;
+  return typeof title === "string" ? title.trim() : "";
 }
 
 /** The letter of a profile without a picture. */
 export function profileInitial(row: ProfileRow): string {
   return Array.from(profileLabel(row))[0]?.toUpperCase() ?? "?";
+}
+
+/**
+ * The `ui_meta` a rename writes: the agent's `hermes-bots` entry with its title changed and whatever else the Hermes app
+ * keeps there (its look) left as it is; an empty title takes the title out.
+ */
+export function titledMeta(row: ProfileRow, title: string): Record<string, unknown> {
+  const { title: _old, ...rest } = row.ui_meta?.["hermes-bots"] ?? {};
+  const next = title.trim();
+  return next ? { ...rest, title: next } : rest;
 }

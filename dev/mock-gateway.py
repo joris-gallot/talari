@@ -26,7 +26,9 @@ names an agent), "work" and "research" (with an avatar, from profiles.get_asset)
 profile (`profile=all`, or one name); `?profile=` on the other routes picks one. One token socket serves them all: each
 session request names its profile in `profile` (a new conversation is created there, with its default model), and one
 that does not is reported on stderr, since the real gateway would act on its own profile.
-`--single-profile` keeps only the default one.
+`--single-profile` keeps only the default one. profiles.configure renames (ui_meta, compare-and-swap), describes and
+moves an agent to another default model (claude-opus-5-5 asks to be confirmed first); profiles.set_asset sets or
+clears its picture.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -47,6 +49,9 @@ SINGLE_PROFILE = "--single-profile" in sys.argv
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
 STRICT_PARAMS = {
+    "profiles.configure": {"name", "ui_meta", "ui_meta_expected_revisions", "soul", "description", "model", "provider",
+                           "confirm_expensive_model", "disabled_skills", "enabled_toolsets", "enabled_mcp_servers"},
+    "profiles.set_asset": {"name", "asset", "data", "clear"},
     "session.resume": {"profile", "session_id", "title", "latest", "workspace", "source", "editor", "api_key",
                        "defer_history", "omit_messages", "cols", "display_projection"},
     "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
@@ -377,6 +382,63 @@ class Refused(Exception):
     def __init__(self, code, reason, message):
         super().__init__(message)
         self.code, self.reason = code, reason
+
+
+# The pictures profiles.get_asset reads back, by profile, as data URLs.
+AVATARS = {} if SINGLE_PROFILE else {"research": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()}
+
+
+def configure(params):
+    """profiles.configure (tui_gateway/methods_profiles.py): each section the request carries, reported in `applied`;
+    a guarded model writes nothing until resent with confirm_expensive_model; ui_meta keys are compare-and-swap."""
+    row = next((p for p in PROFILES if p["name"] == params.get("name")), None)
+    if row is None:
+        raise Refused(4064, "profile_not_found", "profile not found")
+    if params.get("model") == "claude-opus-5-5" and not params.get("confirm_expensive_model"):
+        return {"ok": False, "applied": {}, "confirm_required": True,
+                "confirm_message": "Claude Opus 5.5 costs about five times as much per token as Claude Sonnet 5.5."}
+    applied = {}
+    if "ui_meta" in params:
+        revisions = row.setdefault("ui_meta_revisions", {})
+        expected = params.get("ui_meta_expected_revisions") or {}
+        conflicts = {key: {"expected": expected[key], "actual": revisions.get(key, 0)}
+                     for key in params["ui_meta"] if key in expected and expected[key] != revisions.get(key, 0)}
+        if conflicts:
+            applied.update({"ui_meta": False, "ui_meta_conflicts": conflicts})
+        else:
+            meta = row.setdefault("ui_meta", {})
+            for key, value in params["ui_meta"].items():
+                meta[key] = value
+                revisions[key] = revisions.get(key, 0) + 1
+            applied.update({"ui_meta": True, "ui_meta_revisions": dict(revisions)})
+    if "description" in params:
+        row["description"] = params["description"].strip()
+        applied["description"] = True
+    if params.get("model"):
+        row.update({"model": params["model"], "provider": params.get("provider") or row["provider"]})
+        applied["model"] = True
+    return {"ok": not applied.get("ui_meta_conflicts"), "applied": applied}
+
+
+def set_asset(params):
+    """profiles.set_asset: a PNG, JPEG or WebP data URL up to 2,000,000 bytes, or clear."""
+    row = next((p for p in PROFILES if p["name"] == params.get("name")), None)
+    if row is None:
+        raise Refused(4064, "profile_not_found", "profile not found")
+    if params.get("asset") != "avatar":
+        raise Refused(4066, "unknown_asset", "unknown asset")
+    if params.get("clear"):
+        AVATARS.pop(row["name"], None)
+    else:
+        data = params.get("data") or ""
+        mime = data[5:data.index(";")] if data.startswith("data:") and ";" in data else ""
+        if mime not in ("image/png", "image/jpeg", "image/webp"):
+            raise Refused(4070, "unsupported_format", "unsupported image format")
+        if len(base64.b64decode(data.split(",", 1)[1])) > 2_000_000:
+            raise Refused(4069, "too_large", "image too large")
+        AVATARS[row["name"]] = data
+    row["has_avatar"] = row["name"] in AVATARS
+    return {"ok": True, "asset": "avatar"}
 
 
 def rewind(conn, params):
@@ -803,9 +865,20 @@ def handle(conn):
         elif method == "profiles.list":
             result = {"profiles": PROFILES, "bot_mode_protocol": True, "install_id": "mock"}
         elif method == "profiles.get_asset":
-            found = params.get("name") == "research"
-            result = {"found": True, "mime": "image/png", "size": len(AVATAR_PNG),
-                      "data": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()} if found else {"found": False}
+            data = AVATARS.get(params.get("name"))
+            result = {"found": True, "mime": data[5:data.index(";")], "size": len(data), "data": data} if data else {"found": False}
+        elif method == "profiles.configure":
+            try:
+                result = configure(params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
+        elif method == "profiles.set_asset":
+            try:
+                result = set_asset(params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
         elif method == "session.steer":
             if conn in RUNNING:
                 STEERS.setdefault(conn, []).append(params.get("text", ""))

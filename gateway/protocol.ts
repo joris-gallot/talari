@@ -23,8 +23,11 @@ export interface ProfileRow {
   is_default?: boolean;
   /** Its name as shown; the default profile's is the machine's when it has none of its own and no title. */
   display_name?: string;
+  description?: string;
   /** What clients keep on it; `hermes-bots.title` is the name the Hermes app gives the agent. */
-  ui_meta?: { "hermes-bots"?: { title?: unknown } | null } | null;
+  ui_meta?: { "hermes-bots"?: ({ title?: unknown } & Record<string, unknown>) | null } | null;
+  /** Each `ui_meta` key's revision, which a write of it names (`profiles.configure`). */
+  ui_meta_revisions?: Record<string, number>;
   model?: string | null;
   provider?: string | null;
   has_avatar?: boolean;
@@ -32,6 +35,14 @@ export interface ProfileRow {
 
 export interface ProfilesListResult {
   profiles: ProfileRow[];
+}
+
+/** `profiles.configure`: which of the sections sent were written; a guarded model asks to be confirmed and writes nothing. */
+export interface ProfileConfigured {
+  ok: boolean;
+  applied: { ui_meta?: boolean; ui_meta_conflicts?: Record<string, unknown>; description?: boolean; model?: boolean };
+  confirm_required?: boolean;
+  confirm_message?: string | null;
 }
 
 /** `profiles.get_asset`: the profile's picture as a data URL; an absent one is `found: false`. */

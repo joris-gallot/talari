@@ -17,6 +17,10 @@ export function Field(props: {
   /** The whole text is selected when the field takes the focus (a rename). */
   selectOnFocus?: boolean;
   onSubmit?: () => void;
+  /** The focus left the field (a value saved as it is left). */
+  onBlur?: () => void;
+  maxLength?: number;
+  testID?: string;
   ref?: (input: InputRef) => void;
 }) {
   const line = signal<ViewRef>();
@@ -29,6 +33,9 @@ export function Field(props: {
         value={props.value}
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
+        onBlur={() => props.onBlur?.()}
+        maxLength={props.maxLength}
+        testID={props.testID}
         placeholder={props.placeholder}
         accessibilityLabel={props.label}
         accessibilityState={{ invalid: !!props.error }}
