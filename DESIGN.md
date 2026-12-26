@@ -372,19 +372,19 @@ A refused token says so in the workspace's header with Update Token, which opens
 ### Agent Settings
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on,
-who they are (their personality) and what they can use (their tools and MCP servers). Object: an agent, as the gateway's profile holds it. Always available: closing the
+who they are (their personality) and what they can use (their skills, tools and MCP servers). Object: an agent, as the gateway's profile holds it. Always available: closing the
 window (its close button, ⌘W), picking another agent and another of its sections. States: no agent listed (disconnected), an agent
 picked, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
-refused, no MCP servers.
+refused, no MCP servers, no skills, a search with no match, the Skills tool off.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
 surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
 model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
-General, Personality and Tools. The picked section is on the selection fill (the agent's row instead, while it is folded).
+General, Personality, Skills and Tools. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
 The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. The
@@ -415,6 +415,12 @@ is connected; disconnecting closes it.
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
   `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
   window closing; Revert drops it.
+- **Skills.** The same column as General. A search field (filtering by name as it is typed) and, at its end, how many
+  are on ("31 of 43 on"); then a card of the skills installed for the agent, by name, each with a switch.
+  `hermes-agent` stays on (Hermes keeps it): its switch is disabled, its line says so. A search with no match says so
+  in the card; no skill installed, the card says that instead. Under the card: new conversations with the agent use
+  these, the open ones keep theirs; with the agent's Skills tool off, the line says it cannot use them until that tool
+  is on. Switches save as the Tools section's do, a refusal shown under the card.
 - **Tools.** The same column as General. Tools, a card of the agent's toolsets as Hermes lists them for it: each row its
   icon (Lucide, by toolset; a wrench for one Talari does not know), its label (without the emoji Hermes puts before
   it) and the tools it holds (muted, wrapping as Settings' details do), then a switch. The last one on cannot be turned off: an empty
@@ -441,8 +447,9 @@ is connected; disconnecting closes it.
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
 | Personality changed meanwhile | The dialog opens (the platform's); Keep Theirs puts their text in the editor at once |
-| Tools loading | A spinner in the cards' place; the cards show at once |
-| A tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
+| Tools or skills loading | A spinner in the cards' place; the cards show at once |
+| Skills searched | The rows narrow down as the text changes, at once |
+| A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The switches take Hermes' defaults as the gateway answers, `fast`; the button goes at once |
 | Reduced motion | All of the above instant |
 

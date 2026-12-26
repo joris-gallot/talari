@@ -94,6 +94,11 @@ export function setAgentToolsets(name: string, enabled: readonly string[]): Prom
   return configure(name, { enabled_toolsets: enabled }, "toolsets");
 }
 
+/** Turns these installed skills off for the agent, and the others on. */
+export function setAgentDisabledSkills(name: string, disabled: readonly string[]): Promise<AgentChange> {
+  return configure(name, { disabled_skills: disabled }, "skills");
+}
+
 /** Turns on these MCP servers of the agent's config, and the others off. */
 export function setAgentMcpServers(name: string, enabled: readonly string[]): Promise<AgentChange> {
   return configure(name, { enabled_mcp_servers: enabled }, "mcp_servers");

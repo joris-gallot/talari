@@ -1,7 +1,7 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
 import { effect, type ScrollRef, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentGeneral, AgentPersonality, AgentTools } from "../components/AgentSettings";
+import { AgentGeneral, AgentPersonality, AgentSkills, AgentTools } from "../components/AgentSettings";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
@@ -23,10 +23,11 @@ import { Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface,
 const sections: { id: AgentSection; label: string }[] = [
   { id: "general", label: "General" },
   { id: "personality", label: "Personality" },
+  { id: "skills", label: "Skills" },
   { id: "tools", label: "Tools" },
 ];
 
-const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality", tools: "Tools" };
+const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality", skills: "Skills", tools: "Tools" };
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
@@ -120,7 +121,13 @@ export function AgentsWindow() {
               <If when={agentSection() !== "personality"} else={<AgentPersonality name={name()} />}>
                 <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
                   <View class="w-full max-w-140 gap-6">
-                    <If when={agentSection() === "tools"} else={<AgentGeneral name={name()} />}>
+                    <If when={agentSection() === "general"}>
+                      <AgentGeneral name={name()} />
+                    </If>
+                    <If when={agentSection() === "skills"}>
+                      <AgentSkills name={name()} />
+                    </If>
+                    <If when={agentSection() === "tools"}>
                       <AgentTools name={name()} />
                     </If>
                   </View>

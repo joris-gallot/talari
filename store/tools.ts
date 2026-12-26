@@ -1,8 +1,8 @@
-// What each agent can use, as Agent Settings edits it: its toolsets and MCP servers, read from the gateway and switched one by one.
+// What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and switched one by one.
 import { signal } from "nsh";
-import { type AgentToolsList, agentToolsOf, switchedOn } from "../gateway/tools";
+import { type AgentToolsList, agentToolsOf, essentialSkills, skillsOff, switchedOn } from "../gateway/tools";
 import { onGatewayReady } from "./connection";
-import { type AgentChange, readAgent, setAgentMcpServers, setAgentToolsets } from "./profiles";
+import { type AgentChange, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
 export interface AgentTools extends AgentToolsList {
@@ -11,7 +11,7 @@ export interface AgentTools extends AgentToolsList {
   error: { at: ToolsCard; message: string } | null;
 }
 
-export type ToolsCard = "toolsets" | "mcp";
+export type ToolsCard = "skills" | "toolsets" | "mcp";
 
 const empty: AgentToolsList = { toolsets: [], pinned: false, mcp: [], skills: [] };
 
@@ -52,6 +52,13 @@ export function switchMcpServer(agent: string, name: string, on: boolean) {
   if (all()[agent]?.state !== "ready") return;
   update(agent, (now) => ({ ...now, mcp: now.mcp.map((m) => (m.name === name ? { ...m, enabled: on } : m)), error: null }));
   write(agent, "mcp", (now) => setAgentMcpServers(agent, now.mcp.filter((m) => m.enabled).map((m) => m.name)));
+}
+
+/** Turns one of the agent's skills on or off; the essential ones stay on. */
+export function switchSkill(agent: string, name: string, on: boolean) {
+  if (all()[agent]?.state !== "ready" || essentialSkills.has(name)) return;
+  update(agent, (now) => ({ ...now, skills: now.skills.map((s) => (s.name === name ? { ...s, enabled: on } : s)), error: null }));
+  write(agent, "skills", (now) => setAgentDisabledSkills(agent, skillsOff(now.skills, name, on)));
 }
 
 function write(agent: string, at: ToolsCard, send: (now: AgentTools) => Promise<AgentChange>) {

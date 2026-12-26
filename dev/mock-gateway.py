@@ -31,7 +31,8 @@ moves an agent to another default model (claude-opus-5-5 asks to be confirmed fi
 clears its picture. profiles.describe reads each one's SOUL.md and profiles.configure writes it; research's changes on
 the gateway after its first read, so the first save there finds it changed meanwhile. profiles.describe lists the
 toolsets (Hermes' defaults until a profile has its own selection, which an empty enabled_toolsets clears) and the MCP
-servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused.
+servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused. It lists
+each profile's installed skills too (research has none), off when in disabled_skills, except hermes-agent.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -417,7 +418,10 @@ def describe(params):
     mcp = [{"name": srv, "enabled": entry["enabled"], "transport": entry["transport"]}
            for srv, entry in sorted(MCP_SERVERS.get(name, {}).items())]
     return {"name": name, "description": row.get("description", ""), "soul": SOULS.get(name, ""),
-            "model": {"provider": row["provider"], "default": row["model"]}, "skills": [], "toolsets": toolsets,
+            "model": {"provider": row["provider"], "default": row["model"]},
+            "skills": [{"name": skill, "enabled": skill == "hermes-agent" or skill not in DISABLED_SKILLS.get(name, set())}
+                       for skill in SKILLS.get(name, [])],
+            "toolsets": toolsets,
             "toolsets_pinned": pinned is not None, "mcp_servers": mcp}
 
 
@@ -444,6 +448,13 @@ DEFAULT_OFF_TOOLSETS = {"homeassistant"}
 DEFAULT_TOOLSETS = {ts for ts, *_ in TOOLSETS} - DEFAULT_OFF_TOOLSETS - {"cronjob"}
 # Each profile's own selection (platform_toolsets.cli), absent while it has Hermes' defaults.
 TOOLSET_PINS = {"work": ["web", "file", "todo", "memory", "homeassistant"]}
+# The skills installed in each profile (its skills/ folder) and the ones its config turns off.
+SKILLS = {
+    "default": ["hermes-agent", "arxiv", "calendar", "github-pr-workflow", "google-workspace", "home-assistant",
+                "obsidian", "pdf-tools", "plan", "systematic-debugging", "weather", "youtube-transcript"],
+    "work": ["hermes-agent", "google-workspace", "pdf-tools", "plan"],
+}
+DISABLED_SKILLS = {"default": {"youtube-transcript", "home-assistant"}}
 MCP_SERVERS = {
     "default": {"github": {"enabled": True, "transport": "stdio"}, "linear": {"enabled": False, "transport": "http"}},
     "work": {"notion": {"enabled": True, "transport": "http"}, "flaky": {"enabled": False, "transport": "sse"}},
@@ -493,6 +504,9 @@ def configure(params):
         else:
             TOOLSET_PINS.pop(row["name"], None)
         applied["toolsets"] = True
+    if isinstance(params.get("disabled_skills"), list):
+        DISABLED_SKILLS[row["name"]] = {skill for skill in params["disabled_skills"] if skill != "hermes-agent"}
+        applied["skills"] = True
     if isinstance(params.get("enabled_mcp_servers"), list):
         servers = MCP_SERVERS.get(row["name"], {})
         if "flaky" in params["enabled_mcp_servers"] and "flaky" in servers:

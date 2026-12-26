@@ -1,11 +1,11 @@
-// The Agent Settings window's sections (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, its personality, and its tools.
+// The Agent Settings window's sections (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, its personality, its skills and its tools.
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
 import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
-import { mcpReach, toolsetLabel } from "../gateway/tools";
+import { essentialSkills, matchingSkills, mcpReach, toolsetLabel } from "../gateway/tools";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
-import { agentTools, loadTools, resetToolsets, switchMcpServer, switchToolset } from "../store/tools";
+import { agentTools, loadTools, resetToolsets, switchMcpServer, switchSkill, switchToolset } from "../store/tools";
 import {
   type AgentChange,
   chooseAgentAvatar,
@@ -28,6 +28,7 @@ import {
   SettingsNote,
   SettingsRow,
   savedFlash,
+  SearchField,
   Spinner,
   Switch,
   TextEditor,
@@ -375,17 +376,7 @@ export function AgentTools(props: { name: string }) {
   });
   const onCount = () => tools()?.toolsets.filter((t) => t.enabled).length ?? 0;
   return (
-    <If
-      when={tools()?.state === "ready"}
-      else={
-        <View class="items-center gap-3 py-16">
-          <If when={tools()?.state === "failed"} else={<Spinner />}>
-            <SettingsNote>Could not read this agent's tools from the gateway.</SettingsNote>
-            <Button label="Retry" size="sm" onPress={() => void loadTools(props.name, true)} />
-          </If>
-        </View>
-      }
-    >
+    <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="tools" />}>
       <SettingsGroup
         title="Tools"
         action={
@@ -455,6 +446,83 @@ export function AgentTools(props: { name: string }) {
           </Each>
         </If>
       </SettingsGroup>
+    </If>
+  );
+}
+
+/** The tools or skills of an agent while they load, or when they could not be read. */
+function ToolsPending(props: { name: string; failed: boolean; what: string }) {
+  return (
+    <View class="items-center gap-3 py-16">
+      <If when={props.failed} else={<Spinner />}>
+        <SettingsNote>{`Could not read this agent's ${props.what} from the gateway.`}</SettingsNote>
+        <Button label="Retry" size="sm" onPress={() => void loadTools(props.name, true)} />
+      </If>
+    </View>
+  );
+}
+
+/** The agent's Skills section: its installed skills, found by name and each switched on or off at once. */
+export function AgentSkills(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  const query = signal("");
+  effect(() => {
+    const name = props.name;
+    untracked(() => {
+      query.set("");
+      void loadTools(name);
+    });
+  });
+  const skills = () => tools()?.skills ?? [];
+  const shown = computed(() => matchingSkills(skills(), query()));
+  const onCount = () => skills().filter((skill) => skill.enabled).length;
+  const skillsToolOff = () => tools()?.toolsets.find((toolset) => toolset.name === "skills")?.enabled === false;
+  const note = () => {
+    const error = tools()?.error;
+    if (error?.at === "skills") return { text: error.message, tone: "destructive" as const };
+    if (skillsToolOff()) return { text: "This agent's Skills tool is off: it cannot use these until it is on, in Tools.", tone: "muted" as const };
+    return { text: "New conversations with this agent use these; the open ones keep theirs.", tone: "muted" as const };
+  };
+  return (
+    <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="skills" />}>
+      <View class="gap-3">
+        <View class="flex-row items-center gap-3">
+          <View class="min-w-0 flex-1">
+            <SearchField value={query()} onChange={(value) => query.set(value)} label="Search skills" placeholder="Search skills" />
+          </View>
+          <SettingsNote>{`${count.format(onCount())} of ${count.format(skills().length)} on`}</SettingsNote>
+        </View>
+        <SettingsGroup footnote={<SettingsNote tone={note().tone}>{note().text}</SettingsNote>} testID="agent-skills">
+          <If
+            when={shown().length}
+            else={
+              <SettingsRow>
+                <SettingsNote>{skills().length ? `No skill matches “${query().trim()}”.` : "No skills are installed for this agent."}</SettingsNote>
+              </SettingsRow>
+            }
+          >
+            <Each of={shown()} key={(skill) => skill.name}>
+              {(skill, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <SettingsDivider />
+                  </If>
+                  <SettingsCell>
+                    <Switch
+                      label={skill().name}
+                      detail={essentialSkills.has(skill().name) ? "Hermes always keeps it on." : undefined}
+                      checked={skill().enabled || essentialSkills.has(skill().name)}
+                      disabled={essentialSkills.has(skill().name)}
+                      onChange={(on) => switchSkill(props.name, skill().name, on)}
+                      testID={`skill-${skill().name}`}
+                    />
+                  </SettingsCell>
+                </>
+              )}
+            </Each>
+          </If>
+        </SettingsGroup>
+      </View>
     </If>
   );
 }

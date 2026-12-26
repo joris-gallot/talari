@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentToolsOf, mcpReach, switchedOn, toolsetLabel } from "./tools";
+import { agentToolsOf, matchingSkills, mcpReach, skillsOff, switchedOn, toolsetLabel } from "./tools";
 
 test("an agent's tools keep their named entries, and one without a state reads as off", () => {
   const tools = agentToolsOf({
@@ -35,4 +35,18 @@ test("switching one entry gives the names on, in order", () => {
   const entries = [{ name: "web", enabled: true }, { name: "file", enabled: false }, { name: "memory", enabled: true }];
   expect(switchedOn(entries, "file", true)).toEqual(["web", "file", "memory"]);
   expect(switchedOn(entries, "web", false)).toEqual(["memory"]);
+});
+
+test("a skills search keeps the names holding the text, in order, case ignored", () => {
+  const skills = [{ name: "github-pr", enabled: true }, { name: "Arxiv", enabled: false }, { name: "calendar", enabled: true }];
+  expect(matchingSkills(skills, "").map((s) => s.name)).toEqual(["Arxiv", "calendar", "github-pr"]);
+  expect(matchingSkills(skills, " AR ").map((s) => s.name)).toEqual(["Arxiv", "calendar"]);
+  expect(matchingSkills(skills, "zzz")).toEqual([]);
+});
+
+test("switching a skill lists the ones off, never the essential one", () => {
+  const skills = [{ name: "hermes-agent", enabled: true }, { name: "arxiv", enabled: false }, { name: "calendar", enabled: true }];
+  expect(skillsOff(skills, "calendar", false)).toEqual(["arxiv", "calendar"]);
+  expect(skillsOff(skills, "arxiv", true)).toEqual([]);
+  expect(skillsOff(skills, "hermes-agent", false)).toEqual(["arxiv"]);
 });

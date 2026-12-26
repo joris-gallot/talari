@@ -25,14 +25,14 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  settings (the preferences, kept between launches, and which Settings page shows),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
-                 tools (what each agent can use: its toolsets and MCP servers, switched one by one)
+                 tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
-                 tools.ts (an agent's toolsets and MCP servers as Agent Settings shows them)
+                 tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store

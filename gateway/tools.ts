@@ -1,4 +1,4 @@
-// What an agent can use, as Agent Settings shows and writes it: its toolsets and MCP servers. Pure functions over gateway shapes.
+// What an agent can use, as Agent Settings shows and writes it: its skills, toolsets and MCP servers. Pure functions over gateway shapes.
 import type { ProfileDescription, ProfileMcpServer, ProfileSkill, ProfileToolset } from "./protocol";
 
 /** An agent's tools as `profiles.describe` gave them, the malformed entries left out. */
@@ -40,4 +40,22 @@ export function mcpReach(server: ProfileMcpServer): string {
 /** The names on, in order, once `name` is switched to `on`. */
 export function switchedOn<T extends { name: string; enabled: boolean }>(entries: readonly T[], name: string, on: boolean): string[] {
   return entries.filter((entry) => (entry.name === name ? on : entry.enabled)).map((entry) => entry.name);
+}
+
+/** The skills Hermes keeps on whatever the config says (agent/skill_utils.py, ESSENTIAL_SKILLS). */
+export const essentialSkills: ReadonlySet<string> = new Set(["hermes-agent"]);
+
+/** The skills whose name holds `query` (case ignored), by name. */
+export function matchingSkills(skills: readonly ProfileSkill[], query: string): ProfileSkill[] {
+  const needle = query.trim().toLowerCase();
+  return skills
+    .filter((skill) => !needle || skill.name.toLowerCase().includes(needle))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+}
+
+/** The skills to list as off, once `name` is switched to `on`; the essential ones never are. */
+export function skillsOff(skills: readonly ProfileSkill[], name: string, on: boolean): string[] {
+  return skills
+    .filter((skill) => !essentialSkills.has(skill.name) && !(skill.name === name ? on : skill.enabled))
+    .map((skill) => skill.name);
 }
