@@ -22,6 +22,7 @@ export { SelectionAction } from "./SelectionAction";
 export { SavedNote, savedFlash, SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNavSubRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";
 export { SidebarSplit } from "./SidebarSplit";
+export { Delayed, ListSkeleton, LoadingSpinner, SwitchesSkeleton } from "./Skeleton";
 export { Spinner } from "./Spinner";
 export { sidebarSurface } from "./surface";
 export { StatusDot, type StatusTone } from "./StatusDot";

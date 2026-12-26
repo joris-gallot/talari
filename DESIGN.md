@@ -41,6 +41,11 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   edit, disconnecting) asks first in the app's dialog (`ui/ConfirmDialog`), never the system's alert: a title that asks
   the question with what it acts on, a line on what is lost, then Cancel and the action named again, in `danger`.
   Escape, Cancel or a press outside keep everything as it was.
+- **Loading.** Content that loads shows nothing for its first 400 ms, so a quick answer never flashes a placeholder,
+  then its placeholder fades in, `base`: a skeleton where its shape is known (the sidebar's conversations, an agent's
+  tool cards: muted bars in the rows' places, pulsing together, still under reduced motion), a spinner elsewhere (the
+  app starting, a conversation's history, a personality, a model list). A button's own work (Connect, Create, Save)
+  shows its spinner at once: it answers the press.
 
 ## Motion tokens
 
@@ -225,13 +230,13 @@ reopened conversation.
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
 | Sidebar collapses or opens | It slides out to the left under the bar (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The bar's title glides with the sidebar's edge, on the same spring, to rest after the bar's buttons; the buttons stay where they are. With reduced motion it goes or comes at once |
 | Agent menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the filter downward, or from the composer's agent button upward), `fast`; leaves fading, `instant` |
-| Filter picked | The filter's avatar and name change at once; the list goes to its loading spinner, then the agent's rows appear at once (a list load). The open conversation stays as it is |
+| Filter picked | The filter's avatar and name change at once; the list loads as below, then the agent's rows appear at once. The open conversation stays as it is |
 | Agent picked in the composer | The button's avatar and name change at once, and the model button's label with them, `instant` |
 | First message sent | The agent button goes at once, the model button taking its place, as the message appears |
 | Another agent's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list scrolled | Its rows fade out over 12pt at the top edge, under the search field, and at the bottom one, above Settings, wherever more rows lie past that edge (the platform's fading edges) |
-| Conversation list loads | Spinner in the list, then rows appear at once (no wave: the list is chrome) |
+| Conversation list loads | After 400 ms, a skeleton fades in, `base`: a date group's label and eight rows (an avatar's disc with several agents, a title's bar of varying length), pulsing; the rows replace it at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
 | Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |
 | Conversation unarchived | Its row leaves the Archived section and takes its place among the dated groups: `LayoutAnimation`, `base` |
@@ -249,7 +254,7 @@ reopened conversation.
 | A row's state changes | Its end swaps age and icons in place: the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out (the icon swap). At once under reduced motion; the spinner rests as a still ring |
 | Row hovered | The row takes the hover wash, `instant`, and its title the text's color at once; the end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |
-| A conversation opens | Messages replace the previous ones at once, scrolled to the end; the composer shows that conversation's draft at once, the caret at its end |
+| A conversation opens | Messages replace the previous ones at once, scrolled to the end; the composer shows that conversation's draft at once, the caret at its end. A history that takes more than 400 ms shows a spinner meanwhile, fading in, `base` |
 | User message sent | Rises 8pt and fades in at the end of the list, `slow` ease-out, as if from the composer; the list follows to the bottom. Only messages sent from this window; reopened ones show at once |
 | Reply streaming | Text grows in place; a pulsing caret dot under it while the turn runs |
 | Turn ends | The answer's actions fade in under it and rise 4pt, `base` ease-out, after the fold; in a reopened conversation they show at once |
@@ -480,12 +485,12 @@ is connected; disconnecting closes it.
 | Agent unfolded | The chevron turns 90°, `fast`; the rows under it move down, `base`, and its sections fade in, easing in and out, once they have made room (after 120 ms, `slow`): `layoutUnfold` |
 | Agent folded | The chevron turns back, `fast`; its sections fade out, `instant`, and the rows under it move up after 80 ms, `base`: `layoutFold` |
 | Personality scrolled | Its bar fades in, `instant`, and out, `base`, 1.2 s after the last scroll or hover; the thumb widens under the pointer, `fast` |
-| Personality loading | A spinner in the editor's place; the editor takes the text at once |
+| Personality loading | After 400 ms, a spinner in the editor's place, fading in, `base`; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
 | Personality changed meanwhile | The app's dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`); Keep Theirs puts their text in the editor at once |
 | Personality reverted | The confirmation dialog opens, as above; on Revert, the editor takes the gateway's text at once |
-| Tools or skills loading | A spinner in the cards' place; the cards show at once |
+| Tools, skills or MCP servers loading | After 400 ms, a skeleton fades in, `base`: the search field's place and a card of six rows (a name's bar, a switch's pill), pulsing; the cards replace it at once |
 | Skills, tools or MCP servers searched | The rows narrow down as the text changes, at once |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |

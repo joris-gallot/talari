@@ -4,7 +4,7 @@ import { Button as TextButton, TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
-import { Spinner } from "./Spinner";
+import { LoadingSpinner } from "./Skeleton";
 
 // Popups above the composer grow from 0.97 and slide 4pt up from it (`fast`), and fade out faster (`instant`).
 const popup = {
@@ -200,7 +200,7 @@ export function ModelMenu(props: {
 
 function PickerStatus(props: { failed: boolean; onRetry: () => void }) {
   return (
-    <If when={props.failed} else={<View class="items-center p-4"><Spinner size="sm" /></View>}>
+    <If when={props.failed} else={<View class="items-center p-4"><LoadingSpinner label="Loading" size="sm" /></View>}>
       <View class="items-start gap-2 p-2">
         <Text class="text-sm text-muted-foreground">The list did not load.</Text>
         <TextButton label="Try again" size="sm" variant="outline" onPress={props.onRetry} />

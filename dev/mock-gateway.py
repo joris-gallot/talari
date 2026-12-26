@@ -46,7 +46,9 @@ A message with "plan" in it runs a turn that plans its work with the todo tool (
 Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
 turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
 
-Run `python3 dev/mock-gateway.py [port] [--single-profile]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
+`--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
+
+Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, hashlib, json, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
@@ -54,6 +56,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(ARGS[0]) if ARGS else 19777
 SINGLE_PROFILE = "--single-profile" in sys.argv
+SLOW_LOADS = 2.0 if "--slow-loads" in sys.argv else 0
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
 STRICT_PARAMS = {
@@ -891,6 +894,8 @@ def delete_profile(conn, name):
 
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions"):
+        time.sleep(SLOW_LOADS)
     if method == "GET" and path == "/api/profiles/sessions":
         return profile_sessions(conn, query)
     named = re.fullmatch(r"/api/profiles/([^/]+)", path)
@@ -1008,6 +1013,8 @@ def handle(conn):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))
             continue
+        if method in ("session.resume", "profiles.describe"):
+            time.sleep(SLOW_LOADS)
         if method == "session.resume":
             sid = params["session_id"]
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),

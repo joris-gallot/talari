@@ -21,6 +21,7 @@ import {
   ConfirmDialog,
   Dialog,
   Field,
+  LoadingSpinner,
   ModelMenu,
   ProfileAvatar,
   SettingsCell,
@@ -30,8 +31,8 @@ import {
   SettingsRow,
   savedFlash,
   SearchField,
-  Spinner,
   Switch,
+  SwitchesSkeleton,
   TextEditor,
   type IconName,
 } from "../ui";
@@ -352,7 +353,7 @@ export function AgentPersonality(props: { name: string }) {
           when={edit()?.state === "ready"}
           else={
             <View class="flex-1 items-center justify-center gap-3">
-              <If when={edit()?.state === "failed"} else={<Spinner />}>
+              <If when={edit()?.state === "failed"} else={<LoadingSpinner label="Loading the personality" />}>
                 <SettingsNote>Could not read this agent's personality from the gateway.</SettingsNote>
                 <Button label="Retry" size="sm" onPress={() => void loadSoul(props.name, true)} />
               </If>
@@ -596,12 +597,12 @@ function SearchCount(props: { query: string; onQuery: (value: string) => void; l
 /** The tools or skills of an agent while they load, or when they could not be read. */
 function ToolsPending(props: { name: string; failed: boolean; what: string }) {
   return (
-    <View class="items-center gap-3 py-16">
-      <If when={props.failed} else={<Spinner />}>
+    <If when={props.failed} else={<SwitchesSkeleton label={`Loading this agent's ${props.what}`} />}>
+      <View class="items-center gap-3 py-16">
         <SettingsNote>{`Could not read this agent's ${props.what} from the gateway.`}</SettingsNote>
         <Button label="Retry" size="sm" onPress={() => void loadTools(props.name, true)} />
-      </If>
-    </View>
+      </View>
+    </If>
   );
 }
 

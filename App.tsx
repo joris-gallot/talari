@@ -12,14 +12,14 @@ import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
 import { watchForUpdates } from "./store/updates";
 import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
-import { Spinner } from "./ui";
+import { LoadingSpinner } from "./ui";
 
 function App() {
   watchActivity();
   watchAttention();
   return (
     <View class="flex-1">
-      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center bg-background"><Spinner /></View>}>
+      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center bg-background"><LoadingSpinner label="Loading" /></View>}>
         <If when={connectionSettings()} else={<ConnectPage />}>
           <WorkspacePage />
         </If>

@@ -43,10 +43,11 @@ import {
   IconButton,
   ListItem,
   ListSection,
+  ListSkeleton,
   type RowStatus,
   type SelectionEntry,
+  LoadingSpinner,
   SearchField,
-  Spinner,
 } from "../ui";
 import { type ConversationCommands, ConversationMenuItems } from "./ConversationActions";
 import { ProfileFilter, RowAvatar } from "./ProfilePickers";
@@ -150,7 +151,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
         </View>
       </If>
       <View class="flex-1">
-        <If when={sessionListState() !== "loading" || searching()} else={<View class="items-center p-6"><Spinner /></View>}>
+        <If when={sessionListState() !== "loading" || searching()} else={<ListSkeleton label="Loading conversations" avatars={profilesShown()} />}>
           <If when={sessionListState() !== "failed" || searching()} else={<ListFailed />}>
             <If when={searching() && sessionSearchState() === "failed"}>
               <Text class="px-4 pb-1 text-xs text-muted-foreground">The gateway's search failed: only the loaded conversations are shown.</Text>
@@ -168,7 +169,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
                 footer={
                   <If when={!searching() && loadingMoreSessions()}>
                     <View class="items-center py-2">
-                      <Spinner size="sm" />
+                      <LoadingSpinner label="Loading more conversations" size="sm" />
                     </View>
                   </If>
                 }
@@ -290,7 +291,7 @@ const activityLabel: Record<Activity | "none", string | undefined> = {
 
 function ArchivedStatus(props: { failed: boolean }) {
   return (
-    <If when={props.failed} else={<View class="items-center py-2"><Spinner size="sm" /></View>}>
+    <If when={props.failed} else={<View class="items-center py-2"><LoadingSpinner label="Loading archived conversations" size="sm" /></View>}>
       <View class="items-start gap-2 px-2.5 py-2">
         <Text class="text-xs text-muted-foreground">The archived conversations did not load.</Text>
         <Button label="Try again" size="sm" variant="outline" onPress={() => void refreshArchived()} />

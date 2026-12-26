@@ -40,7 +40,7 @@ import {
 } from "../store/composer";
 import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
-import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Button, Icon, IconButton, LoadingSpinner, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
@@ -134,7 +134,7 @@ export function Conversation(props: { topInset: number }) {
       }}
     >
       <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset }}>
-        <If when={chatLoad() !== "loading"} else={<Centered><Spinner /></Centered>}>
+        <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
               <List
