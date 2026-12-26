@@ -1,6 +1,6 @@
 // Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, name, description and default model, and deleting it.
-import { computed, signal, untracked, View } from "nsh";
-import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
+import { signal, untracked, View } from "nsh";
+import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { profileLabel, profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
@@ -17,9 +17,7 @@ import {
 import {
   Button,
   ConfirmDialog,
-  Dialog,
   Field,
-  ModelMenu,
   ProfileAvatar,
   SettingsCell,
   SettingsDivider,
@@ -28,6 +26,7 @@ import {
   SettingsRow,
   savedFlash,
 } from "../ui";
+import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 import { itemOf } from "./ProfilePickers";
 
 const failure = (change: AgentChange | null) => (change?.kind === "failed" ? change.message : null);
@@ -207,28 +206,9 @@ function DefaultModelMenu(props: { name: string; onError: (message: string | nul
   const picking = signal<ModelChoice | null>(null);
   const ask = signal<{ choice: ModelChoice; message: string } | null>(null);
   const current = () => picking() ?? findChoice(choices(), row()?.model ?? null, row()?.provider ?? null);
-  const items = computed(() =>
-    choices().map((choice) => ({
-      id: choice.id,
-      label: choice.name,
-      tag: choice.tag,
-      provider: choice.provider,
-      detail: choice.contextWindow ? tokens(choice.contextWindow) : "",
-      keywords: [choice.model, choice.providerName, choice.provider],
-    })),
-  );
-  const tabs = computed(() => {
-    const seen = new Map<string, string>();
-    for (const choice of choices()) if (!seen.has(choice.provider)) seen.set(choice.provider, choice.providerName);
-    return [...seen].map(([id, name]) => ({ id, name }));
-  });
   const label = () => {
     const model = current()?.model ?? row()?.model;
     return model ? modelName(model) : "Default model";
-  };
-  const state = () => {
-    const now = profileModelListState(props.name);
-    return now === "idle" ? "loading" : now;
   };
   const apply = async (choice: ModelChoice, confirmed: boolean) => {
     const name = props.name;
@@ -247,35 +227,27 @@ function DefaultModelMenu(props: { name: string; onError: (message: string | nul
   };
   return (
     <>
-      <ModelMenu
+      <ModelChooser
+        choices={choices()}
+        current={current()}
         label={label()}
-        provider={current()?.provider ?? row()?.provider ?? null}
-        tabs={tabs()}
-        items={items()}
-        value={current()?.id ?? null}
-        onSelect={(id) => {
-          const choice = choices().find((c) => c.id === id);
-          if (choice && choice.id !== current()?.id) void apply(choice, false);
+        provider={row()?.provider ?? null}
+        onPick={(choice) => {
+          if (choice.id !== current()?.id) void apply(choice, false);
         }}
-        placeholder="Find a model"
-        state={state()}
+        state={profileModelListState(props.name)}
         onRetry={() => void loadProfileModels(props.name)}
         placement="bottom"
         align="end"
         testID="agent-model"
       />
-      <Dialog
-        open={!!ask()}
-        title={ask() ? `Start on ${modelName(ask()!.choice.model)}?` : ""}
-        description={ask()?.message || "The gateway asks to confirm this model."}
+      <ModelConfirmDialog
+        ask={ask()}
+        question="Start on"
+        confirmLabel="Use Model"
+        onConfirm={confirm}
         onClose={() => ask.set(null)}
         testID="agent-model-confirm"
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" onPress={() => ask.set(null)} />
-            <Button label="Use Model" variant="primary" onPress={confirm} />
-          </>
-        }
       />
     </>
   );

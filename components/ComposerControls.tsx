@@ -1,6 +1,6 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, and its usage.
 import { computed, signal, Text, View } from "nsh";
-import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, tokens, usageLines } from "../gateway/models";
+import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
 import { chatPolicy, chatUsage } from "../store/chat";
 import {
   cancelModelSwitch,
@@ -15,26 +15,11 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { Button, DetailsButton, Dialog, LevelTrack, Meter, ModelMenu, Switch } from "../ui";
+import { DetailsButton, LevelTrack, Meter, Switch } from "../ui";
+import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
-  const items = computed(() =>
-    modelList().map((choice) => ({
-      id: choice.id,
-      label: choice.name,
-      tag: choice.tag,
-      provider: choice.provider,
-      detail: choice.contextWindow ? tokens(choice.contextWindow) : "",
-      keywords: [choice.model, choice.providerName, choice.provider],
-    })),
-  );
-  // One tab per provider, in the gateway's order.
-  const tabs = computed(() => {
-    const seen = new Map<string, string>();
-    for (const choice of modelList()) if (!seen.has(choice.provider)) seen.set(choice.provider, choice.providerName);
-    return [...seen].map(([id, name]) => ({ id, name }));
-  });
   const levels = computed(() =>
     currentEfforts().map((level) => ({ id: level, label: levelName(level), rank: levelRank(level), costly: costlyLevels.has(level) })),
   );
@@ -56,22 +41,15 @@ export function ModelPicker() {
     const model = currentModel().model;
     return model ? modelName(model) : modelListState() === "failed" ? "Model" : "Default model";
   };
-  const state = () => {
-    const now = modelListState();
-    return now === "idle" ? "loading" : now;
-  };
   return (
-    <ModelMenu
+    <ModelChooser
+      choices={modelList()}
+      current={currentModel().choice ?? null}
       label={label()}
       // The level the route sends: one the model does not offer reads as the one it falls back to.
       suffix={!levels().length || !effort() ? null : thinking() ? levelName(level() ?? effort()!) : "Off"}
-      provider={currentModel().choice?.provider ?? null}
-      tabs={tabs()}
-      items={items()}
-      value={currentModel().choice?.id ?? null}
-      onSelect={(id) => void chooseModel(id)}
-      placeholder="Find a model"
-      state={state()}
+      onPick={(choice) => void chooseModel(choice.id)}
+      state={modelListState()}
       onRetry={() => void loadModels()}
       testID="model-picker"
       footerShown={levels().length > 0}
@@ -153,22 +131,16 @@ export function UsageButton() {
   );
 }
 
-/** The gateway asked before a switch (a costly model, a smaller context): why, and Switch or Cancel. */
+/** The gateway asked before a switch: Switch or Cancel. */
 export function ModelSwitchDialog() {
-  const ask = () => modelSwitchToConfirm();
   return (
-    <Dialog
-      open={!!ask()}
-      title={ask() ? `Switch to ${modelName(ask()!.choice.model)}?` : ""}
-      description={ask()?.message || "The gateway asks to confirm this model."}
+    <ModelConfirmDialog
+      ask={modelSwitchToConfirm()}
+      question="Switch to"
+      confirmLabel="Switch"
+      onConfirm={() => void confirmModelSwitch()}
       onClose={cancelModelSwitch}
       testID="model-switch"
-      actions={
-        <>
-          <Button label="Cancel" variant="ghost" onPress={cancelModelSwitch} />
-          <Button label="Switch" variant="primary" onPress={() => void confirmModelSwitch()} />
-        </>
-      }
     />
   );
 }
