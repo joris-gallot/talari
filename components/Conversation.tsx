@@ -38,7 +38,7 @@ import { connectionState } from "../store/connection";
 import { onConversationEvent } from "../store/following";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
-import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";

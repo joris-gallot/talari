@@ -19,7 +19,7 @@ import {
   sidebarWidths,
   toggleSidebar,
 } from "../store/workspace";
-import { Button, IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
+import { IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
 export function WorkspacePage() {
   // The menu bar shows the same shortcuts; these bindings come before its items.

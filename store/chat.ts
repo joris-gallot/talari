@@ -6,7 +6,7 @@ import { codeOf, GatewayError, refusalOf } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent } from "../gateway/events";
-import type { AdmissionStatus, ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";

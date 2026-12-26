@@ -6,7 +6,7 @@ import { Spinner } from "./Spinner";
 const patience = 400;
 
 /** Its children, shown once `patience` has passed and fading in, `base`. */
-export function Delayed(props: { label: string; children?: JSX.Element; class?: string }) {
+function Delayed(props: { label: string; children?: JSX.Element; class?: string }) {
   const shown = signal(false);
   const timer = setTimeout(() => shown.set(true), patience);
   cleanup(() => clearTimeout(timer));

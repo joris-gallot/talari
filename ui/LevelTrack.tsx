@@ -32,7 +32,7 @@ function mix(a: string, b: string, t: number): string {
 }
 
 /** The heat color of a rank, read from the theme (reactive to the appearance). */
-export function heatColor(rank: number): string {
+function heatColor(rank: number): string {
   const colors = heatStops.map(([at, name]) => [at, token(name)] as const);
   if (rank <= colors[0]![0]) return colors[0]![1];
   for (let index = 1; index < colors.length; index++) {

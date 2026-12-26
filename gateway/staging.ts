@@ -1,7 +1,7 @@
 // A message's attachments handed to its session before the prompt that names them (`image.attach_bytes`, `file.attach`).
 import type { AttachmentKind } from "./attachments";
 import type { ProfileRequests } from "./client";
-import type { AttachedFile, AttachedImage, PromptAttachment } from "./protocol";
+import type { PromptAttachment } from "./protocol";
 
 /** An attachment as it is sent: its name, its type and its bytes. */
 export interface OutgoingAttachment {

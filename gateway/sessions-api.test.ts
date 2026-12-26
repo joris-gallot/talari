@@ -25,7 +25,7 @@ function scripted(route: (method: string, url: string) => [number, unknown]): { 
 const snapshot = { session_id: "s1", exists: true, runtime_revision: 7, runtime_generation: 3, project_id: null };
 
 test("a rename reads the revision first and names it, with a fresh request id", async () => {
-  const gateway = scripted((method, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
+  const gateway = scripted((_method, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
   await new SessionsApi("http://gw", "tok", null, gateway.fetch).rename("s1", "Release notes");
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
     "GET http://gw/api/sessions/s1/mutation-snapshot",

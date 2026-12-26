@@ -34,7 +34,7 @@ export const costlyLevels: ReadonlySet<string> = new Set(["max", "ultra", "persi
 /** The level a session without one runs at (the Hermes app's `DEFAULT_REASONING_EFFORT`). */
 export const defaultEffort = "medium";
 
-export const effortLabel: Record<string, string> = {
+const effortLabel: Record<string, string> = {
   none: "Off",
   minimal: "Minimal",
   low: "Low",
@@ -59,7 +59,7 @@ export function normalizeEffort(effort: string | null | undefined): string | nul
   return offWords.has(value) ? "none" : value;
 }
 
-export const choiceId = (provider: string, model: string) => `${provider}/${model}`;
+const choiceId = (provider: string, model: string) => `${provider}/${model}`;
 
 /**
  * Every model of the providers set up on the gateway, grouped by provider in the gateway's order. Its levels follow the

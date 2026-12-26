@@ -2,13 +2,13 @@
 import { batch, Picker, signal } from "nsh";
 import { codeOf, refusalOf } from "../gateway/errors";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
-import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
+import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { objectUrlOf } from "./media";
 
 /** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
-export const profileToneCount = 6;
+const profileToneCount = 6;
 
 const roster = signal<ProfileRow[]>([]);
 const avatars = keyed<string>();
