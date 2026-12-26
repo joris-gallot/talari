@@ -2,6 +2,7 @@
 import { mount, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
+import { AgentsWindow } from "./pages/AgentsWindow";
 import { ConnectPage } from "./pages/ConnectPage";
 import { SettingsWindow } from "./pages/SettingsWindow";
 import { WorkspacePage } from "./pages/WorkspacePage";
@@ -24,6 +25,7 @@ function App() {
         </If>
       </If>
       <SettingsWindow />
+      <AgentsWindow />
     </View>
   );
 }

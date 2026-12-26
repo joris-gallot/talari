@@ -1,5 +1,5 @@
 import { Image, signal, Text, View } from "nsh";
-import { Button, Menu, MenuItem } from "nsh/base";
+import { Button, Menu, MenuItem, MenuSeparator } from "nsh/base";
 import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
@@ -65,6 +65,8 @@ export function ProfileMenu(props: {
   onSelect: (id: string | null) => void;
   /** It opened: a moment to list the profiles again. */
   onOpen?: () => void;
+  /** Ends the menu with Agent Settings, which calls it. */
+  onEdit?: () => void;
   testID?: string;
 }) {
   const open = signal(false);
@@ -149,6 +151,24 @@ export function ProfileMenu(props: {
           </MenuItem>
         )}
       </Each>
+      <If when={props.onEdit}>
+        {(onEdit) => (
+          <>
+            <MenuSeparator class="my-1 h-px bg-border" />
+            <MenuItem
+              onSelect={() => onEdit()()}
+              accessibilityLabel="Agent Settings"
+              testID="profile-edit"
+              class="h-8 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
+            >
+              <View class="w-7 items-center">
+                <Icon name="settings" size="sm" tone="muted" />
+              </View>
+              <Text class="flex-1 text-sm text-popover-foreground">Agent Settings</Text>
+            </MenuItem>
+          </>
+        )}
+      </If>
     </Menu>
   );
 }

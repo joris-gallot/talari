@@ -2,6 +2,7 @@
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
 import { profileInitial, profileLabel } from "../gateway/profiles";
+import { openAgents } from "../store/agents";
 import { chatProfile, setChatProfile } from "../store/chat";
 import { loadProfiles, profileAvatar, profileList, profileRow, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
@@ -34,6 +35,7 @@ export function ProfileFilter() {
       allLabel="All agents"
       onSelect={setProfileFilter}
       onOpen={() => void loadProfiles()}
+      onEdit={() => openAgents(profileFilter())}
       testID="profile-filter"
     />
   );

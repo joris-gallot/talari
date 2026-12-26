@@ -82,7 +82,8 @@ the gateway's order), and the window follows the turns of all of them (activity 
 Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
 agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in the gateway's order,
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
-checked; the Agent menu of the menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
+checked, and Agent Settings after a separator (it opens the Agent Settings window on the filter's agent); the Agent menu of the
+menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
 list and its search to that agent; the open conversation stays. The filter is kept for the next launch; an agent the
 gateway no longer has falls back to all.
 A new conversation (⌘N, the bar's plus) starts on the filter's agent; with no filter, on the agent of the
@@ -293,15 +294,16 @@ reopened conversation.
 
 ### App menu and updates
 
-The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings… ⌘,, Check for Updates…, Hide, Hide
+The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide
 Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
-Conversation (Retry Last Message ⌘R, Undo Last Message), Agent (the sidebar's filter: All Agents ⌃⌘0, then the gateway's
-agents ⌃⌘1 to ⌃⌘9, the current choice checked; only with more than one), View
+Conversation (Retry Last Message ⌘R, Undo Last Message), Agent (with more than one agent, the sidebar's filter: All
+Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice checked; then Agent Settings ⇧⌘A; only on a
+gateway that lists agents), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a
 day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the app
-quits), and Check for Updates… also says when Talari is up to date or the check failed. That window is NSH's own, in its
+quits), and Check for Updates also says when Talari is up to date or the check failed. That window is NSH's own, in its
 fixed look; development runs never see it.
 
 Closing the window (its close button, ⌘W) hides it as a Mac app's: Talari stays in the Dock, still following its
@@ -324,17 +326,15 @@ the conversation. The system asks whether Talari may notify after the first mess
 
 ### Settings
 
-Task: choose how Talari looks and what it tells you, shape the gateway's agents, and look after the gateway it uses.
-Object: the app's preferences, the agents and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
+Task: choose how Talari looks and what it tells you, and look after the gateway it uses.
+Object: the app's preferences and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
-reconnecting, token refused, a new token being checked, refused or not saved, saved, an agent picked, its picture
-being sent or refused, a name or description being saved or refused, its model list loading or failed, a model
-asking to be confirmed.
+reconnecting, token refused, a new token being checked, refused or not saved, saved.
 
-A window of its own (Settings… ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
+A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(General, Notifications, Agents, Gateway; Agents only on a gateway that lists them); the detail carries the page's title in its bar and a centered column (560 at most) of
+(General, Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
 under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
 first time.
@@ -345,16 +345,6 @@ first time.
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
   there, or this build cannot notify.
-- **Agents.** With more than one agent, an untitled card lists them first in the gateway's order, each a row with its avatar,
-  its name and its model, the one picked checked on the selection fill (the default agent the first time). Under it,
-  the picked agent's card: its avatar, 56 across, with Choose Image… (the system's image picker; the image is scaled
-  down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has one; Name,
-  the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or two
-  sentences Hermes routes work by, in a field three lines high that scrolls past them (Shift-Return breaks a line). A field is saved when
-  Return is pressed or the focus leaves it, if it changed; a refusal shows under it. Then Default model, the model a new
-  conversation of this agent starts on: the model button of the composer, its popup under it when there is room and
-  lined up with its end, without the reasoning section; a costly pick asks first in a dialog, as a conversation's does. Every change shows at once in the sidebar,
-  the composer and the menus.
 - **Gateway.** The address and the connection's state (with Retry while offline); a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
   Disconnect, which forgets the gateway and its token, closes the window and goes back to the connect page.
@@ -370,9 +360,38 @@ A refused token says so in the workspace's header with Update Token…, which op
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
-| Agent picked | The row's fill and check move to it at once; its card below takes its values at once |
-| Agent's picture sent | Choose Image… shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
-| Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only |
+| Reduced motion | All of the above instant |
+
+### Agent Settings
+
+Task: shape the gateway's agents: what they are called, how they look, what they are for and the model they start on.
+Object: an agent, as the gateway's profile holds it. Always available: closing the window (its close button, ⌘W) and
+picking another agent. States: no agent listed (disconnected), an agent picked, its picture being sent or refused, a
+name or description being saved or refused, its model list loading or failed, a model asking to be confirmed.
+
+A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
+first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
+brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
+surface lists the agents in the gateway's order, each a row 44 high with its avatar, its name and its model (muted),
+the picked one on the selection fill; the default agent is picked the first time, and an agent the gateway no longer
+lists gives way to it. The detail carries the agent's name in its bar and the same centered column of inset-grouped
+cards as Settings (560 at most). The window lasts while the gateway is connected; disconnecting closes it.
+
+- **General.** The agent's card: its avatar, 56 across, with Choose Image (the system's image picker; the image is
+  scaled down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has
+  one; Name, the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or
+  two sentences Hermes routes work by, in a field three lines high that scrolls past them (Shift-Return breaks a
+  line). A field is saved when Return is pressed or the focus leaves it, if it changed; a refusal shows under it.
+  Then Default model, the model a new conversation of this agent starts on: the model button of the composer, its
+  popup under it when there is room and lined up with its end, without the reasoning section; a costly pick asks
+  first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
+
+| Change | Motion |
+|---|---|
+| Window opens or closes | The system's own window animation |
+| Agent picked | The sidebar row's fill moves to it at once; the detail swaps at once, scrolled to the top |
+| Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
+| Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Reduced motion | All of the above instant |
 

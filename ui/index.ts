@@ -18,7 +18,7 @@ export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { Segmented } from "./Segmented";
 export { SelectionAction } from "./SelectionAction";
-export { SettingsCell, SettingsChoiceRow, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNote, SettingsRow } from "./Settings";
+export { SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";
 export { SidebarSplit } from "./SidebarSplit";
 export { Spinner } from "./Spinner";

@@ -1,15 +1,13 @@
-// The Settings window's Agents page (DESIGN.md, Settings): an agent's name, picture, description and default model.
+// The Agents window's tabs (DESIGN.md, Agent Settings): an agent's name, picture, description and default model.
 import { computed, effect, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
-import { profileLabel, profileTitle } from "../gateway/profiles";
+import { profileTitle } from "../gateway/profiles";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import {
   type AgentChange,
   chooseAgentAvatar,
-  defaultProfile,
   describeAgent,
   profileAvatar,
-  profileList,
   profileRow,
   renameAgent,
   setAgentAvatar,
@@ -22,7 +20,6 @@ import {
   ModelMenu,
   ProfileAvatar,
   SettingsCell,
-  SettingsChoiceRow,
   SettingsDivider,
   SettingsGroup,
   SettingsNote,
@@ -32,43 +29,8 @@ import { itemOf } from "./ProfilePickers";
 
 const failure = (change: AgentChange | null) => (change?.kind === "failed" ? change.message : null);
 
-export function AgentsPage() {
-  const picked = signal<string | null>(null);
-  // The one picked while the gateway lists it, else its default agent.
-  const current = () => (profileRow(picked()) ? picked() : defaultProfile());
-  return (
-    <If when={current()} else={<SettingsNote>Talari shows the gateway's agents once it is connected.</SettingsNote>}>
-      {(name) => (
-        <>
-          <If when={profileList().length > 1}>
-            <SettingsGroup>
-              <Each of={profileList()} key={(row) => row.name}>
-                {(row, index) => (
-                  <>
-                    <If when={index() > 0}>
-                      <SettingsDivider />
-                    </If>
-                    <SettingsChoiceRow
-                      leading={<ProfileAvatar item={itemOf(row().name)} size="md" />}
-                      label={profileLabel(row())}
-                      detail={row().model ? modelName(row().model!) : null}
-                      selected={row().name === name()}
-                      onPress={() => picked.set(row().name)}
-                      testID={`agent-${row().name}`}
-                    />
-                  </>
-                )}
-              </Each>
-            </SettingsGroup>
-          </If>
-          <AgentCard name={name()} />
-        </>
-      )}
-    </If>
-  );
-}
-
-function AgentCard(props: { name: string }) {
+/** The agent's General tab: its picture, name, description and default model, each saved as it changes. */
+export function AgentGeneral(props: { name: string }) {
   const row = () => profileRow(props.name);
   const title = signal("");
   const description = signal("");
@@ -122,74 +84,70 @@ function AgentCard(props: { name: string }) {
   };
 
   return (
-    <>
-      <SettingsGroup title={profileList().length > 1 ? (row() ? profileLabel(row()!) : "") : "Agent"} testID="agent-card">
-        <SettingsCell>
-          <View class="flex-row items-center gap-4 py-1">
-            <ProfileAvatar item={itemOf(props.name)} size="lg" />
-            <View class="min-w-0 flex-1 gap-2">
-              <View class="flex-row items-center gap-2">
-                <Button
-                  label="Choose Image…"
-                  size="sm"
-                  loading={sendingAvatar()}
-                  onPress={() => void sendAvatar(() => chooseAgentAvatar(props.name))}
-                />
-                <If when={!sendingAvatar() && (row()?.has_avatar || profileAvatar(props.name))}>
-                  <Button label="Remove" size="sm" variant="ghost" onPress={() => void sendAvatar(() => setAgentAvatar(props.name, null))} />
-                </If>
-              </View>
-              <SettingsNote tone={avatarError() ? "destructive" : "muted"}>{avatarError() ?? "PNG, JPEG or WebP, shown in a circle."}</SettingsNote>
+    <SettingsGroup
+      testID="agent-card"
+      footnote={modelError() ? <SettingsNote tone="destructive">{modelError()}</SettingsNote> : undefined}
+    >
+      <SettingsCell>
+        <View class="flex-row items-center gap-4 py-1">
+          <ProfileAvatar item={itemOf(props.name)} size="lg" />
+          <View class="min-w-0 flex-1 gap-2">
+            <View class="flex-row items-center gap-2">
+              <Button
+                label="Choose Image"
+                size="sm"
+                loading={sendingAvatar()}
+                onPress={() => void sendAvatar(() => chooseAgentAvatar(props.name))}
+              />
+              <If when={!sendingAvatar() && (row()?.has_avatar || profileAvatar(props.name))}>
+                <Button label="Remove" size="sm" variant="ghost" onPress={() => void sendAvatar(() => setAgentAvatar(props.name, null))} />
+              </If>
             </View>
+            <SettingsNote tone={avatarError() ? "destructive" : "muted"}>{avatarError() ?? "PNG, JPEG or WebP, shown in a circle."}</SettingsNote>
           </View>
-        </SettingsCell>
-        <SettingsDivider />
-        <SettingsCell>
-          <View class="gap-3 py-1">
-            <Field
-              label="Name"
-              value={title()}
-              onChange={(value) => {
-                title.set(value);
-                titleError.set(null);
-              }}
-              placeholder={row()?.display_name?.trim() || props.name}
-              help="Empty, the agent goes by its profile's name."
-              error={titleError()}
-              maxLength={64}
-              returnKeyType="done"
-              onSubmit={() => void saveTitle()}
-              onBlur={() => void saveTitle()}
-              testID="agent-name"
-            />
-            <Field
-              label="Description"
-              value={description()}
-              onChange={(value) => {
-                description.set(value);
-                descriptionError.set(null);
-              }}
-              placeholder="What this agent is for, in a sentence or two"
-              error={descriptionError()}
-              multiline
-              maxLength={500}
-              onSubmit={() => void saveDescription()}
-              onBlur={() => void saveDescription()}
-              testID="agent-description"
-            />
-          </View>
-        </SettingsCell>
-        <SettingsDivider />
-        <SettingsRow label="Default model" detail="New conversations with this agent start on it.">
-          <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
-        </SettingsRow>
-      </SettingsGroup>
-      <If when={modelError()}>
-        <View class="-mt-4 px-3">
-          <SettingsNote tone="destructive">{modelError()}</SettingsNote>
         </View>
-      </If>
-    </>
+      </SettingsCell>
+      <SettingsDivider />
+      <SettingsCell>
+        <View class="gap-3 py-1">
+          <Field
+            label="Name"
+            value={title()}
+            onChange={(value) => {
+              title.set(value);
+              titleError.set(null);
+            }}
+            placeholder={row()?.display_name?.trim() || props.name}
+            help="Empty, the agent goes by its profile's name."
+            error={titleError()}
+            maxLength={64}
+            returnKeyType="done"
+            onSubmit={() => void saveTitle()}
+            onBlur={() => void saveTitle()}
+            testID="agent-name"
+          />
+          <Field
+            label="Description"
+            value={description()}
+            onChange={(value) => {
+              description.set(value);
+              descriptionError.set(null);
+            }}
+            placeholder="What this agent is for, in a sentence or two"
+            error={descriptionError()}
+            multiline
+            maxLength={500}
+            onSubmit={() => void saveDescription()}
+            onBlur={() => void saveDescription()}
+            testID="agent-description"
+          />
+        </View>
+      </SettingsCell>
+      <SettingsDivider />
+      <SettingsRow label="Default model" detail="New conversations with this agent start on it.">
+        <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 

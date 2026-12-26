@@ -1,11 +1,10 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
 import { effect, type JSX, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentsPage } from "../components/AgentSettings";
 import { RpcError } from "../gateway/client";
+import { closeAgents } from "../store/agents";
 import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
-import { profileList } from "../store/profiles";
 import {
   type Appearance,
   closeSettings,
@@ -38,14 +37,10 @@ import {
 const pages: { id: SettingsPage; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "notifications", label: "Notifications", icon: "bell" },
-  { id: "agents", label: "Agents", icon: "bot" },
   { id: "gateway", label: "Gateway", icon: "server" },
 ];
 
-const pageLabel: Record<SettingsPage, string> = { general: "General", notifications: "Notifications", agents: "Agents", gateway: "Gateway" };
-
-// Agents only shows on a gateway that lists them (tracked where it is read).
-const shownPages = () => (profileList().length ? pages : pages.filter((page) => page.id !== "agents"));
+const pageLabel: Record<SettingsPage, string> = { general: "General", notifications: "Notifications", gateway: "Gateway" };
 
 const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -81,7 +76,7 @@ export function SettingsWindow() {
         <View class={`w-50 ${sidebarSurface}`}>
           <WindowBar surface="sidebar" />
           <View class="gap-0.5 px-2 pt-1" role="list">
-            <Each of={shownPages()}>
+            <Each of={pages}>
               {(page) => (
                 <SettingsNavRow
                   icon={page().icon}
@@ -103,13 +98,7 @@ export function SettingsWindow() {
           <If
             when={settingsPage() === "general"}
             else={
-              <If when={settingsPage() === "gateway"} else={
-                <If when={settingsPage() === "agents"} else={<NotificationsPage focused={focused()} />}>
-                  <PageColumn>
-                    <AgentsPage />
-                  </PageColumn>
-                </If>
-              }>
+              <If when={settingsPage() === "gateway"} else={<NotificationsPage focused={focused()} />}>
                 <GatewayPage />
               </If>
             }
@@ -315,6 +304,7 @@ function GatewayPage() {
             variant="danger"
             onPress={() => {
               closeSettings();
+              closeAgents();
               void disconnect();
             }}
           />

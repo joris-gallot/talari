@@ -5,6 +5,7 @@ import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./st
 import { profileLabel } from "./gateway/profiles";
 import type { ProfileRow } from "./gateway/protocol";
 import { connectionSettings } from "./store/connection";
+import { openAgents } from "./store/agents";
 import { profileList } from "./store/profiles";
 import { profileFilter, setProfileFilter } from "./store/sessions";
 import { openSettings } from "./store/settings";
@@ -30,10 +31,15 @@ export function setAppMenu(): void {
   });
 }
 
-/** The sidebar's filter, as the Agent menu: every profile (⌃⌘0), or one of the gateway's (⌃⌘1 to ⌃⌘9); none with only one. */
+/**
+ * The Agent menu: the sidebar's filter, every profile (⌃⌘0) or one of the gateway's (⌃⌘1 to ⌃⌘9), with more than one;
+ * then Agent Settings. None on a gateway that lists no profiles.
+ */
 function profileMenu(profiles: readonly ProfileRow[], filter: string | null): MenuItem[] {
-  if (profiles.length < 2) return [];
+  if (!profiles.length) return [];
   const current = profiles.some((row) => row.name === filter) ? filter : null;
+  const edit: MenuItem = { label: "Agent Settings", shortcut: "shift+mod+a", onSelect: () => openAgents() };
+  if (profiles.length < 2) return [{ label: "Agent", submenu: [edit] }];
   const submenu: MenuItem[] = [
     { label: "All Agents", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
     separator,
@@ -43,6 +49,8 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
       shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
       onSelect: inWindow(() => setProfileFilter(row.name)),
     })),
+    separator,
+    edit,
   ];
   return [{ label: "Agent", submenu }];
 }
@@ -53,8 +61,8 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
       label: "Talari",
       submenu: [
         { role: "about" },
-        { label: "Settings…", shortcut: "mod+,", disabled: !workspace, onSelect: () => openSettings() },
-        { label: "Check for Updates…", onSelect: checkForUpdates },
+        { label: "Settings", shortcut: "mod+,", disabled: !workspace, onSelect: () => openSettings() },
+        { label: "Check for Updates", onSelect: checkForUpdates },
         separator,
         { role: "hide" },
         { role: "hideOthers" },

@@ -15,7 +15,7 @@ export interface Preferences {
   replies: boolean;
 }
 
-export type SettingsPage = "general" | "notifications" | "agents" | "gateway";
+export type SettingsPage = "general" | "notifications" | "gateway";
 
 const storageKey = "talari.preferences";
 const defaults: Preferences = { appearance: "system", sounds: true, needsYou: true, replies: true };

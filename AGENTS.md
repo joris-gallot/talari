@@ -14,7 +14,7 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 ```text
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
-pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,)
+pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
 components/      Sidebar, Conversation, ChatRows, ProfilePickers, AgentSettings (app-aware pieces)
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter), chat (open conversation, its profile, commands),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
@@ -23,7 +23,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
-                 profiles (the gateway's Hermes profiles: roster, pictures, colors)
+                 profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
+                 agents (the Agents window: whether it shows, and the agent it shows)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
