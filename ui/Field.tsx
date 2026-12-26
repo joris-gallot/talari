@@ -86,3 +86,26 @@ export function InlineField(props: {
     />
   );
 }
+
+/** A long text to edit, filling the room it is given and scrolling inside (an agent's personality). */
+export function TextEditor(props: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  readonly?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Input
+      value={props.value}
+      onChange={({ value }) => props.onChange(value)}
+      multiline
+      placeholder={props.placeholder}
+      accessibilityLabel={props.label}
+      readonly={props.readonly}
+      testID={props.testID}
+      class="flex-1 rounded-lg border border-border bg-card px-4 py-3 text-sm leading-6 text-card-foreground placeholder:text-muted-foreground transition-colors duration-120 focus:border-ring"
+    />
+  );
+}

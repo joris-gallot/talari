@@ -37,7 +37,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 ## What Talari does
 
 - **Your conversations, in a sidebar**: grouped by date, searchable, archived ones included, to rename, archive or delete.
-- **All your agents together**: each Hermes profile is an agent, with its own model and conversations; the sidebar lists them all, each with its agent's avatar, or one agent's, and a new conversation starts on the agent you pick. Agent Settings (⇧⌘A) gives each its name, picture, description and default model.
+- **All your agents together**: each Hermes profile is an agent, with its own model and conversations; the sidebar lists them all, each with its agent's avatar, or one agent's, and a new conversation starts on the agent you pick. Agent Settings (⇧⌘A) gives each its name, picture, description, default model and personality.
 - **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done.
 - **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, add to a turn while it works or stop it.
 - **Its plan as it goes**: the tasks Hermes sets itself for a turn, checked off one by one.
@@ -47,7 +47,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 - **Knows when it needs you**: each conversation shows in the sidebar whether it is working, waiting on you, or done since you last looked, with a chime, and a notification while you are in another app.
 - **Built for the Mac**: a native window, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
-Not yet: creating agents, and their personality, skills and tools.
+Not yet: creating agents, and their skills and tools.
 
 ## Download
 

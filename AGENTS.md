@@ -24,7 +24,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
-                 agents (the Agents window: whether it shows, and the agent it shows)
+                 agents (the Agent Settings window: whether it shows, its agent and tab, the personalities being edited)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),

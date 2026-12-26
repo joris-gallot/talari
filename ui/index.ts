@@ -4,7 +4,7 @@ export { Button, type ButtonSize, type ButtonVariant, IconButton, TooltipLabel }
 export { ChoiceRow } from "./Choice";
 export { Dialog } from "./Dialog";
 export { Disclosure, DisclosureToggle } from "./Disclosure";
-export { Field, InlineField } from "./Field";
+export { Field, InlineField, TextEditor } from "./Field";
 export { Icon, type IconName, type IconSize, IconSwap, type IconTone } from "./Icon";
 export { ListItem, ListSection, type RowStatus, type SelectionEntry } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
@@ -16,6 +16,7 @@ export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from 
 export { ProfileAvatar, ProfileMenu, type ProfileMenuItem, type ProfileMenuPlace } from "./ProfileMenu";
 export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
+export { PageTabs } from "./PageTabs";
 export { Segmented } from "./Segmented";
 export { SelectionAction } from "./SelectionAction";
 export { SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNote, SettingsRow } from "./Settings";

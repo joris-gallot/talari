@@ -1,21 +1,26 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
 import { effect, type ScrollRef, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentGeneral } from "../components/AgentSettings";
+import { AgentGeneral, AgentPersonality } from "../components/AgentSettings";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
-import { agentsShown, agentsWindowId, closeAgents, pickAgent, shownAgent } from "../store/agents";
+import { type AgentTab, agentsShown, agentsWindowId, agentTab, closeAgents, pickAgent, showAgentTab, shownAgent } from "../store/agents";
 import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
-import { ProfileAvatar, SettingsNavRow, sidebarSurface, WindowBar } from "../ui";
+import { PageTabs, ProfileAvatar, SettingsNavRow, sidebarSurface, WindowBar } from "../ui";
+
+const tabs: { value: AgentTab; label: string }[] = [
+  { value: "general", label: "General" },
+  { value: "personality", label: "Personality" },
+];
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
-  // Another agent opens at its top.
+  // Another agent opens at its top; General mounts its scroll anew, at its top, each time it shows.
   effect(() => {
     shownAgent();
-    scroll?.scrollTo({ y: 0, animated: false });
+    if (agentTab() === "general") scroll?.scrollTo({ y: 0, animated: false });
   });
   const title = () => {
     const row = profileRow(shownAgent());
@@ -60,20 +65,36 @@ export function AgentsWindow() {
         </View>
         <View class="flex-1 border-l border-sidebar-border bg-background">
           <WindowBar>
-            <Text role="header" class="px-2 text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
+            <Text role="header" class="flex-1 px-2 text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
               {title()}
             </Text>
+            <If when={shownAgent()}>
+              <View class="pr-2">
+                <PageTabs label="Agent settings" options={tabs} value={agentTab()} onChange={showAgentTab} testID="agent-tabs" />
+              </View>
+            </If>
           </WindowBar>
-          <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
-            <View class="w-full max-w-140 gap-6">
+          <If
+            when={shownAgent()}
+            else={
+              <View class="flex-1 items-center justify-center">
+                <Text class="text-sm text-muted-foreground">Talari shows the gateway's agents once it is connected.</Text>
+              </View>
+            }
+          >
+            {(name) => (
               <If
-                when={shownAgent()}
-                else={<Text class="text-sm text-muted-foreground">Talari shows the gateway's agents once it is connected.</Text>}
+                when={agentTab() === "general"}
+                else={<AgentPersonality name={name()} />}
               >
-                {(name) => <AgentGeneral name={name()} />}
+                <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
+                  <View class="w-full max-w-140 gap-6">
+                    <AgentGeneral name={name()} />
+                  </View>
+                </Scroll>
               </If>
-            </View>
-          </Scroll>
+            )}
+          </If>
         </View>
       </View>
     </Window>

@@ -40,9 +40,16 @@ export interface ProfilesListResult {
 /** `profiles.configure`: which of the sections sent were written; a guarded model asks to be confirmed and writes nothing. */
 export interface ProfileConfigured {
   ok: boolean;
-  applied: { ui_meta?: boolean; ui_meta_conflicts?: Record<string, unknown>; description?: boolean; model?: boolean };
+  applied: { ui_meta?: boolean; ui_meta_conflicts?: Record<string, unknown>; soul?: boolean; description?: boolean; model?: boolean };
   confirm_required?: boolean;
   confirm_message?: string | null;
+}
+
+/** `profiles.describe` (tui_gateway/contracts): what the profile editor shows, of which Talari reads the SOUL.md so far. */
+export interface ProfileDescription {
+  name: string;
+  description?: string;
+  soul?: string;
 }
 
 /** `profiles.get_asset`: the profile's picture as a data URL; an absent one is `found: false`. */

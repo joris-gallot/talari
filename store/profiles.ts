@@ -2,7 +2,7 @@
 import { Picker, signal } from "nsh";
 import { RpcError } from "../gateway/client";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
-import type { ProfileAsset, ProfileConfigured, ProfileRow } from "../gateway/protocol";
+import type { ProfileAsset, ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, onGatewayReady } from "./connection";
 import { objectUrlOf } from "./media";
 
@@ -76,6 +76,19 @@ export function describeAgent(name: string, description: string): Promise<AgentC
   return configure(name, { description: description.trim() }, "description");
 }
 
+/** An agent's SOUL.md as the gateway has it now; rejects when it cannot read it. */
+export async function readSoul(name: string): Promise<string> {
+  const client = gateway();
+  if (!client) throw new Error("Not connected to the gateway.");
+  const description = await client.request<ProfileDescription>("profiles.describe", { name });
+  return typeof description.soul === "string" ? description.soul : "";
+}
+
+/** Writes an agent's SOUL.md, whole. */
+export function writeSoul(name: string, soul: string): Promise<AgentChange> {
+  return configure(name, { soul }, "soul");
+}
+
 /** Sets the model an agent's new conversations start on; a guarded one asks to be confirmed, then goes with `confirmed`. */
 export function setAgentModel(name: string, model: string, provider: string, confirmed = false): Promise<AgentChange> {
   return configure(name, { model, provider, ...(confirmed ? { confirm_expensive_model: true } : {}) }, "model");
@@ -124,7 +137,7 @@ const avatarRefusal: Record<string, string> = {
   "4070": "Use a PNG, JPEG or WebP picture.",
 };
 
-async function configure(name: string, change: Record<string, unknown>, section: "ui_meta" | "description" | "model"): Promise<AgentChange> {
+async function configure(name: string, change: Record<string, unknown>, section: "ui_meta" | "soul" | "description" | "model"): Promise<AgentChange> {
   const client = gateway();
   if (!client) return offline;
   try {

@@ -28,7 +28,8 @@ session request names its profile in `profile` (a new conversation is created th
 that does not is reported on stderr, since the real gateway would act on its own profile.
 `--single-profile` keeps only the default one. profiles.configure renames (ui_meta, compare-and-swap), describes and
 moves an agent to another default model (claude-opus-5-5 asks to be confirmed first); profiles.set_asset sets or
-clears its picture.
+clears its picture. profiles.describe reads each one's SOUL.md and profiles.configure writes it; research's changes on
+the gateway after its first read, so the first save there finds it changed meanwhile.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -52,6 +53,7 @@ STRICT_PARAMS = {
     "profiles.configure": {"name", "ui_meta", "ui_meta_expected_revisions", "soul", "description", "model", "provider",
                            "confirm_expensive_model", "disabled_skills", "enabled_toolsets", "enabled_mcp_servers"},
     "profiles.set_asset": {"name", "asset", "data", "clear"},
+    "profiles.describe": {"name"},
     "session.resume": {"profile", "session_id", "title", "latest", "workspace", "source", "editor", "api_key",
                        "defer_history", "omit_messages", "cols", "display_projection"},
     "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
@@ -384,6 +386,33 @@ class Refused(Exception):
         self.code, self.reason = code, reason
 
 
+# Each profile's SOUL.md, as profiles.describe reads it and profiles.configure writes it.
+SOULS = {
+    "default": "# Noa\n\nYou are Noa, a calm assistant on a home server. Answer plainly, in the user's language.\n\n"
+               "- Ask before anything that deletes or sends.\n- Prefer short answers; expand when asked.\n",
+    "work": "You help with mail and documents. Keep a professional tone.\n",
+    "research": "",
+}
+# research's SOUL.md changes on the gateway after its first read, so the first save there asks first.
+SOUL_CHANGED_ELSEWHERE = {"research": False}
+SOUL_READS = {}
+
+
+def describe(params):
+    """profiles.describe: what the profile editor shows (only the fields Talari reads, and a few it ignores)."""
+    row = next((p for p in PROFILES if p["name"] == params.get("name")), None)
+    if row is None:
+        raise Refused(4064, "profile_not_found", "profile not found")
+    name = row["name"]
+    SOUL_READS[name] = SOUL_READS.get(name, 0) + 1
+    if SOUL_READS[name] > 1 and SOUL_CHANGED_ELSEWHERE.get(name) is False:
+        SOULS[name] += "Keep answers under five sentences.\n"
+        SOUL_CHANGED_ELSEWHERE[name] = True
+    return {"name": name, "description": row.get("description", ""), "soul": SOULS.get(name, ""),
+            "model": {"provider": row["provider"], "default": row["model"]}, "skills": [], "toolsets": [],
+            "toolsets_pinned": False, "mcp_servers": []}
+
+
 # The pictures profiles.get_asset reads back, by profile, as data URLs.
 AVATARS = {} if SINGLE_PROFILE else {"research": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()}
 
@@ -411,6 +440,9 @@ def configure(params):
                 meta[key] = value
                 revisions[key] = revisions.get(key, 0) + 1
             applied.update({"ui_meta": True, "ui_meta_revisions": dict(revisions)})
+    if isinstance(params.get("soul"), str):
+        SOULS[row["name"]] = params["soul"]
+        applied["soul"] = True
     if "description" in params:
         row["description"] = params["description"].strip()
         applied["description"] = True
@@ -870,6 +902,12 @@ def handle(conn):
         elif method == "profiles.configure":
             try:
                 result = configure(params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
+        elif method == "profiles.describe":
+            try:
+                result = describe(params)
             except Refused as refused:
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
                 continue

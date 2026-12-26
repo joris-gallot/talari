@@ -1,7 +1,8 @@
-// The Agents window's tabs (DESIGN.md, Agent Settings): an agent's name, picture, description and default model.
-import { computed, effect, signal, untracked, View } from "nsh";
+// The Agent Settings window's tabs (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, and its personality.
+import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
-import { profileTitle } from "../gateway/profiles";
+import { profileLabel, profileTitle } from "../gateway/profiles";
+import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import {
   type AgentChange,
@@ -24,6 +25,8 @@ import {
   SettingsGroup,
   SettingsNote,
   SettingsRow,
+  Spinner,
+  TextEditor,
 } from "../ui";
 import { itemOf } from "./ProfilePickers";
 
@@ -230,5 +233,81 @@ function DefaultModelMenu(props: { name: string; onError: (message: string | nul
         }
       />
     </>
+  );
+}
+
+// Past this, Hermes may cut the SOUL.md it reads (agent/prompt_builder.py, CONTEXT_FILE_MAX_CHARS).
+const soulReadChars = 20_000;
+const count = new Intl.NumberFormat("en-US");
+
+/** The agent's Personality tab: its SOUL.md in an editor, saved with Save or ⌘S once the gateway's text is checked. */
+export function AgentPersonality(props: { name: string }) {
+  const edit = () => agentSoul(props.name);
+  const edited = () => {
+    const now = edit();
+    return !!now && soulEdited(now);
+  };
+  const save = (replace = false) => void saveSoul(props.name, replace);
+  // Read as the tab shows an agent; an edit in progress is kept.
+  effect(() => {
+    const name = props.name;
+    untracked(() => void loadSoul(name));
+  });
+  keymap.bind("mod+s", () => save(), { scope: "window", when: "always" });
+  const length = () => Array.from(edit()?.draft ?? "").length;
+  const line = () => {
+    const now = edit();
+    if (now?.error) return { text: now.error, tone: "destructive" as const };
+    if (length() > soulReadChars) return { text: `${count.format(length())} characters: Hermes reads about the first ${count.format(soulReadChars)}.`, tone: "destructive" as const };
+    return { text: `${count.format(length())} characters. New conversations start with it; the ongoing ones keep theirs.`, tone: "muted" as const };
+  };
+  const agentName = () => {
+    const row = profileRow(props.name);
+    return row ? profileLabel(row) : props.name;
+  };
+  return (
+    <View class="flex-1 items-center px-6 pb-6 pt-2">
+      <View class="w-full max-w-180 flex-1 gap-3">
+        <If
+          when={edit()?.state === "ready"}
+          else={
+            <View class="flex-1 items-center justify-center gap-3">
+              <If when={edit()?.state === "failed"} else={<Spinner />}>
+                <SettingsNote>Could not read this agent's personality from the gateway.</SettingsNote>
+                <Button label="Retry" size="sm" onPress={() => void loadSoul(props.name, true)} />
+              </If>
+            </View>
+          }
+        >
+          <TextEditor
+            label={`${agentName()}'s personality`}
+            value={edit()?.draft ?? ""}
+            onChange={(value) => editSoul(props.name, value)}
+            placeholder="Who this agent is and how it speaks, in Markdown. Empty, Hermes speaks as its default self."
+            testID="agent-soul"
+          />
+          <View class="flex-row items-center gap-3">
+            <View class="min-w-0 flex-1">
+              <SettingsNote tone={line().tone}>{line().text}</SettingsNote>
+            </View>
+            <Button label="Revert" variant="ghost" size="sm" disabled={!edited() || edit()?.saving} onPress={() => revertSoul(props.name)} />
+            <Button label="Save" variant="primary" size="sm" disabled={!edited()} loading={edit()?.saving} onPress={() => save()} />
+          </View>
+        </If>
+      </View>
+      <Dialog
+        open={edit()?.theirs != null}
+        title="Personality changed elsewhere"
+        description={`${agentName()}'s personality changed on the gateway since you opened it. Keep theirs, or replace it with yours?`}
+        onClose={() => dismissTheirs(props.name)}
+        testID="agent-soul-conflict"
+        actions={
+          <>
+            <Button label="Keep Theirs" variant="ghost" onPress={() => keepTheirs(props.name)} />
+            <Button label="Replace" variant="primary" onPress={() => save(true)} />
+          </>
+        }
+      />
+    </View>
   );
 }
