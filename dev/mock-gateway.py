@@ -33,6 +33,8 @@ the gateway after its first read, so the first save there finds it changed meanw
 toolsets (Hermes' defaults until a profile has its own selection, which an empty enabled_toolsets clears) and the MCP
 servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused. It lists
 each profile's installed skills too (research has none), off when in disabled_skills, except hermes-agent.
+profiles.create makes a profile with the default one's skills and model, under an id as Hermes takes them; one whose
+id holds "slow" takes 3 seconds, one whose id holds "refused" is refused.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -57,6 +59,8 @@ STRICT_PARAMS = {
                            "confirm_expensive_model", "disabled_skills", "enabled_toolsets", "enabled_mcp_servers"},
     "profiles.set_asset": {"name", "asset", "data", "clear"},
     "profiles.describe": {"name"},
+    "profiles.create": {"name", "description", "clone_from", "clone_all", "clone_channels", "no_skills", "no_alias", "soul",
+                        "model", "provider", "share_auth", "mirror_credentials", "clone_config", "sync_imports", "report"},
     "session.resume": {"profile", "session_id", "title", "latest", "workspace", "source", "editor", "api_key",
                        "defer_history", "omit_messages", "cols", "display_projection"},
     "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
@@ -463,6 +467,31 @@ MCP_SERVERS = {
 
 # The pictures profiles.get_asset reads back, by profile, as data URLs.
 AVATARS = {} if SINGLE_PROFILE else {"research": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()}
+
+
+def create(params):
+    """profiles.create (tui_gateway/methods_profiles.py): a fresh profile with the bundled skills and the launch
+    profile's model, as share_auth and mirror_credentials (on by default) give it."""
+    name = str(params.get("name") or "").strip()
+    if not name:
+        raise Refused(4061, "name_required", "name required")
+    if not re.match(r"^[a-z0-9][a-z0-9_-]{0,63}\Z", name) or name in {"hermes", "default", "test", "tmp", "root", "sudo"}:
+        raise Refused(4062, "invalid_name", f"{name!r} is not a valid profile name.")
+    if any(p["name"] == name for p in PROFILES):
+        raise Refused(4062, "exists", f"A profile named '{name}' already exists.")
+    if "refused" in name:
+        raise Refused(4062, "refused", "The gateway's disk is full: free some space, then try again.")
+    if "slow" in name:
+        time.sleep(3)
+    own = PROFILES[0]
+    PROFILES.append({"name": name, "path": f"/root/.hermes/profiles/{name}", "is_default": False, "model": own["model"],
+                     "provider": own["provider"], "description": str(params.get("description") or "").strip(),
+                     "display_name": "", "skill_count": len(SKILLS.get("default", [])), "has_avatar": False})
+    SKILLS[name] = list(SKILLS.get("default", []))
+    SOULS[name] = ""
+    PROFILE_SESSIONS[name] = []
+    return {"ok": True, "name": name, "path": f"/root/.hermes/profiles/{name}", "soul_written": False, "model_set": False,
+            "mirrored": {"env": True, "auth": "shared", "model_inherited": True, "voice": False}, "warnings": []}
 
 
 def configure(params):
@@ -969,6 +998,12 @@ def handle(conn):
         elif method == "profiles.configure":
             try:
                 result = configure(params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
+        elif method == "profiles.create":
+            try:
+                result = create(params)
             except Refused as refused:
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
                 continue

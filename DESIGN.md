@@ -379,8 +379,8 @@ A refused token says so in the workspace's header with Update Token, which opens
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on,
 who they are (their personality) and what they can use (their skills, tools and MCP servers). Object: an agent, as the gateway's profile holds it. Always available: closing the
-window (its close button, ⌘W), picking another agent and another of its sections. States: no agent listed (disconnected), an agent
-picked, its picture being sent or refused, a name or description being saved or refused, its model list loading or
+window (its close button, ⌘W), picking another agent and another of its sections, making a new agent. States: no agent listed (disconnected), an agent
+picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
 refused, a reset asking to be confirmed, no MCP servers, no skills, a search with no match, the Skills tool off.
@@ -393,7 +393,15 @@ model (muted, after its provider's logo, as in the agent menus) and a chevron at
 General, Personality, Skills, Tools and MCP Servers. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
-The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. The
+The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. At the
+sidebar's foot, under a hairline, New Agent (a plus, `ghost`, the sidebar's width) opens a dialog: Name (free text,
+the title the Hermes app shows) with, under it, the id Hermes will know the agent by, made from the name (lowercase
+letters, digits, `-` and `_`, 64 at most: "Hermes knows it as `work-assistant`"), or why it cannot be one (no letter
+or digit, taken by another agent, kept by Hermes); Description, optional, as General's. Create (`primary`) is disabled
+until the id can be made, shows a spinner while the gateway makes the agent (it copies Hermes' skills in, which can
+take a while), then the dialog closes and the new agent shows in the tree, unfolded, on General. A refusal shows under
+the fields, in `destructive`, the dialog staying open. The new agent starts with Hermes' bundled skills, the default
+toolsets, and the keys and model of the gateway's own profile. The
 detail's bar says where it is: the agent's name, a chevron and the section (muted). The window lasts while the gateway
 is connected; disconnecting closes it.
 
@@ -449,6 +457,9 @@ is connected; disconnecting closes it.
 |---|---|
 | Window opens or closes | The system's own window animation |
 | Agent picked | The sidebar row's fill moves to it at once; the detail swaps at once, scrolled to the top |
+| New Agent pressed | The app's dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`); the id under Name follows the typing at once |
+| Agent being made | Create keeps its size, a spinner in place of its label, and takes no second press |
+| Agent made | The dialog leaves fading, `fast`; the new row is in the tree at once, unfolded, and the detail swaps to its General at once |
 | Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
 | Agent's name or description saved | The field keeps its text; its help line turns to the check and Saved at once, and back after 2 s, at once; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |

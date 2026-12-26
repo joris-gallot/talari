@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { defaultProfileOf, newConversationProfile, profileInitial, profileLabel, profileRows, profileTitle, soulCharLimit, titledMeta } from "./profiles";
+import { defaultProfileOf, newAgentId, newConversationProfile, profileInitial, profileLabel, profileRows, profileTitle, soulCharLimit, titledMeta } from "./profiles";
 
 const rows = [
   { name: "default", is_default: true, display_name: "hermes-vps" },
@@ -52,4 +52,18 @@ test("Hermes reads a SOUL.md up to 6% of the model's window, from 20,000 to 500,
   expect(soulCharLimit(10_000_000)).toBe(500_000);
   expect(soulCharLimit(null)).toBe(null);
   expect(soulCharLimit(0)).toBe(null);
+});
+
+test("a new agent's id is made from its name as Hermes takes ids, and says why it cannot be one", () => {
+  const taken = ["default", "work"];
+  expect(newAgentId("Work Assistant", taken)).toEqual({ id: "work-assistant", problem: null });
+  expect(newAgentId("  Équipe été!  ", taken)).toEqual({ id: "equipe-ete", problem: null });
+  expect(newAgentId("_my_bot_", taken)).toEqual({ id: "my_bot", problem: null });
+  expect(newAgentId("Work", taken)).toEqual({ id: "work", problem: "taken" });
+  expect(newAgentId("Root", taken)).toEqual({ id: "root", problem: "reserved" });
+  expect(newAgentId("Default", taken)).toEqual({ id: "default", problem: "reserved" });
+  expect(newAgentId("🤖 !!", taken)).toEqual({ id: "", problem: "empty" });
+  expect(newAgentId("", taken)).toEqual({ id: "", problem: "empty" });
+  const long = newAgentId(`${"a".repeat(63)} b`, taken);
+  expect(long).toEqual({ id: "a".repeat(63), problem: null });
 });

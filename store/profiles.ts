@@ -2,7 +2,7 @@
 import { Picker, signal } from "nsh";
 import { RpcError } from "../gateway/client";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
-import type { ProfileAsset, ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
+import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, onGatewayReady } from "./connection";
 import { objectUrlOf } from "./media";
 
@@ -69,6 +69,30 @@ export async function renameAgent(name: string, title: string): Promise<AgentCha
     ui_meta: { "hermes-bots": titledMeta(row, title) },
     ui_meta_expected_revisions: { "hermes-bots": row.ui_meta_revisions?.["hermes-bots"] ?? 0 },
   }, "ui_meta");
+}
+
+/** How making an agent ended: made, under its id, or refused with what to show. */
+export type AgentCreation = { kind: "created"; name: string } | { kind: "failed"; message: string };
+
+// Hermes copies its bundled skills into a new profile, which can take minutes (CREATE_RPC_TIMEOUT).
+const createTimeoutMs = 300_000;
+
+/** Makes an agent under `id`, then gives it `title` (the name the Hermes app shows) when that is not its id. */
+export async function createAgent(id: string, title: string, description: string): Promise<AgentCreation> {
+  const client = gateway();
+  if (!client) return { kind: "failed", message: offlineMessage };
+  try {
+    await client.request<ProfileCreated>("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);
+  } catch (error) {
+    // A failure that is not a refusal (5062) may come after the profile was made.
+    await loadProfiles();
+    if (!profileRow(id) || (error instanceof RpcError && error.code !== 5062)) {
+      return { kind: "failed", message: error instanceof Error && error.message ? error.message : "The gateway did not make this agent." };
+    }
+  }
+  await loadProfiles();
+  if (title.trim() && title.trim() !== id) await renameAgent(id, title.trim());
+  return { kind: "created", name: id };
 }
 
 /** Sets what an agent is for, in a line. */
@@ -149,7 +173,8 @@ export async function chooseAgentAvatar(name: string): Promise<AgentChange | nul
 const avatarPixels = 512;
 const avatarTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-const offline: AgentChange = { kind: "failed", message: "Not connected to the gateway." };
+const offlineMessage = "Not connected to the gateway.";
+const offline: AgentChange = { kind: "failed", message: offlineMessage };
 
 // `profiles.set_asset`'s refusals (tui_gateway/methods_profiles.py).
 const avatarRefusal: Record<string, string> = {

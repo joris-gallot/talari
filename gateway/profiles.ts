@@ -60,3 +60,27 @@ export function soulCharLimit(contextWindow: number | null): number | null {
   if (!contextWindow || contextWindow <= 0) return null;
   return Math.max(20_000, Math.min(Math.floor(contextWindow * 4 * 0.06), 500_000));
 }
+
+/** The ids Hermes keeps for itself (hermes_cli/profiles.py, `_RESERVED_NAMES`). */
+const reservedIds: ReadonlySet<string> = new Set(["hermes", "default", "test", "tmp", "root", "sudo"]);
+
+/** Why a name gives no id for a new agent: nothing to make one of, another agent's, or Hermes'. */
+export type NewAgentProblem = "empty" | "taken" | "reserved";
+
+/**
+ * The id a new agent named `name` gets, as Hermes takes it (`PROFILE_ID_RE`: lowercase letters, digits, `-` and `_`,
+ * starting with a letter or digit, 64 at most), and why it cannot be one; `taken` lists the agents' ids.
+ */
+export function newAgentId(name: string, taken: readonly string[]): { id: string; problem: NewAgentProblem | null } {
+  const id = name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^[-_]+/, "")
+    .slice(0, 64)
+    .replace(/[-_]+$/, "");
+  if (!id) return { id, problem: "empty" };
+  if (reservedIds.has(id)) return { id, problem: "reserved" };
+  return { id, problem: taken.includes(id) ? "taken" : null };
+}

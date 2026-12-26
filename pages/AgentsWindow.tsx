@@ -1,7 +1,8 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
-import { effect, type ScrollRef, Scroll, Text, View } from "nsh";
+import { effect, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral, AgentMcp, AgentPersonality, AgentSkills, AgentTools } from "../components/AgentSettings";
+import { NewAgentDialog } from "../components/NewAgentDialog";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
@@ -18,7 +19,7 @@ import {
 } from "../store/agents";
 import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
-import { Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar } from "../ui";
+import { Button, Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar } from "../ui";
 
 // In the tree's order.
 const sectionLabel: Record<AgentSection, string> = {
@@ -33,6 +34,7 @@ const sections = (Object.keys(sectionLabel) as AgentSection[]).map((id) => ({ id
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
+  const creating = signal(false);
   // Another agent or section opens at its top; the scroll mounts anew, at its top, after Personality. The roster
   // reloading after a change re-runs this with the same agent: the scroll stays.
   let place = "";
@@ -98,6 +100,9 @@ export function AgentsWindow() {
               </Each>
             </View>
           </Scroll>
+          <View class="flex-row items-center border-t border-sidebar-border p-2">
+            <Button label="New Agent" icon="plus" variant="ghost" size="sm" block onPress={() => creating.set(true)} />
+          </View>
         </View>
         <View class="flex-1 border-l border-sidebar-border bg-background">
           <WindowBar>
@@ -141,6 +146,7 @@ export function AgentsWindow() {
             )}
           </If>
         </View>
+        <NewAgentDialog open={creating()} onClose={() => creating.set(false)} />
       </View>
     </Window>
   );

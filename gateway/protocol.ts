@@ -37,6 +37,13 @@ export interface ProfilesListResult {
   profiles: ProfileRow[];
 }
 
+/** `profiles.create`: the profile made, under the id it was asked for. */
+export interface ProfileCreated {
+  ok: boolean;
+  name: string;
+  warnings?: string[];
+}
+
 /** `profiles.configure`: which of the sections sent were written; a guarded model asks to be confirmed and writes nothing. */
 export interface ProfileConfigured {
   ok: boolean;

@@ -3,7 +3,7 @@ import { LayoutAnimation, reduceMotion, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayReady } from "./connection";
 import { layoutFold, layoutUnfold } from "../ui/motion";
-import { defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
+import { type AgentCreation, createAgent, defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
 
 export const agentsWindowId = "agents";
 
@@ -61,6 +61,18 @@ export function showAgentSection(agent: string, next: AgentSection) {
   keepShownUnfolded();
   picked.set(agent);
   section.set(next);
+}
+
+/** Makes an agent under `id`, named `title`; once made, the window shows it, unfolded, on General. */
+export async function newAgent(id: string, title: string, description: string): Promise<AgentCreation> {
+  const made = await createAgent(id, title, description);
+  if (made.kind === "created") {
+    keepShownUnfolded();
+    picked.set(made.name);
+    section.set("general");
+    unfolded.update((all) => ({ ...all, [made.name]: true }));
+  }
+  return made;
 }
 
 // The agent shown, unfolded without being touched, stays so as another shows.
