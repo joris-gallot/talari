@@ -1,7 +1,7 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
 import { effect, type ScrollRef, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentGeneral, AgentPersonality, AgentSkills, AgentTools } from "../components/AgentSettings";
+import { AgentGeneral, AgentMcp, AgentPersonality, AgentSkills, AgentTools } from "../components/AgentSettings";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
@@ -20,14 +20,16 @@ import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
 import { Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar } from "../ui";
 
-const sections: { id: AgentSection; label: string }[] = [
-  { id: "general", label: "General" },
-  { id: "personality", label: "Personality" },
-  { id: "skills", label: "Skills" },
-  { id: "tools", label: "Tools" },
-];
+// In the tree's order.
+const sectionLabel: Record<AgentSection, string> = {
+  general: "General",
+  personality: "Personality",
+  skills: "Skills",
+  tools: "Tools",
+  mcp: "MCP Servers",
+};
 
-const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality", skills: "Skills", tools: "Tools" };
+const sections = (Object.keys(sectionLabel) as AgentSection[]).map((id) => ({ id, label: sectionLabel[id] }));
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
@@ -129,6 +131,9 @@ export function AgentsWindow() {
                     </If>
                     <If when={agentSection() === "tools"}>
                       <AgentTools name={name()} />
+                    </If>
+                    <If when={agentSection() === "mcp"}>
+                      <AgentMcp name={name()} />
                     </If>
                   </View>
                 </Scroll>

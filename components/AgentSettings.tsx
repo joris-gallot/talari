@@ -366,7 +366,7 @@ const toolsetIcons: Record<string, IconName> = {
   mobile_device: "smartphone",
 };
 
-/** The agent's Tools section: its toolsets and MCP servers, found by name or tool and each switched on or off at once. */
+/** The agent's Tools section: its toolsets, found by name or tool and each switched on or off at once. */
 export function AgentTools(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const query = signal("");
@@ -380,10 +380,9 @@ export function AgentTools(props: { name: string }) {
       void loadTools(name);
     });
   });
-  const toolsets = computed(() => matchingToolsets(tools()?.toolsets ?? [], query()));
-  const servers = computed(() => matchingMcpServers(tools()?.mcp ?? [], query()));
-  const searching = () => query().trim() !== "";
-  const onCount = () => tools()?.toolsets.filter((t) => t.enabled).length ?? 0;
+  const all = () => tools()?.toolsets ?? [];
+  const toolsets = computed(() => matchingToolsets(all(), query()));
+  const onCount = () => all().filter((t) => t.enabled).length;
   const agentName = () => {
     const row = profileRow(props.name);
     return row ? profileLabel(row) : props.name;
@@ -395,26 +394,13 @@ export function AgentTools(props: { name: string }) {
   return (
     <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="tools" />}>
       <View class="gap-3">
-        <View class="flex-row items-center gap-3">
-          <View class="min-w-0 flex-1">
-            <SearchField value={query()} onChange={(value) => query.set(value)} label="Search tools" placeholder="Search tools" />
-          </View>
-          <SettingsNote>{`${count.format(onCount())} of ${count.format(tools()?.toolsets.length ?? 0)} on`}</SettingsNote>
-        </View>
-        <If when={searching() && !toolsets().length && !servers().length}>
-          <SettingsGroup testID="agent-tools-none">
-            <SettingsRow>
-              <SettingsNote>{`No tool matches “${query().trim()}”.`}</SettingsNote>
-            </SettingsRow>
-          </SettingsGroup>
-        </If>
-        <If when={!searching() || toolsets().length}>
+        <SearchCount query={query()} onQuery={(value) => query.set(value)} label="Search tools" on={onCount()} of={all().length} />
         <SettingsGroup
           footnote={
             <View class="flex-row items-center gap-3">
               <View class="min-w-0 flex-1">
                 <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
-                  {tools()?.error?.at === "toolsets" ? tools()!.error!.message : "New conversations with this agent use these; the open ones keep theirs."}
+                  {tools()?.error?.at === "toolsets" ? tools()!.error!.message : newConversationsNote}
                 </SettingsNote>
               </View>
               <If when={tools()?.pinned}>
@@ -426,40 +412,90 @@ export function AgentTools(props: { name: string }) {
           }
           testID="agent-toolsets"
         >
-          <Each of={toolsets()} key={(toolset) => toolset.name}>
-            {(toolset, index) => (
-              <>
-                <If when={index() > 0}>
-                  <SettingsDivider />
-                </If>
-                <SettingsCell>
-                  <Switch
-                    icon={toolsetIcons[toolset().name] ?? "wrench"}
-                    label={toolsetLabel(toolset())}
-                    detail={toolset().description || undefined}
-                    checked={toolset().enabled}
-                    disabled={toolset().enabled && onCount() === 1}
-                    onChange={(on) => switchToolset(props.name, toolset().name, on)}
-                    testID={`toolset-${toolset().name}`}
-                  />
-                </SettingsCell>
-              </>
-            )}
-          </Each>
+          <If
+            when={toolsets().length}
+            else={
+              <SettingsRow>
+                <SettingsNote>{all().length ? `No tool matches “${query().trim()}”.` : "This agent has no tools."}</SettingsNote>
+              </SettingsRow>
+            }
+          >
+            <Each of={toolsets()} key={(toolset) => toolset.name}>
+              {(toolset, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <SettingsDivider />
+                  </If>
+                  <SettingsCell>
+                    <Switch
+                      icon={toolsetIcons[toolset().name] ?? "wrench"}
+                      label={toolsetLabel(toolset())}
+                      detail={toolset().description || undefined}
+                      checked={toolset().enabled}
+                      disabled={toolset().enabled && onCount() === 1}
+                      onChange={(on) => switchToolset(props.name, toolset().name, on)}
+                      testID={`toolset-${toolset().name}`}
+                    />
+                  </SettingsCell>
+                </>
+              )}
+            </Each>
+          </If>
         </SettingsGroup>
-        </If>
       </View>
-      <If when={!searching() || servers().length}>
+      <Dialog
+        open={resetting()}
+        title={`Reset ${agentName()}'s tools?`}
+        description={`${agentName()} goes back to Hermes' default tools, and the ones picked for it are forgotten. New conversations use the defaults; the open ones keep theirs.`}
+        onClose={() => resetting.set(false)}
+        testID="toolsets-reset-confirm"
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" onPress={() => resetting.set(false)} />
+            <Button label="Reset" variant="danger" onPress={reset} />
+          </>
+        }
+      />
+    </If>
+  );
+}
+
+/** The agent's MCP Servers section: the servers in its config, found by name and each switched on or off at once. */
+export function AgentMcp(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  const query = signal("");
+  effect(() => {
+    const name = props.name;
+    untracked(() => {
+      query.set("");
+      void loadTools(name);
+    });
+  });
+  const all = () => tools()?.mcp ?? [];
+  const servers = computed(() => matchingMcpServers(all(), query()));
+  return (
+    <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="MCP servers" />}>
+      <View class="gap-3">
+        <SearchCount
+          query={query()}
+          onQuery={(value) => query.set(value)}
+          label="Search MCP servers"
+          on={all().filter((server) => server.enabled).length}
+          of={all().length}
+        />
         <SettingsGroup
-          title="MCP Servers"
-          footnote={tools()?.error?.at === "mcp" ? <SettingsNote tone="destructive">{tools()!.error!.message}</SettingsNote> : undefined}
+          footnote={
+            <SettingsNote tone={tools()?.error?.at === "mcp" ? "destructive" : "muted"}>
+              {tools()?.error?.at === "mcp" ? tools()!.error!.message : newConversationsNote}
+            </SettingsNote>
+          }
           testID="agent-mcp"
         >
           <If
             when={servers().length}
             else={
               <SettingsRow>
-                <SettingsNote>This agent has no MCP servers.</SettingsNote>
+                <SettingsNote>{all().length ? `No MCP server matches “${query().trim()}”.` : "This agent has no MCP servers."}</SettingsNote>
               </SettingsRow>
             }
           >
@@ -484,20 +520,23 @@ export function AgentTools(props: { name: string }) {
             </Each>
           </If>
         </SettingsGroup>
-      </If>
-      <Dialog
-        open={resetting()}
-        title={`Reset ${agentName()}'s tools?`}
-        description={`${agentName()} goes back to Hermes' default tools, and the ones picked for it are forgotten. New conversations use the defaults; the open ones keep theirs.`}
-        onClose={() => resetting.set(false)}
-        testID="toolsets-reset-confirm"
-        actions={
-          <>
-            <Button label="Cancel" variant="ghost" onPress={() => resetting.set(false)} />
-            <Button label="Reset" variant="danger" onPress={reset} />
-          </>
-        }
-      />
+      </View>
+    </If>
+  );
+}
+
+const newConversationsNote = "New conversations with this agent use these; the open ones keep theirs.";
+
+/** A section's search field and, at its end, how many of its entries are on; nothing while it has none. */
+function SearchCount(props: { query: string; onQuery: (value: string) => void; label: string; on: number; of: number }) {
+  return (
+    <If when={props.of > 0}>
+      <View class="flex-row items-center gap-3">
+        <View class="min-w-0 flex-1">
+          <SearchField value={props.query} onChange={props.onQuery} label={props.label} placeholder={props.label} />
+        </View>
+        <SettingsNote>{`${count.format(props.on)} of ${count.format(props.of)} on`}</SettingsNote>
+      </View>
     </If>
   );
 }
@@ -533,17 +572,12 @@ export function AgentSkills(props: { name: string }) {
     const error = tools()?.error;
     if (error?.at === "skills") return { text: error.message, tone: "destructive" as const };
     if (skillsToolOff()) return { text: "This agent's Skills tool is off: it cannot use these until it is on, in Tools.", tone: "muted" as const };
-    return { text: "New conversations with this agent use these; the open ones keep theirs.", tone: "muted" as const };
+    return { text: newConversationsNote, tone: "muted" as const };
   };
   return (
     <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="skills" />}>
       <View class="gap-3">
-        <View class="flex-row items-center gap-3">
-          <View class="min-w-0 flex-1">
-            <SearchField value={query()} onChange={(value) => query.set(value)} label="Search skills" placeholder="Search skills" />
-          </View>
-          <SettingsNote>{`${count.format(onCount())} of ${count.format(skills().length)} on`}</SettingsNote>
-        </View>
+        <SearchCount query={query()} onQuery={(value) => query.set(value)} label="Search skills" on={onCount()} of={skills().length} />
         <SettingsGroup footnote={<SettingsNote tone={note().tone}>{note().text}</SettingsNote>} testID="agent-skills">
           <If
             when={shown().length}
