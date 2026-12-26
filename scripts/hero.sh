@@ -65,9 +65,14 @@ test("hero $1", async () => {
   await app.type("label:Message", "The timer still fails at night. Plan the fix and run it.");
   await app.keyboard.press("enter");
   await app.waitFor("Watch the next run in the journal", { timeout: 30000 });
-  // The pointer off the sidebar, so no row shows its hover.
-  await app.hover("text:Connected");
+  // The composer unfocused, without its focus border (the turn's "Worked for" line takes the focus: pressed twice, it
+  // opens and closes), and the pointer off the sidebar, so no row shows its hover. All within 4 s: a finished plan
+  // then goes.
+  await app.press("text:Worked for 8s");
   await app.wait(400);
+  await app.press("text:Worked for 8s");
+  await app.hover("text:Connected");
+  await app.wait(500);
   await app.window("main").screenshot("$PWD/$WORK/hero-$1.png");
 }, 90000);
 EOF
