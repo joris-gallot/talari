@@ -46,6 +46,7 @@ import {
   ListItem,
   ListSection,
   ListSkeleton,
+  LoadFailed,
   type RowStatus,
   type SelectionEntry,
   LoadingSpinner,
@@ -294,9 +295,8 @@ const activityLabel: Record<Activity | "none", string | undefined> = {
 function ArchivedStatus(props: { failed: boolean }) {
   return (
     <If when={props.failed} else={<View class="items-center py-2"><LoadingSpinner label="Loading archived conversations" size="sm" /></View>}>
-      <View class="items-start gap-2 px-2.5 py-2">
-        <Text class="text-xs text-muted-foreground">The archived conversations did not load.</Text>
-        <Button label="Try again" size="sm" variant="outline" onPress={() => void refreshArchived()} />
+      <View class="px-2.5 py-2">
+        <LoadFailed message="The archived conversations did not load." onRetry={() => void refreshArchived()} />
       </View>
     </If>
   );
@@ -312,9 +312,8 @@ function EmptyList(props: { searching: boolean }) {
 
 function ListFailed() {
   return (
-    <View class="items-start gap-2 px-4 py-3">
-      <Text class="text-sm text-muted-foreground">The conversations did not load.</Text>
-      <Button label="Try again" size="sm" variant="outline" onPress={() => void refreshSessions()} />
+    <View class="px-4 py-3">
+      <LoadFailed message="The conversations did not load." onRetry={() => void refreshSessions()} />
     </View>
   );
 }

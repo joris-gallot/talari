@@ -9,6 +9,7 @@ export { Field, InlineField, TextEditor } from "./Field";
 export { Icon, type IconName, type IconSize, IconSwap, type IconTone } from "./Icon";
 export { ListItem, ListSection, type RowStatus, type SelectionEntry } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
+export { LoadFailed } from "./LoadFailed";
 export { Markdown, type MarkdownTone, type TextSelection } from "./Markdown";
 export { heatColor, type Level, LevelTrack } from "./LevelTrack";
 export { Meter } from "./Meter";

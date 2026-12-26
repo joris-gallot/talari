@@ -38,7 +38,7 @@ import { connectionState } from "../store/connection";
 import { onConversationEvent } from "../store/following";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
-import { AttachmentTile, Button, Icon, IconButton, LoadingSpinner, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
@@ -133,7 +133,7 @@ export function Conversation(props: { topInset: number }) {
     >
       <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset }}>
         <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
-          <If when={chatLoad() !== "failed"} else={<LoadFailed />}>
+          <If when={chatLoad() !== "failed"} else={<ConversationFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
               <List
                 ref={list}
@@ -331,21 +331,17 @@ function EmptyConversation() {
   );
 }
 
-function LoadFailed() {
+function ConversationFailed() {
   return (
     <Centered>
-      <View class="items-center gap-2">
-        <Text class="text-sm text-muted-foreground">This conversation did not load.</Text>
-        <Button
-          label="Try again"
-          size="sm"
-          variant="outline"
-          onPress={() => {
-            const id = currentSessionId();
-            if (id) void openConversation(id);
-          }}
-        />
-      </View>
+      <LoadFailed
+        align="center"
+        message="This conversation did not load."
+        onRetry={() => {
+          const id = currentSessionId();
+          if (id) void openConversation(id);
+        }}
+      />
     </Centered>
   );
 }

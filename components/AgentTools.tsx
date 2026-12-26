@@ -8,6 +8,7 @@ import {
   Button,
   ConfirmDialog,
   type IconName,
+  LoadFailed,
   SearchField,
   SettingsCell,
   SettingsDivider,
@@ -185,9 +186,8 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
       when={state() === "ready"}
       else={
         <If when={state() === "failed"} else={<SwitchesSkeleton label={`Loading this agent's ${props.what}`} />}>
-          <View class="items-center gap-3 py-16">
-            <SettingsNote>{`Could not read this agent's ${props.what} from the gateway.`}</SettingsNote>
-            <Button label="Retry" size="sm" onPress={() => void loadTools(props.agent, true)} />
+          <View class="py-16">
+            <LoadFailed align="center" message={`This agent's ${props.what} did not load.`} onRetry={() => void loadTools(props.agent, true)} />
           </View>
         </If>
       }

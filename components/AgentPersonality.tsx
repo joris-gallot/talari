@@ -5,7 +5,7 @@ import { profileLabel, soulCharLimit } from "../gateway/profiles";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { profileModelList } from "../store/models";
 import { profileRow } from "../store/profiles";
-import { Button, ConfirmDialog, Dialog, LoadingSpinner, SettingsNote, savedFlash, TextEditor } from "../ui";
+import { Button, ConfirmDialog, Dialog, LoadFailed, LoadingSpinner, SettingsNote, savedFlash, TextEditor } from "../ui";
 
 const count = new Intl.NumberFormat("en-US");
 
@@ -50,8 +50,7 @@ export function AgentPersonality(props: { name: string }) {
           else={
             <View class="flex-1 items-center justify-center gap-3">
               <If when={edit()?.state === "failed"} else={<LoadingSpinner label="Loading the personality" />}>
-                <SettingsNote>Could not read this agent's personality from the gateway.</SettingsNote>
-                <Button label="Retry" size="sm" onPress={() => void loadSoul(props.name, true)} />
+                <LoadFailed align="center" message="This agent's personality did not load." onRetry={() => void loadSoul(props.name, true)} />
               </If>
             </View>
           }

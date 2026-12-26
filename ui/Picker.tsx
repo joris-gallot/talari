@@ -1,6 +1,7 @@
 import { computed, effect, type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button, Command, type CommandRef, Popover, Tab, Tabs } from "nsh/base";
-import { Button as TextButton, TooltipLabel } from "./Button";
+import { TooltipLabel } from "./Button";
+import { LoadFailed } from "./LoadFailed";
 import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
@@ -201,9 +202,8 @@ export function ModelMenu(props: {
 function PickerStatus(props: { failed: boolean; onRetry: () => void }) {
   return (
     <If when={props.failed} else={<View class="items-center p-4"><LoadingSpinner label="Loading" size="sm" /></View>}>
-      <View class="items-start gap-2 p-2">
-        <Text class="text-sm text-muted-foreground">The list did not load.</Text>
-        <TextButton label="Try again" size="sm" variant="outline" onPress={props.onRetry} />
+      <View class="p-2">
+        <LoadFailed message="The models did not load." onRetry={props.onRetry} />
       </View>
     </If>
   );

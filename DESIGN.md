@@ -46,6 +46,9 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   tool cards: muted bars in the rows' places, pulsing together, still under reduced motion), a spinner elsewhere (the
   app starting, a conversation's history, a personality, a model list). A button's own work (Connect, Create, Save)
   shows its spinner at once: it answers the press.
+- **Load failed.** Content that did not load takes its placeholder's place with a muted line saying what did not load
+  ("The conversations did not load.") and Try again, a small outline button (`ui/LoadFailed`): centered where the content
+  would fill the space (a conversation, an agent's section), at the start in a list or a menu. It shows at once.
 
 ## Motion tokens
 
@@ -434,7 +437,7 @@ is connected; disconnecting closes it.
   that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, 16 in on each side, its own scroll
   bar against the border: a 6 thumb, `foreground` at 25%, 8 and at 40% under the pointer, shown while the text scrolls or the
   pointer is over it, fading in `instant` and out `base` after 1.2 s),
-  read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails). Empty, its
+  read from the gateway as the section shows the agent (a spinner meanwhile, a line and Try again if it fails). Empty, its
   placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters,
   out of about how many Hermes reads on the agent's default model (6% of its window, 20,000 at least) when the model
   list knows that window ("Hermes keeps the start and the end, and leaves out the middle" in `destructive` past it), and that new conversations start with it while
@@ -460,7 +463,7 @@ is connected; disconnecting closes it.
   label, its id or the tools it holds; with no match, the card says so. A switch saves at once (no Save):
   the switch moves, the gateway is asked, and the agent is read again to show what Hermes kept; changes are written
   one after another. A refusal puts the switches back as Hermes has them and shows under the card, in `destructive`.
-  Read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails).
+  Read from the gateway as the section shows the agent (a spinner meanwhile, a line and Try again if it fails).
 - **MCP Servers.** The same column as General. As in Tools, a search field (by name) and, at its end, how many are on;
   then a card, without a title, of the servers in the agent's config, in its order: each its server icon, its name,
   how it is reached (Local, for stdio, or the transport in capitals, muted) and a switch. None, the card says so (and
