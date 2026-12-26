@@ -5,6 +5,7 @@ import archive from "./icons/archive.svg";
 import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
+import arrowUpRight from "./icons/arrow-up-right.svg";
 import bell from "./icons/bell.svg";
 import bookOpen from "./icons/book-open.svg";
 import brain from "./icons/brain.svg";
@@ -61,6 +62,7 @@ const icons = {
   "archive-restore": archiveRestore,
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
+  "arrow-up-right": arrowUpRight,
   "bell": bell,
   "book-open": bookOpen,
   "brain": brain,

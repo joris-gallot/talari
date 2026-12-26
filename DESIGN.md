@@ -346,7 +346,9 @@ reconnecting, token refused, a new token being checked, refused or not saved, sa
 A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(General, Notifications, Gateway); the detail carries the page's title in its bar and a centered column (560 at most) of
+(General, Notifications, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
+it brings Agent Settings to the front on the agent it showed, Settings staying open, and its tooltip names the window
+and its shortcut (Agent Settings ⇧⌘A). It shows only while the gateway lists agents, as the Agent menu does; the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
 under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
 first time.
@@ -368,6 +370,7 @@ A refused token says so in the workspace's header with Update Token, which opens
 |---|---|
 | Window opens or closes | The system's own window animation |
 | Page picked | The sidebar row's fill and the detail swap at once (sibling pages never slide), scrolled to the top |
+| Agents pressed | Agent Settings comes to the front with the system's window animation; Settings keeps its page |
 | Switch flipped | Track color and thumb slide, `fast` |
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Token being checked | Save keeps its size, spinner replaces the icon |

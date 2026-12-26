@@ -1,6 +1,7 @@
 // The Settings window's parts: its pages' sidebar rows and the inset-grouped cards of a page.
 import { cleanup, type JSX, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { TooltipLabel } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
@@ -8,7 +9,8 @@ import { ProviderLogo } from "./ProviderLogo";
 /**
  * A row of a Settings-like window's sidebar: a page (its icon in a small square) or an item (`leading`, an avatar,
  * and a muted `detail` under its name, after its model provider's logo with `provider`), the current one's fill. With `expanded`, it heads a tree's branch: a chevron
- * at its end turns as its rows (`SettingsNavSubRow`) show under it.
+ * at its end turns as its rows (`SettingsNavSubRow`) show under it. With `opensWindow`, it opens another window: an arrow at
+ * its end, and that text (the window's name and shortcut) in its tooltip.
  */
 export function SettingsNavRow(props: {
   icon?: IconName;
@@ -18,6 +20,7 @@ export function SettingsNavRow(props: {
   provider?: string | null;
   selected: boolean;
   expanded?: boolean;
+  opensWindow?: string;
   onPress: () => void;
   testID?: string;
 }) {
@@ -27,6 +30,7 @@ export function SettingsNavRow(props: {
       selected={props.selected}
       expanded={props.expanded}
       accessibilityLabel={props.detail ? `${props.label}, ${props.detail}` : props.label}
+      tooltip={props.opensWindow ? <TooltipLabel text={props.opensWindow} /> : undefined}
       testID={props.testID}
       class={`group flex-row items-center gap-2 rounded-md px-2 focus-visible:ring-2 focus-visible:ring-ring/60 ${props.detail ? "h-11" : "h-8"} ${
         props.selected ? "bg-sidebar-accent" : "hover:bg-foreground/5 active:bg-foreground/10"
@@ -62,6 +66,9 @@ export function SettingsNavRow(props: {
           tone="muted"
           class={`transition-transform duration-180 motion-reduce:transition-none ${props.expanded ? "rotate-90" : ""}`}
         />
+      </If>
+      <If when={props.opensWindow}>
+        <Icon name="arrow-up-right" size="xs" tone="muted" />
       </If>
     </Button>
   );

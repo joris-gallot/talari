@@ -115,6 +115,8 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.keyboard.press("mod+,");
   await app.waitFor("Appearance");
   expect(app.windowIds()).toEqual(["main", "settings"]);
+  // Offline, the gateway has listed no agents, so there is no Agents row to open.
+  expect(app.count("label:Agents")).toBe(0);
   // The segmented control's track is the foreground at 5%: dark text on light, light text on dark.
   const track = () => app.viewStyle("id:setting-appearance")!.backgroundColor;
   const light = track();

@@ -1,10 +1,11 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
-import { effect, type JSX, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
+import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { RpcError } from "../gateway/client";
-import { closeAgents } from "../store/agents";
+import { closeAgents, openAgents } from "../store/agents";
 import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
+import { profileList } from "../store/profiles";
 import {
   type Appearance,
   closeSettings,
@@ -88,6 +89,17 @@ export function SettingsWindow() {
               )}
             </Each>
           </View>
+          <If when={connectionSettings() && profileList().length}>
+            <View class="px-2 pt-4" role="list">
+              <SettingsNavRow
+                icon="users"
+                label="Agents"
+                selected={false}
+                opensWindow={`Agent Settings  ${keymap.label("shift+mod+a")}`}
+                onPress={() => openAgents()}
+              />
+            </View>
+          </If>
         </View>
         <View class="flex-1 border-l border-sidebar-border bg-background">
           <WindowBar>
