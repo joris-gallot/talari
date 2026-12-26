@@ -21,8 +21,9 @@ session.mutate branch copies a conversation through a row into a new one, titled
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
-The gateway has three Hermes profiles (profiles.list): its default one (titled "Noa" in its ui_meta, as the Hermes app
-names an agent), "work" and "research" (with an avatar, from profiles.get_asset), each with its own conversations. `/api/profiles/sessions` lists them all, each row naming its
+The gateway has three Hermes profiles (profiles.list): its default one (titled "Atlas" in its ui_meta, as the Hermes app
+names an agent), "work" (Juniper) and "research" (Scout, by their display names), each with its own conversations and an
+avatar (from profiles.get_asset). `/api/profiles/sessions` lists them all, each row naming its
 profile (`profile=all`, or one name); `?profile=` on the other routes picks one. One token socket serves them all: each
 session request names its profile in `profile` (a new conversation is created there, with its default model), and one
 that does not is reported on stderr, since the real gateway would act on its own profile.
@@ -104,12 +105,13 @@ PROFILE_SESSIONS = {"default": SESSIONS} if SINGLE_PROFILE else {"default": SESS
 # profiles.list rows (tui_gateway/methods_profiles.py), only the fields Talari reads and a few it ignores.
 PROFILES = [
     {"name": "default", "path": "/root/.hermes", "is_default": True, "model": "claude-sonnet-5-5", "provider": "anthropic",
-     "description": "", "display_name": "", "skill_count": 41, "has_avatar": False,
-     "ui_meta": {"hermes-bots": {"title": "Noa"}}, "ui_meta_revisions": {"hermes-bots": 1}},
+     "description": "", "display_name": "", "skill_count": 41, "has_avatar": True,
+     "ui_meta": {"hermes-bots": {"title": "Atlas"}}, "ui_meta_revisions": {"hermes-bots": 1}},
     {"name": "work", "path": "/root/.hermes/profiles/work", "is_default": False, "model": "gpt-5.5", "provider": "openai",
-     "description": "Mail and documents", "display_name": "Work", "skill_count": 12, "has_avatar": False},
+     "description": "Mail and documents", "display_name": "Juniper", "skill_count": 12, "has_avatar": True},
     {"name": "research", "path": "/root/.hermes/profiles/research", "is_default": False, "model": "gemini-3.5-pro",
-     "provider": "gemini", "description": "", "display_name": "", "skill_count": 7, "has_avatar": True},
+     "provider": "gemini", "description": "Reads papers and compares tools", "display_name": "Scout", "skill_count": 7,
+     "has_avatar": True},
 ][:1 if SINGLE_PROFILE else 3]
 ALL_SESSIONS = lambda: [row for rows in PROFILE_SESSIONS.values() for row in rows]
 for row in ALL_SESSIONS():
@@ -182,8 +184,20 @@ def png(width, height, pixel):
 
 # A bar chart: rising graphite bars on paper.
 STORED_PNG = png(160, 120, lambda x, y: (60, 54, 48) if 20 <= x % 40 <= 34 and y > 110 - (x // 40 + 1) * 22 else (236, 231, 224))
-# The research profile's avatar: a warm disc on a pale ground.
-AVATAR_PNG = png(64, 64, lambda x, y: (196, 120, 72) if (x - 32) ** 2 + (y - 36) ** 2 < 300 else (246, 228, 206))
+def orb(start, end, size=128):
+    """An agent's avatar: a diagonal gradient from `start` to `end`, lit by a soft glow at its top left."""
+    def pixel(x, y):
+        t = (x + y) / (2 * size)
+        glow = max(0.0, 1 - ((x - size * 0.3) ** 2 + (y - size * 0.28) ** 2) ** 0.5 / (size * 0.62)) ** 2 * 0.45
+        return tuple(round((a + (b - a) * t) * (1 - glow) + 255 * glow) for a, b in zip(start, end))
+    return png(size, size, pixel)
+
+
+AVATAR_PNGS = {
+    "default": orb((79, 124, 255), (155, 92, 255)),
+    "work": orb((43, 182, 115), (31, 162, 196)),
+    "research": orb((255, 154, 60), (255, 79, 139)),
+}
 ATTACHED_MESSAGES = [
     {"role": "user", "content": "@file:uploads/issues-export.csv\n\nSummarize the open issues in this export, and the chart.\n\n@image:" + STORED_IMAGE,
      "row_id": 1, "timestamp": NOW - 86400 - 3600},
@@ -396,7 +410,7 @@ class Refused(Exception):
 
 # Each profile's SOUL.md, as profiles.describe reads it and profiles.configure writes it.
 SOULS = {
-    "default": "# Noa\n\nYou are Noa, a calm assistant on a home server. Answer plainly, in the user's language.\n\n"
+    "default": "# Atlas\n\nYou are Atlas, a calm assistant on a home server. Answer plainly, in the user's language.\n\n"
                "- Ask before anything that deletes or sends.\n- Prefer short answers; expand when asked.\n",
     "work": "You help with mail and documents. Keep a professional tone.\n",
     "research": "",
@@ -467,7 +481,9 @@ MCP_SERVERS = {
 
 
 # The pictures profiles.get_asset reads back, by profile, as data URLs.
-AVATARS = {} if SINGLE_PROFILE else {"research": "data:image/png;base64," + base64.b64encode(AVATAR_PNG).decode()}
+AVATARS = {name: "data:image/png;base64," + base64.b64encode(data).decode() for name, data in AVATAR_PNGS.items()}
+if SINGLE_PROFILE:
+    AVATARS = {name: url for name, url in AVATARS.items() if name == "default"}
 
 
 def create(params):

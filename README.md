@@ -26,7 +26,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-hero-light.png">
-    <img alt="Talari with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message. In the sidebar, another conversation is working, one is done and one waits on an answer" src=".github/assets/readme-hero-light.png" width="900">
+    <img alt="Talari with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message. The sidebar lists the conversations of every agent, each with its avatar: one is working, one is done and one waits on an answer" src=".github/assets/readme-hero-light.png" width="900">
   </picture>
 </p>
 
@@ -41,11 +41,11 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 - **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done.
 - **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, add to a turn while it works or stop it.
 - **Its plan as it goes**: the tasks Hermes sets itself for a turn, checked off one by one.
-- **Pick up where you left off**: the message Hermes expects next, taken with Tab; a draft kept per conversation; a passage of a reply quoted in one click; the last message retried, edited or undone.
+- **Pick up where you left off**: the message Hermes expects next, taken with Tab; a draft kept per conversation; a passage of a reply quoted in one click; the last message retried, edited or undone; a new conversation branched from any answer.
 - **Images and files**: attach them by the picker, a drop or a paste.
 - **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
 - **Knows when it needs you**: each conversation shows in the sidebar whether it is working, waiting on you, or done since you last looked, with a chime, and a notification while you are in another app.
-- **Built for the Mac**: a native window, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
+- **Built for the Mac**: a native window in light or dark, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
 ## Download
 
@@ -76,4 +76,4 @@ python3 dev/mock-gateway.py # a fake gateway at http://127.0.0.1:19777, any toke
 
 ## License
 
-[MIT](LICENSE). The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`.
+[MIT](LICENSE). The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`. The screenshot's background is a gradient by [Logan Voss](https://unsplash.com/photos/ADlIZa4mdHQ) on Unsplash.

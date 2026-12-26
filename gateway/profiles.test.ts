@@ -29,17 +29,17 @@ test("a new conversation starts on the filter's profile, else the last one opene
 test("a profile reads by its title, else its display name, else its id, its initial from that", () => {
   expect(profileLabel(rows[0])).toBe("hermes-vps");
   expect(profileLabel(rows[1])).toBe("work");
-  expect(profileLabel({ name: "default", display_name: "", ui_meta: { "hermes-bots": { title: " Noa " } } })).toBe("Noa");
+  expect(profileLabel({ name: "default", display_name: "", ui_meta: { "hermes-bots": { title: " Atlas " } } })).toBe("Atlas");
   expect(profileLabel({ name: "work", display_name: "Work", ui_meta: { "hermes-bots": { title: "" } } })).toBe("Work");
   expect(profileLabel({ name: "work", ui_meta: { "hermes-bots": { title: 3 } } })).toBe("work");
-  expect(profileTitle({ name: "default", ui_meta: { "hermes-bots": { title: " Noa " } } })).toBe("Noa");
+  expect(profileTitle({ name: "default", ui_meta: { "hermes-bots": { title: " Atlas " } } })).toBe("Atlas");
   expect(profileTitle({ name: "work", display_name: "Work" })).toBe("");
   expect(profileInitial(rows[1])).toBe("W");
   expect(profileInitial({ name: "étude" })).toBe("É");
 });
 
 test("a rename changes the title only, and an empty one takes it out", () => {
-  const row = { name: "default", ui_meta: { "hermes-bots": { title: "Noa", shape: "circle", color: "teal" } } };
+  const row = { name: "default", ui_meta: { "hermes-bots": { title: "Atlas", shape: "circle", color: "teal" } } };
   expect(titledMeta(row, " Iris ")).toEqual({ title: "Iris", shape: "circle", color: "teal" });
   expect(titledMeta(row, "  ")).toEqual({ shape: "circle", color: "teal" });
   expect(titledMeta({ name: "work" }, "Work")).toEqual({ title: "Work" });
