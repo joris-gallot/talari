@@ -42,6 +42,20 @@ export function switchedOn<T extends { name: string; enabled: boolean }>(entries
   return entries.filter((entry) => (entry.name === name ? on : entry.enabled)).map((entry) => entry.name);
 }
 
+/** The toolsets whose label, id or tools hold `query` (case ignored), in Hermes' order. */
+export function matchingToolsets(toolsets: readonly ProfileToolset[], query: string): ProfileToolset[] {
+  const needle = query.trim().toLowerCase();
+  return needle
+    ? toolsets.filter((t) => [toolsetLabel(t), t.name, t.description ?? ""].some((text) => text.toLowerCase().includes(needle)))
+    : [...toolsets];
+}
+
+/** The MCP servers whose name holds `query` (case ignored), in the config's order. */
+export function matchingMcpServers(servers: readonly ProfileMcpServer[], query: string): ProfileMcpServer[] {
+  const needle = query.trim().toLowerCase();
+  return servers.filter((server) => !needle || server.name.toLowerCase().includes(needle));
+}
+
 /** The skills Hermes keeps on whatever the config says (agent/skill_utils.py, ESSENTIAL_SKILLS). */
 export const essentialSkills: ReadonlySet<string> = new Set(["hermes-agent"]);
 

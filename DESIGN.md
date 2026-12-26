@@ -377,7 +377,7 @@ window (its close button, ⌘W), picking another agent and another of its sectio
 picked, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
-refused, no MCP servers, no skills, a search with no match, the Skills tool off.
+refused, a reset asking to be confirmed, no MCP servers, no skills, a search with no match, the Skills tool off.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
@@ -421,13 +421,16 @@ is connected; disconnecting closes it.
   in the card; no skill installed, the card says that instead. Under the card: new conversations with the agent use
   these, the open ones keep theirs; with the agent's Skills tool off, the line says it cannot use them until that tool
   is on. Switches save as the Tools section's do, a refusal shown under the card.
-- **Tools.** The same column as General. Tools, a card of the agent's toolsets as Hermes lists them for it: each row its
+- **Tools.** The same column as General. As in Skills, a search field and, at its end, how many toolsets are on
+  ("17 of 19 on"). Then a card, without a title, of the agent's toolsets as Hermes lists them for it: each row its
   icon (Lucide, by toolset; a wrench for one Talari does not know), its label (without the emoji Hermes puts before
   it) and the tools it holds (muted, wrapping as Settings' details do), then a switch. The last one on cannot be turned off: an empty
-  selection would give the agent Hermes' defaults back. On the card's title line, at its end, Reset to Defaults when
-  the agent has a selection of its own. Under the card: new conversations with the agent use these, the open ones keep
-  theirs. Then MCP Servers, a card of the servers in the agent's config: each its name, how it is reached (Local, for
-  stdio, or the transport in capitals, muted) and a switch; none, a line says so. A switch saves at once (no Save):
+  selection would give the agent Hermes' defaults back. Under the card: new conversations with the agent use these, the
+  open ones keep theirs, and, at the line's end, Reset to Defaults when the agent has a selection of its own; it asks
+  first, in a dialog (Cancel, Reset in `danger`), since the selection is forgotten. Then MCP Servers, a card of the
+  servers in the agent's config: each its name, how it is reached (Local, for stdio, or the transport in capitals,
+  muted) and a switch; none, a line says so. The search finds a toolset by its label, its id or the tools it holds,
+  and a server by its name; while it is on, a card with no match goes, and with none at all a card says so. A switch saves at once (no Save):
   the switch moves, the gateway is asked, and the agent is read again to show what Hermes kept; changes are written
   one after another. A refusal puts the switches back as Hermes has them and shows under the card, in `destructive`.
   Read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails).
@@ -448,8 +451,8 @@ is connected; disconnecting closes it.
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
 | Personality changed meanwhile | The dialog opens (the platform's); Keep Theirs puts their text in the editor at once |
 | Tools or skills loading | A spinner in the cards' place; the cards show at once |
-| Skills searched | The rows narrow down as the text changes, at once |
+| Skills or tools searched | The rows narrow down as the text changes, at once; a card with no match goes at once |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
-| Reset to Defaults | The switches take Hermes' defaults as the gateway answers, `fast`; the button goes at once |
+| Reset to Defaults | The dialog opens (the platform's); on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
 | Reduced motion | All of the above instant |
 

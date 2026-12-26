@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentToolsOf, matchingSkills, mcpReach, skillsOff, switchedOn, toolsetLabel } from "./tools";
+import { agentToolsOf, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, skillsOff, switchedOn, toolsetLabel } from "./tools";
 
 test("an agent's tools keep their named entries, and one without a state reads as off", () => {
   const tools = agentToolsOf({
@@ -49,4 +49,21 @@ test("switching a skill lists the ones off, never the essential one", () => {
   expect(skillsOff(skills, "calendar", false)).toEqual(["arxiv", "calendar"]);
   expect(skillsOff(skills, "arxiv", true)).toEqual([]);
   expect(skillsOff(skills, "hermes-agent", false)).toEqual(["arxiv"]);
+});
+
+test("a tools search finds a toolset by its label, id or tools, and a server by its name", () => {
+  const toolsets = [
+    { name: "web", label: "🔍 Web Search & Scraping", description: "web_search, web_extract", enabled: true },
+    { name: "browser", label: "🌐 Browser Automation", description: "browser_click, browser_type", enabled: false },
+    { name: "todo", label: "📋 Task Planning", enabled: true },
+  ];
+  const names = (query: string) => matchingToolsets(toolsets, query).map((t) => t.name);
+  expect(names("")).toEqual(["web", "browser", "todo"]);
+  expect(names(" SCRAP ")).toEqual(["web"]);
+  expect(names("extract")).toEqual(["web"]);
+  expect(names("todo")).toEqual(["todo"]);
+  expect(names("🔍")).toEqual([]);
+  const servers = [{ name: "github", enabled: true }, { name: "linear", enabled: false }];
+  expect(matchingMcpServers(servers, "LIN").map((m) => m.name)).toEqual(["linear"]);
+  expect(matchingMcpServers(servers, "  ").map((m) => m.name)).toEqual(["github", "linear"]);
 });

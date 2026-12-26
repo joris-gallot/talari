@@ -2,7 +2,7 @@
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
 import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
-import { essentialSkills, matchingSkills, mcpReach, toolsetLabel } from "../gateway/tools";
+import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import { agentTools, loadTools, resetToolsets, switchMcpServer, switchSkill, switchToolset } from "../store/tools";
@@ -366,86 +366,138 @@ const toolsetIcons: Record<string, IconName> = {
   mobile_device: "smartphone",
 };
 
-/** The agent's Tools section: its toolsets and MCP servers, each switched on or off at once. */
+/** The agent's Tools section: its toolsets and MCP servers, found by name or tool and each switched on or off at once. */
 export function AgentTools(props: { name: string }) {
   const tools = () => agentTools(props.name);
+  const query = signal("");
+  const resetting = signal(false);
   // Read as the section shows an agent.
   effect(() => {
     const name = props.name;
-    untracked(() => void loadTools(name));
+    untracked(() => {
+      query.set("");
+      resetting.set(false);
+      void loadTools(name);
+    });
   });
+  const toolsets = computed(() => matchingToolsets(tools()?.toolsets ?? [], query()));
+  const servers = computed(() => matchingMcpServers(tools()?.mcp ?? [], query()));
+  const searching = () => query().trim() !== "";
   const onCount = () => tools()?.toolsets.filter((t) => t.enabled).length ?? 0;
+  const agentName = () => {
+    const row = profileRow(props.name);
+    return row ? profileLabel(row) : props.name;
+  };
+  const reset = () => {
+    resetting.set(false);
+    resetToolsets(props.name);
+  };
   return (
     <If when={tools()?.state === "ready"} else={<ToolsPending name={props.name} failed={tools()?.state === "failed"} what="tools" />}>
-      <SettingsGroup
-        title="Tools"
-        action={
-          <If when={tools()?.pinned}>
-            <Button label="Reset to Defaults" variant="ghost" size="sm" onPress={() => resetToolsets(props.name)} />
-          </If>
-        }
-        footnote={
-          <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
-            {tools()?.error?.at === "toolsets" ? tools()!.error!.message : "New conversations with this agent use these; the open ones keep theirs."}
-          </SettingsNote>
-        }
-        testID="agent-toolsets"
-      >
-        <Each of={tools()?.toolsets ?? []} key={(toolset) => toolset.name}>
-          {(toolset, index) => (
-            <>
-              <If when={index() > 0}>
-                <SettingsDivider />
-              </If>
-              <SettingsCell>
-                <Switch
-                  icon={toolsetIcons[toolset().name] ?? "wrench"}
-                  label={toolsetLabel(toolset())}
-                  detail={toolset().description || undefined}
-                  checked={toolset().enabled}
-                  disabled={toolset().enabled && onCount() === 1}
-                  onChange={(on) => switchToolset(props.name, toolset().name, on)}
-                  testID={`toolset-${toolset().name}`}
-                />
-              </SettingsCell>
-            </>
-          )}
-        </Each>
-      </SettingsGroup>
-      <SettingsGroup
-        title="MCP Servers"
-        footnote={tools()?.error?.at === "mcp" ? <SettingsNote tone="destructive">{tools()!.error!.message}</SettingsNote> : undefined}
-        testID="agent-mcp"
-      >
-        <If
-          when={tools()?.mcp.length}
-          else={
+      <View class="gap-3">
+        <View class="flex-row items-center gap-3">
+          <View class="min-w-0 flex-1">
+            <SearchField value={query()} onChange={(value) => query.set(value)} label="Search tools" placeholder="Search tools" />
+          </View>
+          <SettingsNote>{`${count.format(onCount())} of ${count.format(tools()?.toolsets.length ?? 0)} on`}</SettingsNote>
+        </View>
+        <If when={searching() && !toolsets().length && !servers().length}>
+          <SettingsGroup testID="agent-tools-none">
             <SettingsRow>
-              <SettingsNote>This agent has no MCP servers.</SettingsNote>
+              <SettingsNote>{`No tool matches “${query().trim()}”.`}</SettingsNote>
             </SettingsRow>
+          </SettingsGroup>
+        </If>
+        <If when={!searching() || toolsets().length}>
+        <SettingsGroup
+          footnote={
+            <View class="flex-row items-center gap-3">
+              <View class="min-w-0 flex-1">
+                <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
+                  {tools()?.error?.at === "toolsets" ? tools()!.error!.message : "New conversations with this agent use these; the open ones keep theirs."}
+                </SettingsNote>
+              </View>
+              <If when={tools()?.pinned}>
+                <View class="-my-1 -mr-2">
+                  <Button label="Reset to Defaults" variant="ghost" size="sm" onPress={() => resetting.set(true)} />
+                </View>
+              </If>
+            </View>
           }
+          testID="agent-toolsets"
         >
-          <Each of={tools()?.mcp ?? []} key={(server) => server.name}>
-            {(server, index) => (
+          <Each of={toolsets()} key={(toolset) => toolset.name}>
+            {(toolset, index) => (
               <>
                 <If when={index() > 0}>
                   <SettingsDivider />
                 </If>
                 <SettingsCell>
                   <Switch
-                    icon="server"
-                    label={server().name}
-                    detail={mcpReach(server())}
-                    checked={server().enabled}
-                    onChange={(on) => switchMcpServer(props.name, server().name, on)}
-                    testID={`mcp-${server().name}`}
+                    icon={toolsetIcons[toolset().name] ?? "wrench"}
+                    label={toolsetLabel(toolset())}
+                    detail={toolset().description || undefined}
+                    checked={toolset().enabled}
+                    disabled={toolset().enabled && onCount() === 1}
+                    onChange={(on) => switchToolset(props.name, toolset().name, on)}
+                    testID={`toolset-${toolset().name}`}
                   />
                 </SettingsCell>
               </>
             )}
           </Each>
+        </SettingsGroup>
         </If>
-      </SettingsGroup>
+      </View>
+      <If when={!searching() || servers().length}>
+        <SettingsGroup
+          title="MCP Servers"
+          footnote={tools()?.error?.at === "mcp" ? <SettingsNote tone="destructive">{tools()!.error!.message}</SettingsNote> : undefined}
+          testID="agent-mcp"
+        >
+          <If
+            when={servers().length}
+            else={
+              <SettingsRow>
+                <SettingsNote>This agent has no MCP servers.</SettingsNote>
+              </SettingsRow>
+            }
+          >
+            <Each of={servers()} key={(server) => server.name}>
+              {(server, index) => (
+                <>
+                  <If when={index() > 0}>
+                    <SettingsDivider />
+                  </If>
+                  <SettingsCell>
+                    <Switch
+                      icon="server"
+                      label={server().name}
+                      detail={mcpReach(server())}
+                      checked={server().enabled}
+                      onChange={(on) => switchMcpServer(props.name, server().name, on)}
+                      testID={`mcp-${server().name}`}
+                    />
+                  </SettingsCell>
+                </>
+              )}
+            </Each>
+          </If>
+        </SettingsGroup>
+      </If>
+      <Dialog
+        open={resetting()}
+        title={`Reset ${agentName()}'s tools?`}
+        description={`${agentName()} goes back to Hermes' default tools, and the ones picked for it are forgotten. New conversations use the defaults; the open ones keep theirs.`}
+        onClose={() => resetting.set(false)}
+        testID="toolsets-reset-confirm"
+        actions={
+          <>
+            <Button label="Cancel" variant="ghost" onPress={() => resetting.set(false)} />
+            <Button label="Reset" variant="danger" onPress={reset} />
+          </>
+        }
+      />
     </If>
   );
 }
