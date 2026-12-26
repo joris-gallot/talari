@@ -1,7 +1,7 @@
 // The conversations the window follows: the open one and those opened earlier, whose events the gateway keeps sending
 // here until the connection drops, and what each asks of the user.
 import { type Attention, attentionFor } from "../gateway/attention";
-import type { GatewayEvent } from "../gateway/protocol";
+import type { GatewayEvent } from "../gateway/events";
 import { applyEvent, type ChatItem } from "../gateway/transcript";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
 

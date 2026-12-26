@@ -2,7 +2,7 @@ import { appInfo } from "nsh";
 import { expect, test } from "nsh/test";
 import { closeCause, GatewayClient } from "./client";
 import { GatewayError } from "./errors";
-import type { GatewayEvent } from "./protocol";
+import type { GatewayEvent } from "./events";
 import { gatewayReady as ready, ScriptedGateway } from "./scripted";
 
 test("the handshake waits for gateway.ready, then says hello with Talari's identity and version", async () => {

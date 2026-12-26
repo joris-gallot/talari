@@ -1,5 +1,5 @@
 // What of a conversation's events is worth a system notification: what the agent waits on, and how a turn ended.
-import type { GatewayEvent } from "./protocol";
+import type { GatewayEvent } from "./events";
 import type { ChatItem } from "./transcript";
 
 export interface Attention {
@@ -12,21 +12,19 @@ const bodyLength = 180;
 
 /** The attention `event` asks for, read against the items it already applied to; `null` for none. */
 export function attentionFor(event: GatewayEvent, items: readonly ChatItem[]): Attention | null {
-  const p = event.payload ?? {};
-  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   switch (event.type) {
     case "approval.request": {
-      const command = text(p.command);
-      return { kind: "approval", body: command ? `Asks to run ${shorten(command)}` : shorten(text(p.description)) || "Asks to run a command" };
+      const command = event.command.trim();
+      return { kind: "approval", body: command ? `Asks to run ${shorten(command)}` : shorten(event.description.trim()) || "Asks to run a command" };
     }
     case "clarify.request": {
-      const question = text(p.question);
+      const question = event.question.trim();
       return question ? { kind: "question", body: shorten(question) } : null;
     }
     case "message.complete": {
       // Stopped by the user, who knows already.
-      if (p.status === "interrupted") return null;
-      if (p.status === "error") return { kind: "failed", body: shorten(text(p.error)) || "The turn ended with an error." };
+      if (event.status === "interrupted") return null;
+      if (event.status === "error") return { kind: "failed", body: shorten(event.error.trim()) || "The turn ended with an error." };
       return { kind: "reply", body: plainText(lastReply(items)) || "Replied." };
     }
     default:

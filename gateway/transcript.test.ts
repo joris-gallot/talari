@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import type { GatewayEvent } from "./protocol";
+import { decodeEvent, type GatewayEvent } from "./events";
 import {
   applyEvent,
   type ChatItem,
@@ -20,7 +20,7 @@ import {
   workDuration,
 } from "./transcript";
 
-const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => ({ type, session_id: "live", payload });
+const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => decodeEvent({ type, session_id: "live", payload });
 const play = (items: ChatItem[], events: GatewayEvent[]) => events.reduce((list, e) => applyEvent(list, e), items);
 
 test("a stored transcript keeps user, assistant and tool rows in order", () => {

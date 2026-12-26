@@ -1,8 +1,8 @@
 import { expect, test } from "nsh/test";
-import type { GatewayEvent } from "./protocol";
+import { decodeEvent, type GatewayEvent } from "./events";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, type SuggestionTrack, trackSuggestion } from "./suggestion";
 
-const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => ({ type, payload });
+const event = (type: string, payload: Record<string, unknown> = {}): GatewayEvent => decodeEvent({ type, payload });
 const play = (events: GatewayEvent[], from: SuggestionTrack = noSuggestion) => events.reduce(trackSuggestion, from);
 const idle = { hasDraft: false, busy: false };
 

@@ -1,0 +1,68 @@
+import { expect, test } from "nsh/test";
+import { decodeEvent } from "./events";
+
+test("the envelope keeps its session and generation, and drops what is not one", () => {
+  expect(decodeEvent({ type: "message.delta", session_id: "s1", execution_generation: 4, payload: { text: "Hi", turn_id: "t1" } })).toEqual({
+    sessionId: "s1",
+    generation: 4,
+    type: "message.delta",
+    turnId: "t1",
+    text: "Hi",
+  });
+  expect(decodeEvent({ type: "message.delta", session_id: "", execution_generation: "4", payload: "oops" })).toEqual({ type: "message.delta", turnId: "", text: "" });
+});
+
+test("fields of the wrong kind take their defaults", () => {
+  expect(decodeEvent({ type: "tool.complete", payload: { tool_id: 7, summary: null, duration_s: "2" } })).toEqual({
+    type: "tool.complete",
+    toolId: "",
+    summary: "",
+    durationS: null,
+  });
+  expect(decodeEvent({ type: "message.start", payload: { user_text: "Look", user_attachment_refs: ["a.png", 3, null] } })).toMatchObject({ attachmentRefs: ["a.png"] });
+});
+
+test("thinking deltas are reasoning deltas", () => {
+  expect(decodeEvent({ type: "thinking.delta", payload: { text: "Hmm" } })).toEqual({ type: "reasoning.delta", turnId: "", text: "Hmm" });
+});
+
+test("a turn's end reads its status and the row its answer was stored as", () => {
+  expect(decodeEvent({ type: "message.complete", payload: { status: "weird", persisted_turn: { final_assistant_row_id: 12 } } })).toMatchObject({
+    status: "complete",
+    answerRow: 12,
+  });
+  expect(decodeEvent({ type: "message.complete", payload: { status: "interrupted", persisted_turn: { final_assistant_row_id: 1.5 } } })).toMatchObject({
+    status: "interrupted",
+    answerRow: null,
+  });
+});
+
+test("a prompt waits in its own generation, or the envelope's", () => {
+  expect(decodeEvent({ type: "approval.request", execution_generation: 2, payload: { prompt_id: "p", execution_generation: 5 } })).toMatchObject({ promptGeneration: 5 });
+  expect(decodeEvent({ type: "clarify.request", execution_generation: 2, payload: { prompt_id: "p" } })).toMatchObject({ promptGeneration: 2 });
+  expect("promptGeneration" in decodeEvent({ type: "clarify.request", payload: { prompt_id: "p" } })).toBe(false);
+});
+
+test("an approval offers the choices Talari knows, once and deny when none", () => {
+  expect(decodeEvent({ type: "approval.request", payload: { choices: ["session", "forever", "deny"] } })).toMatchObject({ choices: ["session", "deny"] });
+  expect(decodeEvent({ type: "approval.request", payload: { choices: "once" } })).toMatchObject({ choices: ["once", "deny"] });
+});
+
+test("a question drops blank choices, and is multiple choice only with some", () => {
+  expect(decodeEvent({ type: "clarify.request", payload: { question: "Which?", choices: ["a", " ", 2], multi_select: true } })).toMatchObject({ choices: ["a"], multiSelect: true });
+  expect(decodeEvent({ type: "clarify.request", payload: { question: "Which?", multi_select: true } })).toMatchObject({ choices: [], multiSelect: false });
+});
+
+test("a plan, a title and usage are read or left null", () => {
+  expect(decodeEvent({ type: "todo.updated", payload: { todos: [{ id: "1", content: "Ship", status: "pending" }], revision: 1 } })).toMatchObject({
+    plan: { revision: 1, tasks: [{ id: "1", content: "Ship", status: "pending", depth: 0 }] },
+  });
+  expect(decodeEvent({ type: "todo.updated", payload: { todos: [], revision: 0 } })).toMatchObject({ plan: null });
+  expect(decodeEvent({ type: "session.title", payload: { title: 3 } })).toMatchObject({ title: null });
+  expect(decodeEvent({ type: "session.usage", payload: {} })).toMatchObject({ usage: null });
+});
+
+test("other types keep only their name", () => {
+  expect(decodeEvent({ type: "subagent.spawned", session_id: "s1", payload: { id: "x" } })).toEqual({ sessionId: "s1", type: "other", name: "subagent.spawned" });
+  expect(decodeEvent({})).toEqual({ type: "other", name: "" });
+});

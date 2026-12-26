@@ -1,0 +1,136 @@
+// The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
+// Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
+import type { ApprovalChoice, ReadyPayload, SessionInfo, Usage } from "./protocol";
+import { parseTaskPlan, type TaskPlan } from "./tasks";
+
+/** A notification's envelope (`method: "event"`), as it comes. */
+export interface RawEvent {
+  type?: unknown;
+  session_id?: unknown;
+  payload?: unknown;
+  execution_generation?: unknown;
+}
+
+export type TurnStatus = "complete" | "error" | "interrupted";
+
+export type GatewayEvent = {
+  sessionId?: string;
+  /** The envelope's execution generation, when it names one. */
+  generation?: number;
+} & (
+  | { type: "gateway.ready"; ready: ReadyPayload }
+  | { type: "message.start"; turnId: string; userText: string; attachmentRefs: string[] }
+  | { type: "message.delta"; turnId: string; text: string }
+  /** `thinking.delta` too: the same reasoning under its older name. */
+  | { type: "reasoning.delta"; turnId: string; text: string }
+  | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
+  | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
+  | { type: "tool.start"; toolId: string; name: string; detail: string }
+  | { type: "tool.complete"; toolId: string; summary: string; durationS: number | null }
+  | { type: "approval.request"; promptId: string; promptGeneration?: number; command: string; description: string; choices: ApprovalChoice[] }
+  | { type: "approval.settled"; promptId: string }
+  | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
+  | { type: "clarify.settled"; promptId: string }
+  | { type: "prompt.suggestion"; turnId: string; text: string }
+  | { type: "session.title"; title: string | null }
+  | { type: "session.info"; info: SessionInfo }
+  | { type: "session.usage"; usage: Usage | null }
+  | { type: "todo.updated"; plan: TaskPlan | null }
+  | { type: "model_catalog.changed" }
+  | { type: "error"; message: string }
+  /** Any other type: Talari reads none of its fields. */
+  | { type: "other"; name: string }
+);
+
+export type GatewayEventType = GatewayEvent["type"];
+
+const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
+const integer = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** The event `raw` carries, with what its type does not hold dropped. */
+export function decodeEvent(raw: RawEvent): GatewayEvent {
+  const p = record(raw.payload);
+  const envelope = {
+    ...(typeof raw.session_id === "string" && raw.session_id ? { sessionId: raw.session_id } : {}),
+    ...(typeof raw.execution_generation === "number" ? { generation: raw.execution_generation } : {}),
+  };
+  const turnId = text(p.turn_id);
+  // A prompt names the generation it waits in; the envelope's otherwise.
+  const promptGeneration = typeof p.execution_generation === "number" ? p.execution_generation : envelope.generation;
+  const at = (generation: number | undefined) => (generation === undefined ? {} : { promptGeneration: generation });
+  const type = text(raw.type);
+  switch (type) {
+    case "gateway.ready":
+      return { ...envelope, type, ready: p as ReadyPayload };
+    case "message.start":
+      return { ...envelope, type, turnId, userText: text(p.user_text), attachmentRefs: strings(p.user_attachment_refs) };
+    case "message.delta":
+    case "reasoning.delta":
+      return { ...envelope, type, turnId, text: text(p.text) };
+    case "thinking.delta":
+      return { ...envelope, type: "reasoning.delta", turnId, text: text(p.text) };
+    case "message.interim":
+      return { ...envelope, type, turnId, text: text(p.text), alreadyStreamed: !!p.already_streamed };
+    case "message.complete":
+      return {
+        ...envelope,
+        type,
+        turnId,
+        status: p.status === "error" || p.status === "interrupted" ? p.status : "complete",
+        text: text(p.text),
+        error: text(p.error),
+        answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
+      };
+    case "tool.start":
+      return { ...envelope, type, toolId: text(p.tool_id), name: text(p.name), detail: text(p.preview) || text(p.context) };
+    case "tool.complete":
+      return { ...envelope, type, toolId: text(p.tool_id), summary: text(p.summary), durationS: typeof p.duration_s === "number" ? p.duration_s : null };
+    case "approval.request": {
+      const offered = strings(p.choices).filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice));
+      return {
+        ...envelope,
+        type,
+        promptId: text(p.prompt_id),
+        ...at(promptGeneration),
+        command: text(p.command),
+        description: text(p.description),
+        choices: offered.length ? offered : ["once", "deny"],
+      };
+    }
+    case "clarify.request": {
+      const choices = strings(p.choices).filter((c) => !!c.trim());
+      return {
+        ...envelope,
+        type,
+        promptId: text(p.prompt_id),
+        ...at(promptGeneration),
+        question: text(p.question),
+        choices,
+        multiSelect: p.multi_select === true && choices.length > 0,
+      };
+    }
+    case "approval.settled":
+    case "clarify.settled":
+      return { ...envelope, type, promptId: text(p.prompt_id) };
+    case "prompt.suggestion":
+      return { ...envelope, type, turnId, text: text(p.text) };
+    case "session.title":
+      return { ...envelope, type, title: typeof p.title === "string" ? p.title : null };
+    case "session.info":
+      return { ...envelope, type, info: p as SessionInfo };
+    case "session.usage":
+      return { ...envelope, type, usage: p.usage && typeof p.usage === "object" ? (p.usage as Usage) : null };
+    case "todo.updated":
+      return { ...envelope, type, plan: parseTaskPlan(p) };
+    case "model_catalog.changed":
+      return { ...envelope, type };
+    case "error":
+      return { ...envelope, type, message: text(p.message) };
+    default:
+      return { ...envelope, type: "other", name: type };
+  }
+}

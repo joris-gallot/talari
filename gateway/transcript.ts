@@ -1,7 +1,8 @@
 // A conversation as the UI shows it, built from a snapshot and then from the turn's events.
 // Pure functions: every change returns a new array, with unchanged items reused.
 import { type ShownAttachment, splitAttachments } from "./attachments";
-import type { ApprovalChoice, GatewayEvent, PendingPrompt, TranscriptRow } from "./protocol";
+import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
+import type { ApprovalChoice, PendingPrompt, TranscriptRow } from "./protocol";
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
@@ -254,7 +255,7 @@ function steersDue(items: readonly ChatItem[]): ChatItem[] {
 }
 
 // What the agent does next, once its tools' results (and the messages read with them) are in.
-const goesOn = new Set(["message.delta", "reasoning.delta", "thinking.delta", "tool.start", "approval.request", "clarify.request"]);
+const goesOn = new Set<GatewayEventType>(["message.delta", "reasoning.delta", "tool.start", "approval.request", "clarify.request"]);
 
 /** The user's message, shown before the gateway confirms it. */
 export function withPendingPrompt(
@@ -285,7 +286,7 @@ function replaceAt(items: readonly ChatItem[], index: number, item: ChatItem): C
 }
 
 /** Closes the reply being written, dropping it when nothing was written. */
-function closeStreaming(items: readonly ChatItem[], status: "complete" | "error" | "interrupted", at?: number): ChatItem[] {
+function closeStreaming(items: readonly ChatItem[], status: TurnStatus, at?: number): ChatItem[] {
   const index = lastStreaming(items);
   if (index < 0) return items as ChatItem[];
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
@@ -294,9 +295,8 @@ function closeStreaming(items: readonly ChatItem[], status: "complete" | "error"
 }
 
 /** The turn's final reply takes the stored row its `message.complete` names (`persisted_turn.final_assistant_row_id`). */
-function withAnswerRow(items: ChatItem[], persisted: unknown): ChatItem[] {
-  const row = (persisted as { final_assistant_row_id?: unknown } | null | undefined)?.final_assistant_row_id;
-  if (typeof row !== "number" || !Number.isInteger(row)) return items;
+function withAnswerRow(items: ChatItem[], row: number | null): ChatItem[] {
+  if (row === null) return items;
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];
     // A message sent during the turn can still wait at the end: the turn's own message bounds it.
@@ -323,11 +323,6 @@ function appendToReply(items: readonly ChatItem[], seed: string, field: "text" |
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
   return replaceAt(items, index, { ...item, [field]: item[field] + chunk, at: at ?? item.at });
 }
-
-const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
-
-const generationOf = (p: Record<string, unknown>, event: GatewayEvent) =>
-  typeof p.execution_generation === "number" ? p.execution_generation : event.execution_generation;
 
 const hasPrompt = (items: readonly ChatItem[], kind: "approval" | "clarify", promptId: string) =>
   items.some((item) => item.kind === kind && item.promptId === promptId);
@@ -371,7 +366,7 @@ export function withClarifyState(items: readonly ChatItem[], promptId: string, s
 export function withPrompts(items: readonly ChatItem[], prompts: readonly PendingPrompt[], generation?: number): ChatItem[] {
   return prompts.reduce<ChatItem[]>(
     (list, prompt) =>
-      applyEvent(list, { type: `${prompt.kind}.request`, payload: { ...prompt }, execution_generation: generation }),
+      applyEvent(list, decodeEvent({ type: `${prompt.kind}.request`, payload: prompt, execution_generation: generation })),
     items as ChatItem[],
   );
 }
@@ -385,13 +380,11 @@ export function settlePrompt(items: readonly ChatItem[], id: string): ChatItem[]
 /** The conversation after one event of its session, which happened `at` (Unix seconds). */
 export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?: number): ChatItem[] {
   const items = goesOn.has(event.type) ? readSteers(before, true) : before;
-  const p = event.payload ?? {};
-  const turn = text(p.turn_id) || "turn";
   switch (event.type) {
     case "message.start": {
-      const refs = Array.isArray(p.user_attachment_refs) ? p.user_attachment_refs.filter((r): r is string => typeof r === "string") : [];
-      const sent = text(p.user_text);
-      const said = splitAttachments(sent, `user:${turn}`, refs);
+      const turn = event.turnId || "turn";
+      const sent = event.userText;
+      const said = splitAttachments(sent, `user:${turn}`, event.attachmentRefs);
       // A message sent during the last turn that Hermes had not read starts this one (several come joined by lines).
       const waiting = items.filter((item): item is Extract<ChatItem, { kind: "user" }> => item.kind === "user" && !!item.steer);
       if (waiting.length && (!sent || waiting.map((item) => item.text).join("\n") === said.text || waiting.some((item) => item.text === said.text))) {
@@ -409,114 +402,94 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         { id: `user:${turn}`, kind: "user", text: said.text, pending: false, at, ...(said.attachments.length ? { attachments: said.attachments } : {}) },
       ];
     }
-    case "message.delta": {
-      const chunk = text(p.text);
-      return chunk ? appendToReply(items, `reply:${turn}`, "text", chunk, at) : (items as ChatItem[]);
-    }
+    case "message.delta":
+      return event.text ? appendToReply(items, `reply:${event.turnId || "turn"}`, "text", event.text, at) : (items as ChatItem[]);
     case "reasoning.delta":
-    case "thinking.delta": {
-      const chunk = text(p.text);
-      return chunk ? appendToReply(items, `reply:${turn}`, "reasoning", chunk, at) : (items as ChatItem[]);
-    }
+      return event.text ? appendToReply(items, `reply:${event.turnId || "turn"}`, "reasoning", event.text, at) : (items as ChatItem[]);
     case "tool.start": {
       // A question shows as its own card (`clarify.request`), and the plan above the composer (`todo.updated`), not as calls.
-      if (p.name === "clarify" || planTools.has(text(p.name))) return items as ChatItem[];
-      const toolId = text(p.tool_id) || `tool:${items.length}`;
-      const detail = text(p.preview) || text(p.context);
+      if (event.name === "clarify" || planTools.has(event.name)) return items as ChatItem[];
+      const toolId = event.toolId || `tool:${items.length}`;
       return insertAtTail(closeStreaming(items, "complete", at), {
         id: `tool:${toolId}`,
         kind: "tool",
         toolId,
-        name: text(p.name) || "tool",
-        detail,
+        name: event.name || "tool",
+        detail: event.detail,
         state: "running",
         durationS: null,
         at,
       });
     }
     case "tool.complete": {
-      const toolId = text(p.tool_id);
-      const index = items.findIndex((item) => item.kind === "tool" && item.toolId === toolId);
+      const index = items.findIndex((item) => item.kind === "tool" && item.toolId === event.toolId);
       if (index < 0) return items as ChatItem[];
       const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
-      const next = replaceAt(items, index, {
-        ...item,
-        state: "done",
-        detail: text(p.summary) || item.detail,
-        durationS: typeof p.duration_s === "number" ? p.duration_s : null,
-        at: at ?? item.at,
-      });
+      const next = replaceAt(items, index, { ...item, state: "done", detail: event.summary || item.detail, durationS: event.durationS, at: at ?? item.at });
       // Hermes reads the messages sent meanwhile with the results of its tools, once none is running.
       return next.some((other) => other.kind === "tool" && other.state === "running") ? next : steersDue(next);
     }
     case "approval.request": {
-      const promptId = text(p.prompt_id);
+      const { promptId } = event;
       if (!promptId || hasPrompt(items, "approval", promptId)) return items as ChatItem[];
-      const offered = Array.isArray(p.choices) ? p.choices.filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice)) : [];
       return insertAtTail(closeStreaming(items, "complete"), {
-          id: `approval:${promptId}`,
-          kind: "approval",
-          promptId,
-          generation: generationOf(p, event),
-          command: text(p.command),
-          description: text(p.description),
-          choices: offered.length ? offered : ["once", "deny"],
-          settled: false,
-        });
+        id: `approval:${promptId}`,
+        kind: "approval",
+        promptId,
+        generation: event.promptGeneration,
+        command: event.command,
+        description: event.description,
+        choices: event.choices,
+        settled: false,
+      });
     }
     case "approval.settled": {
-      const promptId = text(p.prompt_id);
-      const index = items.findIndex((item) => item.kind === "approval" && item.promptId === promptId);
+      const index = items.findIndex((item) => item.kind === "approval" && item.promptId === event.promptId);
       if (index < 0) return items as ChatItem[];
       return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "approval" }>), settled: true });
     }
     case "clarify.request": {
-      const promptId = text(p.prompt_id);
-      const question = text(p.question);
+      const { promptId, question } = event;
       if (!promptId || !question || hasPrompt(items, "clarify", promptId)) return items as ChatItem[];
-      const choices = Array.isArray(p.choices) ? p.choices.filter((c): c is string => typeof c === "string" && !!c.trim()) : [];
       return insertAtTail(closeStreaming(items, "complete"), {
-          id: `clarify:${promptId}`,
-          kind: "clarify",
-          promptId,
-          generation: generationOf(p, event),
-          question,
-          choices,
-          multiSelect: p.multi_select === true && choices.length > 0,
-          state: "open",
-          answer: "",
-        });
+        id: `clarify:${promptId}`,
+        kind: "clarify",
+        promptId,
+        generation: event.promptGeneration,
+        question,
+        choices: event.choices,
+        multiSelect: event.multiSelect,
+        state: "open",
+        answer: "",
+      });
     }
     case "clarify.settled": {
-      const promptId = text(p.prompt_id);
-      const item = items.find((i) => i.kind === "clarify" && i.promptId === promptId);
+      const item = items.find((i) => i.kind === "clarify" && i.promptId === event.promptId);
       // Settled without this window's answer: it timed out, or was answered elsewhere.
-      return item?.kind === "clarify" && item.state === "open" ? withClarifyState(items, promptId, "closed") : (items as ChatItem[]);
+      return item?.kind === "clarify" && item.state === "open" ? withClarifyState(items, event.promptId, "closed") : (items as ChatItem[]);
     }
     case "message.interim": {
       // The reply so far is sealed and the turn goes on. Sealed empty with messages waiting, it is a late one being
       // answered in the same turn (gateway/run_turn.py's follow-up): read it, and the answer comes under it.
-      const said = text(p.text);
-      const shown = said && !p.already_streamed && lastStreaming(items) < 0 ? appendToReply(items, `reply:${turn}`, "text", said, at) : items;
+      const said = event.text;
+      const shown = said && !event.alreadyStreamed && lastStreaming(items) < 0 ? appendToReply(items, `reply:${event.turnId || "turn"}`, "text", said, at) : items;
       const sealed = closeStreaming(shown, "complete", at);
       return said ? sealed : readSteers(sealed);
     }
     case "message.complete": {
-      const status = p.status === "error" || p.status === "interrupted" ? p.status : "complete";
+      const turn = event.turnId || "turn";
+      const { status } = event;
       const wrote = lastStreaming(items) >= 0;
       // Providers that do not stream send the whole reply here only.
-      let next = !wrote && text(p.text) ? appendToReply(items, `reply:${turn}`, "text", text(p.text), at) : (items as ChatItem[]);
+      let next = !wrote && event.text ? appendToReply(items, `reply:${turn}`, "text", event.text, at) : (items as ChatItem[]);
       next = closeStreaming(next, status, at);
-      next = withAnswerRow(next, p.persisted_turn);
+      next = withAnswerRow(next, event.answerRow);
       // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
       next = status === "interrupted" ? next.filter((item) => !isWaitingSteer(item)) : readSteers(next, true);
-      const error = text(p.error);
-      return status === "error" && error ? insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: error }) : next;
+      return status === "error" && event.error ? insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: event.error }) : next;
     }
-    case "error": {
-      const message = text(p.message);
-      return message ? [...items, { id: `notice:${items.length}`, kind: "notice", text: message }] : (items as ChatItem[]);
-    }
+    case "error":
+      return event.message ? [...items, { id: `notice:${items.length}`, kind: "notice", text: event.message }] : (items as ChatItem[]);
     default:
       return items as ChatItem[];
   }

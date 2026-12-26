@@ -2,7 +2,8 @@
 import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { GatewayError } from "./errors";
-import { clientIdentity, type GatewayEvent, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
+import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
+import { clientIdentity, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
 export interface Transport {
@@ -175,8 +176,8 @@ export class GatewayClient {
     }
     const id = message.id;
     if (message.method === "event") {
-      const event = message.params as GatewayEvent;
-      if (event.type === "gateway.ready") this.ready?.resolve((event.payload ?? {}) as ReadyPayload);
+      const event = decodeEvent((message.params ?? {}) as RawEvent);
+      if (event.type === "gateway.ready") this.ready?.resolve(event.ready);
       for (const listener of this.listeners) listener(event);
       return;
     }

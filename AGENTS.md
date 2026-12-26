@@ -29,7 +29,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
                  keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it)
-gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
+gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
+                 events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),

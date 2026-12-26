@@ -1,15 +1,6 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
 // Shapes follow hermes-agent's tui_gateway/contracts; only the fields Talari reads are typed.
 
-/** A notification's envelope (`method: "event"`). */
-export interface GatewayEvent {
-  type: string;
-  session_id?: string;
-  payload?: Record<string, unknown>;
-  seq?: number;
-  execution_generation?: number;
-}
-
 export interface ReadyPayload {
   heartbeat?: boolean;
   resumed_handshake?: boolean;

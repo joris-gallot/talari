@@ -46,7 +46,7 @@ export function watchActivity(): void {
         if (now === "waiting") set(sessionId, "running");
         break;
       case "message.complete": {
-        const status = event.payload?.status;
+        const { status } = event;
         if (status === "interrupted" || watching(sessionId)) set(sessionId, null);
         else set(sessionId, status === "error" ? "failed" : "done");
         break;

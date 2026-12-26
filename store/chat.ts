@@ -5,7 +5,8 @@ import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, refusalOf } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
-import type { AdmissionStatus, ApprovalChoice, GatewayEvent, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { GatewayEvent } from "../gateway/events";
+import type { AdmissionStatus, ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
@@ -593,16 +594,16 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
 }
 
 function onEvent(event: GatewayEvent) {
-  if (!event.session_id) return;
-  if (event.session_id !== liveId()) return onBackgroundEvent(event, event.session_id);
-  if (typeof event.execution_generation === "number") generation = Math.max(generation, event.execution_generation);
+  if (!event.sessionId) return;
+  if (event.sessionId !== liveId()) return onBackgroundEvent(event, event.sessionId);
+  if (event.generation !== undefined) generation = Math.max(generation, event.generation);
   // The turn's steps fold under its "Worked for" line as it ends.
   if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   // A question answered elsewhere or timed out: its choices leave as they do on an answer.
   if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
   // Stopped, the turn drops the messages it had not read: their text goes back to the composer.
   const dropped =
-    event.type === "message.complete" && event.payload?.status === "interrupted"
+    event.type === "message.complete" && event.status === "interrupted"
       ? items().filter(isWaitingSteer).map((item) => (item.kind === "user" ? item.text : ""))
       : [];
   batch(() => {
@@ -610,15 +611,12 @@ function onEvent(event: GatewayEvent) {
     suggestion.update((track) => trackSuggestion(track, event));
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
-    if (event.type === "session.title" && typeof event.payload?.title === "string") title.set(event.payload.title);
+    if (event.type === "session.title" && event.title !== null) title.set(event.title);
   });
   if (dropped.length) for (const listener of returnedListeners) listener(dropped.join("\n"));
-  if (event.type === "session.info") adoptInfo(event.payload as SessionInfo);
-  if (event.type === "session.usage" && event.payload?.usage) usage.set(event.payload.usage as Usage);
-  if (event.type === "todo.updated") {
-    const next = parseTaskPlan(event.payload);
-    if (next) takePlan(next);
-  }
+  if (event.type === "session.info") adoptInfo(event.info);
+  if (event.type === "session.usage" && event.usage) usage.set(event.usage);
+  if (event.type === "todo.updated" && event.plan) takePlan(event.plan);
   // A turn that ends before its plan is done takes it along; a finished one keeps its moment.
   if (event.type === "message.complete") endPlan();
   const id = storedId();

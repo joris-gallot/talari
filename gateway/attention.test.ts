@@ -1,5 +1,6 @@
 import { describe, expect, test } from "nsh/test";
 import { attentionFor, plainText } from "./attention";
+import { decodeEvent } from "./events";
 import type { ChatItem } from "./transcript";
 
 const reply = (text: string): ChatItem => ({ id: `a:${text}`, kind: "assistant", text, reasoning: "", streaming: false, status: "complete" });
@@ -7,26 +8,26 @@ const user = (text: string): ChatItem => ({ id: `u:${text}`, kind: "user", text,
 
 describe("attentionFor", () => {
   test("an approval names its command", () => {
-    const event = { type: "approval.request", payload: { prompt_id: "p1", command: "sudo systemctl restart nginx", description: "Restarts a service" } };
+    const event = decodeEvent({ type: "approval.request", payload: { prompt_id: "p1", command: "sudo systemctl restart nginx", description: "Restarts a service" } });
     expect(attentionFor(event, [])).toEqual({ kind: "approval", body: "Asks to run sudo systemctl restart nginx" });
-    expect(attentionFor({ type: "approval.request", payload: { description: "Edits a system file" } }, [])?.body).toBe("Edits a system file");
+    expect(attentionFor(decodeEvent({ type: "approval.request", payload: { description: "Edits a system file" } }), [])?.body).toBe("Edits a system file");
   });
 
   test("a question is its text", () => {
-    expect(attentionFor({ type: "clarify.request", payload: { question: "Which branch?" } }, [])).toEqual({ kind: "question", body: "Which branch?" });
-    expect(attentionFor({ type: "clarify.request", payload: {} }, [])).toBeNull();
+    expect(attentionFor(decodeEvent({ type: "clarify.request", payload: { question: "Which branch?" } }), [])).toEqual({ kind: "question", body: "Which branch?" });
+    expect(attentionFor(decodeEvent({ type: "clarify.request", payload: {} }), [])).toBeNull();
   });
 
   test("a finished turn shows its reply, an error its message, a stop nothing", () => {
     const items = [user("first"), reply("Old answer"), user("again"), reply("**Done**: the timer runs."), reply("")];
-    expect(attentionFor({ type: "message.complete", payload: { status: "complete" } }, items)).toEqual({ kind: "reply", body: "Done: the timer runs." });
-    expect(attentionFor({ type: "message.complete", payload: {} }, [user("again")])?.body).toBe("Replied.");
-    expect(attentionFor({ type: "message.complete", payload: { status: "error", error: "Rate limited" } }, items)).toEqual({ kind: "failed", body: "Rate limited" });
-    expect(attentionFor({ type: "message.complete", payload: { status: "interrupted" } }, items)).toBeNull();
+    expect(attentionFor(decodeEvent({ type: "message.complete", payload: { status: "complete" } }), items)).toEqual({ kind: "reply", body: "Done: the timer runs." });
+    expect(attentionFor(decodeEvent({ type: "message.complete", payload: {} }), [user("again")])?.body).toBe("Replied.");
+    expect(attentionFor(decodeEvent({ type: "message.complete", payload: { status: "error", error: "Rate limited" } }), items)).toEqual({ kind: "failed", body: "Rate limited" });
+    expect(attentionFor(decodeEvent({ type: "message.complete", payload: { status: "interrupted" } }), items)).toBeNull();
   });
 
   test("other events ask for nothing", () => {
-    expect(attentionFor({ type: "message.delta", payload: { text: "Hi" } }, [])).toBeNull();
+    expect(attentionFor(decodeEvent({ type: "message.delta", payload: { text: "Hi" } }), [])).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@ import { appInfo, signal, Storage } from "nsh";
 import { Secrets } from "talari-native";
 import { type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf } from "../gateway/errors";
-import type { GatewayEvent } from "../gateway/protocol";
+import type { GatewayEvent } from "../gateway/events";
 import { SessionsApi } from "../gateway/sessions-api";
 
 export interface ConnectionSettings {

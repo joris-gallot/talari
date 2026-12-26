@@ -1,7 +1,7 @@
 // The message Hermes expects next, after a finished turn (`prompt.suggestion`, `{text, turn_id}`). The gateway sends it
 // only while the session is idle on that turn; a replayed or reordered stream is still checked against the turn here.
 // Reference: hermes-agent's apps/shared/src/prompt-suggestion.ts and gateway/session_prompt_suggestion.py.
-import type { GatewayEvent } from "./protocol";
+import type { GatewayEvent } from "./events";
 
 export interface SuggestionTrack {
   /** The last `message.start`'s turn id, `null` before one or when it had none. */
@@ -18,12 +18,11 @@ export const noSuggestion: SuggestionTrack = { turnId: null, turnDone: false, te
 
 /** The track after one of the conversation's events, in the order they came. */
 export function trackSuggestion(track: SuggestionTrack, event: GatewayEvent): SuggestionTrack {
-  const p = event.payload ?? {};
-  if (event.type === "message.start") return { ...noSuggestion, turnId: typeof p.turn_id === "string" && p.turn_id ? p.turn_id : null };
+  if (event.type === "message.start") return { ...noSuggestion, turnId: event.turnId || null };
   if (event.type === "message.complete") return track.turnDone ? track : { ...track, turnDone: true };
   if (event.type !== "prompt.suggestion") return track;
-  const text = typeof p.text === "string" ? p.text.trim() : "";
-  if (!text || !track.turnDone || track.turnId === null || p.turn_id !== track.turnId) return track;
+  const text = event.text.trim();
+  if (!text || !track.turnDone || track.turnId === null || event.turnId !== track.turnId) return track;
   return { ...track, text, dismissed: false };
 }
 
