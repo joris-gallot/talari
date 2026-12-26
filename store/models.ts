@@ -2,7 +2,7 @@
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { chatPolicy, chatProfile, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
-import { gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
+import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 
 export type CatalogState = "idle" | "loading" | "ready" | "failed";
 
@@ -129,8 +129,12 @@ export async function chooseEffort(level: string) {
 
 // Every profile's list may have changed while the connection was down: each loads again when next shown.
 onGatewayReady(() => {
-  revisions.clear();
   catalogs.set({});
+});
+onGatewayForgotten(() => {
+  for (const [key, revision] of revisions) revisions.set(key, revision + 1);
+  catalogs.set({});
+  pendingSwitch.set(null);
 });
 // The first message went out on the previous model; confirming switches from the next turn.
 onEarlyPickToConfirm((model, provider, ask) => {

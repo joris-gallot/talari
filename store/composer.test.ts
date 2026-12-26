@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { disconnect } from "./connection";
 import { asQuote, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
@@ -49,4 +50,17 @@ test("a send takes the draft, and one that failed comes back before what was wri
   setDraftText("and tell me");
   restoreDraft(taken);
   expect(draftText()).toBe("Deploy it\nand tell me");
+});
+
+test("disconnecting drops every draft: they were written to that gateway's conversations", async () => {
+  showDraftOf("d1");
+  setDraftText("Half a question for d1");
+  showDraftOf("d2");
+  setDraftText("Another for d2");
+  await disconnect();
+  expect(draftText()).toBe("");
+  showDraftOf("d1");
+  expect(draftText()).toBe("");
+  showDraftOf("d2");
+  expect(draftText()).toBe("");
 });

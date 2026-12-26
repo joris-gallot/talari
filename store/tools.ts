@@ -1,7 +1,7 @@
 // What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and switched one by one.
 import { signal } from "nsh";
 import { type AgentToolsList, agentToolsOf, essentialSkills, skillsOff, switchedOn } from "../gateway/tools";
-import { onGatewayReady } from "./connection";
+import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { type AgentChange, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
@@ -110,6 +110,9 @@ function update(agent: string, change: (tools: AgentTools) => AgentTools) {
 
 // Read again when next shown after a reconnection: another client may have changed them.
 onGatewayReady(() => {
-  reads.clear();
   if ([...pending.values()].every((n) => n === 0)) all.set({});
+});
+onGatewayForgotten(() => {
+  for (const [agent, read] of reads) reads.set(agent, read + 1);
+  all.set({});
 });

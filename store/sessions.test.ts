@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "../gateway/protocol";
-import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults } from "./sessions";
+import { disconnect } from "./connection";
+import { addSession, ageLabel, allSessions, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, profileFilter, searchQuery, setProfileFilter, setSearchQuery } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -71,4 +72,16 @@ test("searches of several profiles interleave by rank, each conversation once", 
   const home = [hit("h1", "default"), hit("w2", "default")];
   expect(interleave([work, home]).map((r) => r.session.id)).toEqual(["w1", "h1", "w2", "w3"]);
   expect(interleave([])).toEqual([]);
+});
+
+test("disconnecting forgets the gateway's conversations, the agent filter and the search", async () => {
+  setProfileFilter("work");
+  addSession({ id: "g1", title: "Kept from before", profile: "work" } as SessionSummary);
+  setSearchQuery("deploy");
+  expect(allSessions().map((session) => session.id)).toEqual(["g1"]);
+  expect(profileFilter()).toBe("work");
+  await disconnect();
+  expect(allSessions()).toEqual([]);
+  expect(profileFilter()).toBe(null);
+  expect(searchQuery()).toBe("");
 });

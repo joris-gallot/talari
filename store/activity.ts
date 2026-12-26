@@ -2,7 +2,7 @@
 // or a turn ended that the user has not seen (done or failed). The Dock counts the conversations waiting.
 import { batch, effect, lifecycle, Notifications, signal, untracked } from "nsh";
 import { currentSessionId, onConversationEvent, onConversationResumed } from "./chat";
-import { onGatewayReady } from "./connection";
+import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { onSessionLeaving } from "./sessions";
 
 export type Activity = "running" | "waiting" | "done" | "failed";
@@ -78,4 +78,5 @@ export function watchActivity(): void {
       }
     });
   });
+  onGatewayForgotten(() => states.set({}));
 }

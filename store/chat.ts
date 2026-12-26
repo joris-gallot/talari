@@ -9,7 +9,7 @@ import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, Bran
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
-import { gateway, gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
@@ -799,4 +799,12 @@ onGatewayReady(() => {
   backgroundItems.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
+});
+onGatewayForgotten(() => {
+  newConversation();
+  unlisted = null;
+  followed.clear();
+  backgroundItems.clear();
+  profileOf.clear();
+  lastProfile.set(null);
 });

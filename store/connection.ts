@@ -34,6 +34,7 @@ let retryTimer: number | undefined;
 let generation = 0;
 const eventListeners = new Set<(event: GatewayEvent) => void>();
 const readyListeners = new Set<() => void>();
+const forgottenListeners = new Set<() => void>();
 
 /** The saved settings, `null` before the first connection (tracked where it is read). */
 export const connectionSettings = () => settings();
@@ -60,6 +61,12 @@ export function onGatewayEvent(listener: (event: GatewayEvent) => void): () => v
 export function onGatewayReady(listener: () => void): () => void {
   readyListeners.add(listener);
   return () => readyListeners.delete(listener);
+}
+
+/** Runs once the user disconnected: what a store kept of that gateway goes with it, as the next may be another. */
+export function onGatewayForgotten(listener: () => void): () => void {
+  forgottenListeners.add(listener);
+  return () => forgottenListeners.delete(listener);
 }
 
 /** Reads the saved settings and connects when there are some. */
@@ -145,6 +152,7 @@ export async function disconnect() {
   await Storage.removeItem(storageKey).catch(() => {});
   settings.set(null);
   state.set({ kind: "setup" });
+  for (const listener of forgottenListeners) listener();
 }
 
 /** Retries now, while offline. */

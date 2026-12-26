@@ -1,6 +1,6 @@
 // Images of stored messages, read back from the gateway once each and kept by profile and path for the app's run.
 import { signal } from "nsh";
-import { gatewayApi } from "./connection";
+import { gatewayApi, onGatewayForgotten } from "./connection";
 
 /** A stored image: loading, a URL an `Image` shows, or failed. */
 export type StoredImage = { state: "loading" } | { state: "ready"; url: string } | { state: "failed" };
@@ -39,3 +39,9 @@ export function objectUrlOf(dataUrl: string): string {
 function set(key: string, image: StoredImage) {
   images.update((all) => ({ ...all, [key]: image }));
 }
+
+// Another gateway's images are not this one's, even at the same path.
+onGatewayForgotten(() => {
+  for (const image of Object.values(images())) if (image.state === "ready") URL.revokeObjectURL(image.url);
+  images.set({});
+});

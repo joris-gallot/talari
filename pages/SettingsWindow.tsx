@@ -2,7 +2,7 @@
 import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { RpcError } from "../gateway/client";
-import { closeAgents, openAgents } from "../store/agents";
+import { openAgents } from "../store/agents";
 import { connectionSettings, connectionState, disconnect, reconnectNow, replaceToken, TokenNotSaved } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -327,7 +327,6 @@ function GatewayPage() {
         confirmLabel="Disconnect"
         onConfirm={() => {
           closeSettings();
-          closeAgents();
           void disconnect();
         }}
         onClose={() => disconnecting.set(false)}

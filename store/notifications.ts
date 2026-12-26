@@ -8,7 +8,7 @@ import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, onConversationEvent, openConversation } from "./chat";
-import { gateway, onGatewayReady } from "./connection";
+import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
 import { findSession, sessionTitle } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
 import { showMainWindow } from "./workspace";
@@ -17,7 +17,7 @@ const prefix = "chat:";
 const volume = 0.6;
 // A pressed notification's conversation, until the gateway is ready to open it (a press can start the app).
 let pressed: string | null = null;
-// The conversations notified since the profile opened: another profile's would not open from this one.
+// The conversations notified, withdrawn with their gateway: another gateway's would not open from the next one.
 const shown = new Set<string>();
 
 const chimes: Record<Attention["kind"], string> = {
@@ -99,5 +99,11 @@ export function watchAttention(): void {
     const sessionId = pressed;
     pressed = null;
     if (sessionId && sessionId !== currentSessionId()) void openConversation(sessionId);
+  });
+
+  onGatewayForgotten(() => {
+    for (const sessionId of shown) void Notifications.close(notificationId(sessionId)).catch(() => {});
+    shown.clear();
+    pressed = null;
   });
 }

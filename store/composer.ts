@@ -4,6 +4,7 @@ import { batch, LayoutAnimation, Picker, reduceMotion, signal } from "nsh";
 import { fileURLToPath } from "url";
 import { attachmentKind, attachmentMaxBytes, fileSize, type ShownAttachment } from "../gateway/attachments";
 import { layoutMove } from "../ui/motion";
+import { onGatewayForgotten } from "./connection";
 
 /** A file waiting in the composer, its bytes read. */
 export interface DraftAttachment extends ShownAttachment {
@@ -183,3 +184,14 @@ async function attach(offered: readonly Offered[]) {
 function list(names: readonly string[]): string {
   return names.length > 2 ? `${names[0]} and ${names.length - 1} other files` : names.join(" and ");
 }
+
+// The drafts were written to another gateway's conversations.
+onGatewayForgotten(() => {
+  shownFor = null;
+  parked.clear();
+  batch(() => {
+    text.set("");
+    waiting.set([]);
+    refused.set(null);
+  });
+});

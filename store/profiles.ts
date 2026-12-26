@@ -1,10 +1,10 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
-import { Picker, signal } from "nsh";
+import { batch, Picker, signal } from "nsh";
 import { RpcError } from "../gateway/client";
 import { RestError } from "../gateway/sessions-api";
 import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileAsset, ProfileConfigured, ProfileCreated, ProfileDescription, ProfileRow } from "../gateway/protocol";
-import { gateway, gatewayApi, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { objectUrlOf } from "./media";
 
 /** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
@@ -13,6 +13,8 @@ export const profileToneCount = 6;
 const roster = signal<ProfileRow[]>([]);
 const avatars = signal<Record<string, string>>({});
 const askedAvatars = new Set<string>();
+// Bumped when the gateway is forgotten: a picture asked of the previous one does not land.
+let gatewayEpoch = 0;
 const loadedListeners = new Set<(rows: readonly ProfileRow[]) => void>();
 let revision = 0;
 
@@ -222,8 +224,10 @@ async function loadAvatar(name: string) {
   const client = gateway();
   if (!client) return;
   askedAvatars.add(name);
+  const epoch = gatewayEpoch;
   try {
     const asset = await client.request<ProfileAsset>("profiles.get_asset", { name, asset: "avatar" });
+    if (epoch !== gatewayEpoch) return;
     if (asset?.found && typeof asset.data === "string" && asset.data.startsWith("data:image/")) {
       const url = objectUrlOf(asset.data);
       avatars.update((all) => ({ ...all, [name]: url }));
@@ -234,3 +238,22 @@ async function loadAvatar(name: string) {
 }
 
 onGatewayReady(() => void loadProfiles());
+/** Lets go of a deleted agent's picture: an agent created later under its name starts without it. */
+export function forgetAvatar(name: string) {
+  askedAvatars.delete(name);
+  const url = avatars()[name];
+  if (!url) return;
+  avatars.update(({ [name]: _gone, ...rest }) => rest);
+  URL.revokeObjectURL(url);
+}
+
+onGatewayForgotten(() => {
+  revision++;
+  gatewayEpoch++;
+  askedAvatars.clear();
+  for (const url of Object.values(avatars())) URL.revokeObjectURL(url);
+  batch(() => {
+    roster.set([]);
+    avatars.set({});
+  });
+});

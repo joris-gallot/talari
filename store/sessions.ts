@@ -4,7 +4,7 @@ import { previewText } from "../gateway/attachments";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { RestError, type SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
-import { gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
+import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
@@ -629,6 +629,21 @@ const savedFilter = Storage.getItem(filterKey)
 onGatewayReady(() => {
   acrossUnsupported = false;
   void savedFilter.then(() => refreshSessions());
+});
+// Another gateway's conversations and profiles are not this one's: the lists start over, on every profile.
+onGatewayForgotten(() => {
+  restartLists();
+  leaving.clear();
+  renaming.clear();
+  clearTimeout(undoTimer);
+  batch(() => {
+    listState.set("idle");
+    query.set("");
+    actionError.set(null);
+    undoable.set(null);
+    filter.set(null);
+  });
+  void Storage.removeItem(filterKey).catch(() => {});
 });
 // A filter on a profile the gateway no longer has shows them all again.
 onProfilesLoaded((rows) => {

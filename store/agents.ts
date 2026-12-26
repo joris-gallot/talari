@@ -1,9 +1,9 @@
 // The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
-import { LayoutAnimation, reduceMotion, signal } from "nsh";
+import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { Window } from "nsh/desktop";
-import { onGatewayReady } from "./connection";
+import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { layoutFold, layoutUnfold } from "../ui/motion";
-import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
+import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, forgetAvatar, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
 import { forgetTools } from "./tools";
 
@@ -88,6 +88,7 @@ export async function removeAgent(agent: string): Promise<AgentChange> {
     unfolded.update(({ [agent]: _gone, ...rest }) => rest);
     souls.update(({ [agent]: _gone, ...rest }) => rest);
     forgetTools(agent);
+    forgetAvatar(agent);
     void refreshSessions();
   }
   return done;
@@ -185,6 +186,16 @@ function update(agent: string, change: (edit: SoulEdit) => SoulEdit) {
 
 // The texts read before may be stale after a reconnection: each is read again when next shown, except an edit, kept.
 onGatewayReady(() => {
-  reads.clear();
   souls.update((all) => Object.fromEntries(Object.entries(all).filter(([, edit]) => soulEdited(edit))));
+});
+// The window goes with the gateway, and so does every edit: another gateway's agent of the same name is another agent.
+onGatewayForgotten(() => {
+  for (const [agent, read] of reads) reads.set(agent, read + 1);
+  batch(() => {
+    shown.set(false);
+    picked.set(null);
+    section.set("general");
+    unfolded.set({});
+    souls.set({});
+  });
 });
