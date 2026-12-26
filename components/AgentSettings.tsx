@@ -1,5 +1,5 @@
 // The Agent Settings window's sections (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, its personality, its skills and its tools.
-import { computed, effect, keymap, signal, untracked, View } from "nsh";
+import { computed, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
 import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
@@ -56,18 +56,11 @@ export function AgentGeneral(props: { name: string }) {
   let sentTitle: string | null = null;
   let sentDescription: string | null = null;
 
-  // Another agent picked: its values, and no refusal of the previous one.
-  effect(() => {
-    const name = props.name;
-    untracked(() => {
-      const now = profileRow(name);
-      title.set(now ? profileTitle(now) : "");
-      description.set(now?.description ?? "");
-      sentTitle = sentDescription = null;
-      for (const error of [titleError, descriptionError, avatarError, modelError]) error.set(null);
-      titleSaved.clear();
-      descriptionSaved.clear();
-    });
+  // The agent's values as the section mounts (once per agent).
+  untracked(() => {
+    const now = row();
+    title.set(now ? profileTitle(now) : "");
+    description.set(now?.description ?? "");
   });
 
   const saveTitle = async () => {
@@ -183,13 +176,6 @@ function DeleteAgent(props: { name: string }) {
   const asking = signal(false);
   const deleting = signal(false);
   const error = signal<string | null>(null);
-  effect(() => {
-    void props.name;
-    untracked(() => {
-      asking.set(false);
-      error.set(null);
-    });
-  });
   const label = () => {
     const row = profileRow(props.name);
     return row ? profileLabel(row) : props.name;
@@ -315,18 +301,10 @@ export function AgentPersonality(props: { name: string }) {
   const saved = savedFlash();
   const reverting = signal(false);
   const save = async (replace = false) => {
-    const name = props.name;
-    if ((await saveSoul(name, replace)) && name === props.name) saved.flash();
+    if (await saveSoul(props.name, replace)) saved.flash();
   };
-  // Read as the tab shows an agent; an edit in progress is kept.
-  effect(() => {
-    const name = props.name;
-    untracked(() => {
-      saved.clear();
-      reverting.set(false);
-      void loadSoul(name);
-    });
-  });
+  // Read as the tab shows the agent; an edit in progress is kept.
+  void loadSoul(untracked(() => props.name));
   keymap.bind("mod+s", () => void save(), { scope: "window", when: "always" });
   const length = () => Array.from(edit()?.draft ?? "").length;
   // What Hermes reads on the agent's default model; a conversation on another model reads its own share.
@@ -432,15 +410,8 @@ export function AgentTools(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const query = signal("");
   const resetting = signal(false);
-  // Read as the section shows an agent.
-  effect(() => {
-    const name = props.name;
-    untracked(() => {
-      query.set("");
-      resetting.set(false);
-      void loadTools(name);
-    });
-  });
+  // Read as the section shows the agent.
+  void loadTools(untracked(() => props.name));
   const all = () => tools()?.toolsets ?? [];
   const toolsets = computed(() => matchingToolsets(all(), query()));
   const onCount = () => all().filter((t) => t.enabled).length;
@@ -517,13 +488,7 @@ export function AgentTools(props: { name: string }) {
 export function AgentMcp(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const query = signal("");
-  effect(() => {
-    const name = props.name;
-    untracked(() => {
-      query.set("");
-      void loadTools(name);
-    });
-  });
+  void loadTools(untracked(() => props.name));
   const all = () => tools()?.mcp ?? [];
   const servers = computed(() => matchingMcpServers(all(), query()));
   return (
@@ -610,13 +575,7 @@ function ToolsPending(props: { name: string; failed: boolean; what: string }) {
 export function AgentSkills(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const query = signal("");
-  effect(() => {
-    const name = props.name;
-    untracked(() => {
-      query.set("");
-      void loadTools(name);
-    });
-  });
+  void loadTools(untracked(() => props.name));
   const skills = () => tools()?.skills ?? [];
   const shown = computed(() => matchingSkills(skills(), query()));
   const onCount = () => skills().filter((skill) => skill.enabled).length;

@@ -124,25 +124,30 @@ export function AgentsWindow() {
               </View>
             }
           >
+            {/* Each agent's sections mount anew: nothing of the previous agent's (a search, a dialog, a reply on its way) follows. */}
             {(name) => (
-              <If when={agentSection() !== "personality"} else={<AgentPersonality name={name()} />}>
-                <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
-                  <View class="w-full max-w-140 gap-6">
-                    <If when={agentSection() === "general"}>
-                      <AgentGeneral name={name()} />
-                    </If>
-                    <If when={agentSection() === "skills"}>
-                      <AgentSkills name={name()} />
-                    </If>
-                    <If when={agentSection() === "tools"}>
-                      <AgentTools name={name()} />
-                    </If>
-                    <If when={agentSection() === "mcp"}>
-                      <AgentMcp name={name()} />
-                    </If>
-                  </View>
-                </Scroll>
-              </If>
+              <Each of={[name()]} key={(agent) => agent}>
+                {(agent) => (
+                  <If when={agentSection() !== "personality"} else={<AgentPersonality name={agent()} />}>
+                    <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
+                      <View class="w-full max-w-140 gap-6">
+                        <If when={agentSection() === "general"}>
+                          <AgentGeneral name={agent()} />
+                        </If>
+                        <If when={agentSection() === "skills"}>
+                          <AgentSkills name={agent()} />
+                        </If>
+                        <If when={agentSection() === "tools"}>
+                          <AgentTools name={agent()} />
+                        </If>
+                        <If when={agentSection() === "mcp"}>
+                          <AgentMcp name={agent()} />
+                        </If>
+                      </View>
+                    </Scroll>
+                  </If>
+                )}
+              </Each>
             )}
           </If>
         </View>

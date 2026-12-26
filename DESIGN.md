@@ -471,7 +471,7 @@ is connected; disconnecting closes it.
 | Change | Motion |
 |---|---|
 | Window opens or closes | The system's own window animation |
-| Agent picked | The sidebar row's fill moves to it at once; the detail swaps at once, scrolled to the top |
+| Agent picked | The sidebar row's fill moves to it at once; the detail swaps at once, scrolled to the top, made anew for that agent: a search, an open dialog or a refusal of the previous one does not follow |
 | New Agent pressed | The app's dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`); the id under Name follows the typing at once |
 | Agent being made | Create keeps its size, a spinner in place of its label, and takes no second press |
 | Agent made | The dialog leaves fading, `fast`; the new row is in the tree at once, unfolded, and the detail swaps to its General at once |
