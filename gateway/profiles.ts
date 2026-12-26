@@ -1,4 +1,4 @@
-// The gateway's Hermes profiles: which one a new conversation starts on, and how each is named.
+// The gateway's Hermes profiles: which one a new conversation starts on, how each is named, and how much of its SOUL.md Hermes reads.
 import type { ProfileRow } from "./protocol";
 
 /** The rows of a `profiles.list` answer Talari can show: named ones, in the gateway's order. */
@@ -49,4 +49,14 @@ export function titledMeta(row: ProfileRow, title: string): Record<string, unkno
   const { title: _old, ...rest } = row.ui_meta?.["hermes-bots"] ?? {};
   const next = title.trim();
   return next ? { ...rest, title: next } : rest;
+}
+
+/**
+ * How many characters of SOUL.md Hermes reads on a model with this context window (tokens), as
+ * agent/prompt_builder.py's dynamic cap: 6% of the window at 4 characters a token, from 20,000 to 500,000.
+ * `null` for a window Talari does not know. A `context_file_max_chars` in the profile's config wins over it.
+ */
+export function soulCharLimit(contextWindow: number | null): number | null {
+  if (!contextWindow || contextWindow <= 0) return null;
+  return Math.max(20_000, Math.min(Math.floor(contextWindow * 4 * 0.06), 500_000));
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { defaultProfileOf, newConversationProfile, profileInitial, profileLabel, profileRows, profileTitle, titledMeta } from "./profiles";
+import { defaultProfileOf, newConversationProfile, profileInitial, profileLabel, profileRows, profileTitle, soulCharLimit, titledMeta } from "./profiles";
 
 const rows = [
   { name: "default", is_default: true, display_name: "hermes-vps" },
@@ -43,4 +43,13 @@ test("a rename changes the title only, and an empty one takes it out", () => {
   expect(titledMeta(row, " Iris ")).toEqual({ title: "Iris", shape: "circle", color: "teal" });
   expect(titledMeta(row, "  ")).toEqual({ shape: "circle", color: "teal" });
   expect(titledMeta({ name: "work" }, "Work")).toEqual({ title: "Work" });
+});
+
+test("Hermes reads a SOUL.md up to 6% of the model's window, from 20,000 to 500,000 characters", () => {
+  expect(soulCharLimit(200_000)).toBe(48_000);
+  expect(soulCharLimit(1_000_000)).toBe(240_000);
+  expect(soulCharLimit(32_000)).toBe(20_000);
+  expect(soulCharLimit(10_000_000)).toBe(500_000);
+  expect(soulCharLimit(null)).toBe(null);
+  expect(soulCharLimit(0)).toBe(null);
 });

@@ -1,7 +1,7 @@
 // The Agent Settings window's tabs (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, and its personality.
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
-import { profileLabel, profileTitle } from "../gateway/profiles";
+import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import {
@@ -236,8 +236,6 @@ function DefaultModelMenu(props: { name: string; onError: (message: string | nul
   );
 }
 
-// Past this, Hermes may cut the SOUL.md it reads (agent/prompt_builder.py, CONTEXT_FILE_MAX_CHARS).
-const soulReadChars = 20_000;
 const count = new Intl.NumberFormat("en-US");
 
 /** The agent's Personality tab: its SOUL.md in an editor, saved with Save or ⌘S once the gateway's text is checked. */
@@ -255,11 +253,18 @@ export function AgentPersonality(props: { name: string }) {
   });
   keymap.bind("mod+s", () => save(), { scope: "window", when: "always" });
   const length = () => Array.from(edit()?.draft ?? "").length;
+  // What Hermes reads on the agent's default model; a conversation on another model reads its own share.
+  const limit = () => {
+    const row = profileRow(props.name);
+    return soulCharLimit(findChoice(profileModelList(props.name), row?.model ?? null, row?.provider ?? null)?.contextWindow ?? null);
+  };
   const line = () => {
     const now = edit();
     if (now?.error) return { text: now.error, tone: "destructive" as const };
-    if (length() > soulReadChars) return { text: `${count.format(length())} characters: Hermes reads about the first ${count.format(soulReadChars)}.`, tone: "destructive" as const };
-    return { text: `${count.format(length())} characters. New conversations start with it; the ongoing ones keep theirs.`, tone: "muted" as const };
+    const max = limit();
+    const counted = max ? `${count.format(length())} of about ${count.format(max)} characters` : `${count.format(length())} characters`;
+    if (max && length() > max) return { text: `${counted}: Hermes keeps the start and the end, and leaves out the middle.`, tone: "destructive" as const };
+    return { text: `${counted}. New conversations start with it; the ongoing ones keep theirs.`, tone: "muted" as const };
   };
   const agentName = () => {
     const row = profileRow(props.name);

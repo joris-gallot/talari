@@ -394,8 +394,9 @@ is connected; disconnecting closes it.
 - **Personality.** The agent's SOUL.md, the text Hermes reads first in every new conversation: a column 720 at most
   that fills the detail's height, an editor on the `card` surface with a border (14 text, 24 lines, its own scroll),
   read from the gateway as the section shows the agent (a spinner meanwhile, a line and Retry if it fails). Empty, its
-  placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters
-  ("Hermes reads about the first 20,000" in `destructive` past that) and that new conversations start with it while
+  placeholder says Hermes then speaks as its default self. Under it, a muted line: the text's length in characters,
+  out of about how many Hermes reads on the agent's default model (6% of its window, 20,000 at least) when the model
+  list knows that window ("Hermes keeps the start and the end, and leaves out the middle" in `destructive` past it), and that new conversations start with it while
   the ongoing ones keep theirs; then Revert and Save (`primary`), both disabled while the text is the gateway's. Save
   (or ⌘S in the window) reads the gateway's text again first: when it changed meanwhile, a dialog says so and offers
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
