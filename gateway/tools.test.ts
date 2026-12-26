@@ -1,0 +1,38 @@
+import { expect, test } from "nsh/test";
+import { agentToolsOf, mcpReach, switchedOn, toolsetLabel } from "./tools";
+
+test("an agent's tools keep their named entries, and one without a state reads as off", () => {
+  const tools = agentToolsOf({
+    name: "work",
+    toolsets: [{ name: "web", label: "🔍 Web Search", enabled: true }, { name: "" } as never, { name: "memory" } as never],
+    toolsets_pinned: true,
+    mcp_servers: [{ name: "github", enabled: false, transport: "stdio" }, null as never],
+  });
+  expect(tools.toolsets.map((t) => [t.name, t.enabled])).toEqual([["web", true], ["memory", false]]);
+  expect(tools.pinned).toBe(true);
+  expect(tools.mcp.map((m) => m.name)).toEqual(["github"]);
+  expect(tools.skills).toEqual([]);
+  expect(agentToolsOf({ name: "x" })).toEqual({ toolsets: [], pinned: false, mcp: [], skills: [] });
+});
+
+test("a toolset's label drops Hermes' emoji, and falls back to its id", () => {
+  expect(toolsetLabel({ name: "web", label: "🔍 Web Search & Scraping", enabled: true })).toBe("Web Search & Scraping");
+  expect(toolsetLabel({ name: "vision", label: "👁️  Vision / Image Analysis", enabled: true })).toBe("Vision / Image Analysis");
+  expect(toolsetLabel({ name: "todo", label: "Task Planning", enabled: true })).toBe("Task Planning");
+  expect(toolsetLabel({ name: "a2a", label: "2FA codes", enabled: true })).toBe("2FA codes");
+  expect(toolsetLabel({ name: "custom", enabled: true })).toBe("custom");
+  expect(toolsetLabel({ name: "odd", label: "🧩", enabled: true })).toBe("odd");
+});
+
+test("an MCP server reads Local for a command, else its transport", () => {
+  expect(mcpReach({ name: "a", enabled: true, transport: "stdio" })).toBe("Local");
+  expect(mcpReach({ name: "b", enabled: true, transport: "http" })).toBe("HTTP");
+  expect(mcpReach({ name: "c", enabled: true, transport: "sse" })).toBe("SSE");
+  expect(mcpReach({ name: "d", enabled: true })).toBe("Local");
+});
+
+test("switching one entry gives the names on, in order", () => {
+  const entries = [{ name: "web", enabled: true }, { name: "file", enabled: false }, { name: "memory", enabled: true }];
+  expect(switchedOn(entries, "file", true)).toEqual(["web", "file", "memory"]);
+  expect(switchedOn(entries, "web", false)).toEqual(["memory"]);
+});

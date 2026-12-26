@@ -1,7 +1,7 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
 import { effect, type ScrollRef, Scroll, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
-import { AgentGeneral, AgentPersonality } from "../components/AgentSettings";
+import { AgentGeneral, AgentPersonality, AgentTools } from "../components/AgentSettings";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
 import { profileLabel } from "../gateway/profiles";
@@ -23,16 +23,21 @@ import { Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface,
 const sections: { id: AgentSection; label: string }[] = [
   { id: "general", label: "General" },
   { id: "personality", label: "Personality" },
+  { id: "tools", label: "Tools" },
 ];
 
-const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality" };
+const sectionLabel: Record<AgentSection, string> = { general: "General", personality: "Personality", tools: "Tools" };
 
 export function AgentsWindow() {
   let scroll: ScrollRef | undefined;
-  // Another agent opens at its top; General mounts its scroll anew, at its top, each time it shows.
+  // Another agent or section opens at its top; the scroll mounts anew, at its top, after Personality. The roster
+  // reloading after a change re-runs this with the same agent: the scroll stays.
+  let place = "";
   effect(() => {
-    shownAgent();
-    if (agentSection() === "general") scroll?.scrollTo({ y: 0, animated: false });
+    const now = `${shownAgent()}/${agentSection()}`;
+    if (now === place) return;
+    place = now;
+    if (agentSection() !== "personality") scroll?.scrollTo({ y: 0, animated: false });
   });
   const title = () => {
     const row = profileRow(shownAgent());
@@ -112,13 +117,12 @@ export function AgentsWindow() {
             }
           >
             {(name) => (
-              <If
-                when={agentSection() === "general"}
-                else={<AgentPersonality name={name()} />}
-              >
+              <If when={agentSection() !== "personality"} else={<AgentPersonality name={name()} />}>
                 <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
                   <View class="w-full max-w-140 gap-6">
-                    <AgentGeneral name={name()} />
+                    <If when={agentSection() === "tools"} else={<AgentGeneral name={name()} />}>
+                      <AgentTools name={name()} />
+                    </If>
                   </View>
                 </Scroll>
               </If>

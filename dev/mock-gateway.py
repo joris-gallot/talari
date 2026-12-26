@@ -29,7 +29,9 @@ that does not is reported on stderr, since the real gateway would act on its own
 `--single-profile` keeps only the default one. profiles.configure renames (ui_meta, compare-and-swap), describes and
 moves an agent to another default model (claude-opus-5-5 asks to be confirmed first); profiles.set_asset sets or
 clears its picture. profiles.describe reads each one's SOUL.md and profiles.configure writes it; research's changes on
-the gateway after its first read, so the first save there finds it changed meanwhile.
+the gateway after its first read, so the first save there finds it changed meanwhile. profiles.describe lists the
+toolsets (Hermes' defaults until a profile has its own selection, which an empty enabled_toolsets clears) and the MCP
+servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
@@ -408,9 +410,44 @@ def describe(params):
     if SOUL_READS[name] > 1 and SOUL_CHANGED_ELSEWHERE.get(name) is False:
         SOULS[name] += "Keep answers under five sentences.\n"
         SOUL_CHANGED_ELSEWHERE[name] = True
+    pinned = TOOLSET_PINS.get(name)
+    on = set(pinned) if pinned is not None else DEFAULT_TOOLSETS
+    toolsets = [{"name": ts, "label": label, "description": desc, "tool_count": count, "enabled": ts in on}
+                for ts, label, desc, count in TOOLSETS if ts in on or ts not in DEFAULT_OFF_TOOLSETS]
+    mcp = [{"name": srv, "enabled": entry["enabled"], "transport": entry["transport"]}
+           for srv, entry in sorted(MCP_SERVERS.get(name, {}).items())]
     return {"name": name, "description": row.get("description", ""), "soul": SOULS.get(name, ""),
-            "model": {"provider": row["provider"], "default": row["model"]}, "skills": [], "toolsets": [],
-            "toolsets_pinned": False, "mcp_servers": []}
+            "model": {"provider": row["provider"], "default": row["model"]}, "skills": [], "toolsets": toolsets,
+            "toolsets_pinned": pinned is not None, "mcp_servers": mcp}
+
+
+# The toolsets `hermes tools` offers (tools/toolsets.py, labels with Hermes' emoji), and those on by default.
+TOOLSETS = [
+    ("web", "🔍 Web Search & Scraping", "web_search, web_extract", 2),
+    ("browser", "🌐 Browser Automation", "navigate, click, type, scroll", 4),
+    ("terminal", "💻 Terminal & Processes", "terminal, process", 2),
+    ("file", "📁 File Operations", "read, write, patch, search", 4),
+    ("code_execution", "⚡ Code Execution", "execute_code", 1),
+    ("vision", "👁️  Vision / Image Analysis", "vision_analyze", 1),
+    ("image_gen", "🎨 Image Generation", "image_generate", 1),
+    ("skills", "📚 Skills", "list, view, manage", 3),
+    ("todo", "📋 Task Planning", "todo_list", 1),
+    ("memory", "💾 Memory", "persistent memory across sessions", 1),
+    ("delegation", "👥 Task Delegation", "delegate_task", 1),
+    ("cronjob", "⏰ Cron Jobs", "create/list/update/pause/resume/run, with optional attached skills", 1),
+    ("weather", "🌦️ Weather", "forecast, alerts", 2),
+    ("mobile_device", "🔌 Mobile Device", "Push notifications (APNs and FCM through a push relay, with encrypted previews), "
+     "device status and the companion app's actions", 16),
+    ("homeassistant", "🏠 Home Assistant", "lights, scenes, sensors", 3),
+]
+DEFAULT_OFF_TOOLSETS = {"homeassistant"}
+DEFAULT_TOOLSETS = {ts for ts, *_ in TOOLSETS} - DEFAULT_OFF_TOOLSETS - {"cronjob"}
+# Each profile's own selection (platform_toolsets.cli), absent while it has Hermes' defaults.
+TOOLSET_PINS = {"work": ["web", "file", "todo", "memory", "homeassistant"]}
+MCP_SERVERS = {
+    "default": {"github": {"enabled": True, "transport": "stdio"}, "linear": {"enabled": False, "transport": "http"}},
+    "work": {"notion": {"enabled": True, "transport": "http"}, "flaky": {"enabled": False, "transport": "sse"}},
+}
 
 
 # The pictures profiles.get_asset reads back, by profile, as data URLs.
@@ -449,7 +486,23 @@ def configure(params):
     if params.get("model"):
         row.update({"model": params["model"], "provider": params.get("provider") or row["provider"]})
         applied["model"] = True
-    return {"ok": not applied.get("ui_meta_conflicts"), "applied": applied}
+    if isinstance(params.get("enabled_toolsets"), list):
+        wanted = [ts for ts in params["enabled_toolsets"] if any(ts == name for name, *_ in TOOLSETS)]
+        if wanted:
+            TOOLSET_PINS[row["name"]] = wanted
+        else:
+            TOOLSET_PINS.pop(row["name"], None)
+        applied["toolsets"] = True
+    if isinstance(params.get("enabled_mcp_servers"), list):
+        servers = MCP_SERVERS.get(row["name"], {})
+        if "flaky" in params["enabled_mcp_servers"] and "flaky" in servers:
+            applied["mcp_servers"] = False
+        else:
+            for srv, entry in servers.items():
+                entry["enabled"] = srv in params["enabled_mcp_servers"]
+            applied["mcp_servers"] = True
+    return {"ok": not applied.get("ui_meta_conflicts") and all(v is not False for k, v in applied.items()
+                                                               if k != "ui_meta_revisions"), "applied": applied}
 
 
 def set_asset(params):

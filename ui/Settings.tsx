@@ -89,14 +89,17 @@ export function SettingsNavSubRow(props: { label: string; selected: boolean; onP
   );
 }
 
-/** A card of related settings, with a muted title above it and a footnote under it. */
-export function SettingsGroup(props: { title?: string; footnote?: JSX.Element; children?: JSX.Element; testID?: string }) {
+/** A card of related settings, with a muted title above it (and a command at its end) and a footnote under it. */
+export function SettingsGroup(props: { title?: string; action?: JSX.Element; footnote?: JSX.Element; children?: JSX.Element; testID?: string }) {
   return (
     <View class="gap-1.5" testID={props.testID}>
       <If when={props.title}>
-        <Text role="header" class="px-3 text-xs font-medium text-muted-foreground">
-          {props.title}
-        </Text>
+        <View class={`flex-row items-center justify-between gap-3 pl-3 ${props.action ? "-my-1 h-6" : "pr-3"}`}>
+          <Text role="header" class="text-xs font-medium text-muted-foreground">
+            {props.title}
+          </Text>
+          {props.action}
+        </View>
       </If>
       <View class="rounded-lg border border-border bg-card">{props.children}</View>
       <If when={props.footnote}>

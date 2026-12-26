@@ -1,13 +1,14 @@
 // One icon family (Lucide, ISC: ui/icons/LICENSE), drawn as template SVGs tinted from the theme.
 import { Image, View } from "nsh";
+import appWindow from "./icons/app-window.svg";
 import archive from "./icons/archive.svg";
 import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import bell from "./icons/bell.svg";
+import bookOpen from "./icons/book-open.svg";
 import brain from "./icons/brain.svg";
 import check from "./icons/check.svg";
-import clock from "./icons/clock.svg";
 import chevronRight from "./icons/chevron-right.svg";
 import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circle from "./icons/circle.svg";
@@ -15,41 +16,55 @@ import circleAlert from "./icons/circle-alert.svg";
 import circleCheck from "./icons/circle-check.svg";
 import circleDot from "./icons/circle-dot.svg";
 import circleX from "./icons/circle-x.svg";
+import clock from "./icons/clock.svg";
+import code from "./icons/code.svg";
 import copy from "./icons/copy.svg";
 import ellipsis from "./icons/ellipsis.svg";
+import eye from "./icons/eye.svg";
 import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
+import folder from "./icons/folder.svg";
 import gitBranch from "./icons/git-branch.svg";
+import globe from "./icons/globe.svg";
 import hand from "./icons/hand.svg";
+import history from "./icons/history.svg";
 import image from "./icons/image.svg";
 import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
+import mic from "./icons/mic.svg";
+import mousePointer from "./icons/mouse-pointer.svg";
 import panelLeft from "./icons/panel-left.svg";
 import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
+import plug from "./icons/plug.svg";
 import plus from "./icons/plus.svg";
 import rotateCcw from "./icons/rotate-ccw.svg";
 import search from "./icons/search.svg";
 import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
+import smartphone from "./icons/smartphone.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
+import squareTerminal from "./icons/square-terminal.svg";
 import textQuote from "./icons/text-quote.svg";
 import trash2 from "./icons/trash-2.svg";
+import users from "./icons/users.svg";
+import volume2 from "./icons/volume-2.svg";
 import wrench from "./icons/wrench.svg";
 import x from "./icons/x.svg";
 
 const icons = {
+  "app-window": appWindow,
   "archive": archive,
   "archive-restore": archiveRestore,
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
   "bell": bell,
+  "book-open": bookOpen,
   "brain": brain,
   "check": check,
-  "clock": clock,
   "chevron-right": chevronRight,
   "chevrons-up-down": chevronsUpDown,
   "circle": circle,
@@ -57,29 +72,42 @@ const icons = {
   "circle-check": circleCheck,
   "circle-dot": circleDot,
   "circle-x": circleX,
+  "clock": clock,
+  "code": code,
   "copy": copy,
   "ellipsis": ellipsis,
+  "eye": eye,
   "file": file,
   "flame": flame,
+  "folder": folder,
   "git-branch": gitBranch,
+  "globe": globe,
   "hand": hand,
+  "history": history,
   "image": image,
   "layers": layers,
   "list-checks": listChecks,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,
+  "mic": mic,
+  "mouse-pointer": mousePointer,
   "panel-left": panelLeft,
   "paperclip": paperclip,
   "pencil": pencil,
+  "plug": plug,
   "plus": plus,
   "rotate-ccw": rotateCcw,
   "search": search,
   "server": server,
   "settings": settings,
+  "smartphone": smartphone,
   "sparkles": sparkles,
   "square": square,
+  "square-terminal": squareTerminal,
   "text-quote": textQuote,
   "trash-2": trash2,
+  "users": users,
+  "volume-2": volume2,
   "wrench": wrench,
   "x": x,
 };

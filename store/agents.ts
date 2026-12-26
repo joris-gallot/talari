@@ -7,7 +7,7 @@ import { defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
 
 export const agentsWindowId = "agents";
 
-export type AgentSection = "general" | "personality";
+export type AgentSection = "general" | "personality" | "tools";
 
 /** An agent's SOUL.md in the editor: the gateway's text as last read (`base`), the edit over it, and where saving stands. */
 export interface SoulEdit {

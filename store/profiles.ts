@@ -76,12 +76,27 @@ export function describeAgent(name: string, description: string): Promise<AgentC
   return configure(name, { description: description.trim() }, "description");
 }
 
-/** An agent's SOUL.md as the gateway has it now; rejects when it cannot read it. */
-export async function readSoul(name: string): Promise<string> {
+/** What the gateway has of an agent now (its personality, tools, MCP servers, skills); rejects when it cannot read it. */
+export async function readAgent(name: string): Promise<ProfileDescription> {
   const client = gateway();
   if (!client) throw new Error("Not connected to the gateway.");
-  const description = await client.request<ProfileDescription>("profiles.describe", { name });
+  return client.request<ProfileDescription>("profiles.describe", { name });
+}
+
+/** An agent's SOUL.md as the gateway has it now; rejects when it cannot read it. */
+export async function readSoul(name: string): Promise<string> {
+  const description = await readAgent(name);
   return typeof description.soul === "string" ? description.soul : "";
+}
+
+/** Gives an agent these toolsets, its own selection; none gives it Hermes' defaults back. */
+export function setAgentToolsets(name: string, enabled: readonly string[]): Promise<AgentChange> {
+  return configure(name, { enabled_toolsets: enabled }, "toolsets");
+}
+
+/** Turns on these MCP servers of the agent's config, and the others off. */
+export function setAgentMcpServers(name: string, enabled: readonly string[]): Promise<AgentChange> {
+  return configure(name, { enabled_mcp_servers: enabled }, "mcp_servers");
 }
 
 /** Writes an agent's SOUL.md, whole. */
@@ -137,7 +152,9 @@ const avatarRefusal: Record<string, string> = {
   "4070": "Use a PNG, JPEG or WebP picture.",
 };
 
-async function configure(name: string, change: Record<string, unknown>, section: "ui_meta" | "soul" | "description" | "model"): Promise<AgentChange> {
+type ConfiguredSection = Exclude<keyof ProfileConfigured["applied"], "ui_meta_conflicts">;
+
+async function configure(name: string, change: Record<string, unknown>, section: ConfiguredSection): Promise<AgentChange> {
   const client = gateway();
   if (!client) return offline;
   try {

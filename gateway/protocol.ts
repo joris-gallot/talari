@@ -40,16 +40,53 @@ export interface ProfilesListResult {
 /** `profiles.configure`: which of the sections sent were written; a guarded model asks to be confirmed and writes nothing. */
 export interface ProfileConfigured {
   ok: boolean;
-  applied: { ui_meta?: boolean; ui_meta_conflicts?: Record<string, unknown>; soul?: boolean; description?: boolean; model?: boolean };
+  applied: {
+    ui_meta?: boolean;
+    ui_meta_conflicts?: Record<string, unknown>;
+    soul?: boolean;
+    description?: boolean;
+    model?: boolean;
+    toolsets?: boolean;
+    mcp_servers?: boolean;
+    skills?: boolean;
+  };
   confirm_required?: boolean;
   confirm_message?: string | null;
 }
 
-/** `profiles.describe` (tui_gateway/contracts): what the profile editor shows, of which Talari reads the SOUL.md so far. */
+/** `profiles.describe` (tui_gateway/contracts): what the profile editor shows. */
 export interface ProfileDescription {
   name: string;
   description?: string;
   soul?: string;
+  skills?: ProfileSkill[];
+  /** The toolsets `hermes tools` offers for the CLI, which the gateway's sessions use; default-off ones only when on. */
+  toolsets?: ProfileToolset[];
+  /** Whether the profile has its own selection (`platform_toolsets.cli`), else Hermes' defaults. */
+  toolsets_pinned?: boolean;
+  mcp_servers?: ProfileMcpServer[];
+}
+
+/** A skill installed in a profile, on unless listed in its `skills.disabled`. */
+export interface ProfileSkill {
+  name: string;
+  enabled: boolean;
+}
+
+/** A toolset: its id, a label that starts with an emoji ("🔍 Web Search & Scraping"), its tools in a few words. */
+export interface ProfileToolset {
+  name: string;
+  label?: string;
+  description?: string;
+  tool_count?: number;
+  enabled: boolean;
+}
+
+/** An MCP server of the profile's config: `stdio`, else the transport of its URL (`http` by default). */
+export interface ProfileMcpServer {
+  name: string;
+  enabled: boolean;
+  transport?: string;
 }
 
 /** `profiles.get_asset`: the profile's picture as a data URL; an absent one is `found: false`. */

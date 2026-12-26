@@ -1,9 +1,11 @@
-// The Agent Settings window's tabs (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, and its personality.
+// The Agent Settings window's sections (DESIGN.md, Agent Settings): an agent's name, picture, description and default model, its personality, and its tools.
 import { computed, effect, keymap, signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName, tokens } from "../gateway/models";
 import { profileLabel, profileTitle, soulCharLimit } from "../gateway/profiles";
+import { mcpReach, toolsetLabel } from "../gateway/tools";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
+import { agentTools, loadTools, resetToolsets, switchMcpServer, switchToolset } from "../store/tools";
 import {
   type AgentChange,
   chooseAgentAvatar,
@@ -26,7 +28,9 @@ import {
   SettingsNote,
   SettingsRow,
   Spinner,
+  Switch,
   TextEditor,
+  type IconName,
 } from "../ui";
 import { itemOf } from "./ProfilePickers";
 
@@ -314,5 +318,122 @@ export function AgentPersonality(props: { name: string }) {
         }
       />
     </View>
+  );
+}
+
+// Hermes' toolsets (`hermes tools`), by id; one Talari does not know takes the wrench.
+const toolsetIcons: Record<string, IconName> = {
+  web: "globe",
+  browser: "app-window",
+  terminal: "square-terminal",
+  file: "folder",
+  code_execution: "code",
+  vision: "eye",
+  image_gen: "image",
+  tts: "volume-2",
+  stt: "mic",
+  skills: "book-open",
+  todo: "list-checks",
+  memory: "brain",
+  session_search: "history",
+  connections: "plug",
+  clarify: "message-circle-question-mark",
+  delegation: "users",
+  cronjob: "clock",
+  computer_use: "mouse-pointer",
+  mobile_device: "smartphone",
+};
+
+/** The agent's Tools section: its toolsets and MCP servers, each switched on or off at once. */
+export function AgentTools(props: { name: string }) {
+  const tools = () => agentTools(props.name);
+  // Read as the section shows an agent.
+  effect(() => {
+    const name = props.name;
+    untracked(() => void loadTools(name));
+  });
+  const onCount = () => tools()?.toolsets.filter((t) => t.enabled).length ?? 0;
+  return (
+    <If
+      when={tools()?.state === "ready"}
+      else={
+        <View class="items-center gap-3 py-16">
+          <If when={tools()?.state === "failed"} else={<Spinner />}>
+            <SettingsNote>Could not read this agent's tools from the gateway.</SettingsNote>
+            <Button label="Retry" size="sm" onPress={() => void loadTools(props.name, true)} />
+          </If>
+        </View>
+      }
+    >
+      <SettingsGroup
+        title="Tools"
+        action={
+          <If when={tools()?.pinned}>
+            <Button label="Reset to Defaults" variant="ghost" size="sm" onPress={() => resetToolsets(props.name)} />
+          </If>
+        }
+        footnote={
+          <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
+            {tools()?.error?.at === "toolsets" ? tools()!.error!.message : "New conversations with this agent use these; the open ones keep theirs."}
+          </SettingsNote>
+        }
+        testID="agent-toolsets"
+      >
+        <Each of={tools()?.toolsets ?? []} key={(toolset) => toolset.name}>
+          {(toolset, index) => (
+            <>
+              <If when={index() > 0}>
+                <SettingsDivider />
+              </If>
+              <SettingsCell>
+                <Switch
+                  icon={toolsetIcons[toolset().name] ?? "wrench"}
+                  label={toolsetLabel(toolset())}
+                  detail={toolset().description || undefined}
+                  checked={toolset().enabled}
+                  disabled={toolset().enabled && onCount() === 1}
+                  onChange={(on) => switchToolset(props.name, toolset().name, on)}
+                  testID={`toolset-${toolset().name}`}
+                />
+              </SettingsCell>
+            </>
+          )}
+        </Each>
+      </SettingsGroup>
+      <SettingsGroup
+        title="MCP Servers"
+        footnote={tools()?.error?.at === "mcp" ? <SettingsNote tone="destructive">{tools()!.error!.message}</SettingsNote> : undefined}
+        testID="agent-mcp"
+      >
+        <If
+          when={tools()?.mcp.length}
+          else={
+            <SettingsRow>
+              <SettingsNote>This agent has no MCP servers.</SettingsNote>
+            </SettingsRow>
+          }
+        >
+          <Each of={tools()?.mcp ?? []} key={(server) => server.name}>
+            {(server, index) => (
+              <>
+                <If when={index() > 0}>
+                  <SettingsDivider />
+                </If>
+                <SettingsCell>
+                  <Switch
+                    icon="server"
+                    label={server().name}
+                    detail={mcpReach(server())}
+                    checked={server().enabled}
+                    onChange={(on) => switchMcpServer(props.name, server().name, on)}
+                    testID={`mcp-${server().name}`}
+                  />
+                </SettingsCell>
+              </>
+            )}
+          </Each>
+        </If>
+      </SettingsGroup>
+    </If>
   );
 }
