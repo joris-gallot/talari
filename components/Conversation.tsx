@@ -22,6 +22,7 @@ import {
   setChatPlanOpen,
   stopTurn,
   turnRunning,
+  chatProfileOpen,
 } from "../store/chat";
 import {
   attachDropped,
@@ -41,6 +42,8 @@ import { connectionState } from "../store/connection";
 import { allowNotifications } from "../store/notifications";
 import { AttachmentTile, Button, Icon, IconButton, PromptInput, SelectionAction, Spinner, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
+import { ComposerProfilePicker } from "./ProfilePickers";
+import { profilesShown } from "../store/profiles";
 import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
@@ -229,6 +232,9 @@ export function Conversation(props: { topInset: number }) {
             actions={
               <>
                 <IconButton icon="paperclip" label="Attach files" tooltipPlacement="top" onPress={() => void pickAttachments()} />
+                <If when={profilesShown() && chatProfileOpen()}>
+                  <ComposerProfilePicker />
+                </If>
                 <ModelPicker />
                 <View class="flex-1" />
                 <UsageButton />

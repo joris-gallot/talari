@@ -1,4 +1,4 @@
-// Images of stored messages, read back from the gateway once each and kept by path for the app's run.
+// Images of stored messages, read back from the gateway once each and kept by profile and path for the app's run.
 import { signal } from "nsh";
 import { gatewayApi } from "./connection";
 
@@ -7,23 +7,24 @@ export type StoredImage = { state: "loading" } | { state: "ready"; url: string }
 
 const images = signal<Record<string, StoredImage>>({});
 
-/** The image stored at `path`, reading it the first time it is asked for (tracked where it is read). */
-export function storedImage(path: string): StoredImage {
-  const known = images()[path];
+/** The image `profile` stored at `path`, reading it the first time it is asked for (tracked where it is read). */
+export function storedImage(profile: string | null, path: string): StoredImage {
+  const key = `${profile ?? ""}\n${path}`;
+  const known = images()[key];
   if (known) return known;
-  queueMicrotask(() => void load(path));
+  queueMicrotask(() => void load(key, profile, path));
   return { state: "loading" };
 }
 
-async function load(path: string) {
-  if (images()[path]) return;
-  const api = gatewayApi();
-  set(path, { state: "loading" });
-  if (!api) return set(path, { state: "failed" });
+async function load(key: string, profile: string | null, path: string) {
+  if (images()[key]) return;
+  const api = gatewayApi(profile);
+  set(key, { state: "loading" });
+  if (!api) return set(key, { state: "failed" });
   try {
-    set(path, { state: "ready", url: objectUrlOf(await api.media(path)) });
+    set(key, { state: "ready", url: objectUrlOf(await api.media(path)) });
   } catch {
-    set(path, { state: "failed" });
+    set(key, { state: "failed" });
   }
 }
 
@@ -35,6 +36,6 @@ export function objectUrlOf(dataUrl: string): string {
   return URL.createObjectURL(new Blob([bytes], { type }));
 }
 
-function set(path: string, image: StoredImage) {
-  images.update((all) => ({ ...all, [path]: image }));
+function set(key: string, image: StoredImage) {
+  images.update((all) => ({ ...all, [key]: image }));
 }

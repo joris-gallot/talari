@@ -119,17 +119,17 @@ test("close codes map to what the UI says", () => {
   expect(closeCause(1013)).toBe("not-ready");
   expect(closeCause(1006)).toBe("lost");
   expect(closeCause(null)).toBe("lost");
-  expect(closeCause(4513, "gateway_unavailable: profile_unknown")).toBe("profile-unknown");
-  expect(closeCause(4513, "gateway_unavailable: attach_only_remote")).toBe("lost");
+  expect(closeCause(4513)).toBe("lost");
 });
 
-test("on a picked profile, session requests name it and the socket's own verbs do not", async () => {
+test("a profile's requests name it and the socket's own verbs do not", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(ready(true));
-  const client = await GatewayClient.over(gateway, "sandbox");
-  await client.request("session.create", { source: "gui" });
-  await client.request("prompt.submit", { session_id: "s1", text: "Hi" });
-  await client.request("profiles.list", {});
+  const client = await GatewayClient.over(gateway);
+  const sandbox = client.forProfile("sandbox");
+  await sandbox.request("session.create", { source: "gui" });
+  await sandbox.request("prompt.submit", { session_id: "s1", text: "Hi" });
+  await sandbox.request("profiles.list", {});
   expect(gateway.sent.map((frame) => [frame.method, (frame.params as { profile?: string }).profile])).toEqual([
     ["client.hello", undefined],
     ["session.create", "sandbox"],
@@ -139,11 +139,11 @@ test("on a picked profile, session requests name it and the socket's own verbs d
   await client.close();
 });
 
-test("on the gateway's own profile, requests go as they are", async () => {
+test("without a profile, requests go as they are", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
-  await client.request("session.create", { source: "gui" });
+  await client.forProfile(null).request("session.create", { source: "gui" });
   expect(gateway.sent[1]).toMatchObject({ method: "session.create", params: { source: "gui" } });
   expect("profile" in (gateway.sent[1].params as object)).toBe(false);
   await client.close();

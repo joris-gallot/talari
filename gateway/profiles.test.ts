@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { currentProfileName, profileInitial, profileLabel, profileRows } from "./profiles";
+import { defaultProfileOf, newConversationProfile, profileInitial, profileLabel, profileRows } from "./profiles";
 
 const rows = [
   { name: "default", is_default: true, display_name: "hermes-vps" },
@@ -12,11 +12,18 @@ test("a roster keeps the named profiles in the gateway's order", () => {
   expect(profileRows({ profiles: "nope" })).toEqual([]);
 });
 
-test("the window is on the profile it asked for, else the socket's, else the default", () => {
-  expect(currentProfileName(rows, "work", "default")).toBe("work");
-  expect(currentProfileName(rows, null, "work")).toBe("work");
-  expect(currentProfileName(rows, null, null)).toBe("default");
-  expect(currentProfileName([], null, null)).toBe(null);
+test("the default profile is the one the gateway marks, else the socket's, else its first", () => {
+  expect(defaultProfileOf(rows, "work")).toBe("default");
+  expect(defaultProfileOf([rows[1]], "default")).toBe("default");
+  expect(defaultProfileOf([rows[1]], null)).toBe("work");
+  expect(defaultProfileOf([], null)).toBe(null);
+});
+
+test("a new conversation starts on the filter's profile, else the last one opened, else the default", () => {
+  expect(newConversationProfile(rows, "work", "default", "default")).toBe("work");
+  expect(newConversationProfile(rows, null, "work", "default")).toBe("work");
+  expect(newConversationProfile(rows, null, null, "default")).toBe("default");
+  expect(newConversationProfile(rows, "gone", "gone", "default")).toBe("default");
 });
 
 test("a profile reads by its display name, its initial from it", () => {

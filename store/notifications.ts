@@ -8,7 +8,7 @@ import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, onConversationEvent, openConversation } from "./chat";
-import { gateway, onGatewayReady, onProfileChange } from "./connection";
+import { gateway, onGatewayReady } from "./connection";
 import { findSession, sessionTitle } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
 import { showMainWindow } from "./workspace";
@@ -93,12 +93,6 @@ export function watchAttention(): void {
     if (sessionId === currentSessionId()) return;
     if (gateway()) void openConversation(sessionId);
     else pressed = sessionId;
-  });
-
-  onProfileChange(() => {
-    pressed = null;
-    for (const sessionId of shown) void Notifications.close(notificationId(sessionId)).catch(() => {});
-    shown.clear();
   });
 
   onGatewayReady(() => {

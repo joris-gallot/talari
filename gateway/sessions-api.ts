@@ -4,6 +4,7 @@ import {
   mediaUrl,
   type ModelOptions,
   modelOptionsUrl,
+  profileSessionsUrl,
   type SessionListResult,
   type SessionMutationIdentity,
   type SessionMutationSnapshot,
@@ -38,13 +39,18 @@ export class SessionsApi {
   constructor(
     private readonly origin: string,
     private readonly token: string,
-    /** The profile whose conversations these are; `null` for the one the gateway was started with. */
+    /** The profile whose conversations, models and files these are; `null` for a gateway without profiles. */
     private readonly profile: string | null = null,
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
   ) {}
 
   list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
     return this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset, limit, shelf));
+  }
+
+  /** A page across every profile (`profile` `null`) or of one, each row naming its profile; 404 on gateways without it. */
+  listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
+    return this.call<SessionListResult>("GET", profileSessionsUrl(this.origin, offset, limit, shelf, profile), undefined, false);
   }
 
   search(query: string): Promise<SessionSearchResult> {
@@ -97,10 +103,10 @@ export class SessionsApi {
     };
   }
 
-  private async call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, url: string, body?: unknown, scoped = true): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined) headers["Content-Type"] = "application/json";
-    const response = await this.fetchFn(withProfile(url, this.profile), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail;

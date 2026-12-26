@@ -22,10 +22,10 @@ a turn's message.complete names its stored rows (persisted_turn), as the gateway
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
 The gateway has three Hermes profiles (profiles.list): its default one, "work" and "research" (with an avatar, from
-profiles.get_asset), each with its own conversations. `?profile=` on the routes picks one; on the socket it is checked
-(an unknown profile is closed with 4513) and named in gateway.ready (skin_profile), but a token socket stays on the
-gateway's own profile: each session request names its own in `profile`, and one that does not is reported on stderr,
-since the real gateway would write it to the default profile.
+profiles.get_asset), each with its own conversations. `/api/profiles/sessions` lists them all, each row naming its
+profile (`profile=all`, or one name); `?profile=` on the other routes picks one. One token socket serves them all: each
+session request names its profile in `profile` (a new conversation is created there, with its default model), and one
+that does not is reported on stderr, since the real gateway would act on its own profile.
 `--single-profile` keeps only the default one.
 
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
@@ -649,8 +649,27 @@ def fenced(identity, sid):
     return None
 
 
+def profile_sessions(conn, query):
+    """GET /api/profiles/sessions (hermes_cli/web_routers/profiles.py): every profile's rows, or one's, merged by
+    activity, each tagged with its profile."""
+    scope = query.get("profile") or "all"
+    if scope != "all" and scope not in PROFILE_SESSIONS:
+        return reply(conn, 404, {"detail": "profile_unknown"})
+    limit, offset = min(int(query.get("limit", 20)), 500), int(query.get("offset", 0))
+    shelf = query.get("archived", "exclude")
+    with LOCK:
+        merged = [{**row, "profile": name} for name, rows in PROFILE_SESSIONS.items() if scope in ("all", name)
+                  for row in rows if shelf == "include" or row["archived"] == (shelf == "only")]
+    merged.sort(key=lambda row: -row["last_active"])
+    totals = {name: sum(1 for row in merged if row["profile"] == name) for name in PROFILE_SESSIONS if scope in ("all", name)}
+    return reply(conn, 200, {"sessions": merged[offset:offset + limit], "total": len(merged), "profile_totals": totals,
+                             "limit": limit, "offset": offset, "errors": [], "storage": {}})
+
+
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if method == "GET" and path == "/api/profiles/sessions":
+        return profile_sessions(conn, query)
     SESSIONS = PROFILE_SESSIONS.get(query.get("profile") or "default")
     if SESSIONS is None:
         return reply(conn, 404, {"detail": "profile_unknown"})
@@ -728,7 +747,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith("/api/sessions") or url.startswith("/api/model"):
+    if url.startswith("/api/sessions") or url.startswith("/api/model") or url.startswith("/api/profiles/sessions"):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))
@@ -738,13 +757,7 @@ def handle(conn):
     key = [l.split(":", 1)[1].strip() for l in req.decode().split("\r\n") if l.lower().startswith("sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
-    profile = parse_qs(urlparse(url).query).get("profile", ["default"])[0]
-    if profile not in PROFILE_SESSIONS:
-        # The relay accepts the socket, then closes it before gateway.ready when it has no gateway for its profile.
-        reason = b"gateway_unavailable: profile_unknown"
-        conn.sendall(bytes([0x88, 2 + len(reason)]) + struct.pack(">H", 4513) + reason)
-        return conn.close()
-    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": profile}, session=None)
+    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": "default"}, session=None)
     while True:
         text = read_frame(conn)
         if text is None:
@@ -759,8 +772,12 @@ def handle(conn):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4000, "message": f"invalid params for {method}: {', '.join(unknown)}: Extra inputs are not permitted"}})))
             continue
-        if profile != "default" and (method.startswith("session.") or method.startswith("prompt.")) and params.get("profile") != profile:
-            print(f"mock: {method} on the {profile} socket without profile={profile}: the gateway would act on the default profile", file=sys.stderr)
+        if not SINGLE_PROFILE and (method.startswith("session.") or method.startswith("prompt.")) and method != "session.mutate" and not params.get("profile"):
+            print(f"mock: {method} without a profile: the gateway would act on its own profile", file=sys.stderr)
+        if params.get("profile") and params["profile"] not in PROFILE_SESSIONS:
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                "code": 4001, "message": "profile_unknown", "data": {"reason": "profile_unknown"}}})))
+            continue
         if REQUIRED_PARAMS.get(method, set()) - set(params):
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                 "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))
@@ -773,6 +790,9 @@ def handle(conn):
                       "revision": 1, "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
+            own = next(p for p in PROFILES if p["name"] == (params.get("profile") or "default"))
+            info(conn)
+            POLICY[conn].update({"model": own["model"], "provider": own["provider"]})
             HISTORY["s0"] = []
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
                       "info": {**info(conn), "usage": None}}

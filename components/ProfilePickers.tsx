@@ -1,0 +1,58 @@
+// The gateway's profiles in the window: the sidebar's filter, the new conversation's pick, and a row's avatar.
+import { computed } from "nsh";
+import { modelName } from "../gateway/models";
+import { profileInitial, profileLabel } from "../gateway/profiles";
+import { chatProfile, setChatProfile } from "../store/chat";
+import { loadProfiles, profileAvatar, profileList, profileRow, profileTone } from "../store/profiles";
+import { profileFilter, setProfileFilter } from "../store/sessions";
+import { ProfileAvatar, ProfileMenu, type ProfileMenuItem } from "../ui";
+
+/** The roster as the menus show it (tracked where it is read). */
+const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.name)!));
+
+function itemOf(name: string | null): ProfileMenuItem | null {
+  const row = profileRow(name);
+  if (!row) return null;
+  return {
+    id: row.name,
+    label: profileLabel(row),
+    initial: profileInitial(row),
+    avatar: profileAvatar(row.name),
+    tone: profileTone(row.name),
+    model: row.model ? modelName(row.model) : null,
+    provider: row.provider ?? null,
+  };
+}
+
+/** Which profiles the sidebar lists: all of them, or one. */
+export function ProfileFilter() {
+  return (
+    <ProfileMenu
+      items={menuItems()}
+      value={profileRow(profileFilter()) ? profileFilter() : null}
+      allLabel="All profiles"
+      onSelect={setProfileFilter}
+      onOpen={() => void loadProfiles()}
+      testID="profile-filter"
+    />
+  );
+}
+
+/** The profile a new conversation starts on, until its first message. */
+export function ComposerProfilePicker() {
+  return (
+    <ProfileMenu
+      items={menuItems()}
+      value={chatProfile()}
+      place="composer"
+      onSelect={(name) => name && setChatProfile(name)}
+      onOpen={() => void loadProfiles()}
+      testID="composer-profile"
+    />
+  );
+}
+
+/** The avatar leading a conversation's row: its profile's, when the gateway has several and lists it. */
+export function RowAvatar(props: { profile: string | null | undefined }) {
+  return <If when={profileList().length > 1 ? itemOf(props.profile ?? null) : null}>{(item) => <ProfileAvatar item={item()} size="xs" />}</If>;
+}

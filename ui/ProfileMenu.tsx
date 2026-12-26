@@ -3,55 +3,79 @@ import { Button, Menu, MenuItem } from "nsh/base";
 import { Icon } from "./Icon";
 import { rowMotion } from "./motion";
 import { ProviderLogo } from "./ProviderLogo";
-import { Spinner } from "./Spinner";
 
-/** A profile of a `ProfileMenu`: its picture (else its initial), its name, and the model it runs on. */
+/** A profile of a `ProfileMenu`: its picture (else its initial on its color), its name, and the model it runs on. */
 export interface ProfileMenuItem {
   id: string;
   label: string;
   initial: string;
   avatar: string | null;
+  /** Its color, 1 to 6 (`profile-1` to `profile-6`), behind the initial. */
+  tone: number;
   /** The model as people call it, and its provider's id for the logo. */
   model?: string | null;
   provider?: string | null;
 }
 
-type AvatarSize = "sm" | "md";
+export type AvatarSize = "xs" | "sm" | "md";
 
-const avatarFrame: Record<AvatarSize, string> = { sm: "size-5", md: "size-7" };
-const initialText: Record<AvatarSize, string> = { sm: "text-xs", md: "text-sm" };
+const avatarFrame: Record<AvatarSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
+const initialText: Record<AvatarSize, string> = { xs: "text-[9px]", sm: "text-[11px]", md: "text-sm" };
+const toneFill = ["bg-profile-1", "bg-profile-2", "bg-profile-3", "bg-profile-4", "bg-profile-5", "bg-profile-6"];
 
-function Avatar(props: { item: ProfileMenuItem; size: AvatarSize }) {
+/** A profile's avatar: its picture, else its initial on its color; `null` stands for every profile. */
+export function ProfileAvatar(props: { item: ProfileMenuItem | null; size: AvatarSize }) {
+  const fill = () => (props.item ? toneFill[(props.item.tone - 1 + toneFill.length) % toneFill.length] : "bg-foreground/10");
   return (
-    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden rounded-full bg-foreground/10 ${avatarFrame[props.size]}`}>
-      <If when={props.item.avatar} else={<Text class={`font-semibold text-foreground/70 ${initialText[props.size]}`}>{props.item.initial}</Text>}>
-        {(src) => <Image src={src()} style={{ objectFit: "cover" }} class="absolute inset-0" />}
+    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden rounded-full ${fill()} ${avatarFrame[props.size]}`}>
+      <If when={props.item} else={<Icon name="layers" size={props.size === "md" ? "sm" : "xs"} tone="muted" />}>
+        {(item) => (
+          <If when={item().avatar} else={<Text class={`font-semibold text-profile-foreground ${initialText[props.size]}`}>{item().initial}</Text>}>
+            {(src) => <Image src={src()} style={{ objectFit: "cover" }} class="absolute inset-0" />}
+          </If>
+        )}
       </If>
     </View>
   );
 }
 
+/** Where a `ProfileMenu` sits: atop the sidebar, across its width, or among the composer's actions. */
+export type ProfileMenuPlace = "sidebar" | "composer";
+
+const triggerClass: Record<ProfileMenuPlace, string> = {
+  sidebar: "h-8 gap-2 px-1.5",
+  composer: "h-7 max-w-48 gap-1.5 px-2",
+};
+
+const triggerText: Record<ProfileMenuPlace, string> = {
+  sidebar: "flex-1 text-sm font-medium text-sidebar-foreground",
+  composer: "shrink text-xs font-medium text-foreground",
+};
+
 /**
- * The agent the window works with, across a sidebar's width: its avatar and name open a menu of the others, each with
- * its model. `busy` shows a spinner in place of the chevron while the window moves to one.
+ * A pick among the gateway's profiles: the current one's avatar and name open a menu of them all, each with its model.
+ * With `allLabel`, a first item stands for every profile, picked as `null`.
  */
 export function ProfileMenu(props: {
   items: readonly ProfileMenuItem[];
   value: string | null;
-  busy?: boolean;
-  onSelect: (id: string) => void;
+  allLabel?: string;
+  place?: ProfileMenuPlace;
+  onSelect: (id: string | null) => void;
   /** It opened: a moment to list the profiles again. */
   onOpen?: () => void;
   testID?: string;
 }) {
   const open = signal(false);
+  const place = () => props.place ?? "sidebar";
   const current = () => props.items.find((item) => item.id === props.value) ?? null;
+  const label = () => current()?.label ?? props.allLabel ?? "";
   return (
     <Menu
       popupClass="w-62 gap-px rounded-md border border-border bg-popover p-1 shadow-lg transition duration-180 ease-out motion-reduce:transition-none"
-      popupStartingClass="opacity-0 scale-97 -translate-y-1"
+      popupStartingClass={place() === "composer" ? "opacity-0 scale-97 translate-y-1" : "opacity-0 scale-97 -translate-y-1"}
       popupEndingClass="opacity-0 duration-120 ease-in"
-      placement="bottom"
+      placement={place() === "composer" ? "top" : "bottom"}
       align="start"
       offset={4}
       onOpenChange={(event) => {
@@ -63,20 +87,36 @@ export function ProfileMenu(props: {
           hasPopup
           expanded={open()}
           selected={open()}
-          accessibilityLabel={`Profile: ${current()?.label ?? "none"}`}
+          accessibilityLabel={`Profile: ${label() || "none"}`}
           testID={props.testID}
-          class={`h-8 flex-row items-center gap-2 rounded-md px-1.5 hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${rowMotion}`}
+          class={`flex-row items-center rounded-md hover:bg-foreground/5 active:bg-foreground/10 selected:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/60 ${triggerClass[place()]} ${rowMotion}`}
         >
-          <If when={current()}>{(item) => <Avatar item={item()} size="sm" />}</If>
-          <Text class="flex-1 text-sm font-medium text-sidebar-foreground" style={{ numberOfLines: 1 }}>
-            {current()?.label ?? ""}
+          <ProfileAvatar item={current()} size={place() === "composer" ? "xs" : "sm"} />
+          <Text class={triggerText[place()]} style={{ numberOfLines: 1 }}>
+            {label()}
           </Text>
-          <If when={props.busy} else={<Icon name="chevrons-up-down" size="xs" tone="muted" />}>
-            <Spinner size="xs" />
-          </If>
+          <Icon name="chevrons-up-down" size="xs" tone="muted" />
         </Button>
       }
     >
+      <If when={props.allLabel}>
+        {(all) => (
+          <MenuItem
+            checked={props.value === null}
+            role="menuitemradio"
+            onSelect={() => props.onSelect(null)}
+            accessibilityLabel={all()}
+            testID="profile-all"
+            class="h-11 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
+          >
+            <ProfileAvatar item={null} size="md" />
+            <Text class="flex-1 text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
+              {all()}
+            </Text>
+            <Check shown={props.value === null} />
+          </MenuItem>
+        )}
+      </If>
       <Each of={props.items as ProfileMenuItem[]}>
         {(item) => (
           <MenuItem
@@ -88,7 +128,7 @@ export function ProfileMenu(props: {
             testID={`profile-${item().id}`}
             class="h-11 flex-row items-center gap-2.5 rounded-sm px-2 transition-colors duration-120 hover:bg-foreground/5 focus:bg-foreground/5 motion-reduce:transition-none"
           >
-            <Avatar item={item()} size="md" />
+            <ProfileAvatar item={item()} size="md" />
             <View class="flex-1 gap-0.5">
               <Text class="text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
                 {item().label}
@@ -104,14 +144,20 @@ export function ProfileMenu(props: {
                 )}
               </If>
             </View>
-            <View class="w-3.5">
-              <If when={item().id === props.value}>
-                <Icon name="check" size="sm" tone="primary" />
-              </If>
-            </View>
+            <Check shown={item().id === props.value} />
           </MenuItem>
         )}
       </Each>
     </Menu>
+  );
+}
+
+function Check(props: { shown: boolean }) {
+  return (
+    <View class="w-3.5">
+      <If when={props.shown}>
+        <Icon name="check" size="sm" tone="primary" />
+      </If>
+    </View>
   );
 }

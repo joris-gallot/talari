@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "../gateway/protocol";
-import { ageLabel, appendPage, insertByActivity, mergeFirstPage, mergeSearchResults } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -63,4 +63,12 @@ test("an unarchived or archived conversation takes its place by activity, unless
   expect(ids(insertByActivity(list, rows("s9")[0], true))).toEqual(["s1", "s3", "s5", "s9"]);
   expect(ids(insertByActivity(list, rows("s9")[0], false))).toEqual(["s1", "s3", "s5"]);
   expect(ids(insertByActivity(list, { ...rows("s0")[0], id: "s5" }, true))).toEqual(["s5", "s1", "s3"]);
+});
+
+test("searches of several profiles interleave by rank, each conversation once", () => {
+  const hit = (id: string, profile: string) => ({ session: { id, profile }, snippet: null });
+  const work = [hit("w1", "work"), hit("w2", "work"), hit("w3", "work")];
+  const home = [hit("h1", "default"), hit("w2", "default")];
+  expect(interleave([work, home]).map((r) => r.session.id)).toEqual(["w1", "h1", "w2", "w3"]);
+  expect(interleave([])).toEqual([]);
 });

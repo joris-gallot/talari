@@ -22,6 +22,7 @@ import flame from "./icons/flame.svg";
 import gitBranch from "./icons/git-branch.svg";
 import hand from "./icons/hand.svg";
 import image from "./icons/image.svg";
+import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
@@ -63,6 +64,7 @@ const icons = {
   "git-branch": gitBranch,
   "hand": hand,
   "image": image,
+  "layers": layers,
   "list-checks": listChecks,
   "loader-circle": loaderCircle,
   "message-circle-question-mark": messageCircleQuestionMark,

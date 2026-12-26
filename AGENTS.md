@@ -15,21 +15,21 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,)
-components/      Sidebar, Conversation, ChatRows (app-aware pieces)
-store/           connection (settings, reconnect), sessions (sidebar list), chat (open conversation, commands),
+components/      Sidebar, Conversation, ChatRows, ProfilePickers (app-aware pieces)
+store/           connection (settings, reconnect), sessions (sidebar list, its profile filter), chat (open conversation, its profile, commands),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
-                 profiles (the gateway's Hermes profiles, and moving the window from one to another)
+                 profiles (the gateway's Hermes profiles: roster, pictures, colors)
 gateway/         protocol.ts (types, address parsing), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  attachments.ts (what a message attaches, as sent and as read back),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
-                 profiles.ts (which profile the window is on, and how each is named)
+                 profiles.ts (the default profile, the one a new conversation starts on, and how each is named)
 ui/              styled controls over nsh/base: features import from ui/ only
 theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
@@ -52,8 +52,10 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 - The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's
   `tui_gateway/contracts/` and `apps/shared/src/json-rpc-gateway.ts`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
-  `execution_generation`. On a picked profile every session request names it in `profile` (`routedParams`): the
-  token socket stays on the gateway's own profile whatever its `?profile=`.
+  `execution_generation`. One token socket serves every profile: each conversation has its profile, fixed once created,
+  and every session request names it in `profile` (`client.forProfile`, `routedParams`), `default` included; REST
+  routes take it as `?profile=` (`gatewayApi(profile)`). The sidebar lists `GET /api/profiles/sessions`, whose rows name
+  their profile; search is per profile, so it fans out.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and

@@ -86,6 +86,15 @@ test("a profile's routes all name it, its fenced writes included", async () => {
   expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/)?.[0])).toEqual(["profile=work", "profile=work", "profile=work"]);
 });
 
+test("the list across profiles names its scope once, whatever profile the routes were made for", async () => {
+  const gateway = scripted(() => [200, { sessions: [], total: 0 }]);
+  await new SessionsApi("http://gw", "tok", null, gateway.fetch).listAcross(0, "listed", null);
+  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).listAcross(0, "archived", "work");
+  expect(gateway.sent[0].url).toMatch(/^http:\/\/gw\/api\/profiles\/sessions\?.*&profile=all$/);
+  expect(gateway.sent[1].url.match(/profile=/g)).toHaveLength(1);
+  expect(gateway.sent[1].url).toMatch(/archived=only.*&profile=work$/);
+});
+
 test("a hit's text loses the match markers", () => {
   expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
 });

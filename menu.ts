@@ -5,7 +5,8 @@ import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./st
 import { profileLabel } from "./gateway/profiles";
 import type { ProfileRow } from "./gateway/protocol";
 import { connectionSettings } from "./store/connection";
-import { currentProfile, pickProfile, profileList } from "./store/profiles";
+import { profileList } from "./store/profiles";
+import { profileFilter, setProfileFilter } from "./store/sessions";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { searchConversations, showMainWindow, sidebarShown, toggleSidebar } from "./store/workspace";
@@ -25,19 +26,24 @@ export function setAppMenu(): void {
     const turn = chatLastTurn();
     const workspace = !!connectionSettings();
     const profiles = workspace ? profileList() : [];
-    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, profileMenu(profiles, currentProfile())));
+    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, profileMenu(profiles, profileFilter())));
   });
 }
 
-/** The gateway's profiles, the current one checked, ⌃⌘1 to ⌃⌘9; no menu with only one. */
-function profileMenu(profiles: readonly ProfileRow[], current: string | null): MenuItem[] {
+/** The sidebar's filter: every profile (⌃⌘0), or one of the gateway's (⌃⌘1 to ⌃⌘9); no menu with only one. */
+function profileMenu(profiles: readonly ProfileRow[], filter: string | null): MenuItem[] {
   if (profiles.length < 2) return [];
-  const submenu: MenuItem[] = profiles.map((row, index) => ({
-    label: profileLabel(row),
-    checked: row.name === current,
-    shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
-    onSelect: inWindow(() => pickProfile(row.name)),
-  }));
+  const current = profiles.some((row) => row.name === filter) ? filter : null;
+  const submenu: MenuItem[] = [
+    { label: "All Profiles", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
+    separator,
+    ...profiles.map((row, index) => ({
+      label: profileLabel(row),
+      checked: row.name === current,
+      shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
+      onSelect: inWindow(() => setProfileFilter(row.name)),
+    })),
+  ];
   return [{ label: "Profile", submenu }];
 }
 

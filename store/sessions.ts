@@ -4,7 +4,8 @@ import { previewText } from "../gateway/attachments";
 import { plainSnippet, type SessionSearchHit, type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { RestError, type SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
-import { gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
+import { gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
+import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 
 export type ListState = "idle" | "loading" | "ready" | "failed";
 export type SearchState = "idle" | "searching" | "done" | "failed";
@@ -30,6 +31,8 @@ const archivedOpen = signal(false);
 const archivedState = signal<ListState>("idle");
 // The conversation archived last, while its Undo is offered.
 const undoable = signal<SessionSummary | null>(null);
+// The one profile the sidebar shows, `null` for all of them.
+const filter = signal<string | null>(null);
 let undoTimer: number | undefined;
 
 // Started here and not listed yet: the list skips a conversation until its first message is stored.
@@ -44,10 +47,13 @@ let revision = 0;
 let archivedRevision = 0;
 let searchRevision = 0;
 let searchTimer: number | undefined;
+// The gateway has no list across profiles (before them): the list is its own profile's.
+let acrossUnsupported = false;
 
 const searchDelayMs = 200;
 const undoMs = 8_000;
 const archivedOpenKey = "talari.archived-open";
+const filterKey = "talari.profile-filter";
 
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
@@ -87,6 +93,19 @@ export const sessionSearchState = () => searchState();
 /** Why the last command on a conversation failed, until the next one (tracked where it is read). */
 export const sessionActionError = () => actionError();
 
+/** The one profile the sidebar lists, `null` for all of them (tracked where it is read). */
+export const profileFilter = () => filter();
+
+/** Narrows the sidebar to one profile's conversations (`null`: every profile's), kept for the next launch. */
+export function setProfileFilter(name: string | null) {
+  if (name === filter()) return;
+  filter.set(name);
+  void Storage.setItem(filterKey, name ?? "").catch(() => {});
+  restartLists();
+  void refreshSessions();
+  if (query().trim()) setSearchQuery(query());
+}
+
 /** The search's results: the gateway's ranked hits once they came, then the listed conversations that match and it did not return. */
 export function searchResults(): SearchResult[] {
   const text = query().trim();
@@ -101,7 +120,7 @@ export async function refreshSessions() {
   void refreshArchived();
   if (!sessions().length) listState.set("loading");
   try {
-    const page = await client.list(0);
+    const page = await listPage(client, 0, "listed");
     if (mine !== revision) return;
     batch(() => {
       sessions.update((previous) => withUnlisted(mergeFirstPage(pending(page.sessions), listedOnly(previous), sessionPageSize)));
@@ -123,7 +142,7 @@ export async function loadMoreSessions() {
   const stale = () => mine !== (shelf === "listed" ? revision : archivedRevision);
   loadingMore.set(true);
   try {
-    const page = await client.list(shelf === "listed" ? listedCount(sessions()) : archived().length, shelf);
+    const page = await listPage(client, shelf === "listed" ? listedCount(sessions()) : archived().length, shelf);
     // A refresh started meanwhile: the offset it was asked at may be stale.
     if (stale()) return;
     batch(() => {
@@ -159,7 +178,7 @@ export async function refreshArchived() {
   const rows = archivedOpen() || archivedState() === "ready";
   if (rows && archivedState() !== "ready") archivedState.set("loading");
   try {
-    const page = await client.list(0, "archived", rows ? sessionPageSize : 1);
+    const page = await listPage(client, 0, "archived", rows ? sessionPageSize : 1);
     if (mine !== archivedRevision) return;
     batch(() => {
       if (rows) {
@@ -180,6 +199,8 @@ export function findSession(id: string): SessionSummary | undefined {
 
 /** Puts a conversation the user just started at the top, before the list includes it. */
 export function addSession(session: SessionSummary) {
+  const only = filter();
+  if (only && session.profile && session.profile !== only) return;
   unlisted.set(session.id, session);
   sessions.update((list) => [session, ...list.filter((s) => s.id !== session.id)]);
 }
@@ -194,19 +215,22 @@ export function setSearchQuery(text: string) {
     hits.set(null);
     searchState.set(trimmed ? "searching" : "idle");
   });
-  const client = api();
-  if (!trimmed || !client) return;
+  if (!trimmed || !api()) return;
+  // Each profile has its own search: all of them are asked, their rankings interleaved.
+  const scopes = filter() ? [filter()] : profilesShown() ? profileList().map((row) => row.name) : [null];
   searchTimer = setTimeout(async () => {
-    try {
-      const result = await client.search(trimmed);
-      if (mine !== searchRevision) return;
-      batch(() => {
-        hits.set(result.results.filter((hit) => !leaving.has(hit.session_id)).map(fromHit));
-        searchState.set("done");
-      });
-    } catch {
-      if (mine === searchRevision) searchState.set("failed");
-    }
+    const answers = await Promise.allSettled(
+      scopes.map(async (profile) => {
+        const result = await api(profile)!.search(trimmed);
+        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => fromHit(hit, profile));
+      }),
+    );
+    if (mine !== searchRevision) return;
+    const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+    batch(() => {
+      if (found.length) hits.set(interleave(found));
+      searchState.set(found.length ? "done" : "failed");
+    });
   }, searchDelayMs);
 }
 
@@ -226,7 +250,7 @@ export function onSessionRenamed(listener: (id: string, title: string) => void):
 
 /** Renames a conversation, showing the new title at once; it goes back if the gateway refuses it. */
 export async function renameSession(session: SessionSummary, title: string): Promise<void> {
-  const client = api();
+  const client = api(session.profile);
   const next = title.trim();
   if (!client || !next || next === sessionTitle(session)) return;
   const previous = session.title ?? null;
@@ -270,7 +294,7 @@ export function undoArchive() {
 
 /** Brings an archived conversation back among the dated groups at once; it returns to the archive if the gateway refuses. */
 export async function unarchiveSession(session: SessionSummary): Promise<void> {
-  const client = api();
+  const client = api(session.profile);
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
@@ -311,7 +335,7 @@ export function dismissSessionError() {
 }
 
 async function removeSession(session: SessionSummary, reason: LeaveReason, write: (client: SessionsApi) => Promise<unknown>) {
-  const client = api();
+  const client = api(session.profile);
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
@@ -401,11 +425,29 @@ export function mergeSearchResults(listed: readonly SessionSummary[], text: stri
   return out;
 }
 
-function fromHit(hit: SessionSearchHit): SearchResult {
+/** Rankings of several searches as one: the first hit of each, then the second of each, and so on, without repeats. */
+export function interleave(rankings: readonly (readonly SearchResult[])[]): SearchResult[] {
+  const out: SearchResult[] = [];
+  const seen = new Set<string>();
+  const longest = Math.max(0, ...rankings.map((ranking) => ranking.length));
+  for (let rank = 0; rank < longest; rank++) {
+    for (const ranking of rankings) {
+      const hit = ranking[rank];
+      if (hit && !seen.has(hit.session.id)) {
+        seen.add(hit.session.id);
+        out.push(hit);
+      }
+    }
+  }
+  return out;
+}
+
+function fromHit(hit: SessionSearchHit, profile: string | null): SearchResult {
   const snippet = plainSnippet(hit.snippet ?? "");
   return {
     session: {
       id: hit.session_id,
+      profile,
       title: hit.title,
       preview: hit.preview,
       last_active: hit.last_active ?? hit.session_started,
@@ -474,7 +516,39 @@ function failure(action: Action, session: SessionSummary, error: unknown): strin
   return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
-const api = gatewayApi;
+const api = (profile: string | null = null) => gatewayApi(profile ?? null);
+
+/** A page of the sidebar's list: across profiles (or the filter's one) where the gateway lists them so. */
+async function listPage(client: SessionsApi, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
+  if (!acrossUnsupported) {
+    try {
+      return await client.listAcross(offset, shelf, filter(), limit);
+    } catch (error) {
+      if (!(error instanceof RestError && error.status === 404)) throw error;
+      acrossUnsupported = true;
+    }
+  }
+  return client.list(offset, shelf, limit);
+}
+
+/** The lists start over, and loads still in flight are dropped; the search's text stays. */
+function restartLists() {
+  revision++;
+  archivedRevision++;
+  searchRevision++;
+  clearTimeout(searchTimer);
+  unlisted.clear();
+  batch(() => {
+    sessions.set([]);
+    total.set(0);
+    listState.set("loading");
+    hits.set(null);
+    searchState.set("idle");
+    archived.set([]);
+    archivedTotal.set(0);
+    archivedState.set("idle");
+  });
+}
 
 function markArchived(id: string, value: boolean) {
   hits.update((list) => list?.map((hit) => (hit.session.id === id ? { ...hit, session: { ...hit.session, archived: value } } : hit)) ?? null);
@@ -545,28 +619,21 @@ void Storage.getItem(archivedOpenKey)
   })
   .catch(() => {});
 
-onGatewayReady(() => void refreshSessions());
-// Another profile has its own conversations: the lists start over, and loads still in flight are dropped.
-onProfileChange(() => {
-  revision++;
-  archivedRevision++;
-  searchRevision++;
-  clearTimeout(searchTimer);
-  clearTimeout(undoTimer);
-  unlisted.clear();
-  batch(() => {
-    sessions.set([]);
-    total.set(0);
-    listState.set("loading");
-    query.set("");
-    hits.set(null);
-    searchState.set("idle");
-    actionError.set(null);
-    archived.set([]);
-    archivedTotal.set(0);
-    archivedState.set("idle");
-    undoable.set(null);
-  });
+// The sidebar shows the profile it was filtered to last.
+const savedFilter = Storage.getItem(filterKey)
+  .then((saved) => {
+    if (saved && filter() === null) filter.set(saved);
+  })
+  .catch(() => {});
+
+onGatewayReady(() => {
+  acrossUnsupported = false;
+  void savedFilter.then(() => refreshSessions());
+});
+// A filter on a profile the gateway no longer has shows them all again.
+onProfilesLoaded((rows) => {
+  const only = filter();
+  if (only && !rows.some((row) => row.name === only)) setProfileFilter(null);
 });
 onGatewayEvent((event) => {
   if (event.type === "session.title" || event.type === "message.complete") void refreshSessions();

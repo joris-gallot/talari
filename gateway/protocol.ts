@@ -38,9 +38,11 @@ export interface ProfileAsset {
   data?: string | null;
 }
 
-/** A row of the Webapp's `GET /api/sessions` (times in epoch seconds). */
+/** A row of the Webapp's `GET /api/profiles/sessions` or `GET /api/sessions` (times in epoch seconds). */
 export interface SessionSummary {
   id: string;
+  /** The profile that stores it; absent from a gateway that lists one profile only. */
+  profile?: string | null;
   title?: string | null;
   preview?: string | null;
   started_at?: number | null;
@@ -271,7 +273,16 @@ const archivedParam: Record<SessionShelf, string> = { listed: "exclude", archive
 
 /** A page of the conversations with at least one message, most recently active first, as the Hermes sidebar lists them. */
 export function sessionsUrl(origin: string, offset: number, limit = sessionPageSize, shelf: SessionShelf = "listed"): string {
-  return `${origin}/api/sessions?limit=${limit}&offset=${offset}&min_messages=1&archived=${archivedParam[shelf]}&order=recent&exclude_sources=${backgroundSources.join(",")}`;
+  return `${origin}/api/sessions?${listQuery(offset, limit, shelf)}`;
+}
+
+/** The same page across every profile of the gateway, each row naming its own (`null`: all of them), or one profile's. */
+export function profileSessionsUrl(origin: string, offset: number, limit: number, shelf: SessionShelf, profile: string | null): string {
+  return `${origin}/api/profiles/sessions?${listQuery(offset, limit, shelf)}&profile=${encodeURIComponent(profile ?? "all")}`;
+}
+
+function listQuery(offset: number, limit: number, shelf: SessionShelf): string {
+  return `limit=${limit}&offset=${offset}&min_messages=1&archived=${archivedParam[shelf]}&order=recent&exclude_sources=${backgroundSources.join(",")}`;
 }
 
 /** Searches every stored conversation (archived ones too) by id, title and message text. */
@@ -323,18 +334,18 @@ export interface AttachedFile {
   message?: string | null;
 }
 
-/** The gateway socket of an origin from `parseAddress`, on `profile` (`null`: the one the gateway was started with). */
-export function socketUrl(origin: string, token: string, profile: string | null = null): string {
+/** The gateway socket of an origin from `parseAddress`: one socket serves every profile, each request naming its own. */
+export function socketUrl(origin: string, token: string): string {
   const ws = origin.replace(/^http/, "ws");
-  return withProfile(`${ws}/api/ws?token=${encodeURIComponent(token)}`, profile);
+  return `${ws}/api/ws?token=${encodeURIComponent(token)}`;
 }
 
 // The socket's own verbs and the gateway-wide roster: every other method names the profile it acts on, since a token
-// socket stays on the gateway's own profile whatever `?profile=` it opened with. Routing by default keeps a new session
-// verb from writing to the wrong profile: the gateway refuses a `profile` it does not take, it does not ignore it.
+// socket stays on the gateway's own profile. Routing by default keeps a new session verb from writing to the wrong
+// profile: the gateway refuses a `profile` it does not take, it does not ignore it.
 const connectionMethods = new Set(["client.hello", "client.capabilities", "gateway.ping", "profiles.list", "profiles.get_asset"]);
 
-/** `params` as sent for `method` on a window picked to `profile` (`null`: the gateway's own, which needs no route). */
+/** `params` as sent for `method` on a conversation of `profile` (`null`: a gateway without profiles, no route). */
 export function routedParams(method: string, params: Record<string, unknown>, profile: string | null): Record<string, unknown> {
   return profile && !connectionMethods.has(method) ? { ...params, profile } : params;
 }

@@ -1,7 +1,5 @@
 // The conversations of the gateway, grouped by when they were last active, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
-import { modelName } from "../gateway/models";
-import { profileInitial, profileLabel } from "../gateway/profiles";
 import type { SessionSummary } from "../gateway/protocol";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
@@ -36,7 +34,7 @@ import {
   unarchiveSession,
   undoArchive,
 } from "../store/sessions";
-import { currentProfile, loadProfiles, pickProfile, profileAvatar, profileList, profilesShown, profileSwitching } from "../store/profiles";
+import { profilesShown } from "../store/profiles";
 import { openSettings } from "../store/settings";
 import { provideSearchField } from "../store/workspace";
 import {
@@ -45,14 +43,13 @@ import {
   IconButton,
   ListItem,
   ListSection,
-  ProfileMenu,
-  type ProfileMenuItem,
   type RowStatus,
   type SelectionEntry,
   SearchField,
   Spinner,
 } from "../ui";
 import { ConversationMenuItems } from "./ConversationActions";
+import { ProfileFilter, RowAvatar } from "./ProfilePickers";
 
 type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
 
@@ -130,7 +127,7 @@ export function Sidebar(props: { onRename: (session: SessionSummary) => void }) 
     <View class="flex-1 pt-3">
       <If when={profilesShown()}>
         <View class="px-2 pb-2">
-          <ProfilePicker />
+          <ProfileFilter />
         </View>
       </If>
       <View class="px-2 pb-2">
@@ -240,30 +237,6 @@ export function Sidebar(props: { onRename: (session: SessionSummary) => void }) 
   );
 }
 
-/** The profile the window works with, when the gateway has more than one. */
-function ProfilePicker() {
-  const items = computed<ProfileMenuItem[]>(() =>
-    profileList().map((row) => ({
-      id: row.name,
-      label: profileLabel(row),
-      initial: profileInitial(row),
-      avatar: profileAvatar(row.name),
-      model: row.model ? modelName(row.model) : null,
-      provider: row.provider ?? null,
-    })),
-  );
-  return (
-    <ProfileMenu
-      items={items()}
-      value={currentProfile()}
-      busy={profileSwitching()}
-      onSelect={pickProfile}
-      onOpen={() => void loadProfiles()}
-      testID="profile-picker"
-    />
-  );
-}
-
 function SessionRow(props: {
   session: () => SessionSummary;
   snippet: () => string | null;
@@ -277,6 +250,7 @@ function SessionRow(props: {
       trigger={
         <ListItem
           title={sessionTitle(props.session())}
+          leading={<RowAvatar profile={props.session().profile} />}
           subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
           status={rowStatus[conversationActivity(props.session().id) ?? "none"]}
@@ -288,7 +262,7 @@ function SessionRow(props: {
           }
           selected={currentSessionId() === props.session().id}
           selectionEntry={props.selectionEntry()?.to === props.session().id ? props.selectionEntry() : null}
-          onPress={() => void openConversation(props.session().id)}
+          onPress={() => void openConversation(props.session().id, props.session().profile ?? null)}
           testID={`session-${props.session().id}`}
         />
       }

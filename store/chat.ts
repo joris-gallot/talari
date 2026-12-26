@@ -2,16 +2,18 @@
 import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
 import { promptText } from "../gateway/attachments";
 import { type Attention, attentionFor } from "../gateway/attention";
-import { type GatewayClient, RpcError } from "../gateway/client";
+import { type ProfileRequests, RpcError } from "../gateway/client";
 import { normalizeEffort } from "../gateway/models";
+import { newConversationProfile } from "../gateway/profiles";
 import type { AdmissionStatus, ApprovalChoice, AttachedFile, AttachedImage, BranchReceipt, PromptAttachment, GatewayEvent, ModelConfirmation, RewindReceipt, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan, planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
-import { gateway, gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
+import { gateway, gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
 import { layoutFade, layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
-import { addSession, onSessionLeaving, onSessionRenamed, onSessionRestored, refreshSessions } from "./sessions";
+import { defaultProfile, profileList, profileRow } from "./profiles";
+import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -48,6 +50,10 @@ const planOpen = signal(true);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
 const branching = signal(false);
+// The open conversation's profile: its own once it exists, else the one picked for it, `null` while none is.
+const chosenProfile = signal<string | null>(null);
+// The profile of the conversation opened last, which a new one starts on when the sidebar is not filtered.
+const lastProfile = signal<string | null>(null);
 let planRevision = -1;
 let planTimer: ReturnType<typeof setTimeout> | null = null;
 let generation = 0;
@@ -64,9 +70,35 @@ let closedByArchive: string | null = null;
 const followed = new Map<string, string>();
 // What each conversation in the background streamed since its turn started, for its notification's text.
 const backgroundItems = new Map<string, ChatItem[]>();
+// The profile of each conversation the window has seen, for one opened again by id (a notification, a reconnection).
+const profileOf = new Map<string, string | null>();
 
 /** What the conversation shows (tracked where it is read). */
 export const chatItems = () => items();
+
+/**
+ * The profile the open conversation is on: its own once it exists; a new one's as picked, else the sidebar's filter, the
+ * last conversation's or the default (`null` on a gateway without profiles; tracked where it is read).
+ */
+export const chatProfile = computed(() =>
+  storedId() || chosenProfile() ? chosenProfile() : newConversationProfile(profileList(), profileFilter(), lastProfile(), defaultProfile()),
+);
+
+/** Whether the open conversation can still move to another profile: it has no message yet (tracked where it is read). */
+export const chatProfileOpen = () => !storedId() && !liveId() && !running();
+
+/** Moves the new conversation to another profile before its first message; its model becomes that profile's default. */
+export function setChatProfile(name: string) {
+  if (!chatProfileOpen() || !profileRow(name) || name === chatProfile()) return;
+  batch(() => {
+    chosenProfile.set(name);
+    picked.set({});
+    policy.set(noPolicy);
+  });
+}
+
+/** The requests of the open conversation, on its profile; `null` while offline. */
+const requests = (): ProfileRequests | null => gateway()?.forProfile(chatProfile()) ?? null;
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
@@ -147,6 +179,7 @@ export function newConversation() {
   opening++;
   closedByArchive = created = null;
   batch(() => {
+    chosenProfile.set(null);
     policy.set(noPolicy);
     picked.set({});
     usage.set(null);
@@ -162,13 +195,17 @@ export function newConversation() {
   });
 }
 
-/** Opens a stored conversation; opening another one first drops this load. */
-export async function openConversation(sessionId: string) {
-  const client = gateway();
+/** Opens a stored conversation, on its profile when known; opening another one first drops this load. */
+export async function openConversation(sessionId: string, profile?: string | null) {
+  const on = profile !== undefined ? profile : (findSession(sessionId)?.profile ?? profileOf.get(sessionId) ?? null);
+  const client = gateway()?.forProfile(on);
   if (!client) return;
   const mine = ++opening;
   closedByArchive = created = null;
+  profileOf.set(sessionId, on);
   batch(() => {
+    chosenProfile.set(on);
+    lastProfile.set(on);
     storedId.set(sessionId);
     liveId.set(null);
     items.set([]);
@@ -198,7 +235,7 @@ const shownOf = (attachments: readonly DraftAttachment[]) =>
  */
 export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
   const prompt = text.trim();
-  const client = gateway();
+  const client = requests();
   if ((!prompt && !attachments.length) || !client) return false;
   const live = liveId();
   if (running() && live) {
@@ -219,12 +256,17 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     let live = liveId();
     if (!live) {
       const mine = ++opening;
+      // Its profile is fixed from here: the one it is created on.
+      const on = chatProfile();
+      chosenProfile.set(on);
       const snapshot = await client.request<SessionSnapshot>("session.create", { request_id: crypto.randomUUID(), source: "gui" });
       if (mine !== opening) return false;
       live = snapshot.session_id;
       batch(() => {
         liveId.set(snapshot.session_id);
         unlisted = created = snapshot.stored_session_id ?? snapshot.session_id;
+        profileOf.set(created, on);
+        lastProfile.set(on);
         storedId.set(created);
         generation = snapshot.execution_generation ?? generation;
         load.set("ready");
@@ -249,7 +291,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     generation = Math.max(generation, admission.execution_generation ?? 0);
     // Listed once its first message is in: the gateway does not list one whose first send failed.
     if (unlisted && unlisted === storedId()) {
-      addSession({ id: unlisted, title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
+      addSession({ id: unlisted, profile: chosenProfile(), title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
       unlisted = null;
     }
     items.update((list) => settlePrompt(list, pendingId));
@@ -271,7 +313,7 @@ const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "un
  * Hands a message to the running turn (`session.steer`): Hermes reads it with its tools' next results, or starts the
  * next turn from it. `"ended"` when the gateway has no turn running any more.
  */
-async function steer(client: GatewayClient, live: string, prompt: string, attachments: readonly DraftAttachment[]): Promise<boolean | "ended"> {
+async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[]): Promise<boolean | "ended"> {
   const pendingId = sentPromptId(pendingIds++);
   batch(() => {
     items.update((list) => withSteer(list, pendingId, prompt, Date.now() / 1000, shownOf(attachments)));
@@ -315,7 +357,7 @@ async function settled(): Promise<boolean> {
  * either way. One refused takes the queued images back out.
  */
 async function stage(
-  client: GatewayClient,
+  client: ProfileRequests,
   session: string,
   attachments: readonly DraftAttachment[],
 ): Promise<{ refs: string[]; images: PromptAttachment[] }> {
@@ -349,7 +391,7 @@ async function stage(
 
 /** Stops the running turn. */
 export async function stopTurn() {
-  const client = gateway();
+  const client = requests();
   const live = liveId();
   if (!client || !live || !running()) return;
   await client.request("session.interrupt", { session_id: live, execution_generation: generation }).catch(() => {});
@@ -357,7 +399,7 @@ export async function stopTurn() {
 
 /** Answers an approval card. */
 export async function answerApproval(promptId: string, choice: ApprovalChoice) {
-  const client = gateway();
+  const client = requests();
   const live = liveId();
   if (!client || !live) return;
   await client.request(
@@ -369,7 +411,7 @@ export async function answerApproval(promptId: string, choice: ApprovalChoice) {
 
 /** Answers a question card (`null` skips it). The card shows the answer at once and reopens if it was not sent. */
 export async function answerClarify(promptId: string, reply: { answer: string; shown: string } | null) {
-  const client = gateway();
+  const client = requests();
   const live = liveId();
   if (!client || !live) return;
   const asked = promptGeneration(promptId);
@@ -505,8 +547,9 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     const receipt = await mutate<BranchReceipt>("branch", row === null ? {} : { through_message_id: row });
     const child = receipt?.branched_session_id;
     if (!child) return false;
-    addSession({ id: child, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
-    await openConversation(child);
+    const on = chatProfile();
+    addSession({ id: child, profile: on, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
+    await openConversation(child, on);
     void refreshSessions();
     return true;
   } catch (error) {
@@ -529,7 +572,7 @@ const userText = (id: string) => {
  * conversation is read again. The message it dropped, or null when nothing was taken back.
  */
 async function rewindLastTurn(): Promise<{ content: unknown } | null> {
-  const client = gateway();
+  const client = requests();
   const stored = storedId();
   if (!client || !stored || running() || rewinding()) return null;
   batch(() => {
@@ -559,8 +602,8 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
 
 /** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
 async function mutate<T extends { status?: string } = { status?: string }>(operation: string, payload: Record<string, unknown>): Promise<T | null> {
-  const client = gateway();
-  const api = gatewayApi();
+  const client = requests();
+  const api = gatewayApi(chatProfile());
   const live = liveId();
   const stored = storedId();
   if (!client || !api || !live || !stored) return null;
@@ -723,7 +766,7 @@ onSessionLeaving(async (id, reason) => {
     backgroundItems.delete(live);
   }
   if (storedId() !== id) return;
-  const client = gateway();
+  const client = requests();
   const live = liveId();
   const wasRunning = running();
   const turn = generation;
@@ -742,13 +785,6 @@ onSessionRestored((id) => {
 
 onSessionRenamed((id, next) => {
   if (storedId() === id) title.set(next);
-});
-
-// Another profile: its conversations are not this one's, and the old socket's are no longer heard.
-onProfileChange(() => {
-  followed.clear();
-  backgroundItems.clear();
-  newConversation();
 });
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.

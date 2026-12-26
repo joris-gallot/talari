@@ -1,4 +1,4 @@
-// The gateway's Hermes profiles as the picker shows them: which one the window is on, and how each is named.
+// The gateway's Hermes profiles: which one a new conversation starts on, and how each is named.
 import type { ProfileRow } from "./protocol";
 
 /** The rows of a `profiles.list` answer Talari can show: named ones, in the gateway's order. */
@@ -8,12 +8,18 @@ export function profileRows(result: unknown): ProfileRow[] {
   return rows.filter((row): row is ProfileRow => typeof (row as ProfileRow | null)?.name === "string" && (row as ProfileRow).name !== "");
 }
 
+/** The gateway's default profile: the one it marks, else the one its socket serves, else its first. */
+export function defaultProfileOf(rows: readonly ProfileRow[], served: string | null): string | null {
+  return rows.find((row) => row.is_default)?.name ?? served ?? rows[0]?.name ?? null;
+}
+
 /**
- * The profile the window is on: the one it asked for, else the one the socket says it serves, else the gateway's
- * default.
+ * The profile a new conversation starts on, as Zeron picks a new chat's project: the sidebar's filter, else the
+ * conversation opened last, else the default. A profile the gateway no longer lists is skipped.
  */
-export function currentProfileName(rows: readonly ProfileRow[], requested: string | null, served: string | null): string | null {
-  return requested ?? served ?? rows.find((row) => row.is_default)?.name ?? rows[0]?.name ?? null;
+export function newConversationProfile(rows: readonly ProfileRow[], filter: string | null, lastOpened: string | null, fallback: string | null): string | null {
+  const listed = (name: string | null) => (name && (rows.length === 0 || rows.some((row) => row.name === name)) ? name : null);
+  return listed(filter) ?? listed(lastOpened) ?? fallback;
 }
 
 /** A profile's name as shown: its display name when it has one. */

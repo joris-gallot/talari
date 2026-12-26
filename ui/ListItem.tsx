@@ -1,4 +1,4 @@
-import { createMotion, effect, reduceMotion, Text, View } from "nsh";
+import { createMotion, effect, type JSX, reduceMotion, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { IconButton } from "./Button";
 import { Icon, type IconName, type IconTone } from "./Icon";
@@ -31,6 +31,8 @@ const shown = (on: boolean) => (on ? "scale-100 opacity-100" : "scale-[0.6] opac
  */
 export function ListItem(props: {
   title: string;
+  /** Before the title, on its line: a small mark of what the item belongs to. */
+  leading?: JSX.Element;
   subtitle?: string;
   trailing?: string;
   status?: RowStatus | null;
@@ -75,6 +77,7 @@ export function ListItem(props: {
         >
           <View style={{ transform: slide.transform }} class="absolute inset-0 rounded-md bg-sidebar-accent" />
         </View>
+        {props.leading}
         <View class="min-w-0 flex-1 gap-0.5">
           <Text
             class={`text-sm ${props.selected ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}

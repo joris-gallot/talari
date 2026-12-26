@@ -1,8 +1,8 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
-import { batch, signal } from "nsh";
+import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
-import { chatPolicy, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
-import { gatewayApi, onGatewayEvent, onGatewayReady, onProfileChange } from "./connection";
+import { chatPolicy, chatProfile, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
+import { gatewayApi, onGatewayEvent, onGatewayReady } from "./connection";
 
 export type CatalogState = "idle" | "loading" | "ready" | "failed";
 
@@ -13,27 +13,45 @@ export interface PendingSwitch {
   token: string;
 }
 
-const choices = signal<ModelChoice[]>([]);
-const defaults = signal<{ model: string | null; provider: string | null }>({ model: null, provider: null });
-const state = signal<CatalogState>("idle");
-const pendingSwitch = signal<PendingSwitch | null>(null);
-let revision = 0;
+interface Catalog {
+  choices: ModelChoice[];
+  defaults: { model: string | null; provider: string | null };
+  state: CatalogState;
+}
 
-/** Every model the gateway can switch to (tracked where it is read). */
-export const modelList = () => choices();
+const emptyCatalog: Catalog = { choices: [], defaults: { model: null, provider: null }, state: "idle" };
+
+// Each profile has its own providers and default model: one catalog each, by name ("" on a gateway without profiles).
+const catalogs = signal<Record<string, Catalog>>({});
+const pendingSwitch = signal<PendingSwitch | null>(null);
+const revisions = new Map<string, number>();
+
+const keyOf = (profile: string | null) => profile ?? "";
+
+/** The open conversation's profile's catalog, loading it the first time it is asked for (tracked where it is read). */
+function catalog(): Catalog {
+  const profile = chatProfile();
+  const known = catalogs()[keyOf(profile)];
+  if (!known) queueMicrotask(() => void loadFor(profile, true));
+  return known ?? emptyCatalog;
+}
+
+/** Every model the open conversation's profile can switch to (tracked where it is read). */
+export const modelList = () => catalog().choices;
 
 /** Whether the model list loaded (tracked where it is read). */
-export const modelListState = () => state();
+export const modelListState = () => catalog().state;
 
 /** The switch waiting for the user's confirmation (tracked where it is read). */
 export const modelSwitchToConfirm = () => pendingSwitch();
 
-/** The open conversation's model: its own, else the gateway's default (tracked where it is read). */
+/** The open conversation's model: its own, else its profile's default (tracked where it is read). */
 export function currentModel(): { model: string | null; choice: ModelChoice | null } {
   const policy = chatPolicy();
-  const model = policy.model ?? defaults().model;
-  const provider = policy.model ? policy.provider : defaults().provider;
-  return { model, choice: findChoice(choices(), model, provider) };
+  const { choices, defaults } = catalog();
+  const model = policy.model ?? defaults.model;
+  const provider = policy.model ? policy.provider : defaults.provider;
+  return { model, choice: findChoice(choices, model, provider) };
 }
 
 /** The levels the current model accepts; none for a model that does not reason, or one the list does not know. */
@@ -42,26 +60,36 @@ export const currentEfforts = () => currentModel().choice?.efforts ?? [];
 /** Whether the current model's thinking can be turned off. */
 export const currentCanTurnOff = () => currentModel().choice?.canTurnOff ?? false;
 
-/** Loads the model list again; a slower, older load never replaces a newer one. */
-export async function loadModels() {
-  const api = gatewayApi();
+/** Loads the open conversation's profile's model list again; a slower, older load never replaces a newer one. */
+export function loadModels() {
+  return loadFor(chatProfile(), false);
+}
+
+async function loadFor(profile: string | null, once: boolean) {
+  const key = keyOf(profile);
+  if (once && catalogs()[key]) return;
+  const api = gatewayApi(profile);
   if (!api) return;
-  const mine = ++revision;
-  if (!choices().length) state.set("loading");
+  const mine = (revisions.get(key) ?? 0) + 1;
+  revisions.set(key, mine);
+  const before = catalogs()[key] ?? emptyCatalog;
+  if (!before.choices.length) put(key, { ...before, state: "loading" });
   try {
     const options = await api.modelOptions();
-    if (mine !== revision) return;
-    choices.set(modelChoices(options));
-    defaults.set({ model: options.model || null, provider: options.provider || null });
-    state.set("ready");
+    if (mine !== revisions.get(key)) return;
+    put(key, { choices: modelChoices(options), defaults: { model: options.model || null, provider: options.provider || null }, state: "ready" });
   } catch {
-    if (mine === revision) state.set(choices().length ? "ready" : "failed");
+    if (mine === revisions.get(key)) put(key, { ...before, state: before.choices.length ? "ready" : "failed" });
   }
+}
+
+function put(key: string, next: Catalog) {
+  catalogs.update((all) => ({ ...all, [key]: next }));
 }
 
 /** Switches the open conversation to a model of the list. */
 export async function chooseModel(id: string) {
-  const choice = choices().find((c) => c.id === id);
+  const choice = modelList().find((c) => c.id === id);
   if (!choice) return;
   const outcome = await setChatModel(choice.model, choice.provider);
   if (outcome.kind === "confirm") pendingSwitch.set({ choice, message: outcome.message, token: outcome.token });
@@ -86,22 +114,17 @@ export async function chooseEffort(level: string) {
   await setChatEffort(level);
 }
 
-onGatewayReady(() => void loadModels());
-// Another profile has its own providers and default model: its list loads from nothing.
-onProfileChange(() => {
-  revision++;
-  batch(() => {
-    choices.set([]);
-    defaults.set({ model: null, provider: null });
-    pendingSwitch.set(null);
-    state.set("idle");
-  });
+// Every profile's list may have changed while the connection was down: each loads again when next shown.
+onGatewayReady(() => {
+  revisions.clear();
+  catalogs.set({});
 });
 // The first message went out on the previous model; confirming switches from the next turn.
 onEarlyPickToConfirm((model, provider, ask) => {
-  const choice = findChoice(choices(), model, provider);
+  const choice = findChoice(modelList(), model, provider);
   if (choice) pendingSwitch.set({ choice, message: ask.message, token: ask.token });
 });
 onGatewayEvent((event) => {
-  if (event.type === "model_catalog.changed") void loadModels();
+  if (event.type !== "model_catalog.changed") return;
+  for (const key of Object.keys(catalogs())) void loadFor(key || null, false);
 });
