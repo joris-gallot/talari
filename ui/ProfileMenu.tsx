@@ -20,7 +20,8 @@ export interface ProfileMenuItem {
 export type AvatarSize = "xs" | "sm" | "md";
 
 const avatarFrame: Record<AvatarSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
-const initialText: Record<AvatarSize, string> = { xs: "text-[9px]", sm: "text-[11px]", md: "text-sm" };
+// The line box is the disc's height, so the letter lands on whole points and does not round off center on a 1x display.
+const initialText: Record<AvatarSize, string> = { xs: "text-[9px] leading-4", sm: "text-[11px] leading-5", md: "text-sm leading-7" };
 const toneFill = ["bg-profile-1", "bg-profile-2", "bg-profile-3", "bg-profile-4", "bg-profile-5", "bg-profile-6"];
 
 /** A profile's avatar: its picture, else its initial on its color; `null` stands for every profile. */
@@ -30,7 +31,7 @@ export function ProfileAvatar(props: { item: ProfileMenuItem | null; size: Avata
     <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden rounded-full ${fill()} ${avatarFrame[props.size]}`}>
       <If when={props.item} else={<Icon name="layers" size={props.size === "md" ? "sm" : "xs"} tone="muted" />}>
         {(item) => (
-          <If when={item().avatar} else={<Text class={`font-semibold text-profile-foreground ${initialText[props.size]}`}>{item().initial}</Text>}>
+          <If when={item().avatar} else={<Text class={`text-center font-semibold text-profile-foreground ${initialText[props.size]}`}>{item().initial}</Text>}>
             {(src) => <Image src={src()} style={{ objectFit: "cover" }} class="absolute inset-0" />}
           </If>
         )}
