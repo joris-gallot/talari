@@ -38,7 +38,7 @@ theme.json       every color, radius and size token, light and dark
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
-scripts/         release.sh: the signed, notarized DMG of a release
+scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 ```
 
@@ -85,6 +85,10 @@ real keychain on the first run, under the mock's origin only; headless tests stu
 The dev app is signed ad hoc, so its signature changes with each build and macOS can ask for the login password again
 to read that item, even after "Always Allow". A macOS test stuck on the connecting spinner, with nothing on screen, is
 usually waiting on that prompt: ask the user to answer it rather than debugging the app.
+
+The README's hero (`.github/assets/readme-hero-*.png`) is redrawn by `scripts/hero.sh` (needs uv and the mock's port
+free): it plays a scene against a fresh mock for each appearance and lays the captures on `scripts/hero/background.jpg`.
+Redraw it when the workspace's look changes, and keep the scene's conversations and agents in the mock.
 
 ## Releases
 
