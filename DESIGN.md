@@ -410,7 +410,8 @@ is connected; disconnecting closes it.
 | Agent's name or description saved | The field keeps its text; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Section picked | The row's fill moves to it at once; the detail swaps at once |
-| Agent unfolded or folded | The chevron turns 90°, `fast`; its sections come in or leave, fading, and the rows under them move: `LayoutAnimation`, `base` |
+| Agent unfolded | The chevron turns 90°, `fast`; the rows under it move down, `base`, and its sections fade in, easing in and out, once they have made room (after 120 ms, `slow`): `layoutUnfold` |
+| Agent folded | The chevron turns back, `fast`; its sections fade out, `instant`, and the rows under it move up after 80 ms, `base`: `layoutFold` |
 | Personality loading | A spinner in the editor's place; the editor takes the text at once |
 | Personality edited | Revert and Save turn enabled, `instant` |
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`; a refusal's line takes `destructive`, color only |

@@ -2,7 +2,7 @@
 import { LayoutAnimation, reduceMotion, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayReady } from "./connection";
-import { layoutFade } from "../ui/motion";
+import { layoutFold, layoutUnfold } from "../ui/motion";
 import { defaultProfile, profileRow, readSoul, writeSoul } from "./profiles";
 
 export const agentsWindowId = "agents";
@@ -50,7 +50,7 @@ export function openAgents(agent?: string | null) {
 /** An agent's row pressed: another agent shows, on the same section, and unfolds; the one shown folds or unfolds. */
 export function pressAgent(agent: string) {
   const next = agent === shownAgent() ? !agentUnfolded(agent) : true;
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  if (!reduceMotion()) LayoutAnimation.configureNext(next ? layoutUnfold : layoutFold);
   keepShownUnfolded();
   picked.set(agent);
   unfolded.update((all) => ({ ...all, [agent]: next }));

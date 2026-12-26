@@ -24,6 +24,20 @@ export const layoutFade: LayoutAnimationConfig = {
   delete: { type: "easeIn", property: "opacity" },
 };
 
+/** A tree's branch opening: the rows under it make room first, then its rows fade into the space, so none is drawn over another. */
+export const layoutUnfold: LayoutAnimationConfig = {
+  duration: duration.base,
+  update: { type: "easeInEaseOut" },
+  create: { type: "easeInEaseOut", property: "opacity", delay: 120, duration: duration.slow },
+};
+
+/** A tree's branch closing: its rows fade out first, then the rows under it move up. */
+export const layoutFold: LayoutAnimationConfig = {
+  duration: duration.base,
+  update: { type: "easeInEaseOut", delay: 80 },
+  delete: { type: "easeOut", property: "opacity", duration: duration.instant },
+};
+
 /** The soft settle presses and washes share (an ease-out with a long tail). */
 const settle = "ease-[cubic-bezier(0.22,1,0.36,1)]";
 
