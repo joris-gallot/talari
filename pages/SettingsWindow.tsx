@@ -50,7 +50,7 @@ import {
   sidebarSurface,
   Slider,
   Switch,
-  type ThemeSwatch,
+  themeSwatch,
   ThemeTiles,
   WindowBar,
 } from "../ui";
@@ -70,19 +70,9 @@ const appearances: { value: Appearance; label: string }[] = [
 ];
 
 /** A theme's tile colors, from its tokens. */
-const swatchOf = (tokens: Record<string, string>): ThemeSwatch => ({
-  background: tokens.background,
-  sidebar: tokens.sidebar,
-  foreground: tokens.foreground,
-  muted: tokens["muted-foreground"],
-  primary: tokens.primary,
-  card: tokens.card,
-  border: tokens.border,
-});
-
 const themeOptions = () => [
-  { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: swatchOf(themeTokens("talari")) },
-  { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: swatchOf(themeTokens("hermes")) },
+  { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: themeSwatch(themeTokens("talari")) },
+  { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: themeSwatch(themeTokens("hermes")) },
   ...skinList().map((skin) => {
     const value: ThemeSource = `skin:${skin.id}`;
     const ground = talariSkinNow(skin).background;
@@ -90,7 +80,7 @@ const themeOptions = () => [
       value,
       label: skin.name,
       detail: skin.description ?? `By ${skin.author ?? "its author"}`,
-      swatch: swatchOf(themeTokens(value)),
+      swatch: themeSwatch(themeTokens(value)),
       ground: ground ? <SkinGround background={ground} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
       veil: ground?.veil ?? undefined,
       menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,

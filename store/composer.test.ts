@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
-import { asQuote, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft } from "./composer";
+import { asQuote, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
   expect(asQuote("  The timer fires.  \r\n\n\n\nRotate the key.\n")).toBe("> The timer fires.\n>\n> Rotate the key.");
@@ -16,6 +16,17 @@ test("a quote joins the draft after what is written, with a line to answer it on
   expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
   quoteIntoDraft("   ");
   expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
+});
+
+test("a line for Hermes joins the draft after what is written, and asks for the composer's focus", () => {
+  showDraftOf("w1");
+  const asked = composerFocusAsked();
+  writeIntoDraft("Please fix it.");
+  expect(draftText()).toBe("Please fix it.");
+  setDraftText(`${draftText()}  \n`);
+  writeIntoDraft("And keep the colors.");
+  expect(draftText()).toBe("Please fix it.\n\nAnd keep the colors.");
+  expect(composerFocusAsked()).toBe(asked + 2);
 });
 
 test("each conversation keeps its draft, a new one included, and one just created keeps what is written", () => {

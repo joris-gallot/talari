@@ -15,7 +15,8 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
-components/      app-aware pieces: Sidebar, Conversation, ChatRows, ProfilePickers, NewAgentDialog, ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
+components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+                 ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
                  sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section)
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter), chat (open conversation, its profile, commands),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -47,11 +48,13 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
                  skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background, variants by moment, read and checked),
                  skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped),
+                 skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), their WGSL in wgsl.ts; examples/ holds skins
                  to add by hand (Dunes), packed into .talari-skin files by examples/make.py
+skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block)
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py

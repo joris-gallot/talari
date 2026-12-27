@@ -2,12 +2,14 @@
 // per-item state in data keyed by id, never in a signal of their own.
 import { type Bounds, Clipboard, computed, createMotion, effect, LayoutAnimation, reduceMotion, signal, Text, untracked, View } from "nsh";
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
+import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
 import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner, type TextSelection } from "../ui";
+import { SkinCard } from "./SkinCard";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -148,6 +150,8 @@ function SentAttachment(props: { attachment: () => ShownAttachment }) {
 
 export function AssistantRow(props: { item: Of<"assistant"> }) {
   const thinking = () => props.item().streaming && !props.item().text;
+  // A reply with a skin's block is cut around it; the others stay one Markdown.
+  const parts = computed(() => (hasSkinBlock(props.item().text) ? replyParts(props.item().text) : null));
   return (
     <View class="gap-3 py-2">
       <If when={props.item().reasoning}>
@@ -164,19 +168,40 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
         </Disclosure>
       </If>
       <If when={props.item().text}>
-        <Markdown
-          markdown={props.item().text}
-          streaming={props.item().streaming}
-          caret={props.item().streaming ? <Caret /> : undefined}
-          onSelect={(selection) => selectIn(props.item().id, selection)}
-          onQuote={() => quoteReply(props.item())}
-        />
+        <If when={parts()} else={<ReplyText item={props.item} markdown={props.item().text} last />}>
+          {(all) => (
+            <Each of={all()} key="index">
+              {(part, index) => (
+                <If when={skinPart(part())} else={<ReplyText item={props.item} markdown={textPart(part())} last={index() === all().length - 1} />}>
+                  {(skin) => <SkinCard card={`${props.item().id}:${index()}`} code={skin().code} open={skin().open} />}
+                </If>
+              )}
+            </Each>
+          )}
+        </If>
       </If>
       <If when={props.item().status === "interrupted"}>
         <Text class="text-xs text-muted-foreground">Stopped.</Text>
       </If>
       <ReplyActions item={props.item} />
     </View>
+  );
+}
+
+const skinPart = (part: ReplyPart) => (part.kind === "skin" ? part : null);
+const textPart = (part: ReplyPart) => (part.kind === "text" ? part.text : "");
+
+/** A reply's Markdown, or a passage of it between skins; the caret follows the `last` while it streams. */
+function ReplyText(props: { item: Of<"assistant">; markdown: string; last: boolean }) {
+  const streaming = () => props.item().streaming && props.last;
+  return (
+    <Markdown
+      markdown={props.markdown}
+      streaming={streaming()}
+      caret={streaming() ? <Caret /> : undefined}
+      onSelect={(selection) => selectIn(props.item().id, selection)}
+      onQuote={() => quoteReply(props.item())}
+    />
   );
 }
 

@@ -64,9 +64,15 @@ export const shownSkin = computed((): { name: string; theme: SkinTheme } | null 
 
 /** A theme's tokens in the appearance shown (or the only one its skin has), for its tile in Settings. */
 export function themeTokens(source: ThemeSource): Record<string, string> {
-  const scheme = colorScheme();
   const talari = talariSkinOf(source);
-  const skin = source === "hermes" ? agentSkin()?.theme : talari ? talariSkinNow(talari).theme : null;
+  return tokensOf(source === "hermes" ? agentSkin()?.theme : talari ? talariSkinNow(talari).theme : null);
+}
+
+/** A Talari skin's tokens in the appearance shown, kept or not (tracked where they are read). */
+export const skinTokens = (skin: TalariSkin): Record<string, string> => tokensOf(talariSkinNow(skin).theme);
+
+function tokensOf(skin: SkinTheme | null | undefined): Record<string, string> {
+  const scheme = colorScheme();
   return skin ? (skin[scheme] ?? skin.light ?? skin.dark ?? {}) : base.cssVars[scheme];
 }
 

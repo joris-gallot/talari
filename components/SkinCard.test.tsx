@@ -1,0 +1,59 @@
+// The skin cards of a reply: Talari keeps a skin only on a press, and a refused one asks Hermes for a fix.
+import { expect, open, test } from "nsh/test";
+
+// The app's data folder in memory: what keeping a skin writes there.
+function dataFolder() {
+  const files = new Map<string, string>();
+  return {
+    files,
+    modules: {
+      process: { "default.dataDir": "/data" },
+      "fs/promises": {
+        mkdir: async () => {},
+        writeFile: async (path: string, data: string) => void files.set(path, data),
+        readdir: async () => [],
+        unlink: async (path: string) => void files.delete(path),
+        rmdir: async () => {},
+      },
+    },
+  };
+}
+
+test("a skin's card keeps it on Save, picks it on Apply, and shows its JSON", async () => {
+  const data = dataFolder();
+  const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
+  await app.waitFor("Writing a Skin");
+  await app.waitFor("Tide");
+  await app.waitFor("By Hermes");
+  expect(app.texts("id:theme")[0]).toBe("talari");
+  expect(data.files.size).toBe(0);
+
+  await app.press("id:tide >> role:button[Save]");
+  await app.waitFor("id:tide >> role:button[Saved]");
+  expect(app.texts("id:theme")[0]).toBe("talari");
+  const kept = [...data.files.keys()];
+  expect(kept.length).toBe(1);
+  expect(kept[0]).toMatch(/^\/data\/skins\/tide-\d+\/skin\.json$/);
+
+  await app.press("id:tide >> role:button[Apply]");
+  await app.waitFor("id:tide >> role:button[Applied]");
+  expect(app.texts("id:theme")[0]).toBe("skin:tide");
+  // Already kept as it is: Apply picks it without writing it again.
+  expect([...data.files.keys()]).toEqual(kept);
+
+  await app.press("id:tide >> role:button[View JSON]");
+  await app.waitUntil(() => app.texts("id:tide").join("").includes('"id": "tide"'));
+  await app.press("id:tide >> role:button[Hide JSON]");
+  await app.waitFor("id:tide >> role:button[View JSON]");
+});
+
+test("a skin that carries a file is refused, and Ask for a Fix puts the reason in the draft", async () => {
+  const data = dataFolder();
+  const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
+  await app.waitFor("id:carrying >> text:This skin cannot be used");
+  await app.waitFor("A skin in a reply cannot carry files: its pictures and videos must be https links.");
+  await app.press("id:carrying >> role:button[Ask for a Fix]");
+  expect(app.texts("id:draft")[0]).toBe(
+    "The talari-skin block in your reply was refused: A skin in a reply cannot carry files: its pictures and videos must be https links. Please fix it and send the whole block again.",
+  );
+});

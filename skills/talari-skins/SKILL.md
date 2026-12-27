@@ -1,0 +1,195 @@
+---
+name: talari-skins
+description: "Theme Talari, the desktop app the user talks to Hermes in: colors, or a moving background."
+version: 1.0.0
+author: Talari
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  hermes:
+    tags: [Talari, Theme, Skin, Appearance, WGSL, Shader]
+    related_skills: []
+---
+
+# Talari skins
+
+The user may talk to you in Talari, a desktop app for Hermes. It can take its look from two places:
+
+- **Path A, the Hermes skin**: Talari can follow the skin of the agent whose conversation is open (Settings, Appearance,
+  Hermes Skin). Colors only, and they also change the CLI and the other Hermes apps.
+- **Path B, a Talari skin**: a `talari-skin/1` JSON written in your reply. Talari shows it as a card with a live
+  preview; nothing changes until the user presses Apply (or Save, to keep it for later). Palettes for light and dark, and
+  a background: a color, an https picture or video, or a WGSL shader that can follow the hour, the season and what you
+  are doing.
+
+Pick path A when the user only wants other colors and is fine with Hermes changing everywhere. Pick path B as soon as
+there is a background, motion, a look for Talari alone, or the user asks for a "Talari skin".
+
+## Path A: the Hermes skin
+
+```sh
+hermes skin list                                     # * marks the active one
+hermes skin use <name>                               # switch skins
+hermes skin set <key> <#rrggbb> [--skin <name>]      # one color of the active skin (or of <name>)
+```
+
+Keys Talari reads: `background`, `ui_text`, `ui_accent`, `banner_dim`, `ui_ok`, `ui_warn`, `ui_error`. A built-in skin
+is forked into `<name>-custom` on the first `set`. For both appearances, edit the yaml in `~/.hermes/skins/` and give
+`light_colors` and `dark_colors` maps with the same keys. Talari picks the change up within a second, but only when the
+user chose Hermes Skin in Appearance: tell them so.
+
+## Path B: a talari-skin block
+
+Write the skin as a fenced code block whose language is `talari-skin`, with the JSON inside. Write it whole each time:
+the user applies the block, not a diff. One block per skin.
+
+````text
+```talari-skin
+{
+  "format": "talari-skin/1",
+  "id": "evening-sky",
+  "name": "Evening Sky",
+  "author": "Hermes",
+  "description": "The sky of the hour, darker at night",
+  "palette": {
+    "light": {
+      "background": "#f2f4f8",
+      "foreground": "#1b2030",
+      "primary": "#3d5fd9",
+      "muted-foreground": "#636b80"
+    },
+    "dark": {
+      "background": "#0b0e18",
+      "foreground": "#e6e9f2",
+      "primary": "#8ea6ff",
+      "muted-foreground": "#8b93a8"
+    }
+  },
+  "background": {
+    "kind": "shader",
+    "color": "#1d2a4a",
+    "veil": 0.5,
+    "frameRate": 20,
+    "source": "struct Uniforms { day: f32, dark: f32 }\n\nfn shade(uv: vec2f) -> vec4f {\n  let sun = sin((uniforms.day - 0.25) * 6.2831853);\n  let high = mix(vec3f(0.05, 0.07, 0.16), vec3f(0.42, 0.66, 0.92), smoothstep(-0.3, 0.6, sun));\n  let glow = 1.0 - smoothstep(0.0, 0.45, abs(sun));\n  let low = mix(high, vec3f(0.98, 0.66, 0.45), glow);\n  let color = mix(high, low, smoothstep(0.25, 1.0, uv.y));\n  return vec4f(mix(color, color * 0.4, uniforms.dark), 1.0);\n}"
+  },
+  "variants": [
+    {
+      "when": {
+        "day": "night"
+      },
+      "palette": {
+        "dark": {
+          "primary": "#c7b8ff"
+        }
+      }
+    }
+  ]
+}
+```
+````
+
+### Fields
+
+| Field | What it is |
+|---|---|
+| `format` | Always `"talari-skin/1"`. |
+| `id` | Lowercase letters, digits and dashes, 64 at most. The same id replaces the skin the user kept under it. Not `lake`, `daylight` or `drift` (shipped). |
+| `name` | Shown on the card and in Appearance, 64 characters at most. |
+| `author`, `description` | Optional; the description is one short line (200 at most). |
+| `palette.light`, `palette.dark` | Colors by name: `background`, `foreground`, `primary`, `muted-foreground`, `destructive`, `success`, `warning`. At least one `background`. Talari derives every other color and moves the ones that would be hard to read; the card says how many it moved. Give both appearances when you can. |
+| `background.kind` | `color`, `image`, `video` or `shader`. |
+| `background.color` | Drawn under the background, and in its place when it cannot draw. Always give one. |
+| `background.src` | An image's or a video's `https://` URL. A reply cannot carry files. |
+| `background.source` | A shader's WGSL, as a JSON string (`\n` for line breaks), 64 KB at most. |
+| `background.effect` | WGSL drawn over an image (see below). |
+| `background.veil` | How much of the palette's background covers it, 0 to 0.9 (Talari's default 0.6). Keep 0.4 or more under text. |
+| `background.frameRate` | 1 to 60 (30 by default). A slow drift needs 15 to 20. |
+| `variants` | Up to 32 `{ "when": {...}, "palette": {...}, "background": {...} }`, laid over the skin in order when every key of `when` matches: `day` (`night`, `morning`, `day`, `evening`), `season` (`spring`, `summer`, `autumn`, `winter`), `activity` (`idle`, `working`, `waiting`, `failed`), `appearance` (`light`, `dark`). They give only what changes. |
+
+The whole JSON stays under 256 KB.
+
+### Shaders
+
+A shader is WGSL with `fn shade(uv: vec2f) -> vec4f`: the color of each point, `uv` from 0,0 at the top left to 1,1 at
+the bottom right, straight sRGB. It reads:
+
+- `nsh.time` (seconds), `nsh.size` (points), `nsh.scale` (pixels per point);
+- the members of its `struct Uniforms`, as `uniforms.<name>`. Declare only those you use, any of:
+  - `day: f32`, 0 to 1 over the local day (0.5 is noon);
+  - `season: f32`, 0 to 4 from the start of spring (the hemisphere is taken care of);
+  - `activity: f32`, 0 idle, 1 working, 2 waiting on the user, 3 failed, easing between them;
+  - `dark: f32`, 1 in the dark appearance, else 0;
+  - `accent: vec4f`, the color of the agent whose conversation is open.
+
+It is drawn at half resolution and stops while Talari is not in front and under Reduce Motion: keep it calm, a background
+under text, not a show. No loops over more than a few dozen steps. If the GPU refuses the shader, the card says why and
+the user can ask you for a fix: send the whole block again.
+
+Northern lights, faster while you work:
+
+```wgsl
+struct Uniforms { activity: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let t = nsh.time * (0.04 + 0.08 * clamp(uniforms.activity, 0.0, 1.0));
+  var color = mix(vec3f(0.94, 0.96, 0.97), vec3f(0.03, 0.05, 0.09), uniforms.dark);
+  for (var i = 0; i < 3; i++) {
+    let f = f32(i);
+    let crest = 0.3 + 0.12 * f + 0.07 * sin(uv.x * (3.0 + f) + t * (1.0 + 0.4 * f) + f * 2.1);
+    let band = exp(-pow((uv.y - crest) * 8.0, 2.0)) * (1.0 - 0.5 * uv.y);
+    color = mix(color, mix(vec3f(0.2, 0.85, 0.6), vec3f(0.45, 0.5, 1.0), f * 0.5), 0.5 * band);
+  }
+  return vec4f(color, 1.0);
+}
+```
+
+The sky of the hour (`day`), dimmer in the dark appearance:
+
+```wgsl
+struct Uniforms { day: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let sun = sin((uniforms.day - 0.25) * 6.2831853);
+  let high = mix(vec3f(0.05, 0.07, 0.16), vec3f(0.42, 0.66, 0.92), smoothstep(-0.3, 0.6, sun));
+  let glow = 1.0 - smoothstep(0.0, 0.45, abs(sun));
+  let low = mix(high, vec3f(0.98, 0.66, 0.45), glow);
+  let color = mix(high, low, smoothstep(0.25, 1.0, uv.y));
+  return vec4f(mix(color, color * 0.4, uniforms.dark), 1.0);
+}
+```
+
+A glow in the agent's color, breathing faster while it works:
+
+```wgsl
+struct Uniforms { accent: vec4f, activity: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let aspect = nsh.size.x / max(nsh.size.y, 1.0);
+  let p = (uv - vec2f(0.5, 1.0)) * vec2f(aspect, 1.0);
+  let working = clamp(uniforms.activity, 0.0, 1.0);
+  let pulse = 0.5 + 0.5 * sin(nsh.time * (0.5 + 1.5 * working));
+  let light = exp(-dot(p, p) * (2.4 - 0.6 * pulse));
+  let paper = mix(vec3f(0.97, 0.96, 0.95), vec3f(0.07, 0.07, 0.08), uniforms.dark);
+  return vec4f(mix(paper, uniforms.accent.rgb, 0.65 * light), 1.0);
+}
+```
+
+Over a picture (`kind: "image"` with `src` and `effect`), `sample_content(uv)` reads the picture:
+
+```wgsl
+struct Uniforms { activity: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let working = clamp(uniforms.activity, 0.0, 1.0);
+  let wave = sin(uv.y * 120.0 + nsh.time * 2.0) * 0.002 * working;
+  return sample_content(uv + vec2f(wave, 0.0));
+}
+```
+
+## Limits
+
+- Talari never applies a skin by itself: say that the card's Apply does it, and Save keeps it for later.
+- No `assets/` paths in a reply: pictures and videos are https links. A skin with its own files is a `.talari-skin` file
+  the user adds in Settings, not something you can send.
+- Keep text readable: a busy or bright background needs a higher veil, and the palette's background should match the
+  background's mood.

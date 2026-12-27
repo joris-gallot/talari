@@ -17,6 +17,17 @@ export interface ThemeSwatch {
   border: string;
 }
 
+/** A theme's swatch from its tokens, as `theme.json` names them. */
+export const themeSwatch = (tokens: Record<string, string>): ThemeSwatch => ({
+  background: tokens.background,
+  sidebar: tokens.sidebar,
+  foreground: tokens.foreground,
+  muted: tokens["muted-foreground"],
+  primary: tokens.primary,
+  card: tokens.card,
+  border: tokens.border,
+});
+
 /** One theme among a few, each a small window in its colors over its name; the picked one takes a `primary` border. */
 export function ThemeTiles<T extends string>(props: {
   label: string;
@@ -41,7 +52,7 @@ export function ThemeTiles<T extends string>(props: {
               <View
                 class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
               >
-                <Window swatch={option().swatch} ground={option().ground} veil={option().veil} />
+                <ThemePreview swatch={option().swatch} ground={option().ground} veil={option().veil} />
               </View>
               <View class="px-0.5">
                 <Text class="text-sm text-foreground">{option().label}</Text>
@@ -60,8 +71,8 @@ export function ThemeTiles<T extends string>(props: {
   );
 }
 
-/** The window in miniature: a sidebar of rows, a message and the composer with its send button, over its ground. */
-function Window(props: { swatch: ThemeSwatch; ground?: JSX.Element; veil?: number }) {
+/** The window in miniature: a sidebar of rows, a message and the composer with its send button, over its ground. It fills its frame. */
+export function ThemePreview(props: { swatch: ThemeSwatch; ground?: JSX.Element; veil?: number }) {
   const fill = (color: string) => ({ backgroundColor: color });
   return (
     <View class="flex-1 flex-row" style={fill(props.swatch.background)}>

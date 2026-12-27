@@ -48,6 +48,13 @@ export function quoteIntoDraft(passage: string) {
   focusAsks.update((n) => n + 1);
 }
 
+/** Adds a line for Hermes to the draft, after what is written, and asks for the composer's focus. */
+export function writeIntoDraft(line: string) {
+  const before = text().trimEnd();
+  text.set(`${before ? `${before}\n\n` : ""}${line}`);
+  focusAsks.update((n) => n + 1);
+}
+
 /** Changes each time the composer should take the focus, the caret at the end (tracked where it is read). */
 export const composerFocusAsked = () => focusAsks();
 

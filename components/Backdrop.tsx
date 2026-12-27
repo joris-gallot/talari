@@ -43,9 +43,9 @@ const still = () => lifecycle() !== "active" || reduceMotion();
 
 /**
  * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it; `still`
- * holds it as it is now (a tile's preview). `onRefused` hears the GPU refuse its shader.
+ * holds it as it is now (a tile's preview). `onRefused` hears the GPU refuse its shader, and why.
  */
-export function SkinGround(props: { background: SkinBackground; still?: boolean; onRefused?: () => void }) {
+export function SkinGround(props: { background: SkinBackground; still?: boolean; onRefused?: (reason: string) => void }) {
   // The agent's activity eases between its values, so a shader does not jump.
   const activity = createAnimatedValue(untracked(() => shaderClock().activity));
   effect(() => {
@@ -72,7 +72,7 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
             paused={paused()}
             renderScale={0.5}
             frameRate={props.background.frameRate}
-            onError={() => props.onRefused?.()}
+            onError={(e) => props.onRefused?.(e.message)}
             class="absolute inset-0"
           />
         )}

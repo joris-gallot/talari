@@ -16,6 +16,8 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
+A message with "theme" in it gets a reply with a Talari skin in a talari-skin block (Aurora, a shader); with "broken"
+too, the skin carries a file, which a reply's skin cannot.
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
@@ -700,6 +702,8 @@ def turn(conn, text, images=()):
         return plan_turn(conn, text)
     if "think" in text.lower():
         return think_turn(conn, text)
+    if "theme" in text.lower():
+        return theme_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
@@ -757,6 +761,43 @@ def plan_turn(conn, text, turn_id="t5"):
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
     suggest(conn, turn_id, "Watch the next run in the journal")
+
+
+# A Talari skin Hermes writes in a reply (skills/talari-skins/SKILL.md): a talari-skin block, read as a card.
+AURORA_SHADER = """struct Uniforms { activity: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let t = nsh.time * (0.04 + 0.08 * clamp(uniforms.activity, 0.0, 1.0));
+  var color = mix(vec3f(0.94, 0.96, 0.97), vec3f(0.03, 0.05, 0.09), uniforms.dark);
+  for (var i = 0; i < 3; i++) {
+    let f = f32(i);
+    let crest = 0.3 + 0.12 * f + 0.07 * sin(uv.x * (3.0 + f) + t * (1.0 + 0.4 * f) + f * 2.1);
+    let band = exp(-pow((uv.y - crest) * 8.0, 2.0)) * (1.0 - 0.5 * uv.y);
+    color = mix(color, mix(vec3f(0.2, 0.85, 0.6), vec3f(0.45, 0.5, 1.0), f * 0.5), 0.5 * band);
+  }
+  return vec4f(color, 1.0);
+}"""
+AURORA = {
+    "format": "talari-skin/1", "id": "aurora", "name": "Aurora", "author": "Hermes", "description": "Northern lights that stir while I work",
+    "palette": {
+        "light": {"background": "#eef3f4", "foreground": "#14232a", "primary": "#1f8a70", "muted-foreground": "#5d7179"},
+        "dark": {"background": "#070b12", "foreground": "#e3f1ee", "primary": "#5ee0b0", "muted-foreground": "#8aa3a8"},
+    },
+    "background": {"kind": "shader", "color": "#0b1a24", "source": AURORA_SHADER, "veil": 0.45, "frameRate": 30},
+}
+
+
+def theme_turn(conn, text, turn_id="t11"):
+    """A reply with a skin's block, streamed so its card says Writing a Skin first; a broken one carries a file."""
+    skin = dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in text.lower() else AURORA
+    reply = ("Here is a skin with a sky that moves:\n\n```talari-skin\n" + json.dumps(skin, indent=2) + "\n```\n\n"
+             "Apply it from the card, or Save it for later.")
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    for at in range(0, len(reply), 40):
+        event(conn, "message.delta", {"turn_id": turn_id, "text": reply[at:at + 40]})
+        time.sleep(0.08)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def think_turn(conn, text, turn_id="t6"):

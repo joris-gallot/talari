@@ -19,7 +19,7 @@ export { ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem, type Pro
 export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { Segmented } from "./Segmented";
-export { type ThemeSwatch, ThemeTiles } from "./ThemeTiles";
+export { ThemePreview, type ThemeSwatch, themeSwatch, ThemeTiles } from "./ThemeTiles";
 export { Slider } from "./Slider";
 export { ToneSwatches } from "./ToneSwatches";
 export { SelectionAction } from "./SelectionAction";

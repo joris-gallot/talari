@@ -6,6 +6,7 @@ import { colorScheme, computed, Picker, signal } from "nsh";
 import process from "process";
 import { fileURLToPath } from "url";
 import { parseSkin, readSkin, type SkinActivity, type SkinMoment, type TalariSkin, dayPhase, seasonOf, seasonPhase, southernRegion } from "../gateway/skin-format";
+import { readReplySkin } from "../gateway/skin-blocks";
 import { maxPackageBytes, type PackageReading, readSkinPackage } from "../gateway/skin-package";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
@@ -19,10 +20,11 @@ const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
   return reading.skin;
 });
 
-/** A skin the user added, and the folder that keeps it. */
+/** A skin the user added, the folder that keeps it, and its JSON as kept there. */
 interface Added {
   skin: TalariSkin;
   folder: string;
+  json: string;
 }
 
 const added = signal<readonly Added[]>([]);
@@ -35,6 +37,9 @@ export const findSkin = (id: string): TalariSkin | null => skinList().find((skin
 
 /** Whether the user added this skin, so it can be removed (tracked where it is read). */
 export const isAddedSkin = (id: string) => added().some((entry) => entry.skin.id === id);
+
+/** The JSON kept for the skin the user added with this id, `null` without one (tracked where it is read). */
+export const keptSkinJson = (id: string) => added().find((entry) => entry.skin.id === id)?.json ?? null;
 
 /** Where a skin's picture or video is: an https URL as it is, an `assets/` file in the folder of a skin added; else `null`. */
 export function skinFile(id: string, src: string | null): string | null {
@@ -55,10 +60,10 @@ export async function restoreSkins() {
   const kept: Added[] = [];
   for (const name of names) {
     const folder = `${root}/${name}`;
-    const text = await fs.readFile(`${folder}/skin.json`, "utf8").catch(() => null);
-    const reading = text === null ? null : readSkin(text);
+    const json = await fs.readFile(`${folder}/skin.json`, "utf8").catch(() => null);
+    const reading = json === null ? null : readSkin(json);
     const skin = reading && "skin" in reading ? reading.skin : null;
-    if (skin && !shipped.some((s) => s.id === skin.id) && !kept.some((entry) => entry.skin.id === skin.id)) kept.push({ skin, folder });
+    if (json && skin && !shipped.some((s) => s.id === skin.id) && !kept.some((entry) => entry.skin.id === skin.id)) kept.push({ skin, folder, json });
     else void removeFolder(folder);
   }
   added.set(kept.reverse());
@@ -120,8 +125,19 @@ export async function addSkinFromLink(link: string): Promise<string | null> {
   return keep(readSkinPackage(bytes));
 }
 
-/** Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it. */
-async function keep(reading: PackageReading): Promise<string | null> {
+/** Adds the skin of a reply's block, and picks it with `pick`; the refusal to show, `null` when added. */
+export async function addReplySkin(code: string, pick: boolean): Promise<string | null> {
+  const reading = readReplySkin(code);
+  // Kept as it is already: picking it is all that is left.
+  if (!("error" in reading) && keptSkinJson(reading.skin.id) === reading.json) {
+    if (pick) setPreference("theme", `skin:${reading.skin.id}`);
+    return null;
+  }
+  return keep(reading, pick);
+}
+
+/** Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it with `pick`. */
+async function keep(reading: PackageReading, pick = true): Promise<string | null> {
   if ("error" in reading) return reading.error;
   const { skin, json, assets } = reading;
   if (shipped.some((s) => s.id === skin.id)) return `Talari ships a skin with the id ${skin.id}: give this one another.`;
@@ -138,8 +154,8 @@ async function keep(reading: PackageReading): Promise<string | null> {
     return "Talari could not keep this skin.";
   }
   const previous = added().find((entry) => entry.skin.id === skin.id);
-  added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder }]);
-  setPreference("theme", `skin:${skin.id}`);
+  added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder, json }]);
+  if (pick) setPreference("theme", `skin:${skin.id}`);
   if (previous) void removeFolder(previous.folder);
   return null;
 }
