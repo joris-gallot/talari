@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
-import { contrast, type Oklch } from "./color";
-import { isStockSkin, themeFromSkin } from "./skin";
+import { contrast, css, type Oklch, parseHex, rgbToOklch } from "./color";
+import { isStockSkin, themeFromPalettes, themeFromSkin } from "./skin";
 
 // Hermes' built-in skins (hermes_cli/skin_engine.py), the keys Talari reads.
 const slate = {
@@ -66,4 +66,13 @@ test("text and controls that would not read are moved until they do, and named",
   expect(contrast(lch(dark["primary-foreground"]), lch(dark.primary))).toBeGreaterThan(3);
   expect(dim.adjusted).toEqual(["foreground", "muted-foreground", "primary"]);
   expect(themeFromSkin(slate)!.adjusted).toEqual(["muted-foreground"]);
+});
+
+test("a Talari skin's palette is derived and kept legible as a Hermes skin's is", () => {
+  const theme = themeFromPalettes(null, { background: "#101010", primary: "#141414" })!;
+  expect(theme.light).toBe(null);
+  expect(theme.dark?.background).toBe(css(rgbToOklch(parseHex("#101010")!)));
+  expect(theme.dark?.card).toBeTruthy();
+  expect(theme.adjusted).toEqual(["primary"]);
+  expect(themeFromPalettes(null, null)).toBe(null);
 });

@@ -1,13 +1,17 @@
-// The main window's background picture (DESIGN.md, Settings, Appearance): picked by the user, kept as a file in the
-// app's data, and the veil of the theme's background over it.
+// The main window's ground (DESIGN.md, Foundations, Material): the picture the user picked, kept as a file in the
+// app's data, else the Talari skin's background, and the veil of the theme's background over either.
 import fs from "fs/promises";
 import { Picker, signal } from "nsh";
 import process from "process";
+import type { SkinBackground } from "../gateway/skin-format";
+import { shownTalariSkin } from "./appearance";
 import { currentPreferences, setPreference } from "./settings";
 
 // The veil while its slider is dragged, `null` once kept.
 const draggedVeil = signal<number | null>(null);
 const unreadable = signal(false);
+// The skins whose background the GPU refused in this run.
+const refused = signal<ReadonlySet<string>>(new Set());
 
 // Larger than most displays, small enough to decode at once.
 const backdropPixels = 2560;
@@ -21,8 +25,32 @@ export function backdropSource(): string | null {
   return file ? pathOf(file) : null;
 }
 
-/** How much of the theme's background covers the picture, 0 to 90 (%), following its slider as it is dragged (tracked where it is read). */
-export const veilPercent = () => draggedVeil() ?? currentPreferences().veil;
+/** The Talari skin's background, shown while no picture is; its color alone once the GPU refused it (tracked where it is read). */
+export function skinGround(): SkinBackground | null {
+  if (currentPreferences().backdrop) return null;
+  const shown = shownTalariSkin();
+  const ground = shown?.background ?? null;
+  if (!ground || !refused().has(shown!.skin.id)) return ground;
+  return ground.color ? { ...ground, kind: "color" } : null;
+}
+
+/** Whether the shown skin has a background the GPU refused, its color showing in its place (tracked where it is read). */
+export const skinGroundRefused = () => {
+  const shown = shownTalariSkin();
+  return !!shown && refused().has(shown.skin.id);
+};
+
+/** The GPU refused this skin's shader: its color shows for the rest of the run, and Settings says so. */
+export const refuseSkinGround = (id: string) => refused.update((ids) => new Set([...ids, id]));
+
+/**
+ * How much of the theme's background covers the ground, 0 to 90 (%), following its slider as it is dragged: the
+ * user's, else the skin's own under no picture, else 60 (tracked where it is read).
+ */
+export const veilPercent = () => {
+  const skinVeil = skinGround()?.veil;
+  return draggedVeil() ?? currentPreferences().veil ?? (skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : 60);
+};
 
 /** Whether the picture failed to show (tracked where it is read). */
 export const backdropUnreadable = () => unreadable();

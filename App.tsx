@@ -11,12 +11,14 @@ import { watchAppearance } from "./store/appearance";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
+import { watchSkinClock } from "./store/skins";
 import { watchForUpdates } from "./store/updates";
 import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
 import { LoadingSpinner } from "./ui";
 
 function App() {
   watchAppearance();
+  watchSkinClock();
   watchActivity();
   watchAttention();
   return (

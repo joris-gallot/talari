@@ -1,13 +1,15 @@
-// The theme the windows show (DESIGN.md, Settings, Appearance): Talari's own, or the Hermes skin of the open
-// conversation's agent laid over it, and the appearance it takes. The gateway gives each profile's skin with its
-// handshake and each change after it.
+// The theme the windows show (DESIGN.md, Settings, Appearance): Talari's own, the Hermes skin of the open
+// conversation's agent or a Talari skin laid over it, and the appearance it takes. The gateway gives each profile's
+// skin with its handshake and each change after it.
 import { colorScheme, computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";
 import type { HermesSkin } from "../gateway/protocol";
-import { type SkinTheme, themeFromSkin } from "../gateway/skin";
+import { type SkinTheme, themeFromPalettes, themeFromSkin } from "../gateway/skin";
+import { type SkinBackground, skinAt, type TalariSkin } from "../gateway/skin-format";
 import base from "../theme.json";
 import { chatProfile } from "./chat";
 import { gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { currentPreferences, type ThemeSource } from "./settings";
+import { findSkin, skinMoment } from "./skins";
 
 const skins = signal<Record<string, HermesSkin>>({});
 
@@ -27,20 +29,45 @@ export const agentSkin = computed((): { name: string; theme: SkinTheme } | null 
   return skin?.name && theme ? { name: skin.name, theme } : null;
 });
 
-/** The skin shown; `null` while Talari's own theme shows (tracked where it is read). */
-export const shownSkin = computed(() => (currentPreferences().theme === "hermes" ? agentSkin() : null));
+/** The Talari skin a theme source names, `null` for the others and for a skin Talari no longer has. */
+export const talariSkinOf = (source: ThemeSource): TalariSkin | null => (source.startsWith("skin:") ? findSkin(source.slice(5)) : null);
+
+/** What a Talari skin shows now: its tokens and its background (tracked where it is read). */
+export function talariSkinNow(skin: TalariSkin): { theme: SkinTheme | null; background: SkinBackground | null } {
+  const now = skinAt(skin, skinMoment());
+  return { theme: themeFromPalettes(now.palette.light, now.palette.dark), background: now.background };
+}
+
+/** The Talari skin picked, and what it shows now; `null` under another theme (tracked where it is read). */
+export const shownTalariSkin = computed(() => {
+  const skin = talariSkinOf(currentPreferences().theme);
+  return skin ? { skin, ...talariSkinNow(skin) } : null;
+});
+
+/** The skin shown, Hermes' or Talari's; `null` while Talari's own theme shows (tracked where it is read). */
+export const shownSkin = computed((): { name: string; theme: SkinTheme } | null => {
+  const theme = currentPreferences().theme;
+  if (theme === "hermes") return agentSkin();
+  const talari = shownTalariSkin();
+  return talari?.theme ? { name: talari.skin.name, theme: talari.theme } : null;
+});
 
 /** A theme's tokens in the appearance shown (or the only one its skin has), for its tile in Settings. */
 export function themeTokens(source: ThemeSource): Record<string, string> {
   const scheme = colorScheme();
-  const skin = source === "hermes" ? agentSkin()?.theme : null;
+  const talari = talariSkinOf(source);
+  const skin = source === "hermes" ? agentSkin()?.theme : talari ? talariSkinNow(talari).theme : null;
   return skin ? (skin[scheme] ?? skin.light ?? skin.dark ?? {}) : base.cssVars[scheme];
 }
 
 /** The appearance the shown skin keeps whatever the preference says: the only one it has a palette for. */
 export const skinScheme = (): "light" | "dark" | null => {
-  const theme = shownSkin()?.theme;
-  return !theme ? null : !theme.light ? "dark" : !theme.dark ? "light" : null;
+  const theme = currentPreferences().theme;
+  // A Talari skin's own palettes say it, not the moment's: its variants follow the appearance.
+  const talari = talariSkinOf(theme);
+  if (talari) return !talari.palette.light ? "dark" : !talari.palette.dark ? "light" : null;
+  const shown = shownSkin()?.theme;
+  return !shown ? null : !shown.light ? "dark" : !shown.dark ? "light" : null;
 };
 
 /** Talari's theme with the skin's tokens laid over it; an appearance the skin has no palette for takes the other's. */

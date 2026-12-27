@@ -25,8 +25,9 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
-                 appearance (the theme shown: Talari's, or the Hermes skin of the open conversation's agent),
-                 backdrop (the main window's background picture, a file in the app's data, and its veil),
+                 appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
+                 skins (the Talari skins offered, and the moment they follow: hour, season, what the agent is doing),
+                 backdrop (the main window's ground: a background picture, a file in the app's data, else the skin's, and its veil),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
@@ -43,9 +44,11 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
+                 skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background, variants by moment, read and checked),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
+skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), their WGSL in wgsl.ts
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py

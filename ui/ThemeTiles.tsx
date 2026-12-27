@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { focusRing } from "./classes";
 
@@ -19,7 +19,8 @@ export interface ThemeSwatch {
 /** One theme among a few, each a small window in its colors over its name; the picked one takes a `primary` border. */
 export function ThemeTiles<T extends string>(props: {
   label: string;
-  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch }[];
+  /** `ground`: what a theme draws behind its conversations, under `veil` (0 to 1) of its background. */
+  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch; ground?: JSX.Element; veil?: number }[];
   value: T;
   onChange: (value: T) => void;
   testID?: string;
@@ -38,7 +39,7 @@ export function ThemeTiles<T extends string>(props: {
             <View
               class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
             >
-              <Window swatch={option().swatch} />
+              <Window swatch={option().swatch} ground={option().ground} veil={option().veil} />
             </View>
             <View class="px-0.5">
               <Text class="text-sm text-foreground">{option().label}</Text>
@@ -51,8 +52,8 @@ export function ThemeTiles<T extends string>(props: {
   );
 }
 
-/** The window in miniature: a sidebar of rows, a message and the composer with its send button. */
-function Window(props: { swatch: ThemeSwatch }) {
+/** The window in miniature: a sidebar of rows, a message and the composer with its send button, over its ground. */
+function Window(props: { swatch: ThemeSwatch; ground?: JSX.Element; veil?: number }) {
   const fill = (color: string) => ({ backgroundColor: color });
   return (
     <View class="flex-1 flex-row" style={fill(props.swatch.background)}>
@@ -61,7 +62,15 @@ function Window(props: { swatch: ThemeSwatch }) {
         <View class="h-1.5 w-[60%] rounded-full opacity-50" style={fill(props.swatch.muted)} />
         <View class="h-1.5 w-[70%] rounded-full opacity-50" style={fill(props.swatch.muted)} />
       </View>
-      <View class="flex-1 justify-end gap-1.5 p-2">
+      <View class="flex-1 justify-end gap-1.5 overflow-hidden p-2">
+        <If when={props.ground}>
+          {(ground) => (
+            <View class="absolute inset-0">
+              {ground()}
+              <View class="absolute inset-0" style={{ ...fill(props.swatch.background), opacity: props.veil ?? 0.6 }} />
+            </View>
+          )}
+        </If>
         <View class="h-3 w-[55%] self-end rounded-full" style={fill(props.swatch.foreground)} />
         <View class="h-1.5 w-[70%] rounded-full opacity-60" style={fill(props.swatch.muted)} />
         <View class="h-5 flex-row items-center justify-end rounded-md border px-1" style={{ ...fill(props.swatch.card), borderColor: props.swatch.border }}>

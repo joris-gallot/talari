@@ -1,7 +1,8 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway } from "../gateway/scripted";
-import { shownSkin, skinScheme } from "./appearance";
+import { shownSkin, skinScheme, themeTokens } from "./appearance";
+import { setVeil, skinGround, veilPercent } from "./backdrop";
 import { chatProfile, setChatProfile } from "./chat";
 import { adoptGateway, disconnect } from "./connection";
 import { profileList } from "./profiles";
@@ -44,6 +45,27 @@ test("a skin change reaches the agent it names, and Hermes' stock skin shows Tal
   await waitFor(() => shownSkin()?.name === "night");
   gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "skin.changed", payload: { name: "default", colors: {}, profile: "work" } } });
   await waitFor(() => shownSkin() === null);
+});
+
+test("a Talari skin shows its palette, and its background under the skin's veil while no picture is set", () => {
+  setPreference("theme", "skin:lake");
+  expect(shownSkin()?.name).toBe("Lake");
+  expect(skinScheme()).toBe(null);
+  expect(themeTokens("skin:lake").background).not.toBe(themeTokens("talari").background);
+  expect(skinGround()?.kind).toBe("shader");
+  expect(veilPercent()).toBe(50);
+  setVeil(30, true);
+  expect(veilPercent()).toBe(30);
+  setPreference("veil", null);
+  setPreference("backdrop", "backdrop-1.jpg");
+  expect(skinGround()).toBe(null);
+  expect(veilPercent()).toBe(60);
+  setPreference("backdrop", null);
+  // A skin Talari no longer has leaves its own theme.
+  setPreference("theme", "skin:gone");
+  expect(shownSkin()).toBe(null);
+  expect(skinGround()).toBe(null);
+  setPreference("theme", "hermes");
 });
 
 test("disconnecting forgets the skins", async () => {

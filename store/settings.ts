@@ -4,8 +4,8 @@ import { Window } from "nsh/desktop";
 
 export type Appearance = "system" | "light" | "dark";
 
-/** Talari's own theme, or the Hermes skin of the open conversation's agent. */
-export type ThemeSource = "talari" | "hermes";
+/** Talari's own theme, the Hermes skin of the open conversation's agent, or a Talari skin by id. */
+export type ThemeSource = "talari" | "hermes" | `skin:${string}`;
 
 export interface Preferences {
   /** The colors the windows show: the system's, as it changes, or one kept whatever it says. */
@@ -14,8 +14,8 @@ export interface Preferences {
   theme: ThemeSource;
   /** The main window's background picture: its file in the app's data, `null` for the theme's background alone. */
   backdrop: string | null;
-  /** How much of the theme's background covers the picture, 0 to 90 (%). */
-  veil: number;
+  /** How much of the theme's background covers the picture or the skin's background, 0 to 90 (%); `null`: the skin's own, else 60. */
+  veil: number | null;
   /** The chimes. */
   sounds: boolean;
   /** Chime and notify when the agent waits on an approval or a question. */
@@ -31,7 +31,7 @@ const defaults: Preferences = {
   appearance: "system",
   theme: "talari",
   backdrop: null,
-  veil: 60,
+  veil: null,
   sounds: true,
   needsYou: true,
   replies: true,

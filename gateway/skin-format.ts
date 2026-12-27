@@ -1,0 +1,277 @@
+// Talari's own skins (DESIGN.md, Foundations): the talari-skin/1 format, read and checked, and what a skin shows at a
+// moment (the time of day, the season, what the open conversation's agent is doing, the appearance). A skin is data:
+// colors, a background, and WGSL that only the GPU runs.
+import { parseColor } from "./color";
+import { type Palette, paletteSeeds } from "./skin";
+
+export const skinFormat = "talari-skin/1";
+
+/** The most a skin's JSON may weigh. */
+export const maxSkinBytes = 256 * 1024;
+const maxShaderBytes = 64 * 1024;
+const maxVariants = 32;
+
+export type DayPhase = "night" | "morning" | "day" | "evening";
+export type Season = "spring" | "summer" | "autumn" | "winter";
+export type SkinActivity = "idle" | "working" | "waiting" | "failed";
+export type SkinAppearance = "light" | "dark";
+export type BackgroundKind = "color" | "image" | "video" | "shader";
+
+/** A moment a skin can change with: its variants' `when` names some of these. */
+export interface SkinMoment {
+  day: DayPhase;
+  season: Season;
+  activity: SkinActivity;
+  appearance: SkinAppearance;
+}
+
+/** What draws behind the conversations: a color, a picture or a video (`src`), or a shader (`source`). */
+export interface SkinBackground {
+  kind: BackgroundKind;
+  /** Drawn under it, and in its place when it cannot draw. */
+  color: string | null;
+  /** A picture's or a video's: an https URL, or `assets/<path>` in the skin's folder. */
+  src: string | null;
+  /** A shader's WGSL. */
+  source: string | null;
+  /** A picture's WGSL, drawn through it. */
+  effect: string | null;
+  /** How much of the theme's background covers it, 0 to 0.9; `null`: Talari's 0.6. */
+  veil: number | null;
+  /** How often a shader redraws at most, 1 to 60. */
+  frameRate: number;
+}
+
+export interface SkinPalettes {
+  light: Palette | null;
+  dark: Palette | null;
+}
+
+/** What a skin changes at the moments `when` names (all of them): its palettes' colors, its background's fields. */
+export interface SkinVariant {
+  when: Partial<SkinMoment>;
+  palette: Partial<SkinPalettes>;
+  background: Partial<SkinBackground> | null;
+}
+
+export interface TalariSkin {
+  id: string;
+  name: string;
+  author: string | null;
+  /** What it does, in a line. */
+  description: string | null;
+  palette: SkinPalettes;
+  background: SkinBackground | null;
+  variants: SkinVariant[];
+}
+
+/** A skin read: the skin, or why it is not one, said for the user. */
+export type SkinReading = { skin: TalariSkin } | { error: string };
+
+const moments: { [K in keyof SkinMoment]: readonly SkinMoment[K][] } = {
+  day: ["night", "morning", "day", "evening"],
+  season: ["spring", "summer", "autumn", "winter"],
+  activity: ["idle", "working", "waiting", "failed"],
+  appearance: ["light", "dark"],
+};
+const kinds: readonly BackgroundKind[] = ["color", "image", "video", "shader"];
+
+class SkinError extends Error {}
+const fail = (message: string): never => {
+  throw new SkinError(message);
+};
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A skin from its JSON text, weighed first. */
+export function readSkin(text: string): SkinReading {
+  if (new TextEncoder().encode(text).length > maxSkinBytes) return { error: "This skin is over 256 KB." };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { error: "This skin is not valid JSON." };
+  }
+  return parseSkin(value);
+}
+
+/** A skin from its parsed JSON, every field checked. */
+export function parseSkin(value: unknown): SkinReading {
+  try {
+    if (!isObject(value) || value.format !== skinFormat) fail(`This is not a Talari skin (${skinFormat}).`);
+    const skin = value as Record<string, unknown>;
+    const id = skin.id;
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) fail("Its id must be lowercase letters, digits and dashes.");
+    const palette = palettes(skin.palette, "palette");
+    if (!palette.light?.background && !palette.dark?.background) fail("Its palette needs a background, light or dark.");
+    const variants = skin.variants ?? [];
+    if (!Array.isArray(variants)) fail("Its variants must be a list.");
+    if ((variants as unknown[]).length > maxVariants) fail(`It has more than ${maxVariants} variants.`);
+    return {
+      skin: {
+        id: id as string,
+        name: text(skin.name, "name", 64) ?? fail("It needs a name."),
+        author: text(skin.author, "author", 64),
+        description: text(skin.description, "description", 200),
+        palette: { light: palette.light ?? null, dark: palette.dark ?? null },
+        background: skin.background === undefined || skin.background === null ? null : background(skin.background),
+        variants: (variants as unknown[]).map(variant),
+      },
+    };
+  } catch (error) {
+    if (error instanceof SkinError) return { error: error.message };
+    throw error;
+  }
+}
+
+function text(value: unknown, field: string, max: number): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !value.trim() || value.length > max) fail(`Its ${field} must be text of ${max} characters at most.`);
+  return (value as string).trim();
+}
+
+function palettes(value: unknown, field: string): Partial<SkinPalettes> {
+  if (value === undefined) return {};
+  if (!isObject(value)) fail(`Its ${field} must give light and dark colors.`);
+  const result: Partial<SkinPalettes> = {};
+  for (const appearance of moments.appearance) {
+    const colors = (value as Record<string, unknown>)[appearance];
+    if (colors === undefined) continue;
+    if (colors === null) {
+      result[appearance] = null;
+      continue;
+    }
+    if (!isObject(colors)) fail(`Its ${field}.${appearance} must be colors by name.`);
+    const palette: Palette = {};
+    for (const [seed, color] of Object.entries(colors as Record<string, unknown>)) {
+      if (!(paletteSeeds as readonly string[]).includes(seed)) fail(`${field}.${appearance}.${seed} is not one of ${paletteSeeds.join(", ")}.`);
+      if (!parseColor(color)) fail(`${field}.${appearance}.${seed} is not a color.`);
+      palette[seed] = color as string;
+    }
+    result[appearance] = palette;
+  }
+  return result;
+}
+
+const shaderText = (value: unknown, field: string): string | null => {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/fn\s+shade\s*\(/.test(value)) fail(`Its ${field} must be WGSL with fn shade(uv: vec2f) -> vec4f.`);
+  if (new TextEncoder().encode(value as string).length > maxShaderBytes) fail(`Its ${field} is over 64 KB.`);
+  return value as string;
+};
+
+const source = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null;
+  const ok = typeof value === "string" && (/^https:\/\/\S+$/.test(value) || /^assets\/(?!.*\.\.)[\w./-]+$/.test(value));
+  if (!ok) fail("Its background's src must be an https URL or a file under assets/.");
+  return value as string;
+};
+
+/** A background's fields as given, each checked; a variant gives some of them. */
+function backgroundFields(value: unknown): Partial<SkinBackground> {
+  if (!isObject(value)) fail("Its background must be an object.");
+  const given = value as Record<string, unknown>;
+  const fields: Partial<SkinBackground> = {};
+  if (given.kind !== undefined) {
+    if (!kinds.includes(given.kind as BackgroundKind)) fail(`Its background's kind must be ${kinds.join(", ")}.`);
+    fields.kind = given.kind as BackgroundKind;
+  }
+  if (given.color !== undefined) {
+    if (!parseColor(given.color)) fail("Its background's color is not a color.");
+    fields.color = given.color as string;
+  }
+  if (given.src !== undefined) fields.src = source(given.src);
+  if (given.source !== undefined) fields.source = shaderText(given.source, "background's source");
+  if (given.effect !== undefined) fields.effect = shaderText(given.effect, "background's effect");
+  if (given.veil !== undefined && given.veil !== null) {
+    if (typeof given.veil !== "number" || !(given.veil >= 0 && given.veil <= 0.9)) fail("Its background's veil must be from 0 to 0.9.");
+    fields.veil = given.veil as number;
+  }
+  if (given.frameRate !== undefined) {
+    if (typeof given.frameRate !== "number" || !(given.frameRate >= 1 && given.frameRate <= 60)) fail("Its background's frameRate must be from 1 to 60.");
+    fields.frameRate = Math.round(given.frameRate as number);
+  }
+  return fields;
+}
+
+/** A whole background: what its kind needs is there. */
+function complete(fields: Partial<SkinBackground>): SkinBackground {
+  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, ...fields };
+  if (result.kind === "color" && !result.color) fail("A color background needs its color.");
+  if ((result.kind === "image" || result.kind === "video") && !result.src) fail(`An ${result.kind} background needs its src.`);
+  if (result.kind === "shader" && !result.source) fail("A shader background needs its source.");
+  return result;
+}
+
+const background = (value: unknown) => complete(backgroundFields(value));
+
+function variant(value: unknown, index: number): SkinVariant {
+  if (!isObject(value)) fail(`Variant ${index + 1} must be an object.`);
+  const given = value as Record<string, unknown>;
+  if (!isObject(given.when)) fail(`Variant ${index + 1} needs a when.`);
+  const when: Partial<SkinMoment> = {};
+  for (const [key, wanted] of Object.entries(given.when as Record<string, unknown>)) {
+    const values = moments[key as keyof SkinMoment] as readonly string[] | undefined;
+    if (!values) fail(`Variant ${index + 1}'s when names ${key}: it takes ${Object.keys(moments).join(", ")}.`);
+    if (!values!.includes(wanted as string)) fail(`Variant ${index + 1}'s ${key} must be ${values!.join(", ")}.`);
+    (when as Record<string, string>)[key] = wanted as string;
+  }
+  return {
+    when,
+    palette: palettes(given.palette, `variants[${index}].palette`),
+    background: given.background === undefined || given.background === null ? null : backgroundFields(given.background),
+  };
+}
+
+// A variant's colors over a palette's: none given keeps it, `null` takes the appearance away.
+const merged = (palette: Palette | null, over: Palette | null | undefined) =>
+  over === undefined ? palette : over === null ? null : { ...palette, ...over };
+
+/** What `skin` shows at `moment`: its palettes and background with the variants that match laid over them, in order. */
+export function skinAt(skin: TalariSkin, moment: SkinMoment): { palette: SkinPalettes; background: SkinBackground | null } {
+  let palette = skin.palette;
+  let fields: Partial<SkinBackground> | null = skin.background;
+  for (const variant of skin.variants) {
+    const matches = (Object.keys(variant.when) as (keyof SkinMoment)[]).every((key) => variant.when[key] === moment[key]);
+    if (!matches) continue;
+    palette = { light: merged(palette.light, variant.palette.light), dark: merged(palette.dark, variant.palette.dark) };
+    if (variant.background) fields = { ...fields, ...variant.background };
+  }
+  let background: SkinBackground | null = null;
+  try {
+    background = fields ? complete(fields) : null;
+  } catch {
+    // A variant that leaves its background short keeps the skin's own.
+    background = skin.background;
+  }
+  return { palette, background };
+}
+
+/** The phase of the day at local hour `hour` (0 to 24, fractional). */
+export function dayPhase(hour: number): DayPhase {
+  return hour < 6 || hour >= 21 ? "night" : hour < 10 ? "morning" : hour < 18 ? "day" : "evening";
+}
+
+/**
+ * Where `date` is in the year, 0 to 4: spring from 0 (the March equinox in the north, September's in the south), then
+ * summer, autumn and winter, each a quarter.
+ */
+export function seasonPhase(date: Date, southern: boolean): number {
+  const start = Date.UTC(date.getFullYear(), 0, 1);
+  const dayOfYear = (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - start) / 86_400_000;
+  const north = ((((dayOfYear - 79) / 365.25) * 4) % 4 + 4) % 4;
+  return southern ? (north + 2) % 4 : north;
+}
+
+export const seasonOf = (phase: number): Season => moments.season[Math.floor(phase) % 4];
+
+// Regions wholly or mostly south of the equator, whose seasons run the other way.
+const southernRegions = new Set(["AR", "AU", "BO", "BR", "BW", "CL", "FJ", "LS", "MG", "MU", "MZ", "NA", "NZ", "PE", "PY", "SZ", "UY", "ZA", "ZM", "ZW"]);
+
+/** Whether a region (`FR`, `AU`) has its summer in January. */
+export const southernRegion = (region: string | null | undefined) => !!region && southernRegions.has(region.toUpperCase());
+
+/** The members of a shader's `struct Uniforms`, so only those are given to it. */
+export function declaredUniforms(source: string): Set<string> {
+  const body = /struct\s+Uniforms\s*\{([^}]*)\}/.exec(source)?.[1] ?? "";
+  return new Set([...body.matchAll(/(\w+)\s*:/g)].map((match) => match[1]));
+}

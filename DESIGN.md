@@ -20,10 +20,16 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
   An agent's color is the one picked for it (Agent Settings, General, kept with the agent where the Hermes app keeps
   it), shown as the nearest of the six, else given by the gateway's order. A Hermes skin, when picked (Settings, Appearance), lays its own background, text, primary
-  and signals over these and derives the surfaces from its background with the same steps.
-- **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance)
-  covering the window under a veil of the `background` (60% by default), and its chrome floats over it, blurred, with
-  `background` at 40% over the blur in light, 70% in dark, so the picture shows through it blurred. The window's bar, across its whole width, and the sidebar under it
+  and signals over these and derives the surfaces from its background with the same steps. A Talari skin (one shipped
+  with the app) does the same with its own palette, which can change with the time of day, the season and what the
+  open conversation's agent is doing.
+- **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance),
+  else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
+  day, the season and the open conversation's agent), covering the window under a veil of the `background` (the
+  skin's own, 60% for a picture, until the user moves it), and its chrome floats over it, blurred, with `background`
+  at 40% over the blur in light, 70% in dark, so the ground shows through it blurred. A shader draws at half the
+  screen's pixels and 30 frames a second at most (a skin may ask up to 60), and stands still while Talari is not the
+  active app and with Reduce Motion; one the GPU refuses leaves the skin's color. The window's bar, across its whole width, and the sidebar under it
   are a plain blur, the same whether the window is in front or not (Liquid Glass draws rims along a panel's edges,
   which read as stray lines, and goes flat in an inactive window). The composer and the plan, which float, are Liquid
   Glass from macOS 26, a blur before it, where the glass alone reads lighter than the ground. The conversation sits on the ground itself. The Settings window keeps the system's sidebar material
@@ -364,10 +370,12 @@ inset-grouped cards: `card` surfaces with a border, rows 40 high or more split b
 under a card. Switches and choices take effect at once and are kept between launches. It opens on Appearance the
 first time.
 
-- **Appearance.** Theme: a card of tiles, Talari (the default) and Hermes Skin, each a small window in that theme's
-  colors (its sidebar's rows, a message, the composer and its send button, in the appearance shown, or the only one
-  a skin has) over its name and a line: Talari's own colors, or the skin of the open conversation's agent by name
-  (Hermes' stock skin when it has none of its own, and then Talari's colors show). The picked tile takes a `primary`
+- **Appearance.** Theme: a card of tiles, two to a row, Talari (the default), Hermes Skin, then the Talari skins
+  (Lake, Daylight and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
+  message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
+  line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
+  its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,
+  under the window's conversation side, as it is now (the time of day, the season). The picked tile takes a `primary`
   border of 2, the others a `foreground/10` one, `foreground/15` under the pointer. Hermes Skin follows the open conversation's agent (a new
   conversation's: the agent it starts on). The card's footnote says so, and how many of the skin's colors were moved
   to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Then Colors: System (the default,
@@ -375,9 +383,11 @@ first time.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
   is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
-  is set, a thumbnail of it leading the row; then, with a picture, Veil, a slider from 0 to 90% (60% by default, by
-  steps of 5) with its value after it: how much of the theme's background covers the picture, so text keeps reading
-  on it. A picture that cannot be read says so in the card's footnote.
+  is set, a thumbnail of it leading the row (while a Talari skin with a background of its own is picked, its line
+  says the skin's background shows and a picture takes its place); then, with a picture or a skin's background, Veil,
+  a slider from 0 to 90% (by steps of 5) with its value after it: how much of the theme's background covers it, so
+  text keeps reading on it, the skin's own (60% for a picture) until it is moved. A picture that cannot be read, or a
+  skin's background the GPU refused, says so in the card's footnote.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
@@ -400,6 +410,8 @@ refused says the same here as on the connect page.
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Theme picked, or the open conversation's agent has another skin | The `primary` border moves to the tile, `instant`; every window takes the theme's colors at the next frame, no fade |
 | Pointer over a tile | Its border turns `foreground/15`, `instant` |
+| A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |
+| The open conversation's agent starts or stops working, waits or fails | The skin's shader takes the agent's activity over 360 ms, easing in and out; nothing else moves |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
 | Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |
 | Veil dragged | The ground follows frame by frame; the value after the slider with it; kept when the drag ends |

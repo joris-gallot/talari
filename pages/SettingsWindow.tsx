@@ -3,8 +3,19 @@ import { effect, Image, type JSX, keymap, type NotificationPermission, Scroll, s
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents } from "../store/agents";
-import { agentSkin, shownSkin, skinScheme, themeTokens } from "../store/appearance";
-import { backdropSource, backdropUnreadable, chooseBackdrop, removeBackdrop, setVeil, veilPercent } from "../store/backdrop";
+import { SkinGround } from "../components/Backdrop";
+import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../store/appearance";
+import {
+  backdropSource,
+  backdropUnreadable,
+  chooseBackdrop,
+  removeBackdrop,
+  setVeil,
+  skinGround,
+  skinGroundRefused,
+  veilPercent,
+} from "../store/backdrop";
+import { skinList } from "../store/skins";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -65,14 +76,27 @@ const swatchOf = (tokens: Record<string, string>): ThemeSwatch => ({
   border: tokens.border,
 });
 
-const themeOptions = (): { value: ThemeSource; label: string; detail: string; swatch: ThemeSwatch }[] => [
-  { value: "talari", label: "Talari", detail: "Talari's own colors", swatch: swatchOf(themeTokens("talari")) },
-  { value: "hermes", label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: swatchOf(themeTokens("hermes")) },
+const themeOptions = () => [
+  { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: swatchOf(themeTokens("talari")) },
+  { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: swatchOf(themeTokens("hermes")) },
+  ...skinList().map((skin) => {
+    const value: ThemeSource = `skin:${skin.id}`;
+    const ground = talariSkinNow(skin).background;
+    return {
+      value,
+      label: skin.name,
+      detail: skin.description ?? `By ${skin.author ?? "its author"}`,
+      swatch: swatchOf(themeTokens(value)),
+      ground: ground ? <SkinGround background={ground} still /> : undefined,
+      veil: ground?.veil ?? undefined,
+    };
+  }),
 ];
 
 /** What the Theme group's footnote says: whom Hermes Skin follows, and what was done to the skin shown. */
 function skinNote(): string {
-  const follows = "Hermes Skin follows the skin of the open conversation's agent; on Hermes' stock skin, Talari shows its own colors.";
+  const follows =
+    "Hermes Skin follows the skin of the open conversation's agent; on Hermes' stock skin, Talari shows its own colors. Talari's skins change with the time of day, the season and what the agent is doing.";
   const moved = shownSkin()?.theme.adjusted.length ?? 0;
   if (!moved) return follows;
   return `${follows} ${moved === 1 ? "One of this skin's colors was" : `${moved} of this skin's colors were`} adjusted to stay readable.`;
@@ -200,7 +224,13 @@ function BackdropGroup() {
       choosing.set(false);
     }
   };
-  const failure = () => error() ?? (backdropUnreadable() ? "Talari could not read the picture: choose another one." : null);
+  const failure = () =>
+    error() ??
+    (backdropUnreadable()
+      ? "Talari could not read the picture: choose another one."
+      : skinGroundRefused()
+        ? "This skin cannot draw its background on this Mac: its color shows instead."
+        : null);
   return (
     <SettingsGroup title="Background" footnote={failure() ? <SettingsNote tone="destructive">{failure()}</SettingsNote> : undefined} testID="setting-backdrop">
       <SettingsCell>
@@ -210,7 +240,9 @@ function BackdropGroup() {
           </View>
           <View class="min-w-0 flex-1 gap-0.5">
             <Text class="text-sm text-popover-foreground">Picture</Text>
-            <Text class="text-xs text-muted-foreground">Behind the conversations. It stays on this Mac.</Text>
+            <Text class="text-xs text-muted-foreground">
+              {!backdropSource() && skinGround() ? "The skin's background shows; a picture takes its place." : "Behind the conversations. It stays on this Mac."}
+            </Text>
           </View>
           <View class="flex-row items-center gap-2">
             <If when={!choosing() && backdropSource()}>
@@ -228,9 +260,9 @@ function BackdropGroup() {
           </View>
         </View>
       </SettingsCell>
-      <If when={backdropSource()}>
+      <If when={backdropSource() || skinGround()}>
         <SettingsDivider />
-        <SettingsRow label="Veil" detail="How much of the theme's background covers the picture.">
+        <SettingsRow label="Veil" detail="How much of the theme's background covers it.">
           <Slider
             label="Veil"
             value={veilPercent()}

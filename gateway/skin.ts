@@ -1,7 +1,7 @@
-// A Hermes skin as Talari's theme: its palette laid over theme.json's tokens, surfaces derived the way DESIGN.md steps
+// A Hermes skin, or a Talari skin's palette, as Talari's theme: its palette laid over theme.json's tokens, surfaces derived the way DESIGN.md steps
 // them, and every color that would read poorly moved until it reads. The Hermes app does the same in
 // apps/desktop/src/themes/skin.ts; the keys picked follow it.
-import { contrast, css, ensureContrast, isDark, lighten, mix, type Oklch, parseHex, rgbToOklch } from "./color";
+import { contrast, css, ensureContrast, isDark, lighten, mix, type Oklch, parseColor, rgbToOklch } from "./color";
 import type { HermesSkin } from "./protocol";
 
 export type Palette = Record<string, string>;
@@ -29,8 +29,8 @@ export const isStockSkin = (skin: HermesSkin) => !skin.name || (skin.name === "d
 /** The first of `keys` that `colors` holds as a color. */
 function pick(colors: Palette, keys: string[]): Oklch | null {
   for (const key of keys) {
-    const rgb = parseHex(colors[key]);
-    if (rgb) return rgbToOklch(rgb);
+    const color = parseColor(colors[key]);
+    if (color) return color;
   }
   return null;
 }
@@ -110,4 +110,31 @@ export function themeFromSkin(skin: HermesSkin): SkinTheme | null {
     dark: own.dark ? own.tokens : other,
     adjusted: [...adjusted].sort(),
   };
+}
+
+/** The colors a Talari skin's palette gives, by the token they seed; the rest is derived as from a Hermes skin. */
+export const paletteSeeds = ["background", "foreground", "primary", "muted-foreground", "destructive", "success", "warning"] as const;
+
+// Each seed as the Hermes skin key the derivation reads first.
+const seedKeys: Record<(typeof paletteSeeds)[number], string> = {
+  background: "background",
+  foreground: "ui_text",
+  primary: "ui_accent",
+  "muted-foreground": "banner_dim",
+  destructive: "ui_error",
+  success: "ui_ok",
+  warning: "ui_warn",
+};
+
+/** A Talari skin's palettes (`null`: it has none for that appearance) as Talari's tokens, kept legible as a Hermes skin's are. */
+export function themeFromPalettes(light: Palette | null, dark: Palette | null): SkinTheme | null {
+  const adjusted = new Set<string>();
+  const tokens = (seeds: Palette | null) => {
+    if (!seeds) return null;
+    const colors: Palette = {};
+    for (const seed of paletteSeeds) if (seeds[seed]) colors[seedKeys[seed]] = seeds[seed];
+    return palette(colors, adjusted)?.tokens ?? null;
+  };
+  const theme = { light: tokens(light), dark: tokens(dark) };
+  return theme.light || theme.dark ? { ...theme, adjusted: [...adjusted].sort() } : null;
 }

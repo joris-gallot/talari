@@ -132,7 +132,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: 60, sounds: false, needsYou: true, replies: false });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, sounds: false, needsYou: true, replies: false });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -182,9 +182,10 @@ test("a background picture shows behind the conversations under its veil, and go
   await app.press("role:button[Choose Image]");
   await app.waitFor("Veil");
   expect(app.picks().at(-1)?.maxDimension).toBe(2560);
-  const kept = () => JSON.parse(app.storage()["talari.preferences"]!) as { backdrop: string | null; veil: number };
+  const kept = () => JSON.parse(app.storage()["talari.preferences"]!) as { backdrop: string | null; veil: number | null };
   expect(kept().backdrop).toMatch(/^backdrop-\d+\.png$/);
-  expect(kept().veil).toBe(60);
+  expect(kept().veil).toBe(null);
+  await app.waitFor("60%");
   const written = files[0]?.[1];
   expect(written).toBe(`/data/${kept().backdrop}`);
   await app.press("role:button[Remove]");
