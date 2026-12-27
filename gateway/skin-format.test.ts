@@ -62,10 +62,10 @@ test("a skin that is not one says why", () => {
   );
   expect(refusal({ ...minimal, background: { kind: "shader" } })).toBe("A shader background needs its source.");
   expect(refusal({ ...minimal, background: { kind: "image", src: "http://example.com/a.jpg" } })).toBe(
-    "Its background's src must be an https URL or a file under assets/.",
+    "Its background's src must be an https URL or a picture or video under assets/.",
   );
   expect(refusal({ ...minimal, background: { kind: "image", src: "assets/../../etc/passwd" } })).toBe(
-    "Its background's src must be an https URL or a file under assets/.",
+    "Its background's src must be an https URL or a picture or video under assets/.",
   );
   expect(refusal({ ...minimal, background: { kind: "color", color: "#000", veil: 0.95 } })).toBe("Its background's veil must be from 0 to 0.9.");
   expect(refusal({ ...minimal, background: { kind: "shader", source: shader, frameRate: 120 } })).toBe(

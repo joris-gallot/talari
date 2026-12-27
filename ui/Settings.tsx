@@ -1,5 +1,5 @@
 // The Settings window's parts: its pages' sidebar rows and the inset-grouped cards of a page.
-import { cleanup, type JSX, signal, Text, View } from "nsh";
+import { cleanup, type JSX, signal, Text, View, type ViewProps } from "nsh";
 import { Button } from "nsh/base";
 import { TooltipLabel } from "./Button";
 import { Icon, type IconName } from "./Icon";
@@ -94,9 +94,31 @@ export function SettingsNavSubRow(props: { label: string; selected: boolean; onP
 }
 
 /** A card of related settings, with a muted title above it (and a command at its end) and a footnote under it. */
-export function SettingsGroup(props: { title?: string; action?: JSX.Element; footnote?: JSX.Element; children?: JSX.Element; testID?: string }) {
+export function SettingsGroup(props: {
+  title?: string;
+  action?: JSX.Element;
+  footnote?: JSX.Element;
+  children?: JSX.Element;
+  testID?: string;
+  /** Files dropped on the card; while one is over it, the card takes a `primary` ring. */
+  onFileDrop?: (drop: FileDrop) => void;
+}) {
+  const over = signal(false);
   return (
-    <View class="gap-1.5" testID={props.testID}>
+    <View
+      class="gap-1.5"
+      testID={props.testID}
+      onFileDragEnter={props.onFileDrop ? () => over.set(true) : undefined}
+      onFileDragLeave={props.onFileDrop ? () => over.set(false) : undefined}
+      onFileDrop={
+        props.onFileDrop
+          ? (drop) => {
+              over.set(false);
+              props.onFileDrop?.(drop);
+            }
+          : undefined
+      }
+    >
       <If when={props.title}>
         <View class={`flex-row items-center justify-between gap-3 pl-3 ${props.action ? "-my-1 h-6" : "pr-3"}`}>
           <Text role="header" class="text-xs font-medium text-muted-foreground">
@@ -105,13 +127,16 @@ export function SettingsGroup(props: { title?: string; action?: JSX.Element; foo
           {props.action}
         </View>
       </If>
-      <View class="rounded-lg border border-border bg-card">{props.children}</View>
+      <View class={`rounded-lg border border-border bg-card ${over() ? "ring-2 ring-primary" : ""}`}>{props.children}</View>
       <If when={props.footnote}>
         <View class="px-3">{props.footnote}</View>
       </If>
     </View>
   );
 }
+
+/** What a card hears dropped on it: local files' URLs, files given with their bytes (the Web), web links. */
+export type FileDrop = Parameters<NonNullable<ViewProps["onFileDrop"]>>[0];
 
 /** A footnote's text: muted, under its card; with `saved`, the check and Saved in its place. */
 export function SettingsNote(props: { children?: JSX.Element; tone?: "muted" | "destructive"; saved?: boolean }) {

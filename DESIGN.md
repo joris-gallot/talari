@@ -20,8 +20,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
   An agent's color is the one picked for it (Agent Settings, General, kept with the agent where the Hermes app keeps
   it), shown as the nearest of the six, else given by the gateway's order. A Hermes skin, when picked (Settings, Appearance), lays its own background, text, primary
-  and signals over these and derives the surfaces from its background with the same steps. A Talari skin (one shipped
-  with the app) does the same with its own palette, which can change with the time of day, the season and what the
+  and signals over these and derives the surfaces from its background with the same steps. A Talari skin (shipped with
+  the app, or added from a `.talari-skin` file) does the same with its own palette, which can change with the time of day, the season and what the
   open conversation's agent is doing.
 - **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance),
   else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
@@ -375,10 +375,17 @@ first time.
   message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
   its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,
-  under the window's conversation side, as it is now (the time of day, the season). The picked tile takes a `primary`
+  under the window's conversation side, as it is now (the time of day, the season). A skin added by the user offers
+  Remove Skin in its tile's context menu. The picked tile takes a `primary`
   border of 2, the others a `foreground/10` one, `foreground/15` under the pointer. Hermes Skin follows the open conversation's agent (a new
   conversation's: the agent it starts on). The card's footnote says so, and how many of the skin's colors were moved
-  to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Then Colors: System (the default,
+  to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Under the tiles, in the same card,
+  a row for the skin the user added that is picked (its name, its author, Remove, which asks first), then Skins: Add
+  Skin (the system's file picker, `.talari-skin` or its plain JSON) and Add from Link (a dialog asking for the https
+  link of one, which says there why a link is refused). A skin file dropped on the card adds it too, the card taking a
+  `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
+  picked; one with the id of a skin added before replaces it; a file that cannot be read says why in the card's
+  footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
   following macOS as it changes, Auto included), Light or Dark, a segmented control whose picked segment is `primary`.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
@@ -410,6 +417,9 @@ refused says the same here as on the connect page.
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Theme picked, or the open conversation's agent has another skin | The `primary` border moves to the tile, `instant`; every window takes the theme's colors at the next frame, no fade |
 | Pointer over a tile | Its border turns `foreground/15`, `instant` |
+| Skin file dragged over the Theme card | The card takes a `primary` ring at once; it goes when the drag leaves or drops |
+| Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
+| Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |
 | A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |
 | The open conversation's agent starts or stops working, waits or fails | The skin's shader takes the agent's activity over 360 ms, easing in and out; nothing else moves |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |

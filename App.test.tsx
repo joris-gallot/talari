@@ -1,5 +1,6 @@
 // The app's flows, with the steps a user takes. The gateway itself is covered by gateway/*.test.ts.
 import { expect, open, test } from "nsh/test";
+import { gzipSync } from "zlib";
 
 test("a first run asks for the gateway and checks the form before connecting", async () => {
   const app = await open("./App.tsx");
@@ -192,6 +193,138 @@ test("a background picture shows behind the conversations under its veil, and go
   await app.waitFor("Veil", { state: "gone" });
   expect(kept().backdrop).toBe(null);
   expect(files).toEqual([["write", written], ["unlink", written]]);
+});
+
+// The app's data folder, in memory: what the skins store keeps and removes there.
+function dataFolder(files: Map<string, Uint8Array | string> = new Map()) {
+  const folders = new Set(["/data"]);
+  const missing = (path: string) => Object.assign(new Error(`ENOENT ${path}`), { code: "ENOENT" });
+  return {
+    files,
+    folders,
+    modules: {
+      process: { "default.dataDir": "/data" },
+      "fs/promises": {
+        mkdir: async (path: string) => {
+          for (let at = path; at.length > 1; at = at.slice(0, at.lastIndexOf("/"))) folders.add(at);
+        },
+        writeFile: async (path: string, data: Uint8Array | string) => void files.set(path, data),
+        readFile: async (path: string) => {
+          const value = files.get(path);
+          if (value === undefined) throw missing(path);
+          // A typed array does not cross into the app as one: its bytes do, as a list.
+          return typeof value === "string" ? value : Array.from(value);
+        },
+        readdir: async (path: string) => {
+          if (!folders.has(path)) throw missing(path);
+          const names = [...files.keys(), ...folders].filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"));
+          return names.map((p) => p.slice(path.length + 1)).sort();
+        },
+        unlink: async (path: string) => {
+          if (!files.delete(path)) throw missing(path);
+        },
+        rmdir: async (path: string) => void folders.delete(path),
+      },
+    },
+  };
+}
+
+const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const dunesSkin = {
+  format: "talari-skin/1",
+  id: "dunes",
+  name: "Dunes",
+  description: "Sand under the hour's light",
+  palette: { light: { background: "#f6efe4", primary: "#b4592f" }, dark: { background: "#17130f", primary: "#e8955f" } },
+  background: { kind: "image", src: "assets/dunes.png", veil: 0.5 },
+};
+
+test("a skin file picked in Appearance is kept with its picture and picked, and Remove takes it away", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const data = dataFolder();
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: { ...store.modules, ...data.modules },
+  });
+  await app.waitFor("Reconnecting");
+  const packed = new Uint8Array(gzipSync(JSON.stringify({ ...dunesSkin, assets: { "assets/dunes.png": pixel } })));
+  app.onPick(() => [{ name: "dunes.talari-skin", data: packed }]);
+  await app.keyboard.press("mod+,");
+  await app.press("role:button[Add Skin]");
+  await app.waitFor("Dunes");
+  expect(app.picks().at(-1)?.filters.map((filter) => filter.extensions)).toEqual([["talari-skin", "json"]]);
+  const theme = () => (JSON.parse(app.storage()["talari.preferences"]!) as { theme: string }).theme;
+  expect(theme()).toBe("skin:dunes");
+  const kept = [...data.files.keys()].sort();
+  expect(kept.length).toBe(2);
+  expect(kept[0]).toMatch(/^\/data\/skins\/dunes-\d+\/assets\/dunes\.png$/);
+  expect(kept[1]).toMatch(/^\/data\/skins\/dunes-\d+\/skin\.json$/);
+  expect(JSON.parse(data.files.get(kept[1]) as string)).toEqual(dunesSkin);
+
+  // A file that is not a skin says why, and changes nothing.
+  app.onPick(() => [{ name: "notes.json", data: new TextEncoder().encode('{"hello": 1}') }]);
+  await app.press("role:button[Add Skin]");
+  await app.waitFor("This is not a Talari skin (talari-skin/1).");
+  expect(theme()).toBe("skin:dunes");
+
+  await app.press("role:button[Remove]");
+  await app.waitFor("Remove Dunes?");
+  await app.press("id:remove-skin >> role:button[Remove]");
+  await app.waitFor("Dunes", { state: "gone" });
+  expect(theme()).toBe("talari");
+  await app.waitUntil(() => data.files.size === 0);
+  expect([...data.folders]).toEqual(["/data", "/data/skins"]);
+});
+
+test("a skin is added from a file dropped on the Theme card, or from its link", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const packed = new Uint8Array(gzipSync(JSON.stringify({ ...dunesSkin, assets: { "assets/dunes.png": pixel } })));
+  const data = dataFolder(new Map<string, Uint8Array | string>([["/Users/me/Downloads/dunes.talari-skin", packed]]));
+  const pond = { ...dunesSkin, id: "pond", name: "Pond", background: { kind: "color", color: "#0f1a2b" } };
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    network: { "https://skins.example/pond.json": { body: pond }, "https://skins.example/missing.json": { status: 404 } },
+    modules: { ...store.modules, ...data.modules },
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.dropFiles("id:setting-theme-group", ["file:///Users/me/Downloads/dunes.talari-skin"]);
+  await app.waitFor("Dunes");
+  const theme = () => (JSON.parse(app.storage()["talari.preferences"]!) as { theme: string }).theme;
+  expect(theme()).toBe("skin:dunes");
+
+  await app.press("role:button[Add from Link]");
+  await app.type("label:Link", "https://skins.example/missing.json");
+  await app.press("id:skin-link >> role:button[Add]");
+  await app.waitFor("The link answered 404.");
+  await app.clear("label:Link");
+  await app.type("label:Link", "https://skins.example/pond.json");
+  await app.press("id:skin-link >> role:button[Add]");
+  await app.waitFor("Pond");
+  await app.waitFor("id:skin-link", { state: "gone" });
+  expect(theme()).toBe("skin:pond");
+});
+
+test("the skins added before are read back at launch, a picked one shown", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const data = dataFolder(
+    new Map<string, Uint8Array | string>([
+      ["/data/skins/dunes-1/skin.json", JSON.stringify(dunesSkin)],
+      ["/data/skins/dunes-1/assets/dunes.png", new Uint8Array(Buffer.from(pixel, "base64"))],
+    ]),
+  );
+  await data.modules["fs/promises"].mkdir("/data/skins/dunes-1/assets");
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ theme: "skin:dunes" }) },
+    modules: { ...store.modules, ...data.modules },
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("Dunes");
+  await app.waitFor("role:button[Remove]");
 });
 
 test("searching with the sidebar hidden shows it and puts the typing in its search", async () => {

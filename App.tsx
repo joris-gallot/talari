@@ -11,7 +11,7 @@ import { watchAppearance } from "./store/appearance";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
-import { watchSkinClock } from "./store/skins";
+import { restoreSkins, watchSkinClock } from "./store/skins";
 import { watchForUpdates } from "./store/updates";
 import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
 import { LoadingSpinner } from "./ui";
@@ -38,6 +38,7 @@ setAppMenu();
 void restoreLayout();
 void restorePreferences();
 void restoreConnection();
+void restoreSkins();
 watchForUpdates();
 Application.on("reopen", showMainWindow);
 

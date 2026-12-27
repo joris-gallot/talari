@@ -9,13 +9,14 @@ import {
   backdropSource,
   backdropUnreadable,
   chooseBackdrop,
+  refuseSkinGround,
   removeBackdrop,
   setVeil,
   skinGround,
   skinGroundRefused,
   veilPercent,
 } from "../store/backdrop";
-import { skinList } from "../store/skins";
+import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../store/skins";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -34,8 +35,11 @@ import {
 import {
   Button,
   ConfirmDialog,
+  Dialog,
   Field,
+  type FileDrop,
   type IconName,
+  MenuItem,
   SettingsCell,
   SettingsDivider,
   SettingsGroup,
@@ -87,8 +91,9 @@ const themeOptions = () => [
       label: skin.name,
       detail: skin.description ?? `By ${skin.author ?? "its author"}`,
       swatch: swatchOf(themeTokens(value)),
-      ground: ground ? <SkinGround background={ground} still /> : undefined,
+      ground: ground ? <SkinGround background={ground} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
       veil: ground?.veil ?? undefined,
+      menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,
     };
   }),
 ];
@@ -184,14 +189,14 @@ function PageColumn(props: { children?: JSX.Element }) {
   );
 }
 
+// The skin added by the user that Remove asks about, `null` while it asks about none.
+const removing = signal<string | null>(null);
+const askRemoval = (id: string) => removing.set(id);
+
 function AppearancePage() {
   return (
     <PageColumn>
-      <SettingsGroup title="Theme" footnote={<SettingsNote>{skinNote()}</SettingsNote>}>
-        <View class="p-3">
-          <ThemeTiles label="Theme" options={themeOptions()} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
-        </View>
-      </SettingsGroup>
+      <ThemeGroup />
       <SettingsGroup>
         <SettingsRow
           label="Colors"
@@ -208,6 +213,121 @@ function AppearancePage() {
       </SettingsGroup>
       <BackdropGroup />
     </PageColumn>
+  );
+}
+
+/** Appearance's Theme card: the tiles, then the skins the user adds (a file picked or dropped, a link) and removes. */
+function ThemeGroup() {
+  const adding = signal(false);
+  const error = signal<string | null>(null);
+  const linking = signal(false);
+  const add = async (reading: () => Promise<string | null>) => {
+    adding.set(true);
+    error.set(null);
+    try {
+      error.set(await reading());
+    } finally {
+      adding.set(false);
+    }
+  };
+  // The skin the user added that is picked, which its own row can remove.
+  const picked = () => {
+    const theme = currentPreferences().theme;
+    return theme.startsWith("skin:") && isAddedSkin(theme.slice(5)) ? findSkin(theme.slice(5)) : null;
+  };
+  return (
+    <>
+      <SettingsGroup
+        title="Theme"
+        footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : <SettingsNote>{skinNote()}</SettingsNote>}
+        onFileDrop={(drop: FileDrop) => void add(() => addSkinFromDrop(drop))}
+        testID="setting-theme-group"
+      >
+        <View class="p-3">
+          <ThemeTiles label="Theme" options={themeOptions()} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+        </View>
+        <If when={picked()}>
+          {(skin) => (
+            <>
+              <SettingsDivider />
+              <SettingsRow label={skin().name} detail={`${skin().author ? `By ${skin().author}, added` : "Added"} on this Mac.`}>
+                <Button label="Remove" size="sm" variant="ghost" disabled={adding()} onPress={() => askRemoval(skin().id)} />
+              </SettingsRow>
+            </>
+          )}
+        </If>
+        <SettingsDivider />
+        <SettingsRow label="Skins" detail="A .talari-skin file, picked, dropped here or linked.">
+          <View class="flex-row items-center gap-2">
+            <Button label="Add from Link" size="sm" variant="ghost" disabled={adding()} onPress={() => linking.set(true)} />
+            <Button label="Add Skin" size="sm" loading={adding()} onPress={() => void add(addSkinFromFile)} />
+          </View>
+        </SettingsRow>
+      </SettingsGroup>
+      <LinkDialog open={linking()} onClose={() => linking.set(false)} onAdded={() => error.set(null)} />
+      <ConfirmDialog
+        open={removing() !== null}
+        title={`Remove ${findSkin(removing() ?? "")?.name ?? "this skin"}?`}
+        description="Its file and pictures leave this Mac. Picked, Talari's colors come back."
+        confirmLabel="Remove"
+        onConfirm={() => removeSkin(removing()!)}
+        onClose={() => removing.set(null)}
+        testID="remove-skin"
+      />
+    </>
+  );
+}
+
+/** Asks for the https link of a skin and adds it: it stays while the skin downloads, says why one is refused, and closes once it is added. */
+function LinkDialog(props: { open: boolean; onClose: () => void; onAdded: () => void }) {
+  const link = signal("");
+  const busy = signal(false);
+  const error = signal<string | null>(null);
+  const close = () => {
+    error.set(null);
+    props.onClose();
+  };
+  const submit = async () => {
+    if (!link().trim() || busy()) return;
+    busy.set(true);
+    try {
+      error.set(await addSkinFromLink(link()));
+    } finally {
+      busy.set(false);
+    }
+    if (error()) return;
+    link.set("");
+    props.onAdded();
+    close();
+  };
+  return (
+    <Dialog
+      open={props.open}
+      title="Add a Skin from a Link"
+      description="The https link of a .talari-skin file."
+      onClose={close}
+      testID="skin-link"
+      actions={
+        <>
+          <Button label="Cancel" variant="ghost" onPress={close} />
+          <Button label="Add" loading={busy()} disabled={!link().trim()} onPress={() => void submit()} />
+        </>
+      }
+    >
+      <Field
+        label="Link"
+        value={link()}
+        onChange={(value) => {
+          link.set(value);
+          error.set(null);
+        }}
+        error={error()}
+        placeholder="https://"
+        keyboardType="url"
+        onSubmit={() => void submit()}
+        testID="skin-link-field"
+      />
+    </Dialog>
   );
 }
 

@@ -1,10 +1,16 @@
-// Talari's own skins (DESIGN.md, Foundations): the ones it ships, and the moment they show (the time of day, the
-// season, what the open conversation's agent is doing, the appearance), with the values their shaders read.
-import { colorScheme, computed, signal } from "nsh";
-import { parseSkin, type SkinActivity, type SkinMoment, type TalariSkin, dayPhase, seasonOf, seasonPhase, southernRegion } from "../gateway/skin-format";
+// Talari's own skins (DESIGN.md, Foundations): the ones it ships, the ones the user added (each a folder in the app's
+// data, its JSON and the pictures and videos it shows), and the moment they show (the time of day, the season, what the
+// open conversation's agent is doing, the appearance), with the values their shaders read.
+import fs from "fs/promises";
+import { colorScheme, computed, Picker, signal } from "nsh";
+import process from "process";
+import { fileURLToPath } from "url";
+import { parseSkin, readSkin, type SkinActivity, type SkinMoment, type TalariSkin, dayPhase, seasonOf, seasonPhase, southernRegion } from "../gateway/skin-format";
+import { maxPackageBytes, type PackageReading, readSkinPackage } from "../gateway/skin-package";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
 import { currentSessionId, turnRunning } from "./chat";
+import { currentPreferences, setPreference } from "./settings";
 
 const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
   const reading = parseSkin(value);
@@ -13,11 +19,147 @@ const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
   return reading.skin;
 });
 
-/** The skins to pick from, in the order Settings shows them. */
-export const skinList = (): readonly TalariSkin[] => shipped;
+/** A skin the user added, and the folder that keeps it. */
+interface Added {
+  skin: TalariSkin;
+  folder: string;
+}
 
-/** A skin by id, `null` when there is none. */
-export const findSkin = (id: string): TalariSkin | null => shipped.find((skin) => skin.id === id) ?? null;
+const added = signal<readonly Added[]>([]);
+
+/** The skins to pick from, in the order Settings shows them: the shipped ones, then the user's (tracked where it is read). */
+export const skinList = (): readonly TalariSkin[] => [...shipped, ...added().map((entry) => entry.skin)];
+
+/** A skin by id, `null` when there is none (tracked where it is read). */
+export const findSkin = (id: string): TalariSkin | null => skinList().find((skin) => skin.id === id) ?? null;
+
+/** Whether the user added this skin, so it can be removed (tracked where it is read). */
+export const isAddedSkin = (id: string) => added().some((entry) => entry.skin.id === id);
+
+/** Where a skin's picture or video is: an https URL as it is, an `assets/` file in the folder of a skin added; else `null`. */
+export function skinFile(id: string, src: string | null): string | null {
+  if (!src) return null;
+  if (src.startsWith("https://")) return src;
+  const folder = added().find((entry) => entry.skin.id === id)?.folder;
+  return folder && src.startsWith("assets/") ? `${folder}/${src}` : null;
+}
+
+const skinsFolder = () => (process.dataDir ? `${process.dataDir}/skins` : null);
+
+/** Reads back the skins the user added, from the app's data. Call it once, at launch. */
+export async function restoreSkins() {
+  const root = skinsFolder();
+  if (!root) return;
+  // Newest first: a folder `<id>-<time>` replaced by a newer one of the same id was left by a replacement cut short.
+  const names = (await fs.readdir(root).catch(() => [])).sort(byAge);
+  const kept: Added[] = [];
+  for (const name of names) {
+    const folder = `${root}/${name}`;
+    const text = await fs.readFile(`${folder}/skin.json`, "utf8").catch(() => null);
+    const reading = text === null ? null : readSkin(text);
+    const skin = reading && "skin" in reading ? reading.skin : null;
+    if (skin && !shipped.some((s) => s.id === skin.id) && !kept.some((entry) => entry.skin.id === skin.id)) kept.push({ skin, folder });
+    else void removeFolder(folder);
+  }
+  added.set(kept.reverse());
+}
+
+const stampOf = (name: string) => Number(/-(\d+)$/.exec(name)?.[1] ?? 0);
+const byAge = (a: string, b: string) => stampOf(b) - stampOf(a);
+
+/** Asks the system's file picker for a skin, adds it and picks it; the refusal to show, `null` when added or cancelled. */
+export async function addSkinFromFile(): Promise<string | null> {
+  let picked: Awaited<ReturnType<typeof Picker.pickFiles>>;
+  try {
+    picked = await Picker.pickFiles({ filters: [{ name: "Talari Skins", extensions: ["talari-skin", "json"] }], maxSize: maxPackageBytes });
+  } catch {
+    return "The file picker did not open.";
+  }
+  const file = picked[0];
+  if (!file) return null;
+  if (file.status === "tooLarge" || !file.file) return "This skin is over 20 MB.";
+  return keep(readSkinPackage(new Uint8Array(await file.file.bytes())));
+}
+
+/** Adds the skin dropped (a file, or the link to one) and picks it; the refusal to show, `null` when added. */
+export async function addSkinFromDrop(drop: { uris: readonly string[]; files: readonly { file: File | null; size: number }[]; links: readonly string[] }) {
+  const given = drop.files[0];
+  if (given) return given.file && given.size <= maxPackageBytes ? keep(readSkinPackage(new Uint8Array(await given.file.bytes()))) : "This skin is over 20 MB.";
+  const uri = drop.uris[0];
+  if (uri) {
+    let path: string;
+    try {
+      path = fileURLToPath(uri);
+    } catch {
+      return "This is not a file Talari can read.";
+    }
+    const bytes = await fs.readFile(path).catch(() => null);
+    return bytes ? keep(readSkinPackage(new Uint8Array(bytes))) : "Talari could not read this file.";
+  }
+  return drop.links[0] ? addSkinFromLink(drop.links[0]) : null;
+}
+
+/** Downloads the skin at an https link, adds it and picks it; the refusal to show, `null` when added. */
+export async function addSkinFromLink(link: string): Promise<string | null> {
+  let url: URL;
+  try {
+    url = new URL(link.trim());
+  } catch {
+    return "This is not a link.";
+  }
+  if (url.protocol !== "https:") return "The link must start with https://.";
+  let bytes: Uint8Array;
+  try {
+    const response = await fetch(url.href, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) return `The link answered ${response.status}.`;
+    if (Number(response.headers.get("content-length") ?? 0) > maxPackageBytes) return "This skin is over 20 MB.";
+    bytes = new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return "Talari could not download this skin.";
+  }
+  return keep(readSkinPackage(bytes));
+}
+
+/** Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it. */
+async function keep(reading: PackageReading): Promise<string | null> {
+  if ("error" in reading) return reading.error;
+  const { skin, json, assets } = reading;
+  if (shipped.some((s) => s.id === skin.id)) return `Talari ships a skin with the id ${skin.id}: give this one another.`;
+  const root = skinsFolder();
+  if (!root) return "Talari has no folder of its own to keep the skin in.";
+  // A new folder each time, so the windows read the new pictures and not the ones they cached.
+  const folder = `${root}/${skin.id}-${Date.now()}`;
+  try {
+    await fs.mkdir(`${folder}/assets`, { recursive: true });
+    for (const asset of assets) await fs.writeFile(`${folder}/${asset.path}`, asset.bytes);
+    await fs.writeFile(`${folder}/skin.json`, json);
+  } catch {
+    void removeFolder(folder);
+    return "Talari could not keep this skin.";
+  }
+  const previous = added().find((entry) => entry.skin.id === skin.id);
+  added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder }]);
+  setPreference("theme", `skin:${skin.id}`);
+  if (previous) void removeFolder(previous.folder);
+  return null;
+}
+
+/** Removes a skin the user added, its folder with it; picked, Talari's colors come back. */
+export function removeSkin(id: string) {
+  const entry = added().find((kept) => kept.skin.id === id);
+  if (!entry) return;
+  if (currentPreferences().theme === `skin:${id}`) setPreference("theme", "talari");
+  added.update((list) => list.filter((kept) => kept !== entry));
+  void removeFolder(entry.folder);
+}
+
+// fs removes only empty folders: a skin's assets, then its other files, then the folders.
+async function removeFolder(folder: string): Promise<void> {
+  for (const at of [`${folder}/assets`, folder]) {
+    for (const name of await fs.readdir(at).catch(() => [])) await fs.unlink(`${at}/${name}`).catch(() => {});
+    await fs.rmdir(at).catch(() => {});
+  }
+}
 
 const now = signal(new Date());
 let ticking = false;

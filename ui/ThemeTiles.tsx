@@ -1,6 +1,7 @@
 import { type JSX, Text, View } from "nsh";
 import { Toggle, ToggleGroup } from "nsh/base";
 import { focusRing } from "./classes";
+import { ContextMenu } from "./Menu";
 
 /**
  * The colors a theme's tile draws its window with, as CSS writes them. They come from that theme's tokens, not
@@ -19,8 +20,8 @@ export interface ThemeSwatch {
 /** One theme among a few, each a small window in its colors over its name; the picked one takes a `primary` border. */
 export function ThemeTiles<T extends string>(props: {
   label: string;
-  /** `ground`: what a theme draws behind its conversations, under `veil` (0 to 1) of its background. */
-  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch; ground?: JSX.Element; veil?: number }[];
+  /** `ground`: what a theme draws behind its conversations, under `veil` (0 to 1) of its background; `menu`: its context menu's items. */
+  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch; ground?: JSX.Element; veil?: number; menu?: JSX.Element }[];
   value: T;
   onChange: (value: T) => void;
   testID?: string;
@@ -28,25 +29,32 @@ export function ThemeTiles<T extends string>(props: {
   return (
     <ToggleGroup axis="horizontal" accessibilityLabel={props.label} testID={props.testID} class="flex-row flex-wrap gap-3">
       <Each of={props.options}>
-        {(option) => (
-          <Toggle
-            pressed={props.value === option().value}
-            onChange={() => props.onChange(option().value)}
-            accessibilityLabel={`${option().label}, ${option().detail}`}
-            testID={props.testID ? `${props.testID}-${option().value}` : undefined}
-            class={`group w-42 gap-2 rounded-lg ${focusRing}`}
-          >
-            <View
-              class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
+        {(option) => {
+          const tile = (
+            <Toggle
+              pressed={props.value === option().value}
+              onChange={() => props.onChange(option().value)}
+              accessibilityLabel={`${option().label}, ${option().detail}`}
+              testID={props.testID ? `${props.testID}-${option().value}` : undefined}
+              class={`group w-42 gap-2 rounded-lg ${focusRing}`}
             >
-              <Window swatch={option().swatch} ground={option().ground} veil={option().veil} />
-            </View>
-            <View class="px-0.5">
-              <Text class="text-sm text-foreground">{option().label}</Text>
-              <Text class="line-clamp-1 text-xs text-muted-foreground">{option().detail}</Text>
-            </View>
-          </Toggle>
-        )}
+              <View
+                class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
+              >
+                <Window swatch={option().swatch} ground={option().ground} veil={option().veil} />
+              </View>
+              <View class="px-0.5">
+                <Text class="text-sm text-foreground">{option().label}</Text>
+                <Text class="line-clamp-1 text-xs text-muted-foreground">{option().detail}</Text>
+              </View>
+            </Toggle>
+          );
+          return (
+            <If when={option().menu} else={tile}>
+              {(menu) => <ContextMenu trigger={tile}>{menu()}</ContextMenu>}
+            </If>
+          );
+        }}
       </Each>
     </ToggleGroup>
   );

@@ -1,0 +1,17 @@
+{
+  "format": "talari-skin/1",
+  "id": "dunes",
+  "name": "Dunes",
+  "author": "Talari",
+  "description": "Sand under the hour's light",
+  "palette": {
+    "light": { "background": "#f6efe4", "foreground": "#2b2118", "primary": "#b4592f", "muted-foreground": "#7a6a58" },
+    "dark": { "background": "#17130f", "foreground": "#f1e6d6", "primary": "#e8955f", "muted-foreground": "#a8957e" }
+  },
+  "background": {
+    "kind": "image",
+    "src": "assets/dunes.png",
+    "color": "#d9b48a",
+    "veil": 0.5
+  }
+}

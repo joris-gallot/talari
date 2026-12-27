@@ -159,10 +159,13 @@ const shaderText = (value: unknown, field: string): string | null => {
   return value as string;
 };
 
+/** A file a skin carries, beside its JSON: a picture or a video, straight under `assets/`. */
+export const assetPattern = /^assets\/[\w-][\w.-]*\.(?:jpe?g|png|webp|gif|mp4|m4v|mov)$/i;
+
 const source = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
-  const ok = typeof value === "string" && (/^https:\/\/\S+$/.test(value) || /^assets\/(?!.*\.\.)[\w./-]+$/.test(value));
-  if (!ok) fail("Its background's src must be an https URL or a file under assets/.");
+  const ok = typeof value === "string" && (/^https:\/\/\S+$/.test(value) || assetPattern.test(value));
+  if (!ok) fail("Its background's src must be an https URL or a picture or video under assets/.");
   return value as string;
 };
 

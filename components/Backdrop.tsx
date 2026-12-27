@@ -42,8 +42,8 @@ function accent(): string {
 const still = () => lifecycle() !== "active" || reduceMotion();
 
 /**
- * A skin's background filling its box, over its color; `still` holds it as it is now (a tile's preview). `onRefused`
- * hears the GPU refuse its shader.
+ * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it; `still`
+ * holds it as it is now (a tile's preview). `onRefused` hears the GPU refuse its shader.
  */
 export function SkinGround(props: { background: SkinBackground; still?: boolean; onRefused?: () => void }) {
   // The agent's activity eases between its values, so a shader does not jump.
@@ -77,7 +77,7 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
           />
         )}
       </If>
-      <If when={kind() === "image" ? remote(props.background.src) : null}>
+      <If when={kind() === "image" ? props.background.src : null}>
         {(src) => (
           <If when={props.background.effect} else={<Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />}>
             {(effect) => (
@@ -88,12 +88,9 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
           </If>
         )}
       </If>
-      <If when={kind() === "video" ? remote(props.background.src) : null}>
+      <If when={kind() === "video" ? props.background.src : null}>
         {(src) => <Video src={src()} muted repeat paused={paused()} class="absolute inset-0" style={{ objectFit: "cover" }} />}
       </If>
     </View>
   );
 }
-
-// The shipped skins have no folder of their own: their pictures and videos come from https only.
-const remote = (src: string | null) => (src?.startsWith("https://") ? src : null);
