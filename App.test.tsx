@@ -122,6 +122,12 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   const light = track();
   await app.press("role:button[Dark]");
   expect(track()).not.toBe(light);
+  // Offline before any handshake, no agent has a skin yet: Hermes Skin is picked, Talari's colors still show.
+  await app.waitFor("Hermes' stock skin");
+  await app.press("id:setting-theme-hermes");
+  expect(app.accessibility("id:setting-theme-hermes")?.pressed).toBe("true");
+  expect(app.accessibility("id:setting-theme-talari")?.pressed).toBe("false");
+  await app.press("id:setting-theme-talari");
   await app.press("label:Notifications");
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");

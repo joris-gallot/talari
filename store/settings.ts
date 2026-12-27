@@ -20,7 +20,7 @@ export interface Preferences {
   replies: boolean;
 }
 
-export type SettingsPage = "general" | "notifications" | "gateway";
+export type SettingsPage = "appearance" | "notifications" | "gateway";
 
 const storageKey = "talari.preferences";
 const defaults: Preferences = { appearance: "system", theme: "talari", sounds: true, needsYou: true, replies: true };
@@ -28,7 +28,7 @@ export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
 const shown = signal(false);
-const page = signal<SettingsPage>("general");
+const page = signal<SettingsPage>("appearance");
 
 /** The preferences (tracked where they are read). */
 export const currentPreferences = () => preferences();

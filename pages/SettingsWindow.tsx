@@ -3,7 +3,7 @@ import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, 
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents } from "../store/agents";
-import { shownSkin, skinScheme } from "../store/appearance";
+import { agentSkin, shownSkin, skinScheme, themeTokens } from "../store/appearance";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -33,16 +33,18 @@ import {
   Segmented,
   sidebarSurface,
   Switch,
+  type ThemeSwatch,
+  ThemeTiles,
   WindowBar,
 } from "../ui";
 
 const pages: { id: SettingsPage; label: string; icon: IconName }[] = [
-  { id: "general", label: "General", icon: "settings" },
+  { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "gateway", label: "Gateway", icon: "server" },
 ];
 
-const pageLabel: Record<SettingsPage, string> = { general: "General", notifications: "Notifications", gateway: "Gateway" };
+const pageLabel: Record<SettingsPage, string> = { appearance: "Appearance", notifications: "Notifications", gateway: "Gateway" };
 
 const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -50,18 +52,28 @@ const appearances: { value: Appearance; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
-const themes: { value: ThemeSource; label: string }[] = [
-  { value: "talari", label: "Talari" },
-  { value: "hermes", label: "Hermes Skin" },
+/** A theme's tile colors, from its tokens. */
+const swatchOf = (tokens: Record<string, string>): ThemeSwatch => ({
+  background: tokens.background,
+  sidebar: tokens.sidebar,
+  foreground: tokens.foreground,
+  muted: tokens["muted-foreground"],
+  primary: tokens.primary,
+  card: tokens.card,
+  border: tokens.border,
+});
+
+const themeOptions = (): { value: ThemeSource; label: string; detail: string; swatch: ThemeSwatch }[] => [
+  { value: "talari", label: "Talari", detail: "Talari's own colors", swatch: swatchOf(themeTokens("talari")) },
+  { value: "hermes", label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: swatchOf(themeTokens("hermes")) },
 ];
 
-/** What the Appearance group's footnote says of the skin shown; `null` while Talari's theme shows. */
-function skinNote(): string | null {
-  const skin = shownSkin();
-  if (!skin) return currentPreferences().theme === "hermes" ? "This agent uses Hermes' stock skin: Talari shows its own theme." : null;
-  const moved = skin.theme.adjusted.length;
-  const adjusted = moved ? ` ${moved === 1 ? "One of its colors was" : `${moved} of its colors were`} adjusted to stay readable.` : "";
-  return `Showing the ${skin.name} skin.${adjusted}`;
+/** What the Theme group's footnote says: whom Hermes Skin follows, and what was done to the skin shown. */
+function skinNote(): string {
+  const follows = "Hermes Skin follows the skin of the open conversation's agent; on Hermes' stock skin, Talari shows its own colors.";
+  const moved = shownSkin()?.theme.adjusted.length ?? 0;
+  if (!moved) return follows;
+  return `${follows} ${moved === 1 ? "One of this skin's colors was" : `${moved} of this skin's colors were`} adjusted to stay readable.`;
 }
 
 export function SettingsWindow() {
@@ -123,14 +135,14 @@ export function SettingsWindow() {
           </WindowBar>
           {/* Each page scrolls on its own, so a page picked opens at its top. */}
           <If
-            when={settingsPage() === "general"}
+            when={settingsPage() === "appearance"}
             else={
               <If when={settingsPage() === "gateway"} else={<NotificationsPage focused={focused()} />}>
                 <GatewayPage />
               </If>
             }
           >
-            <GeneralPage />
+            <AppearancePage />
           </If>
         </View>
       </View>
@@ -146,14 +158,15 @@ function PageColumn(props: { children?: JSX.Element }) {
   );
 }
 
-function GeneralPage() {
+function AppearancePage() {
   return (
     <PageColumn>
-      <SettingsGroup title="Appearance" footnote={skinNote() ? <SettingsNote>{skinNote()}</SettingsNote> : undefined}>
-        <SettingsRow label="Theme" detail="Hermes Skin follows the skin of the open conversation's agent.">
-          <Segmented label="Theme" options={themes} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
-        </SettingsRow>
-        <SettingsDivider />
+      <SettingsGroup title="Theme" footnote={<SettingsNote>{skinNote()}</SettingsNote>}>
+        <View class="p-3">
+          <ThemeTiles label="Theme" options={themeOptions()} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+        </View>
+      </SettingsGroup>
+      <SettingsGroup>
         <SettingsRow
           label="Colors"
           detail={skinScheme() ? `This skin has ${skinScheme()} colors only, so Talari shows it ${skinScheme()}.` : "System follows macOS as it changes, Auto included."}

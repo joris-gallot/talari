@@ -37,6 +37,7 @@ import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg"
 import mic from "./icons/mic.svg";
 import mousePointer from "./icons/mouse-pointer.svg";
 import panelLeft from "./icons/panel-left.svg";
+import palette from "./icons/palette.svg";
 import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
 import plug from "./icons/plug.svg";
@@ -93,6 +94,7 @@ const icons = {
   "message-circle-question-mark": messageCircleQuestionMark,
   "mic": mic,
   "mouse-pointer": mousePointer,
+  "palette": palette,
   "panel-left": panelLeft,
   "paperclip": paperclip,
   "pencil": pencil,

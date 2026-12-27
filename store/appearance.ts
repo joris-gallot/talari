@@ -1,13 +1,13 @@
 // The theme the windows show (DESIGN.md, Settings, General): Talari's own, or the Hermes skin of the open
 // conversation's agent laid over it, and the appearance it takes. The gateway gives each profile's skin with its
 // handshake and each change after it.
-import { computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";
+import { colorScheme, computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";
 import type { HermesSkin } from "../gateway/protocol";
 import { type SkinTheme, themeFromSkin } from "../gateway/skin";
 import base from "../theme.json";
 import { chatProfile } from "./chat";
 import { gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { currentPreferences } from "./settings";
+import { currentPreferences, type ThemeSource } from "./settings";
 
 const skins = signal<Record<string, HermesSkin>>({});
 
@@ -20,13 +20,22 @@ onGatewayEvent((event) => {
 });
 onGatewayForgotten(() => skins.set({}));
 
-/** The skin shown and Talari's tokens for it; `null` while Talari's own theme shows (tracked where it is read). */
-export const shownSkin = computed((): { name: string; theme: SkinTheme } | null => {
-  if (currentPreferences().theme !== "hermes") return null;
+/** The open conversation's agent's skin and Talari's tokens for it; `null` on Hermes' stock skin (tracked where it is read). */
+export const agentSkin = computed((): { name: string; theme: SkinTheme } | null => {
   const skin = skins()[chatProfile() ?? ownProfile()];
   const theme = skin ? themeFromSkin(skin) : null;
   return skin?.name && theme ? { name: skin.name, theme } : null;
 });
+
+/** The skin shown; `null` while Talari's own theme shows (tracked where it is read). */
+export const shownSkin = computed(() => (currentPreferences().theme === "hermes" ? agentSkin() : null));
+
+/** A theme's tokens in the appearance shown (or the only one its skin has), for its tile in Settings. */
+export function themeTokens(source: ThemeSource): Record<string, string> {
+  const scheme = colorScheme();
+  const skin = source === "hermes" ? agentSkin()?.theme : null;
+  return skin ? (skin[scheme] ?? skin.light ?? skin.dark ?? {}) : base.cssVars[scheme];
+}
 
 /** The appearance the shown skin keeps whatever the preference says: the only one it has a palette for. */
 export const skinScheme = (): "light" | "dark" | null => {

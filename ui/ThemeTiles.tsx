@@ -1,0 +1,73 @@
+import { Text, View } from "nsh";
+import { Toggle, ToggleGroup } from "nsh/base";
+import { focusRing } from "./classes";
+
+/**
+ * The colors a theme's tile draws its window with, as CSS writes them. They come from that theme's tokens, not
+ * the theme shown, so they go in `style` and not in classes.
+ */
+export interface ThemeSwatch {
+  background: string;
+  sidebar: string;
+  foreground: string;
+  muted: string;
+  primary: string;
+  card: string;
+  border: string;
+}
+
+/** One theme among a few, each a small window in its colors over its name; the picked one takes a `primary` border. */
+export function ThemeTiles<T extends string>(props: {
+  label: string;
+  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch }[];
+  value: T;
+  onChange: (value: T) => void;
+  testID?: string;
+}) {
+  return (
+    <ToggleGroup axis="horizontal" accessibilityLabel={props.label} testID={props.testID} class="flex-row flex-wrap gap-3">
+      <Each of={props.options}>
+        {(option) => (
+          <Toggle
+            pressed={props.value === option().value}
+            onChange={() => props.onChange(option().value)}
+            accessibilityLabel={`${option().label}, ${option().detail}`}
+            testID={props.testID ? `${props.testID}-${option().value}` : undefined}
+            class={`group w-42 gap-2 rounded-lg ${focusRing}`}
+          >
+            <View
+              class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
+            >
+              <Window swatch={option().swatch} />
+            </View>
+            <View class="px-0.5">
+              <Text class="text-sm text-foreground">{option().label}</Text>
+              <Text class="line-clamp-1 text-xs text-muted-foreground">{option().detail}</Text>
+            </View>
+          </Toggle>
+        )}
+      </Each>
+    </ToggleGroup>
+  );
+}
+
+/** The window in miniature: a sidebar of rows, a message and the composer with its send button. */
+function Window(props: { swatch: ThemeSwatch }) {
+  const fill = (color: string) => ({ backgroundColor: color });
+  return (
+    <View class="flex-1 flex-row" style={fill(props.swatch.background)}>
+      <View class="w-[30%] gap-1.5 px-1.5 pt-3" style={fill(props.swatch.sidebar)}>
+        <View class="h-1.5 w-[80%] rounded-full opacity-50" style={fill(props.swatch.muted)} />
+        <View class="h-1.5 w-[60%] rounded-full opacity-50" style={fill(props.swatch.muted)} />
+        <View class="h-1.5 w-[70%] rounded-full opacity-50" style={fill(props.swatch.muted)} />
+      </View>
+      <View class="flex-1 justify-end gap-1.5 p-2">
+        <View class="h-3 w-[55%] self-end rounded-full" style={fill(props.swatch.foreground)} />
+        <View class="h-1.5 w-[70%] rounded-full opacity-60" style={fill(props.swatch.muted)} />
+        <View class="h-5 flex-row items-center justify-end rounded-md border px-1" style={{ ...fill(props.swatch.card), borderColor: props.swatch.border }}>
+          <View class="size-3 rounded-full" style={fill(props.swatch.primary)} />
+        </View>
+      </View>
+    </View>
+  );
+}
