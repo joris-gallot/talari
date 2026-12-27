@@ -218,7 +218,7 @@ too. The conversation goes on under the bar, so scrolled, its messages pass unde
 The composer sits over the end of the conversation, which scrolls down to it: the last message rests just above it.
 The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it in light, 70% in dark, where the glass
 alone reads lighter than the conversation),
-so scrolled up the messages pass under them, blurred, and fade into the background at the window's bottom edge (gone
+so scrolled up the messages pass under them, blurred, and fade out at the window's bottom edge, masked rather than painted over so a picture or a skin's ground shows through (gone
 under the composer, fading over the 24pt above). Scrolled up, a round jump button shows centered above the composer (or the plan), to say there is more
 below; a dot on the button says Hermes has written since.
 

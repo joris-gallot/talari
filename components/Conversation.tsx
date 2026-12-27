@@ -131,7 +131,8 @@ export function Conversation(props: { topInset: number }) {
         void attachDropped(e.uris, e.files);
       }}
     >
-      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset }}>
+      {/* The messages pass under the glass composer and fade out at the window's edge, over whatever ground shows there. */}
+      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: "linear-gradient(to top, transparent 16px, black 40px)" }}>
         <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
           <If when={chatLoad() !== "failed"} else={<ConversationFailed />}>
             <If when={chatItems().length} else={<EmptyConversation />}>
@@ -173,8 +174,6 @@ export function Conversation(props: { topInset: number }) {
         style={{ pointerEvents: "box-none" }}
         onLayout={(e) => dockHeight.set(e.bounds.size.height)}
       >
-        {/* The messages pass under the glass composer and fade out at the window's edge. */}
-        <View class="absolute bottom-0 left-0 right-0 h-10 bg-linear-to-t from-background from-40% to-transparent" style={{ pointerEvents: "none" }} />
         <View class="w-full max-w-(--column-width) gap-2" style={{ pointerEvents: "box-none" }}>
           <View class="absolute -top-12 left-0 right-0 items-center" style={{ pointerEvents: "box-none" }}>
             <View
