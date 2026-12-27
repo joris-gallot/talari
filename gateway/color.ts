@@ -21,6 +21,38 @@ export function parseHex(value: unknown): Rgb | null {
   return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255) as Rgb;
 }
 
+/** `hsl(h s% l%)` or `hsl(h, s%, l%)` (alpha dropped) as sRGB 0..1; `null` for anything else. */
+export function parseHsl(value: unknown): Rgb | null {
+  if (typeof value !== "string") return null;
+  const match = /^hsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%/i.exec(value.trim());
+  if (!match) return null;
+  const h = ((Number(match[1]) % 360) + 360) % 360;
+  const s = Math.min(1, Number(match[2]) / 100);
+  const l = Math.min(1, Number(match[3]) / 100);
+  const k = (n: number) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))) as Rgb;
+}
+
+/** A CSS color as the Hermes app writes one (hex or `hsl()`), or as the theme does (`oklch()`), in OKLCH; `null` for anything else. */
+export function parseColor(value: unknown): Oklch | null {
+  const rgb = parseHex(value) ?? parseHsl(value);
+  return rgb ? rgbToOklch(rgb) : parseOklch(value);
+}
+
+/** `oklch(L C H)`, the theme's own notation, with `L` as 0..1 or a percentage; `null` for anything else. */
+export function parseOklch(value: unknown): Oklch | null {
+  if (typeof value !== "string") return null;
+  const match = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/i.exec(value.trim());
+  if (!match) return null;
+  return { l: Number(match[1]) / (match[2] ? 100 : 1), c: Number(match[3]), h: Number(match[4]) };
+}
+
+/** The color as `#rrggbb`, brought into sRGB first. */
+export function hex(color: Oklch): string {
+  return `#${oklchToRgb(color).map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function rgbToOklch([r, g, b]: Rgb): Oklch {
   const [lr, lg, lb] = [toLinear(r), toLinear(g), toLinear(b)];
   const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);

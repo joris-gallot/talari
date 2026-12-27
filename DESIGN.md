@@ -17,11 +17,13 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat. Agents' avatars, when they have no
-  picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals. A Hermes skin, when picked (Settings, Appearance), lays its own background, text, primary
+  picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
+  An agent's color is the one picked for it (Agent Settings, General, kept with the agent where the Hermes app keeps
+  it), shown as the nearest of the six, else given by the gateway's order. A Hermes skin, when picked (Settings, Appearance), lays its own background, text, primary
   and signals over these and derives the surfaces from its background with the same steps.
-- **Material.** The main window has one ground, the `background` (the place a custom background, a color or a
-  picture, will take), and its chrome floats over it, blurred, with `background` at 40% over the blur in light, 70% in
-  dark: over a picture it would show it blurred. The window's bar, across its whole width, and the sidebar under it
+- **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance)
+  covering the window under a veil of the `background` (60% by default), and its chrome floats over it, blurred, with
+  `background` at 40% over the blur in light, 70% in dark, so the picture shows through it blurred. The window's bar, across its whole width, and the sidebar under it
   are a plain blur, the same whether the window is in front or not (Liquid Glass draws rims along a panel's edges,
   which read as stray lines, and goes flat in an inactive window). The composer and the plan, which float, are Liquid
   Glass from macOS 26, a blur before it, where the glass alone reads lighter than the ground. The conversation sits on the ground itself. The Settings window keeps the system's sidebar material
@@ -90,8 +92,8 @@ A gateway can hold several Hermes profiles, each its own agent (config, model, s
 The interface calls them agents, the word a user thinks in; "profile" stays Hermes' own name, in the code and the
 protocol. An agent reads by the name the Hermes app gave it (its title), else its display name (the
 machine's, for an untitled default agent), else its id. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
-agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, given in
-the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
+agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, the one
+picked for it, else given in the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
 Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
 agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in the gateway's order,
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
@@ -371,6 +373,11 @@ first time.
   to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Then Colors: System (the default,
   following macOS as it changes, Auto included), Light or Dark, a segmented control whose picked segment is `primary`.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so.
+  Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
+  is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
+  is set, a thumbnail of it leading the row; then, with a picture, Veil, a slider from 0 to 90% (60% by default, by
+  steps of 5) with its value after it: how much of the theme's background covers the picture, so text keeps reading
+  on it. A picture that cannot be read says so in the card's footnote.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
@@ -393,6 +400,9 @@ refused says the same here as on the connect page.
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Theme picked, or the open conversation's agent has another skin | The `primary` border moves to the tile, `instant`; every window takes the theme's colors at the next frame, no fade |
 | Pointer over a tile | Its border turns `foreground/15`, `instant` |
+| Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
+| Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |
+| Veil dragged | The ground follows frame by frame; the value after the slider with it; kept when the drag ends |
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
@@ -431,7 +441,11 @@ is connected; disconnecting closes it.
 
 - **General.** The same centered column of inset-grouped cards as Settings (560 at most). The agent's card: its avatar, 56 across, with Choose Image (the system's image picker; the image is
   scaled down to 512 pixels on its longer side before it is sent, shown covering the disc) and Remove when it has
-  one; Name, the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or
+  one; Color, the disc's behind its initial wherever it shows while it has no picture (the row says so): Automatic (the color the gateway's order gives the agent,
+  under a sparkles icon in `profile-foreground`) then the six hues, discs 16 across in a ring of 2, `primary` around
+  the picked one, `foreground/15` under the pointer, each named in a tooltip and for screen readers (Automatic: the
+  color it gives and why, "Automatic: Blue, from its place among the agents"). It is kept with the agent where the Hermes
+  app keeps its color, so the Hermes app shows it too, and a color the Hermes app picked shows as the nearest hue; Name, the title the Hermes app shows (empty, the agent takes its display name back); Description, the one or
   two sentences Hermes routes work by, in a field three lines high that scrolls past them (Shift-Return breaks a
   line), its help saying Hermes reads it to pick this agent for a task. A field is saved when Return is pressed or the focus leaves it, if it changed; once the gateway took it, its
   help line says Saved for 2 seconds (a check in `success`, the text muted, read out by screen readers), then its
@@ -491,6 +505,8 @@ is connected; disconnecting closes it.
 | Agent being made | Create keeps its size, a spinner in place of its label, and takes no second press |
 | Agent made | The dialog leaves fading, `fast`; the new row is in the tree at once, unfolded, and the detail swaps to its General at once |
 | Agent's picture sent | Choose Image shows a spinner until the gateway answers; the disc's picture changes at once, everywhere the agent shows |
+| Pointer resting on a color | Its tooltip after half a second, fading in and out, `instant` |
+| Agent's color picked | The ring moves to it at once; the disc takes it everywhere the agent shows once the gateway took it, at once; a refusal puts the ring back and shows under the card |
 | Agent's name or description saved | The field keeps its text; its help line turns to the check and Saved at once, and back after 2 s, at once; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Delete Agent pressed | The confirmation dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`) |

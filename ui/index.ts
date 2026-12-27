@@ -20,6 +20,8 @@ export { PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { Segmented } from "./Segmented";
 export { type ThemeSwatch, ThemeTiles } from "./ThemeTiles";
+export { Slider } from "./Slider";
+export { ToneSwatches } from "./ToneSwatches";
 export { SelectionAction } from "./SelectionAction";
 export { savedFlash, SettingsCell, SettingsDivider, SettingsGroup, SettingsNavRow, SettingsNavSubRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";

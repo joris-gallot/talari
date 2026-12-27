@@ -15,7 +15,7 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
-components/      app-aware pieces: Sidebar, Conversation, ChatRows, ProfilePickers, NewAgentDialog, ConnectionStatus, ModelChooser, and Agent Settings'
+components/      app-aware pieces: Sidebar, Conversation, ChatRows, ProfilePickers, NewAgentDialog, ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
                  sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section)
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter), chat (open conversation, its profile, commands),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -26,6 +26,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
                  appearance (the theme shown: Talari's, or the Hermes skin of the open conversation's agent),
+                 backdrop (the main window's background picture, a file in the app's data, and its veil),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
@@ -39,7 +40,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
-                 profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
+                 profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)

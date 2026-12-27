@@ -1,5 +1,6 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
 import { keymap, signal, Text, View } from "nsh";
+import { Backdrop } from "../components/Backdrop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { Conversation } from "../components/Conversation";
 import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type RenameDraft, RenameDialog } from "../components/ConversationActions";
@@ -38,6 +39,7 @@ export function WorkspacePage() {
 
   return (
     <View class="flex-1 bg-background">
+      <Backdrop />
       <SidebarSplit
         width={sidebarWidth()}
         laidOut={sidebarLaidOut()}

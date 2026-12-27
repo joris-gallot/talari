@@ -1,4 +1,4 @@
-// The theme the windows show (DESIGN.md, Settings, General): Talari's own, or the Hermes skin of the open
+// The theme the windows show (DESIGN.md, Settings, Appearance): Talari's own, or the Hermes skin of the open
 // conversation's agent laid over it, and the appearance it takes. The gateway gives each profile's skin with its
 // handshake and each change after it.
 import { colorScheme, computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";

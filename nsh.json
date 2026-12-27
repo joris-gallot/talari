@@ -51,7 +51,15 @@
     },
     "application": true,
     "notifications": true,
-    "audio": true
+    "audio": true,
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    }
   },
   "dependencies": {
     "talari-native": {

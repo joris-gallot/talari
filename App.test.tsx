@@ -132,7 +132,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", sounds: false, needsYou: true, replies: false });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: 60, sounds: false, needsYou: true, replies: false });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -154,6 +154,43 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await next.keyboard.press("mod+,");
   await next.waitFor("Appearance");
   expect(next.viewStyle("id:setting-appearance")!.backgroundColor).not.toBe(light);
+});
+
+test("a background picture shows behind the conversations under its veil, and goes with Remove", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  // Headless runs have no data folder: the files written and removed are counted instead.
+  const files: string[][] = [];
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: {
+      ...store.modules,
+      process: { "default.dataDir": "/data" },
+      "fs/promises": {
+        writeFile: (path: string) => void files.push(["write", path]),
+        unlink: (path: string) => void files.push(["unlink", path]),
+      },
+    },
+  });
+  await app.waitFor("Reconnecting");
+  // A PNG of one pixel.
+  const picture = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+  app.onPick(() => [{ name: "dune.png", type: "image/png", data: picture }]);
+  await app.keyboard.press("mod+,");
+  await app.waitFor("Picture");
+  expect(app.count("label:Veil")).toBe(0);
+  await app.press("role:button[Choose Image]");
+  await app.waitFor("Veil");
+  expect(app.picks().at(-1)?.maxDimension).toBe(2560);
+  const kept = () => JSON.parse(app.storage()["talari.preferences"]!) as { backdrop: string | null; veil: number };
+  expect(kept().backdrop).toMatch(/^backdrop-\d+\.png$/);
+  expect(kept().veil).toBe(60);
+  const written = files[0]?.[1];
+  expect(written).toBe(`/data/${kept().backdrop}`);
+  await app.press("role:button[Remove]");
+  await app.waitFor("Veil", { state: "gone" });
+  expect(kept().backdrop).toBe(null);
+  expect(files).toEqual([["write", written], ["unlink", written]]);
 });
 
 test("searching with the sidebar hidden shows it and puts the typing in its search", async () => {

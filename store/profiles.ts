@@ -1,15 +1,20 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { batch, Picker, signal } from "nsh";
 import { codeOf, messageOf, refusalOf } from "../gateway/errors";
-import { defaultProfileOf, profileRows, titledMeta } from "../gateway/profiles";
+import { hex, parseOklch } from "../gateway/color";
+import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileRows, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { objectUrlOf } from "./media";
 import { emitter } from "./emitter";
+import base from "../theme.json";
 
-/** How many colors a profile without a picture can take (`profile-1` to `profile-6` in the theme). */
-const profileToneCount = 6;
+/** The colors a profile without a picture can take (`profile-1` to `profile-6` in the theme), as light shows them. */
+const tones = [1, 2, 3, 4, 5, 6].map((n) => parseOklch(base.cssVars.light[`profile-${n}` as keyof typeof base.cssVars.light])!);
+
+/** How many colors a profile can take. */
+export const profileToneCount = tones.length;
 
 const roster = signal<ProfileRow[]>([]);
 const avatars = keyed<string>();
@@ -32,8 +37,20 @@ export const defaultProfile = () => defaultProfileOf(roster(), gateway()?.profil
 /** A profile's picture as an `Image` source, `null` while it has none or it has not arrived (tracked where it is read). */
 export const profileAvatar = (name: string) => avatars.get(name);
 
-/** A profile's color, 1 to `profileToneCount`, by its place in the gateway's order (tracked where it is read). */
+/** A profile's color, 1 to `profileToneCount`: the one picked for it, else its place's in the gateway's order (tracked where it is read). */
 export function profileTone(name: string): number {
+  return pickedTone(name) ?? orderTone(name);
+}
+
+/** The color picked for a profile, the nearest of the theme's, `null` while it takes its place's (tracked where it is read). */
+export function pickedTone(name: string): number | null {
+  const row = profileRow(name);
+  const color = row ? pickedColor(row) : null;
+  return color ? nearestTone(color, tones) : null;
+}
+
+/** The color a profile's place in the gateway's order gives it (tracked where it is read). */
+export function orderTone(name: string): number {
   const index = roster().findIndex((row) => row.name === name);
   return (Math.max(index, 0) % profileToneCount) + 1;
 }
@@ -61,11 +78,21 @@ export async function loadProfiles() {
 export type AgentChange = { kind: "saved" } | { kind: "failed"; message: string } | { kind: "confirm"; message: string };
 
 /** Gives an agent the name the Hermes app shows (empty: its display name comes back). */
-export async function renameAgent(name: string, title: string): Promise<AgentChange> {
+export function renameAgent(name: string, title: string): Promise<AgentChange> {
+  return writeLook(name, (row) => titledMeta(row, title));
+}
+
+/** Gives an agent's avatar one of the theme's colors (1 to `profileToneCount`), where the Hermes app keeps it; `null` gives it its place's again. */
+export function setAgentTone(name: string, tone: number | null): Promise<AgentChange> {
+  return writeLook(name, (row) => coloredMeta(row, tone === null ? null : hex(tones[tone - 1])));
+}
+
+// Writes the agent's `hermes-bots` entry, the one the Hermes app keeps its look in, unless it changed since it was read.
+async function writeLook(name: string, entry: (row: ProfileRow) => Record<string, unknown>): Promise<AgentChange> {
   const row = profileRow(name);
   if (!row) return { kind: "failed", message: "This agent is no longer on the gateway." };
   return configure(name, {
-    ui_meta: { "hermes-bots": titledMeta(row, title) },
+    ui_meta: { "hermes-bots": entry(row) },
     ui_meta_expected_revisions: { "hermes-bots": row.ui_meta_revisions?.["hermes-bots"] ?? 0 },
   }, "ui_meta");
 }

@@ -118,7 +118,7 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export type IconSize = "xs" | "sm" | "md";
-export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "destructive" | "success" | "warning" | "effort-max" | "effort-ultra";
+export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "on-profile" | "destructive" | "success" | "warning" | "effort-max" | "effort-ultra";
 
 const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
 
@@ -127,6 +127,7 @@ const toneClass: Record<IconTone, string> = {
   "muted": "tint-muted-foreground",
   "primary": "tint-primary",
   "on-primary": "tint-primary-foreground",
+  "on-profile": "tint-profile-foreground",
   "destructive": "tint-destructive",
   "success": "tint-success",
   "warning": "tint-warning",

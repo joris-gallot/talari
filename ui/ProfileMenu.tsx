@@ -24,7 +24,8 @@ export type AvatarSize = "xs" | "sm" | "md" | "lg";
 const avatarFrame: Record<AvatarSize, string> = { xs: "size-4", sm: "size-5", md: "size-7", lg: "size-14" };
 // The line box is the disc's height, so the letter lands on whole points and does not round off center on a 1x display.
 const initialText: Record<AvatarSize, string> = { xs: "text-[9px] leading-4", sm: "text-[11px] leading-5", md: "text-sm leading-7", lg: "text-2xl leading-14" };
-const toneFill = ["bg-profile-1", "bg-profile-2", "bg-profile-3", "bg-profile-4", "bg-profile-5", "bg-profile-6"];
+/** The fill of each profile color, 1 to 6 at indexes 0 to 5. */
+export const toneFill = ["bg-profile-1", "bg-profile-2", "bg-profile-3", "bg-profile-4", "bg-profile-5", "bg-profile-6"];
 
 /** A profile's avatar: its picture, else its initial on its color; `null` stands for every profile. */
 export function ProfileAvatar(props: { item: ProfileMenuItem | null; size: AvatarSize }) {

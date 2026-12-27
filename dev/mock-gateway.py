@@ -22,12 +22,12 @@ a turn's message.complete names its stored rows (persisted_turn), as the gateway
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
 
 The gateway has three Hermes profiles (profiles.list): its default one (titled "Atlas" in its ui_meta, as the Hermes app
-names an agent), "work" (Juniper) and "research" (Scout, by their display names), each with its own conversations and an
-avatar (from profiles.get_asset). `/api/profiles/sessions` lists them all, each row naming its
+names an agent), "work" (Juniper) and "research" (Scout, by their display names, Scout with a color the Hermes app
+picked), each with its own conversations and an avatar (from profiles.get_asset). `/api/profiles/sessions` lists them all, each row naming its
 profile (`profile=all`, or one name); `?profile=` on the other routes picks one. One token socket serves them all: each
 session request names its profile in `profile` (a new conversation is created there, with its default model), and one
 that does not is reported on stderr, since the real gateway would act on its own profile.
-`--single-profile` keeps only the default one. profiles.configure renames (ui_meta, compare-and-swap), describes and
+`--single-profile` keeps only the default one. profiles.configure renames and colors (ui_meta, compare-and-swap), describes and
 moves an agent to another default model (claude-opus-5-5 asks to be confirmed first); profiles.set_asset sets or
 clears its picture. profiles.describe reads each one's SOUL.md and profiles.configure writes it; research's changes on
 the gateway after its first read, so the first save there finds it changed meanwhile. profiles.describe lists the
@@ -122,7 +122,8 @@ PROFILES = [
      "description": "Mail and documents", "display_name": "Juniper", "skill_count": 12, "has_avatar": True},
     {"name": "research", "path": "/root/.hermes/profiles/research", "is_default": False, "model": "gemini-3.5-pro",
      "provider": "gemini", "description": "Reads papers and compares tools", "display_name": "Scout", "skill_count": 7,
-     "has_avatar": True},
+     "has_avatar": True, "ui_meta": {"hermes-bots": {"color": "hsl(150 68% 58%)", "custom": True}},
+     "ui_meta_revisions": {"hermes-bots": 1}},
 ][:1 if SINGLE_PROFILE else 3]
 ALL_SESSIONS = lambda: [row for rows in PROFILE_SESSIONS.values() for row in rows]
 for row in ALL_SESSIONS():

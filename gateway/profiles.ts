@@ -1,4 +1,5 @@
-// The gateway's Hermes profiles: which one a new conversation starts on, how each is named, and how much of its SOUL.md Hermes reads.
+// The gateway's Hermes profiles: which one a new conversation starts on, how each is named and colored, and how much of its SOUL.md Hermes reads.
+import { type Oklch, parseColor } from "./color";
 import type { ProfileRow } from "./protocol";
 
 /** The rows of a `profiles.list` answer Talari can show: named ones, in the gateway's order. */
@@ -49,6 +50,30 @@ export function titledMeta(row: ProfileRow, title: string): Record<string, unkno
   const { title: _old, ...rest } = row.ui_meta?.["hermes-bots"] ?? {};
   const next = title.trim();
   return next ? { ...rest, title: next } : rest;
+}
+
+/**
+ * The `ui_meta` a color change writes: the agent's `hermes-bots` entry with its avatar's color (`null`: the Hermes app's
+ * own again), marked as the user's pick as the Hermes app marks it, and the rest left as it is.
+ */
+export function coloredMeta(row: ProfileRow, color: string | null): Record<string, unknown> {
+  return { ...(row.ui_meta?.["hermes-bots"] ?? {}), color, custom: true };
+}
+
+/** The color picked for a profile's avatar (by Talari or the Hermes app), `null` without one Talari reads as a hue. */
+export function pickedColor(row: ProfileRow): Oklch | null {
+  const color = parseColor(row.ui_meta?.["hermes-bots"]?.color);
+  return color && color.c >= 0.03 ? color : null;
+}
+
+/** Which of `tones`, 1 to their count, has the hue nearest `color`'s. */
+export function nearestTone(color: Oklch, tones: readonly Oklch[]): number {
+  const distance = (tone: Oklch) => Math.abs(((tone.h - color.h + 540) % 360) - 180);
+  let best = 0;
+  tones.forEach((tone, index) => {
+    if (distance(tone) < distance(tones[best])) best = index;
+  });
+  return best + 1;
 }
 
 /**

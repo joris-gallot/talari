@@ -1,4 +1,4 @@
-// Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, name, description and default model, and deleting it.
+// Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model, and deleting it.
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { profileLabel, profileTitle } from "../gateway/profiles";
@@ -8,11 +8,14 @@ import {
   type AgentChange,
   chooseAgentAvatar,
   describeAgent,
+  orderTone,
+  pickedTone,
   profileAvatar,
   profileRow,
   renameAgent,
   setAgentAvatar,
   setAgentModel,
+  setAgentTone,
 } from "../store/profiles";
 import {
   Button,
@@ -25,6 +28,7 @@ import {
   SettingsNote,
   SettingsRow,
   savedFlash,
+  ToneSwatches,
 } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 import { itemOf } from "./ProfilePickers";
@@ -40,6 +44,7 @@ export function AgentGeneral(props: { name: string }) {
   const descriptionError = signal<string | null>(null);
   const avatarError = signal<string | null>(null);
   const modelError = signal<string | null>(null);
+  const toneError = signal<string | null>(null);
   const sendingAvatar = signal(false);
   const titleSaved = savedFlash();
   const descriptionSaved = savedFlash();
@@ -88,7 +93,7 @@ export function AgentGeneral(props: { name: string }) {
     <>
     <SettingsGroup
       testID="agent-card"
-      footnote={modelError() ? <SettingsNote tone="destructive">{modelError()}</SettingsNote> : undefined}
+      footnote={modelError() || toneError() ? <SettingsNote tone="destructive">{modelError() ?? toneError()}</SettingsNote> : undefined}
     >
       <SettingsCell>
         <View class="flex-row items-center gap-4 py-1">
@@ -109,6 +114,10 @@ export function AgentGeneral(props: { name: string }) {
           </View>
         </View>
       </SettingsCell>
+      <SettingsDivider />
+      <SettingsRow label="Color" detail="Behind its initial while it has no picture.">
+        <AgentColor name={props.name} onError={(message) => toneError.set(message)} />
+      </SettingsRow>
       <SettingsDivider />
       <SettingsCell>
         <View class="gap-3 py-1">
@@ -159,6 +168,30 @@ export function AgentGeneral(props: { name: string }) {
       <DeleteAgent name={props.name} />
     </If>
     </>
+  );
+}
+
+/** The agent's color among the theme's: shown picked at once, and back as it was if the gateway refuses it. */
+function AgentColor(props: { name: string; onError: (message: string | null) => void }) {
+  // `undefined` while nothing is being written.
+  const picking = signal<number | null | undefined>(undefined);
+  const pick = async (tone: number | null) => {
+    if (tone === pickedTone(props.name)) return;
+    picking.set(tone);
+    props.onError(null);
+    const change = await setAgentTone(props.name, tone);
+    picking.set(undefined);
+    if (change.kind === "failed") props.onError(change.message);
+  };
+  return (
+    <ToneSwatches
+      label="Color"
+      value={picking() !== undefined ? (picking() ?? null) : pickedTone(props.name)}
+      automatic={orderTone(props.name)}
+      automaticReason="from its place among the agents"
+      onChange={(tone) => void pick(tone)}
+      testID="agent-color"
+    />
   );
 }
 

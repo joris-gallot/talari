@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { defaultProfileOf, newAgentId, newConversationProfile, profileInitial, profileLabel, profileRows, profileTitle, soulCharLimit, titledMeta } from "./profiles";
+import { coloredMeta, defaultProfileOf, nearestTone, newAgentId, newConversationProfile, pickedColor, profileInitial, profileLabel, profileRows, profileTitle, soulCharLimit, titledMeta } from "./profiles";
 
 const rows = [
   { name: "default", is_default: true, display_name: "hermes-vps" },
@@ -43,6 +43,25 @@ test("a rename changes the title only, and an empty one takes it out", () => {
   expect(titledMeta(row, " Iris ")).toEqual({ title: "Iris", shape: "circle", color: "teal" });
   expect(titledMeta(row, "  ")).toEqual({ shape: "circle", color: "teal" });
   expect(titledMeta({ name: "work" }, "Work")).toEqual({ title: "Work" });
+});
+
+test("a color is written beside the rest of the look, marked as picked, and null gives the Hermes app's back", () => {
+  const row = { name: "work", ui_meta: { "hermes-bots": { title: "Atlas", shape: "circle" } } };
+  expect(coloredMeta(row, "#5a7fc0")).toEqual({ title: "Atlas", shape: "circle", color: "#5a7fc0", custom: true });
+  expect(coloredMeta({ name: "work" }, null)).toEqual({ color: null, custom: true });
+});
+
+test("a picked color shows as the theme's color of the nearest hue; a gray or an unreadable one as none", () => {
+  const look = (color: unknown) => ({ name: "work", ui_meta: { "hermes-bots": { color } } });
+  const tones = [255, 175, 300, 45, 135, 345].map((h) => ({ l: 0.6, c: 0.1, h }));
+  expect(nearestTone(pickedColor(look("hsl(240 68% 58%)"))!, tones)).toBe(1);
+  expect(nearestTone(pickedColor(look("#8b5cf6"))!, tones)).toBe(3);
+  expect(nearestTone(pickedColor(look("hsl(330 68% 58%)"))!, tones)).toBe(6);
+  expect(nearestTone(pickedColor(look("hsl(30 68% 58%)"))!, tones)).toBe(4);
+  expect(pickedColor(look("#777777"))).toBe(null);
+  expect(pickedColor(look("teal"))).toBe(null);
+  expect(pickedColor(look(null))).toBe(null);
+  expect(pickedColor({ name: "work" })).toBe(null);
 });
 
 test("Hermes reads a SOUL.md up to 6% of the model's window, from 20,000 to 500,000 characters", () => {

@@ -1,9 +1,10 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
-import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
+import { effect, Image, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents } from "../store/agents";
 import { agentSkin, shownSkin, skinScheme, themeTokens } from "../store/appearance";
+import { backdropSource, backdropUnreadable, chooseBackdrop, removeBackdrop, setVeil, veilPercent } from "../store/backdrop";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -32,6 +33,7 @@ import {
   SettingsRow,
   Segmented,
   sidebarSurface,
+  Slider,
   Switch,
   type ThemeSwatch,
   ThemeTiles,
@@ -180,7 +182,68 @@ function AppearancePage() {
           />
         </SettingsRow>
       </SettingsGroup>
+      <BackdropGroup />
     </PageColumn>
+  );
+}
+
+/** Appearance's Background card: the main window's picture, and the veil over it once there is one. */
+function BackdropGroup() {
+  const choosing = signal(false);
+  const error = signal<string | null>(null);
+  const choose = async () => {
+    choosing.set(true);
+    error.set(null);
+    try {
+      error.set(await chooseBackdrop());
+    } finally {
+      choosing.set(false);
+    }
+  };
+  const failure = () => error() ?? (backdropUnreadable() ? "Talari could not read the picture: choose another one." : null);
+  return (
+    <SettingsGroup title="Background" footnote={failure() ? <SettingsNote tone="destructive">{failure()}</SettingsNote> : undefined} testID="setting-backdrop">
+      <SettingsCell>
+        <View class="flex-row items-center gap-3 py-1">
+          <View class="h-10 w-16 overflow-hidden rounded-md border border-foreground/10 bg-background">
+            <If when={backdropSource()}>{(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} />}</If>
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm text-popover-foreground">Picture</Text>
+            <Text class="text-xs text-muted-foreground">Behind the conversations. It stays on this Mac.</Text>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <If when={!choosing() && backdropSource()}>
+              <Button
+                label="Remove"
+                size="sm"
+                variant="ghost"
+                onPress={() => {
+                  error.set(null);
+                  removeBackdrop();
+                }}
+              />
+            </If>
+            <Button label="Choose Image" size="sm" loading={choosing()} onPress={() => void choose()} />
+          </View>
+        </View>
+      </SettingsCell>
+      <If when={backdropSource()}>
+        <SettingsDivider />
+        <SettingsRow label="Veil" detail="How much of the theme's background covers the picture.">
+          <Slider
+            label="Veil"
+            value={veilPercent()}
+            min={0}
+            max={90}
+            step={5}
+            format={(value) => `${value}%`}
+            onChange={setVeil}
+            testID="setting-veil"
+          />
+        </SettingsRow>
+      </If>
+    </SettingsGroup>
   );
 }
 

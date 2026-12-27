@@ -1,0 +1,72 @@
+// The main window's background picture (DESIGN.md, Settings, Appearance): picked by the user, kept as a file in the
+// app's data, and the veil of the theme's background over it.
+import fs from "fs/promises";
+import { Picker, signal } from "nsh";
+import process from "process";
+import { currentPreferences, setPreference } from "./settings";
+
+// The veil while its slider is dragged, `null` once kept.
+const draggedVeil = signal<number | null>(null);
+const unreadable = signal(false);
+
+// Larger than most displays, small enough to decode at once.
+const backdropPixels = 2560;
+const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+
+const pathOf = (file: string) => (process.dataDir ? `${process.dataDir}/${file}` : null);
+
+/** The picture's path, as an `Image` source; `null` without one (tracked where it is read). */
+export function backdropSource(): string | null {
+  const file = currentPreferences().backdrop;
+  return file ? pathOf(file) : null;
+}
+
+/** How much of the theme's background covers the picture, 0 to 90 (%), following its slider as it is dragged (tracked where it is read). */
+export const veilPercent = () => draggedVeil() ?? currentPreferences().veil;
+
+/** Whether the picture failed to show (tracked where it is read). */
+export const backdropUnreadable = () => unreadable();
+
+/** The picture could not be read: Settings says so. */
+export const backdropFailed = () => unreadable.set(true);
+
+/** Moves the veil while its slider is dragged; `done` keeps it. */
+export function setVeil(percent: number, done: boolean) {
+  if (!done) return draggedVeil.set(percent);
+  draggedVeil.set(null);
+  setPreference("veil", percent);
+}
+
+/** Asks the system's picker for a picture and keeps it as the background; the refusal to show, `null` when kept or cancelled. */
+export async function chooseBackdrop(): Promise<string | null> {
+  let picked: Awaited<ReturnType<typeof Picker.pickImages>>;
+  try {
+    picked = await Picker.pickImages({ maxDimension: backdropPixels, quality: 0.85 });
+  } catch {
+    return "The image picker did not open.";
+  }
+  const image = picked[0]?.file;
+  if (!image) return null;
+  // A new name each time, so the window reads the new picture and not the one it cached.
+  const file = `backdrop-${Date.now()}.${extensions[image.type] ?? "jpg"}`;
+  const path = pathOf(file);
+  if (!path) return "Talari has no folder of its own to keep the picture in.";
+  try {
+    await fs.writeFile(path, await image.bytes());
+  } catch {
+    return "Talari could not keep this picture.";
+  }
+  replaceBackdrop(file);
+  return null;
+}
+
+/** Takes the picture away: the theme's background shows alone. */
+export const removeBackdrop = () => replaceBackdrop(null);
+
+function replaceBackdrop(file: string | null) {
+  const previous = currentPreferences().backdrop;
+  unreadable.set(false);
+  setPreference("backdrop", file);
+  const old = previous ? pathOf(previous) : null;
+  if (old) void fs.unlink(old).catch(() => {});
+}

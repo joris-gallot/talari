@@ -12,6 +12,10 @@ export interface Preferences {
   appearance: Appearance;
   /** Where the theme comes from. */
   theme: ThemeSource;
+  /** The main window's background picture: its file in the app's data, `null` for the theme's background alone. */
+  backdrop: string | null;
+  /** How much of the theme's background covers the picture, 0 to 90 (%). */
+  veil: number;
   /** The chimes. */
   sounds: boolean;
   /** Chime and notify when the agent waits on an approval or a question. */
@@ -23,7 +27,15 @@ export interface Preferences {
 export type SettingsPage = "appearance" | "notifications" | "gateway";
 
 const storageKey = "talari.preferences";
-const defaults: Preferences = { appearance: "system", theme: "talari", sounds: true, needsYou: true, replies: true };
+const defaults: Preferences = {
+  appearance: "system",
+  theme: "talari",
+  backdrop: null,
+  veil: 60,
+  sounds: true,
+  needsYou: true,
+  replies: true,
+};
 export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
