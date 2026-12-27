@@ -144,16 +144,16 @@ export function Conversation(props: { topInset: number }) {
                 alignment="bottom"
                 class="flex-1"
                 contentClass="px-6 pb-4 pt-6"
-                contentInset={{ bottom: dockHeight() }}
                 scrollbarInset={{ top: props.topInset, bottom: dockHeight() }}
                 header={<View style={{ height: props.topInset }} />}
+                // Room under the composer as content, not an inset: on macOS an inset lets a list shorter than the window scroll.
+                footer={<View style={{ height: dockHeight() }} />}
                 maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 48 }}
                 scrollEventThrottle={100}
                 onScrollDragStart={() => (dragging = true)}
                 onScroll={(e) => {
                   if (quoteOffer()) dropQuoteOffer();
-                  // The end is past the content by the room kept under the composer.
-                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height + dockHeight() - 48;
+                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height - 48;
                   // A mouse wheel reports no drag: a move back is the user's, as the list itself only moves to its end.
                   if (atEnd) follow(true);
                   else if (dragging || e.offset.y < lastOffset) follow(false);
