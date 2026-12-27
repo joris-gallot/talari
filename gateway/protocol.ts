@@ -6,6 +6,25 @@ export interface ReadyPayload {
   resumed_handshake?: boolean;
   /** The profile the socket serves, on a gateway that serves several (`skin_profile`). */
   skin_profile?: string | null;
+  /** The skin of the profile the socket serves; `{}` when the gateway could not read it. */
+  skin?: HermesSkin | Record<string, never>;
+  /** The skins of the other profiles, by profile, those not on the stock skin only. */
+  profile_skins?: Record<string, HermesSkin>;
+}
+
+/**
+ * A Hermes skin as the gateway resolves it (`tui_gateway/change_watcher.py`'s `skin_payload`), the fields Talari reads.
+ * `colors` is the skin's palette; `light_colors` and `dark_colors` lay over it for the other polarity.
+ */
+export interface HermesSkin {
+  name?: string;
+  colors?: Record<string, string>;
+  light_colors?: Record<string, string>;
+  dark_colors?: Record<string, string>;
+  /** CSS for the Hermes app's pages: Talari has none to apply it to. */
+  customCSS?: string;
+  /** The profile it is the skin of, on events sent to a socket that serves every profile. */
+  profile?: string;
 }
 
 /** A row of `profiles.list`: one Hermes profile of the gateway, its own agent with its own conversations. */

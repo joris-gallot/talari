@@ -25,6 +25,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
+                 appearance (the theme shown: Talari's, or the Hermes skin of the open conversation's agent),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
@@ -40,6 +41,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
+                 skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
                  scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark

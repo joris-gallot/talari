@@ -38,6 +38,10 @@ profiles.create makes a profile with the default one's skills and model, under a
 id holds "slow" takes 3 seconds, one whose id holds "refused" is refused. DELETE /api/profiles/{name} deletes one and its
 conversations (not the default one).
 
+Each profile has a Hermes skin, given in the handshake (`skin` for the default one, `profile_skins` for the others):
+default's "harbor" is dark only, work's "linen" light only, research's "ember" has both. A message with "skin" in it
+moves its profile to the next skin of SKIN_CYCLE ("default", Hermes' stock skin, among them) and sends skin.changed.
+
 After the approval turn and the plan turn, the session suggests the next message (prompt.suggestion).
 
 A message with "plan" in it runs a turn that plans its work with the todo tool (todo.updated after each step); with
@@ -660,6 +664,25 @@ def branch(conn, params):
             "branched_session_id": child, "copied_messages": len(copied)}
 
 
+# Each profile's skin, as tui_gateway/change_watcher.py's skin_payload resolves one (the keys Talari reads).
+SKIN_PALETTES = {
+    "harbor": {"colors": {"status_bar_bg": "#14202B", "banner_text": "#D7E3EC", "ui_accent": "#6FB3D9", "banner_dim": "#7C8C99",
+                          "ui_ok": "#6CC59A", "ui_warn": "#E8B55B", "ui_error": "#EF7D72"}},
+    "linen": {"colors": {"status_bar_bg": "#F4EFE6", "banner_text": "#2E241B", "ui_accent": "#9A4F1E", "banner_dim": "#7D6A55",
+                         "ui_ok": "#2E7D32", "ui_warn": "#B45309", "ui_error": "#C62828"}},
+    "ember": {"colors": {"status_bar_bg": "#1E1412", "banner_text": "#F3E3D6", "ui_accent": "#F08A4B", "banner_dim": "#A08374"},
+              "light_colors": {"status_bar_bg": "#FBF4EE", "banner_text": "#3A2418", "ui_accent": "#C2541A", "banner_dim": "#8A6A58"}},
+    "default": {"colors": {"status_bar_bg": "#1a1a2e", "banner_text": "#FFF8DC", "ui_accent": "#FFBF00"}},
+}
+SKIN_CYCLE = ["harbor", "linen", "ember", "default"]
+SKINS = {"default": "harbor", "work": "linen", "research": "ember"}
+
+
+def skin_payload(name, profile=None):
+    return {"name": name, "light_colors": {}, "dark_colors": {}, "branding": {}, "customCSS": "", **SKIN_PALETTES[name],
+            **({"profile": profile} if profile else {})}
+
+
 # Steered messages each connection's running turn has not read yet, and the turns asked to stop.
 STEERS = {}
 STOPPED = set()
@@ -997,7 +1020,9 @@ def handle(conn):
     key = [l.split(":", 1)[1].strip() for l in req.decode().split("\r\n") if l.lower().startswith("sec-websocket-key")][0]
     accept = base64.b64encode(hashlib.sha1((key + GUID).encode()).digest()).decode()
     conn.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
-    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": "default"}, session=None)
+    others = {p: skin_payload(n, p) for p, n in SKINS.items() if p != "default" and n != "default" and (not SINGLE_PROFILE)}
+    event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": "default",
+                                  "skin": skin_payload(SKINS["default"]), "profile_skins": others}, session=None)
     while True:
         text = read_frame(conn)
         if text is None:
@@ -1118,6 +1143,10 @@ def handle(conn):
             result = {"status": "started", "execution_generation": 1}
             images = [a["path"] for a in params.get("attachments") or [] if a.get("path") in UPLOADS]
             QUEUED.pop(conn, None)
+            if "skin" in params["text"].lower():
+                profile = params.get("profile") or "default"
+                SKINS[profile] = SKIN_CYCLE[(SKIN_CYCLE.index(SKINS[profile]) + 1) % len(SKIN_CYCLE)]
+                event(conn, "skin.changed", skin_payload(SKINS[profile], profile), session=None)
             threading.Thread(target=in_session, args=(params["session_id"], turn, conn, params["text"], images), daemon=True).start()
         conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})))
     conn.close()

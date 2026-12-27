@@ -17,7 +17,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
   for a conversation waiting on the user, and the reasoning levels' heat. Agents' avatars, when they have no
-  picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
+  picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals. A Hermes skin, when picked (Settings, General), lays its own background, text, primary
+  and signals over these and derives the surfaces from its background with the same steps.
 - **Material.** The main window has one ground, the `background` (the place a custom background, a color or a
   picture, will take), and its chrome floats over it, blurred, with `background` at 40% over the blur in light, 70% in
   dark: over a picture it would show it blurred. The window's bar, across its whole width, and the sidebar under it
@@ -361,8 +362,12 @@ inset-grouped cards: `card` surfaces with a border, rows 40 high or more split b
 under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
 first time.
 
-- **General.** Appearance: System (the default, following macOS as it changes, Auto included), Light or Dark, a
-  segmented control whose picked segment is `primary`.
+- **General.** Appearance: Theme, Talari (the default) or Hermes Skin, the skin of the open conversation's agent (a
+  new conversation's: the agent it starts on), Talari's own theme while that agent keeps Hermes' stock skin; then Colors:
+  System (the default, following macOS as it changes, Auto included), Light or Dark. Both are segmented controls whose
+  picked segment is `primary`. A skin with one palette only shows in its own appearance whatever Colors says, and
+  Colors' line says so; the group's footnote names the skin shown and how many of its colors were moved to stay
+  legible (text at 4.5:1 on the background, the primary and signals at 3:1).
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
@@ -383,6 +388,7 @@ refused says the same here as on the connect page.
 | Agents pressed | Agent Settings comes to the front with the system's window animation; Settings keeps its page |
 | Switch flipped | Track color and thumb slide, `fast` |
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
+| Theme picked, or the open conversation's agent has another skin | The segment's fill moves, `instant`; every window takes the skin's colors at the next frame, no fade |
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |

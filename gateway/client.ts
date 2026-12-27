@@ -3,7 +3,7 @@ import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
-import { clientIdentity, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
+import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
 export interface Transport {
@@ -56,12 +56,18 @@ export class GatewayClient {
   private ping: number | undefined;
   private ended = false;
   private served: string | null = null;
+  private readySkins: Record<string, HermesSkin> = {};
 
   private constructor(private readonly transport: Transport) {}
 
   /** The profile the socket serves, as the gateway named it in its handshake; `null` when it did not. */
   get profile(): string | null {
     return this.served;
+  }
+
+  /** Each profile's skin as the handshake gave it, by profile (the socket's own as `default` when it named none). */
+  get skins(): Record<string, HermesSkin> {
+    return this.readySkins;
   }
 
   /** Opens the gateway's socket and completes the handshake. */
@@ -78,6 +84,7 @@ export class GatewayClient {
     try {
       const payload = await ready;
       client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
+      client.readySkins = { ...(payload.skin?.name ? { [client.served ?? "default"]: payload.skin } : {}), ...payload.profile_skins };
       await client.hello(payload);
       if (payload.heartbeat) client.startHeartbeat();
       return client;

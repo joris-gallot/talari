@@ -66,3 +66,9 @@ test("other types keep only their name", () => {
   expect(decodeEvent({ type: "subagent.spawned", session_id: "s1", payload: { id: "x" } })).toEqual({ sessionId: "s1", type: "other", name: "subagent.spawned" });
   expect(decodeEvent({})).toEqual({ type: "other", name: "" });
 });
+
+test("a skin change names its profile when the gateway tags one", () => {
+  const skin = { name: "slate", colors: { ui_accent: "#7eb8f6" } };
+  expect(decodeEvent({ type: "skin.changed", payload: { ...skin, profile: "work" } })).toMatchObject({ type: "skin.changed", profile: "work", skin: { name: "slate" } });
+  expect(decodeEvent({ type: "skin.changed", payload: skin })).toMatchObject({ profile: null, skin });
+});

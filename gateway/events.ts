@@ -1,6 +1,6 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
-import type { ApprovalChoice, ReadyPayload, SessionInfo, Usage } from "./protocol";
+import type { ApprovalChoice, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 
 /** A notification's envelope (`method: "event"`), as it comes. */
@@ -37,6 +37,8 @@ export type GatewayEvent = {
   | { type: "session.usage"; usage: Usage | null }
   | { type: "todo.updated"; plan: TaskPlan | null }
   | { type: "model_catalog.changed" }
+  /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
+  | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
   /** Any other type: Talari reads none of its fields. */
   | { type: "other"; name: string }
@@ -128,6 +130,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, plan: parseTaskPlan(p) };
     case "model_catalog.changed":
       return { ...envelope, type };
+    case "skin.changed":
+      return { ...envelope, type, profile: text(p.profile) || null, skin: p as HermesSkin };
     case "error":
       return { ...envelope, type, message: text(p.message) };
     default:

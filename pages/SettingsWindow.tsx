@@ -3,6 +3,7 @@ import { effect, type JSX, keymap, type NotificationPermission, Scroll, signal, 
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents } from "../store/agents";
+import { shownSkin, skinScheme } from "../store/appearance";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
@@ -12,6 +13,7 @@ import {
   currentPreferences,
   type SettingsPage,
   setPreference,
+  type ThemeSource,
   settingsPage,
   settingsShown,
   settingsWindowId,
@@ -47,6 +49,20 @@ const appearances: { value: Appearance; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];
+
+const themes: { value: ThemeSource; label: string }[] = [
+  { value: "talari", label: "Talari" },
+  { value: "hermes", label: "Hermes Skin" },
+];
+
+/** What the Appearance group's footnote says of the skin shown; `null` while Talari's theme shows. */
+function skinNote(): string | null {
+  const skin = shownSkin();
+  if (!skin) return currentPreferences().theme === "hermes" ? "This agent uses Hermes' stock skin: Talari shows its own theme." : null;
+  const moved = skin.theme.adjusted.length;
+  const adjusted = moved ? ` ${moved === 1 ? "One of its colors was" : `${moved} of its colors were`} adjusted to stay readable.` : "";
+  return `Showing the ${skin.name} skin.${adjusted}`;
+}
 
 export function SettingsWindow() {
   // Bumped each time the window takes the focus: what the system decides may have changed meanwhile.
@@ -133,8 +149,15 @@ function PageColumn(props: { children?: JSX.Element }) {
 function GeneralPage() {
   return (
     <PageColumn>
-      <SettingsGroup title="Appearance">
-        <SettingsRow label="Colors" detail="System follows macOS as it changes, Auto included.">
+      <SettingsGroup title="Appearance" footnote={skinNote() ? <SettingsNote>{skinNote()}</SettingsNote> : undefined}>
+        <SettingsRow label="Theme" detail="Hermes Skin follows the skin of the open conversation's agent.">
+          <Segmented label="Theme" options={themes} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow
+          label="Colors"
+          detail={skinScheme() ? `This skin has ${skinScheme()} colors only, so Talari shows it ${skinScheme()}.` : "System follows macOS as it changes, Auto included."}
+        >
           <Segmented
             label="Appearance"
             options={appearances}

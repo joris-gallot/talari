@@ -67,6 +67,17 @@ test("the handshake keeps the profile the gateway says the socket serves", async
   expect((await GatewayClient.over(unnamed)).profile).toBe(null);
 });
 
+test("the handshake keeps each profile's skin, the socket's own under its profile", async () => {
+  const slate = { name: "slate", colors: { status_bar_bg: "#151C2F" } };
+  const ares = { name: "ares", colors: { status_bar_bg: "#2A1212" }, profile: "work" };
+  const named = new ScriptedGateway(() => ({ result: {} }));
+  named.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { skin_profile: "default", skin: slate, profile_skins: { work: ares } } } });
+  expect((await GatewayClient.over(named)).skins).toEqual({ default: slate, work: ares });
+  const broken = new ScriptedGateway(() => ({ result: {} }));
+  broken.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { skin: {} } } });
+  expect((await GatewayClient.over(broken)).skins).toEqual({});
+});
+
 test("close codes map to what the UI says", () => {
   expect(closeCause(4401)).toBe("unauthorized");
   expect(closeCause(4403)).toBe("refused");
