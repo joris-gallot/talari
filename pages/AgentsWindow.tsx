@@ -3,6 +3,7 @@ import { effect, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
 import { AgentPersonality } from "../components/AgentPersonality";
+import { AgentSchedules } from "../components/AgentSchedules";
 import { AgentMcp, AgentSkills, AgentTools } from "../components/AgentTools";
 import { AgentUsageSection } from "../components/AgentUsage";
 import { NewAgentDialog } from "../components/NewAgentDialog";
@@ -31,6 +32,7 @@ const sectionLabel: Record<AgentSection, string> = {
   skills: "Skills",
   tools: "Tools",
   mcp: "MCP Servers",
+  schedules: "Schedules",
   usage: "Usage",
 };
 
@@ -146,6 +148,9 @@ export function AgentsWindow() {
                         </If>
                         <If when={agentSection() === "mcp"}>
                           <AgentMcp name={agent()} />
+                        </If>
+                        <If when={agentSection() === "schedules"}>
+                          <AgentSchedules name={agent()} />
                         </If>
                         <If when={agentSection() === "usage"}>
                           <AgentUsageSection name={agent()} />

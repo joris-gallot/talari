@@ -58,6 +58,11 @@ Hermes' inbox (inbox.list, inbox.read) holds the runs of scheduled tasks: eight 
 backups" still running, until 40 s after the mock starts, when it ends unread and sends sessions.changed) and one of
 work's. `--no-inbox` answers inbox.list as a gateway without one (-32601).
 
+Each profile's scheduled tasks (cron jobs) answer on /api/cron/jobs: list, make (a schedule it cannot read is refused
+with a 400, as Hermes does), change, pause, resume, run now and remove; each change sends cron.changed. Running one
+now files a run in the inbox, running for 6 s. "Check the disks" last failed; "Renew the TLS certificates" is paused
+and "Remind me about the vendor call" is a one-off already done.
+
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
 that Try again brings it.
@@ -202,6 +207,130 @@ def end_backups():
 
 
 threading.Thread(target=end_backups, daemon=True).start()
+
+# Each profile's cron jobs (cron/jobs.py create_job), the fields Talari reads.
+def iso(at):
+    return datetime.datetime.fromtimestamp(at).astimezone().isoformat()
+
+
+def job(id_, name, prompt, schedule, next_in=None, **more):
+    kind, display = parse_cron_schedule(schedule)
+    return {"id": id_, "name": name, "prompt": prompt, "schedule": {"kind": kind, "display": display, **({"expr": schedule} if kind == "cron" else {})},
+            "schedule_display": display, "enabled": True, "state": "scheduled", "deliver": "inbox",
+            "next_run_at": iso(NOW + next_in) if next_in is not None else None, "last_run_at": None, "last_status": None, "last_error": None,
+            "repeat": {"times": None, "completed": 0}, **more}
+
+
+def until(hour, weekday=None):
+    """Seconds from NOW to the next `hour` o'clock (on `weekday`, Monday 0), for a job's next run."""
+    at = datetime.datetime.fromtimestamp(NOW).replace(hour=hour, minute=0, second=0, microsecond=0)
+    while at.timestamp() <= NOW or (weekday is not None and at.weekday() != weekday):
+        at += datetime.timedelta(days=1)
+    return at.timestamp() - NOW
+
+
+def parse_cron_schedule(text):
+    """(kind, display) as Hermes' parse_schedule gives them, for the forms it takes; ValueError for another."""
+    t = text.strip().lower()
+    if re.fullmatch(r"(every )?\d+\s*[mhd]", t):
+        return "interval", "every " + re.sub(r"^every |\s", "", t)
+    if re.fullmatch(r"in \d+\s*[mhd]", t):
+        return "once", "once " + t
+    if re.fullmatch(r"([\w*/,-]+\s+){4}[\w*/,-]+", t) or re.match(r"(every |weekdays|weekends)", t):
+        return "cron", text.strip()
+    if re.match(r"\d{4}-\d{2}-\d{2}", t):
+        return "once", "once at " + text.strip().replace("T", " ")[:16]
+    raise ValueError(f"Invalid schedule '{text}'. Use:\n  - Interval: '30m', 'every 30m', 'every 2h' (recurring)\n"
+                     "  - One-shot delay: 'in 30m', 'in 2h' (fires once)\n  - Weekly/daily: 'every monday 9am', 'weekdays at 9am' (recurring)\n"
+                     "  - Cron: '0 9 * * *' (cron expression)\n  - Timestamp: '2026-02-03T14:00:00' (one-shot at time)")
+
+
+JOBS = {
+    "default": [
+        job("brief", "Morning brief", INBOX["default"][0]["prompt"], "every day at 7am", until(7), last_run_at=iso(NOW - 3600 * 2), last_status="ok"),
+        job("backups", "Check the backups", INBOX["default"][2]["prompt"], "every day at 3am", until(3),
+            latest_execution={"id": "x1", "status": "running"}),
+        job("disks", "Check the disks", "Check the disk usage of every host and flag anything over 80%.", "0 9 * * 1", until(9, 0),
+            last_run_at=iso(NOW - 86400 - 1800), last_status="error", last_error="host3 did not answer over SSH.\nTraceback: ..."),
+        {**job("certs", "Renew the TLS certificates", "Renew the certificates that expire within 30 days.", "every 1d"),
+         "enabled": False, "state": "paused"},
+        {**job("vendor", "Remind me about the vendor call", "Remind me to prepare the renewal numbers for the vendor call.", "in 2h"),
+         "state": "completed", "enabled": False, "last_run_at": iso(NOW - 86400 * 2), "last_status": "ok"},
+    ],
+    "work": [job("digest", "Inbox digest", INBOX["work"][0]["prompt"], "weekdays at 8am", until(8), last_run_at=iso(NOW - 3600 * 5), last_status="ok")],
+    "research": [],
+}
+
+
+def run_job_now(profile, found):
+    """A run filed in the inbox at once, still running, that ends 6 s later, as the scheduler's would."""
+    sid = f"c{100 + sum(len(items) for items in INBOX.values())}"
+    with LOCK:
+        INBOX.setdefault(profile, []).append({"session_id": sid, "job_id": found["id"], "job_name": found["name"], "delivered_at": time.time(),
+                                              "preview": "", "unread": False, "running": True, "prompt": found["prompt"]})
+        found.update(last_run_at=iso(time.time()), latest_execution={"id": sid, "status": "running"})
+    broadcast("sessions.changed", {"profiles": [profile]})
+
+    def end():
+        time.sleep(6)
+        answer = f"Done: {found['prompt'].rstrip('.').lower()}. Nothing needs you."
+        with LOCK:
+            run = inbox_run(sid)
+            run.update(running=False, unread=True, preview=answer)
+            history(sid).append({"role": "assistant", "content": answer, "row_id": 2, "finish_reason": "stop", "timestamp": time.time()})
+            found.update(latest_execution={"id": sid, "status": "succeeded"}, last_status="ok")
+        broadcast("message.delta", {"turn_id": f"cron-{sid}", "text": answer}, f"live-{sid}")
+        broadcast("message.complete", {"turn_id": f"cron-{sid}", "status": "complete", "text": answer}, f"live-{sid}")
+        broadcast("sessions.changed", {"profiles": [profile]})
+        broadcast("cron.changed", {})
+
+    threading.Thread(target=end, daemon=True).start()
+
+
+def cron_route(conn, method, path, query, body):
+    jobs = JOBS.get(query.get("profile") or "default")
+    if jobs is None:
+        return reply(conn, 404, {"detail": "profile_unknown"})
+    if method == "GET" and path == "/api/cron/jobs":
+        time.sleep(SLOW_LOADS)
+        return reply(conn, 200, jobs)
+    if method == "POST" and path == "/api/cron/jobs":
+        try:
+            made = job(re.sub(r"\W+", "-", (body.get("name") or body.get("prompt", ""))[:24].lower()).strip("-") + f"-{len(jobs)}",
+                       body.get("name") or body.get("prompt", "")[:60], body.get("prompt", ""), body.get("schedule", ""), 3600 * 6,
+                       deliver=body.get("deliver", "local"))
+        except ValueError as refused:
+            return reply(conn, 400, {"detail": str(refused)})
+        jobs.append(made)
+        broadcast("cron.changed", {})
+        return reply(conn, 200, made)
+    named = re.fullmatch(r"/api/cron/jobs/([^/]+)(?:/(pause|resume|trigger))?", path)
+    found = next((j for j in jobs if named and j["id"] == unquote(named.group(1))), None)
+    if not found:
+        return reply(conn, 404, {"detail": "Job not found"})
+    verb = named.group(2)
+    if method == "PUT":
+        updates = body.get("updates", {})
+        if "schedule" in updates:
+            try:
+                kind, display = parse_cron_schedule(updates["schedule"])
+            except ValueError as refused:
+                return reply(conn, 400, {"detail": str(refused)})
+            found.update(schedule={"kind": kind, "display": display, **({"expr": updates["schedule"]} if kind == "cron" else {})},
+                         schedule_display=display)
+        found.update({k: v for k, v in updates.items() if k in ("name", "prompt")})
+    elif method == "DELETE":
+        jobs.remove(found)
+    elif verb == "pause":
+        found.update(enabled=False, state="paused", next_run_at=None)
+    elif verb == "resume":
+        found.update(enabled=True, state="scheduled", next_run_at=iso(time.time() + 3600 * 6))
+    elif verb == "trigger":
+        if (found.get("latest_execution") or {}).get("status") == "running":
+            return reply(conn, 409, {"detail": "Job is already running or was claimed by another scheduler"})
+        run_job_now(query.get("profile") or "default", found)
+    broadcast("cron.changed", {})
+    return reply(conn, 200, {"ok": True} if method == "DELETE" else found)
 LOCK = threading.Lock()
 
 # Stored rows, as recent gateways send them in session.resume: `content`, and the calls on the assistant row
@@ -1235,6 +1364,8 @@ def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
     if method == "GET" and path == "/api/analytics/usage":
         return analytics_route(conn, query)
+    if path.startswith("/api/cron/"):
+        return cron_route(conn, method, path, query, json.loads(body or b"{}") if method in ("POST", "PUT") else {})
     if path.startswith("/api/skills"):
         return skills_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions", "/api/model/options"):
@@ -1326,7 +1457,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

@@ -141,3 +141,32 @@ test("a skill Hermes' scan refuses says why", async () => {
   expect(error instanceof GatewayError).toBe(true);
   expect((error as GatewayError).reason).toBe("Security scan blocked this skill (dangerous findings)");
 });
+
+test("an agent's scheduled tasks are read and changed on its own routes", async () => {
+  const gateway = scripted(() => [200, {}]);
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  await api.schedules();
+  await api.createSchedule({ prompt: "Sum up the mail", schedule: "weekdays at 8am", deliver: "inbox" });
+  await api.updateSchedule("digest 1", { updates: { name: "Digest" } });
+  await api.setScheduleEnabled("digest 1", false);
+  await api.setScheduleEnabled("digest 1", true);
+  await api.runSchedule("digest 1");
+  await api.removeSchedule("digest 1");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
+    "GET http://gw/api/cron/jobs?profile=work",
+    "POST http://gw/api/cron/jobs?profile=work",
+    "PUT http://gw/api/cron/jobs/digest%201?profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/pause?profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/resume?profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/trigger?profile=work",
+    "DELETE http://gw/api/cron/jobs/digest%201?profile=work",
+  ]);
+  expect(gateway.sent[1].body).toEqual({ prompt: "Sum up the mail", schedule: "weekdays at 8am", deliver: "inbox" });
+});
+
+test("a refused schedule keeps Hermes' reason", async () => {
+  const gateway = scripted(() => [400, { detail: "Invalid schedule 'soon'. Use:\n  - Interval: '30m'" }]);
+  const refused = await new SessionsApi("http://gw", "tok", null, gateway.fetch).createSchedule({}).catch((error: unknown) => error);
+  expect(refused instanceof GatewayError).toBe(true);
+  expect((refused as GatewayError).reason).toBe("Invalid schedule 'soon'. Use:\n  - Interval: '30m'");
+});

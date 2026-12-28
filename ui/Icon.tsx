@@ -42,6 +42,7 @@ import panelLeft from "./icons/panel-left.svg";
 import palette from "./icons/palette.svg";
 import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
+import play from "./icons/play.svg";
 import plug from "./icons/plug.svg";
 import plus from "./icons/plus.svg";
 import rotateCcw from "./icons/rotate-ccw.svg";
@@ -102,6 +103,7 @@ const icons = {
   "panel-left": panelLeft,
   "paperclip": paperclip,
   "pencil": pencil,
+  "play": play,
   "plug": plug,
   "plus": plus,
   "rotate-ccw": rotateCcw,

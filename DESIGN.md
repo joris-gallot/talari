@@ -493,13 +493,14 @@ refused says the same here as on the connect page.
 ### Agent Settings
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on,
-who they are (their personality), what they can use (their skills, tools and MCP servers) and what they spent (their usage). Object: an agent, as the gateway's profile holds it. Always available: closing the
+who they are (their personality), what they can use (their skills, tools and MCP servers), what they do on their own (their scheduled tasks) and what they spent (their usage). Object: an agent, as the gateway's profile holds it. Always available: closing the
 window (its close button, ⌘W), picking another agent and another of its sections, making a new agent. States: no agent listed (disconnected), an agent
 picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
 refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off,
-the Talari Skins skill being read, unread, missing, older, installed, being written or refused, its usage loading, failed,
+the Talari Skins skill being read, unread, missing, older, installed, being written or refused, its scheduled tasks loading,
+failed or none, one running, paused, done or whose last run failed, one being made, changed, run now, removed or refused, its usage loading, failed,
 or empty for the period, its cost estimated or nothing billed.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
@@ -507,7 +508,7 @@ first time, centered on the main window, above it and closing with it, resizable
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
 surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
 model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
-General, Personality, Skills, Tools, MCP Servers and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
+General, Personality, Skills, Tools, MCP Servers, Schedules and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
 The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. At the
@@ -584,6 +585,23 @@ is connected; disconnecting closes it.
   the search line goes, as in Skills and Tools for an agent without any); a
   search with no match, the card says that instead. Under the card, the same line as Tools'; switches save, are refused
   and are read as theirs do.
+- **Schedules.** The same column as General: the tasks the agent runs on its own, Hermes' cron jobs (a user also makes
+  them by asking the agent in a conversation). A muted line says so and that each run lands in the Inbox, with New
+  Schedule (a plus, `secondary`, small) at its end. Then a card of the tasks in Hermes' order, each a row: its name,
+  then a muted line, when it runs as Hermes says it ("Every day at 7am", "0 9 * * 1") and what it is doing ("Running
+  now", "Paused", "Done") or its next run ("Next: Tomorrow at 7:00 AM", "Today at...", a weekday within the week, else
+  the date); a last run that failed adds a line, "Last run failed:" and Hermes' reason's first line. At the row's end a
+  switch, on while the task runs on its schedule (off pauses it, on resumes it; disabled for a task that is done), and a
+  menu button (an ellipsis) with Run Now, Edit and, after a separator, Remove (destructive), which asks first in the
+  confirmation dialog. None, the card says so. Under the card, a muted line suggests asking the agent instead; it is
+  replaced by what was just done (a run started: its run is in the Inbox) or a refusal, in `destructive`. New Schedule
+  and Edit open the app's dialog: Name (optional, how the task shows in the Inbox), Instructions (three lines high, as
+  Description's) and When, free text as Hermes takes it, its help giving examples ("every day at 8am", "weekdays at
+  9am", "every 2h", "in 30m", a cron line). Create or Save (`primary`) checks that Instructions and When are written
+  (each says so under it), then shows a spinner while the gateway takes it; a schedule Hermes cannot read is refused
+  under When with its reason, another refusal under the fields. A task made here delivers its runs to the Inbox. Read
+  as the section shows the agent (a skeleton after 400 ms, a line and Try again if it fails) and again whenever Hermes'
+  list of tasks moves (a task made in a conversation, a run that ends).
 - **Usage.** The same column as General: what the agent's stored conversations spent, as the gateway sums them
   (`/api/analytics/usage`). A segmented control picks the period, 7, 30 or 90 days (30 the first time, the same for every
   agent while the app runs), with "From the conversations stored on the gateway." (muted) at the line's end. Then a card
@@ -631,5 +649,10 @@ is connected; disconnecting closes it.
 | Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
+| Schedules loading | As Tools' skeleton |
+| A task paused or resumed | The thumb slides and the track takes its color, `fast`; its line changes at once; a refused one slides back, and the line under the card appears, color only |
+| Run Now | The task's line says "Running now" at once until the gateway answers; then the line under the card says the run is in the Inbox, where its row comes in |
+| New Schedule or Edit | The app's dialog, as New Agent's; Create or Save keeps its size, a spinner in place of its label; the dialog leaves fading, `fast`, and the task's row comes in or changes at once |
+| Task removed | The confirmation dialog, as above; on Remove, the row leaves at once (it comes back with a refusal) |
 | Reduced motion | All of the above instant |
 

@@ -391,6 +391,16 @@ export function usageAnalyticsUrl(origin: string, days: number): string {
   return `${origin}/api/analytics/usage?days=${days}`;
 }
 
+/** The profile's scheduled tasks (`hermes_cli/web_routers/cron.py`): `GET` lists them, `POST` makes one. */
+export function cronJobsUrl(origin: string): string {
+  return `${origin}/api/cron/jobs`;
+}
+
+/** One scheduled task (`PUT` edits it, `DELETE` removes it), or a verb on it: `pause`, `resume`, `trigger`. */
+export function cronJobUrl(origin: string, id: string, verb?: "pause" | "resume" | "trigger"): string {
+  return `${cronJobsUrl(origin)}/${encodeURIComponent(id)}${verb ? `/${verb}` : ""}`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

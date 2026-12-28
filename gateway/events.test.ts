@@ -44,6 +44,7 @@ test("sessions.changed names the agents whose conversations moved, or none for a
   });
   expect(changed({ profiles: ["work"], full_refresh: true })).toEqual({ type: "sessions.changed", profiles: null });
   expect(changed({})).toEqual({ type: "sessions.changed", profiles: null });
+  expect(decodeEvent({ type: "cron.changed", payload: {} })).toEqual({ type: "cron.changed" });
 });
 
 test("thinking deltas are reasoning deltas", () => {

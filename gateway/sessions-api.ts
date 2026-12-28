@@ -1,6 +1,8 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, a profile's skills (read and written) and usage, and deleting a profile.
+// list, stored images, a profile's skills (read and written), usage and scheduled tasks, and deleting a profile.
 import {
+  cronJobsUrl,
+  cronJobUrl,
   mediaUrl,
   type ModelOptions,
   modelOptionsUrl,
@@ -107,6 +109,35 @@ export class SessionsApi {
   /** The profile's usage over the last `days`, as the gateway sums it (read with `agentUsageOf`). */
   usage(days: number): Promise<unknown> {
     return this.call("GET", usageAnalyticsUrl(this.origin, days));
+  }
+
+  /** The profile's scheduled tasks (read with `schedulesOf`). */
+  schedules(): Promise<unknown> {
+    return this.call("GET", cronJobsUrl(this.origin));
+  }
+
+  /** Makes a scheduled task (`createBody`); Hermes refuses a schedule it cannot parse with a 400 that says why. */
+  createSchedule(body: Record<string, unknown>): Promise<unknown> {
+    return this.call("POST", cronJobsUrl(this.origin), body);
+  }
+
+  /** Changes a scheduled task (`updateBody`). */
+  updateSchedule(id: string, body: Record<string, unknown>): Promise<unknown> {
+    return this.call("PUT", cronJobUrl(this.origin, id), body);
+  }
+
+  /** Pauses a task, or lets it run on its schedule again. */
+  setScheduleEnabled(id: string, enabled: boolean): Promise<unknown> {
+    return this.call("POST", cronJobUrl(this.origin, id, enabled ? "resume" : "pause"));
+  }
+
+  /** Runs a task now, outside its schedule (a paused one too); the gateway answers once the run is claimed. */
+  runSchedule(id: string): Promise<unknown> {
+    return this.call("POST", cronJobUrl(this.origin, id, "trigger"));
+  }
+
+  removeSchedule(id: string): Promise<unknown> {
+    return this.call("DELETE", cronJobUrl(this.origin, id));
   }
 
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */

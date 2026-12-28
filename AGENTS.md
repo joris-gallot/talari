@@ -17,7 +17,8 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
-                 sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), AgentUsage
+                 sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
+                 AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -37,6 +38,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one, and the
                  talari-skins skill the app ships, installed or updated on an agent through the gateway),
                  usage (each agent's usage over the period Agent Settings shows, read from the gateway),
+                 schedules (each agent's scheduled tasks: read, paused, run now, made, changed and removed on the gateway),
                  keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
@@ -53,6 +55,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
+                 schedules.ts (an agent's scheduled tasks, Hermes' cron jobs: their state, next run, and what an edit sends),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
                  skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background, variants by moment, read and checked),
                  skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped),
