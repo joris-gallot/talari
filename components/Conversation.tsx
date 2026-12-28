@@ -53,7 +53,7 @@ import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
-import { ComposerProfilePicker } from "./ProfilePickers";
+import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
 import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
@@ -273,7 +273,7 @@ export function Conversation(props: { topInset: number }) {
             }}
             onSubmit={() => void send()}
             placeholder={
-              !online() ? "Waiting for the gateway" : readOnly() ? "This scheduled task is still running: reply once it ends" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"
+              !online() ? "Waiting for the gateway" : readOnly() ? "This scheduled task is still running: reply once it ends" : turnRunning() ? `Message ${chatAgentName()} while it works` : `Message ${chatAgentName()}`
             }
             label="Message"
             suggestion={online() ? chatSuggestion(!!draftText().trim() || draftAttachments().length > 0) : null}
@@ -425,7 +425,7 @@ function EmptyConversation() {
     <Centered>
       <View class="max-w-sm items-center gap-2 px-6">
         <Text role="header" class="text-lg font-semibold text-foreground">
-          What should Hermes do?
+          {`What should ${chatAgentName()} do?`}
         </Text>
         <Text class="text-center text-sm text-muted-foreground">
           Write a message below. The conversation is saved on your gateway, like the ones you start from any other Hermes app.

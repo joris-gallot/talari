@@ -181,7 +181,9 @@ answer, approvals, questions and errors stay in view. The time runs from the use
 Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
 
 The composer is a card. On one line it is a pill (fully round): Attach (a plus on the `secondary` fill, round) at its
-start, the field, then the microphone and Send, round, at its end. Once the text wraps or holds a line break, or files
+start, the field, then the microphone and Send, round, at its end. The field's placeholder names whom it talks
+to, "Message Noa" ("while it works" during a turn), as the empty conversation asks "What should Noa do?": the
+conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Once the text wraps or holds a line break, or files
 wait above it, it takes `radius-bubble` and the field spans the card over a row of the same buttons, Attach on the
 left, the microphone and Send on the right, at once; it goes back to a pill once the text is shorter than when it
 wrapped, without a line break, and nothing is attached. The field keeps its focus and caret through both. Under the card, outside it, a line of quiet controls
