@@ -714,9 +714,16 @@ def turn(conn, text, images=()):
         return theme_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
-    event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env"})
+    event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
+                               "args": {"command": "cat /etc/backup/env.bak"}})
+    event(conn, "tool.complete", {"tool_id": "c8", "name": "terminal", "duration_s": 0.1, "args": {"command": "cat /etc/backup/env.bak"},
+                                  "result": {"output": "cat: /etc/backup/env.bak: No such file or directory", "exit_code": 1, "error": None}})
+    env = "S3_BUCKET=backups-prod\nS3_REGION=eu-west-3\nS3_KEY=AKIA...OLD\nSCHEDULE=02:30"
+    event(conn, "tool.start", {"tool_id": "c9", "name": "terminal", "preview": "sed -n 1,20p /etc/backup/env",
+                               "args": {"command": "sed -n 1,20p /etc/backup/env"}})
     time.sleep(0.3)
-    event(conn, "tool.complete", {"tool_id": "c9", "name": "terminal", "summary": "4 lines", "duration_s": 0.3})
+    event(conn, "tool.complete", {"tool_id": "c9", "name": "terminal", "summary": "4 lines", "duration_s": 0.3,
+                                  "args": {"command": "sed -n 1,20p /etc/backup/env"}, "result": {"output": env, "exit_code": 0, "error": None}})
     if images:
         event(conn, "message.delta", {"turn_id": "t9", "text": f"I see {len(images)} image{'s' if len(images) > 1 else ''}. "})
     for chunk in ["Here is the change. ", "I will replace the key line:\n\n", "```sh\nsudo sed -i 's/^S3_KEY=.*/S3_KEY=<new key>/' /etc/backup/env\n```\n"]:
@@ -728,6 +735,25 @@ def turn(conn, text, images=()):
     PENDING[CURRENT.session] = {"kind": "approval", "execution_generation": 1, **asked}
     event(conn, "approval.request", asked)
 
+
+# What the plan's commands print, and the unit file's edit as Hermes renders it for its terminal (agent/display.py).
+STEP_OUTPUT = {
+    "1": "Dec 28 02:30:01 vps systemd[1]: Starting backup.service...\nDec 28 02:30:01 vps backup[8812]: cd: /opt/backup/old: "
+         "No such file or directory\nDec 28 02:30:01 vps systemd[1]: backup.service: Main process exited, code=exited, status=1/FAILURE",
+    "2b": "",
+    "3": "Uploaded 3 archives (412 MB) to s3://backups-prod/2026-12-28/",
+}
+UNIT_DIFF = "\n".join([
+    "  ┊ review diff",
+    "\x1b[38;2;150;150;150ma//etc/systemd/system/backup.service → b//etc/systemd/system/backup.service\x1b[0m",
+    "\x1b[38;2;120;160;200m@@ -4,7 +4,7 @@ Description=Nightly backup\x1b[0m",
+    " [Service]",
+    " Type=oneshot",
+    "\x1b[38;2;220;90;90m-WorkingDirectory=/opt/backup/old\x1b[0m",
+    "\x1b[38;2;90;180;110m+WorkingDirectory=/opt/backup\x1b[0m",
+    " ExecStart=/opt/backup/run.sh",
+    " EnvironmentFile=/etc/backup/env",
+])
 
 PLAN = [("1", "Read the timer's logs", None), ("2", "Fix the unit file", None), ("2a", "Set the right working directory", "2"),
         ("2b", "Reload systemd", "2"), ("3", "Run the backup once", None), ("4", "Drop the old cron entry", None)]
@@ -754,9 +780,20 @@ def plan_turn(conn, text, turn_id="t5"):
              ("3", "systemctl start backup.service")]
     update(**{"1": "in_progress"})
     for i, (tid, command) in enumerate(steps):
-        event(conn, "tool.start", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "preview": command})
-        time.sleep(2.0)
-        event(conn, "tool.complete", {"tool_id": f"{turn_id}c{i}", "name": "terminal", "summary": "ok", "duration_s": 2.0})
+        call = f"{turn_id}c{i}"
+        if tid == "2a":
+            # The unit file's fix is an edit: Hermes sends its diff, colored for its terminal.
+            args = {"path": "/etc/systemd/system/backup.service", "old_string": "WorkingDirectory=/opt/backup/old",
+                    "new_string": "WorkingDirectory=/opt/backup"}
+            event(conn, "tool.start", {"tool_id": call, "name": "patch", "preview": args["path"], "args": args})
+            time.sleep(2.0)
+            event(conn, "tool.complete", {"tool_id": call, "name": "patch", "summary": "1 change", "duration_s": 2.0, "args": args,
+                                          "result": {"success": True, "files_modified": [args["path"]]}, "inline_diff": UNIT_DIFF})
+        else:
+            event(conn, "tool.start", {"tool_id": call, "name": "terminal", "preview": command, "args": {"command": command}})
+            time.sleep(2.0)
+            event(conn, "tool.complete", {"tool_id": call, "name": "terminal", "summary": "ok", "duration_s": 2.0, "args": {"command": command},
+                                          "result": {"output": STEP_OUTPUT.get(tid, ""), "exit_code": 0, "error": None}})
         if "unfinished" in text.lower() and tid == "2a":
             event(conn, "message.delta", {"turn_id": turn_id, "text": "I stopped after the unit file: the rest needs root."})
             event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})

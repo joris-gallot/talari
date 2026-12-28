@@ -3,6 +3,7 @@
 import { type ShownAttachment, splitAttachments } from "./attachments";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, PendingPrompt, TranscriptRow } from "./protocol";
+import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
 export type ChatItem =
@@ -42,6 +43,14 @@ export type ChatItem =
       state: "running" | "done";
       durationS: number | null;
       at?: number;
+      /** Its arguments, as sent (a card shows them opened). */
+      input?: string;
+      /** What it gave back, cut to what the card shows. */
+      output?: Clipped;
+      /** Why it failed, as Hermes judges a result. */
+      failure?: string | null;
+      /** The change it made to files (live calls only: history keeps no diff). */
+      diff?: DiffLine[];
     }
   | {
       id: string;
@@ -111,8 +120,9 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
           items.push(...asked);
           break;
         }
-        const detail = text(row.context) || toolPreview(name, row.args ?? call?.args ?? {});
-        items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null, at });
+        const args = row.args ?? call?.args ?? {};
+        const detail = text(row.context) || toolPreview(name, args);
+        items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null, at, ...toolDetails(args, body, name) });
         break;
       }
       default:
@@ -120,6 +130,13 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
     }
   });
   return items;
+}
+
+// A stored call's arguments, output and failure, as its card shows them opened.
+function toolDetails(args: Record<string, unknown>, result: string, name: string): Pick<Extract<ChatItem, { kind: "tool" }>, "input" | "output" | "failure"> {
+  const input = toolInput(args);
+  const output = toolOutput(result);
+  return { ...(input ? { input } : {}), ...(output ? { output: clipLines(output) } : {}), failure: toolFailure(name, result) };
 }
 
 /** A row's visible text: the projected text, else the stored content (a string, or text parts). */
@@ -419,13 +436,24 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         state: "running",
         durationS: null,
         at,
+        ...(event.input ? { input: event.input } : {}),
       });
     }
     case "tool.complete": {
       const index = items.findIndex((item) => item.kind === "tool" && item.toolId === event.toolId);
       if (index < 0) return items as ChatItem[];
       const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
-      const next = replaceAt(items, index, { ...item, state: "done", detail: event.summary || item.detail, durationS: event.durationS, at: at ?? item.at });
+      const next = replaceAt(items, index, {
+        ...item,
+        state: "done",
+        detail: event.summary || item.detail,
+        durationS: event.durationS,
+        at: at ?? item.at,
+        input: item.input || event.input || undefined,
+        ...(event.output ? { output: clipLines(event.output) } : {}),
+        failure: event.failure,
+        ...(event.diff.length ? { diff: event.diff } : {}),
+      });
       // Hermes reads the messages sent meanwhile with the results of its tools, once none is running.
       return next.some((other) => other.kind === "tool" && other.state === "running") ? next : steersDue(next);
     }

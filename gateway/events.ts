@@ -2,6 +2,7 @@
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
 import type { ApprovalChoice, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
+import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
 
 /** A notification's envelope (`method: "event"`), as it comes. */
 export interface RawEvent {
@@ -25,8 +26,8 @@ export type GatewayEvent = {
   | { type: "reasoning.delta"; turnId: string; text: string }
   | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
   | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
-  | { type: "tool.start"; toolId: string; name: string; detail: string }
-  | { type: "tool.complete"; toolId: string; summary: string; durationS: number | null }
+  | { type: "tool.start"; toolId: string; name: string; detail: string; input: string }
+  | { type: "tool.complete"; toolId: string; summary: string; durationS: number | null; input: string; output: string; failure: string | null; diff: DiffLine[] }
   | { type: "approval.request"; promptId: string; promptGeneration?: number; command: string; description: string; choices: ApprovalChoice[] }
   | { type: "approval.settled"; promptId: string }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
@@ -88,9 +89,19 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
       };
     case "tool.start":
-      return { ...envelope, type, toolId: text(p.tool_id), name: text(p.name), detail: text(p.preview) || text(p.context) };
+      return { ...envelope, type, toolId: text(p.tool_id), name: text(p.name), detail: text(p.preview) || text(p.context), input: toolInput(p.args, text(p.args_text)) };
     case "tool.complete":
-      return { ...envelope, type, toolId: text(p.tool_id), summary: text(p.summary), durationS: typeof p.duration_s === "number" ? p.duration_s : null };
+      return {
+        ...envelope,
+        type,
+        toolId: text(p.tool_id),
+        summary: text(p.summary),
+        durationS: typeof p.duration_s === "number" ? p.duration_s : null,
+        input: toolInput(p.args),
+        output: toolOutput(p.result, text(p.result_text)),
+        failure: toolFailure(text(p.name), p.result),
+        diff: diffLines(text(p.inline_diff)),
+      };
     case "approval.request": {
       const offered = strings(p.choices).filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice));
       return {

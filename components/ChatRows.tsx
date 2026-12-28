@@ -8,7 +8,7 @@ import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuratio
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, ShimmerText, Spinner, type TextSelection } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, type TextSelection, ToolCall } from "../ui";
 import { SkinCard } from "./SkinCard";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
@@ -280,21 +280,22 @@ function Caret() {
 }
 
 export function ToolRow(props: { item: Of<"tool"> }) {
-  const done = () => props.item().state === "done";
+  const item = () => props.item();
   return (
     <View class="py-1">
-      <View class="min-h-9 flex-row items-center gap-2 rounded-md border border-border bg-foreground/5 px-3 py-1.5">
-        <If when={done()} else={<Spinner size="sm" />}>
-          <Icon name="check" size="sm" tone="success" />
-        </If>
-        <ShimmerText text={props.item().name} live={!done()} settled="foreground" class="font-mono text-xs font-medium" />
-        <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
-          {props.item().detail}
-        </Text>
-        <If when={props.item().durationS !== null}>
-          <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${props.item().durationS!.toFixed(1)}s`}</Text>
-        </If>
-      </View>
+      <ToolCall
+        name={item().name}
+        detail={item().detail}
+        state={item().state === "running" ? "running" : item().failure ? "failed" : "done"}
+        durationS={item().durationS}
+        failure={item().failure}
+        diff={item().diff}
+        input={item().input}
+        output={item().output}
+        open={isOpen(item().id)}
+        onToggle={() => setOpen(item().id, !isOpen(item().id))}
+        testID={item().id}
+      />
     </View>
   );
 }

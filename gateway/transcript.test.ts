@@ -132,6 +132,30 @@ test("a tool call splits the reply around it and completes with its summary", ()
   expect(items[2]).toMatchObject({ text: "Found 3.", streaming: true });
 });
 
+test("a tool call keeps its input, output, diff and failure for its card", () => {
+  const items = play(
+    [],
+    [
+      event("tool.start", { tool_id: "c1", name: "terminal", preview: "make", args: { command: "make" } }),
+      event("tool.complete", { tool_id: "c1", name: "terminal", result: { exit_code: 2, output: "error: missing rule" }, duration_s: 1.2 }),
+      event("tool.start", { tool_id: "c2", name: "patch", preview: "a.ts" }),
+      event("tool.complete", { tool_id: "c2", name: "patch", result: { success: true }, inline_diff: "a/a.ts → b/a.ts\n-old\n+new" }),
+    ],
+  );
+  expect(items[0]).toMatchObject({ input: '{\n  "command": "make"\n}', failure: "Exited with code 2.", output: { hidden: 0 } });
+  expect((items[0] as { output: { text: string } }).output.text).toContain("missing rule");
+  expect(items[1]).toMatchObject({ failure: null, diff: [{ kind: "file", text: "a.ts" }, { kind: "remove", text: "old" }, { kind: "add", text: "new" }] });
+});
+
+test("a stored call opens onto its arguments and its result", () => {
+  const items = fromRows([
+    { role: "assistant", content: "", tool_calls: [{ id: "k1", function: { name: "read_file", arguments: '{"path":"notes.md"}' } }] },
+    { role: "tool", tool_call_id: "k1", content: '{"success": false, "error": "No such file"}' },
+  ]);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ kind: "tool", name: "read_file", detail: "notes.md", input: '{\n  "path": "notes.md"\n}', failure: "No such file" });
+});
+
 test("a reply that only arrives complete is shown, and an empty streaming reply is dropped", () => {
   const whole = play([], [event("message.complete", { turn_id: "t1", status: "complete", text: "All at once" })]);
   expect(whole).toMatchObject([{ kind: "assistant", text: "All at once", streaming: false }]);

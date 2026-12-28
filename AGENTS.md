@@ -43,6 +43,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
+                 tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),

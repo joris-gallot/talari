@@ -38,7 +38,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 
 - **Your conversations, in a sidebar**: grouped by date, searchable, archived ones included, to rename, archive or delete.
 - **All your agents together**: each Hermes profile is an agent, with its own model and conversations; the sidebar lists them all, each with its agent's avatar, or one agent's, and a new conversation starts on the agent you pick. Agent Settings (⇧⌘A) makes and deletes them, and gives each its name, picture, description, default model, personality, skills, tools and MCP servers.
-- **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done.
+- **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done. A call opens onto its input, its output, the diff of the files it changed, and why it failed.
 - **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, add to a turn while it works or stop it.
 - **Its plan as it goes**: the tasks Hermes sets itself for a turn, checked off one by one.
 - **Pick up where you left off**: the message Hermes expects next, taken with Tab; a draft kept per conversation; a passage of a reply quoted in one click; the last message retried, edited or undone; a new conversation branched from any answer.

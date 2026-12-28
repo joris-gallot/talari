@@ -18,6 +18,10 @@ test("fields of the wrong kind take their defaults", () => {
     toolId: "",
     summary: "",
     durationS: null,
+    input: "",
+    output: "",
+    failure: null,
+    diff: [],
   });
   expect(decodeEvent({ type: "message.start", payload: { user_text: "Look", user_attachment_refs: ["a.png", 3, null] } })).toMatchObject({ attachmentRefs: ["a.png"] });
 });

@@ -88,7 +88,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running, approval waiting, question waiting (picked,
+empty conversation, history loading, streaming, tool running, failed, opened, approval waiting, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -141,7 +141,14 @@ a reply, a double ping for an approval or a question, a low falling pair for a f
 While Talari is not the active app the notification comes silent and the chime plays with it, so it sounds the same. The Dock shows how many conversations
 wait on the user.
 
-While a turn runs, each thought and tool call is its own row. Once it ends, a turn that called tools folds them, with
+While a turn runs, each thought and tool call is its own row. A tool call is a card on `foreground/5`: its state (a
+spinner, then a check in `success`, or a cross in `destructive` when the call failed), its name in monospace, what it
+acted on (muted, one line) and how long it took. A call with more to show has a chevron at its end and opens in place
+on a press: why it failed (in `destructive`), the change it made to files as a diff (each file's path, then its lines,
+added ones on `success/10`, removed ones on `destructive/10`, hunks muted), what it was given (its arguments) and what
+it gave back, both monospace and selectable, the output cut at 80 lines with how many more there were. A failure is
+read as Hermes reads it: a command's exit code other than 0, or a result that says it did not succeed. Calls read back
+from history open the same way, with their arguments and output (their diff is not stored). Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
@@ -296,7 +303,8 @@ reopened conversation.
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
 | Branched from an answer | The new conversation opens as a picked one does, its row coming in on top of the sidebar and taking the selection; the button keeps its place, disabled, until it opens |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
-| Tool call running then done | Spinner icon, then a check or an alert icon, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
+| Tool call running then done | Spinner icon, then a check or a cross, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
+| Tool call opened or closed | Its chevron turns 90°, `fast`; what it holds unfolds, its height springing from zero and back, the rows under it moving with it; at once under reduced motion |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
