@@ -20,11 +20,13 @@ import circleX from "./icons/circle-x.svg";
 import clock from "./icons/clock.svg";
 import code from "./icons/code.svg";
 import copy from "./icons/copy.svg";
+import cornerLeftUp from "./icons/corner-left-up.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import eye from "./icons/eye.svg";
 import file from "./icons/file.svg";
 import flame from "./icons/flame.svg";
 import folder from "./icons/folder.svg";
+import folderCheck from "./icons/folder-check.svg";
 import gitBranch from "./icons/git-branch.svg";
 import globe from "./icons/globe.svg";
 import hand from "./icons/hand.svg";
@@ -81,11 +83,13 @@ const icons = {
   "clock": clock,
   "code": code,
   "copy": copy,
+  "corner-left-up": cornerLeftUp,
   "ellipsis": ellipsis,
   "eye": eye,
   "file": file,
   "flame": flame,
   "folder": folder,
+  "folder-check": folderCheck,
   "git-branch": gitBranch,
   "globe": globe,
   "hand": hand,

@@ -1,7 +1,8 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
 import { computed, signal, Text, View } from "nsh";
 import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
-import { chatPolicy, chatUsage, chatWorkdir } from "../store/chat";
+import { type FolderChoice, folderName, parentFolder, resolveFolder } from "../gateway/workdir";
+import { changeWorkdir, chatPolicy, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
 import {
   cancelModelSwitch,
   chooseEffort,
@@ -15,7 +16,7 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { Crumbs, DetailsButton, LevelTrack, Meter, Ring, Switch } from "../ui";
+import { DetailsButton, FolderMenu, LevelTrack, Meter, Ring, Switch } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
@@ -133,22 +134,76 @@ export function UsageButton() {
   );
 }
 
-/** The folder the conversation runs in on the gateway's machine, by its last part, and its git branch. */
+/**
+ * The folder the conversation runs in on the gateway's machine, by its last part, and its git branch; pressed, a path
+ * to type over the folders the gateway lists, to move the conversation (a new one: before its first message).
+ */
 export function Workdir() {
+  watchDraftWorkdir();
+  const open = signal(false);
+  const query = signal("");
+  const folders = signal<FolderChoice[]>([]);
+  const loading = signal(false);
+  const error = signal<string | null>(null);
+  let asked = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const list = (text: string) => {
+    const mine = ++asked;
+    clearTimeout(timer);
+    loading.set(true);
+    // A pause in the typing asks once, rather than at each letter.
+    timer = setTimeout(() => {
+      workdirFolders(text)
+        .then((found) => mine === asked && folders.set(found))
+        .catch(() => mine === asked && folders.set([]))
+        .finally(() => mine === asked && loading.set(false));
+    }, 120);
+  };
+  const cwd = () => chatWorkdir()?.cwd ?? null;
+  const typed = () => resolveFolder(query(), cwd());
+  // The folder listed: the typed one while it ends in "/", else the one it sits in.
+  const listed = () => (query().trim().endsWith("/") ? typed() : typed() && parentFolder(typed()!));
+  const use = async (path: string) => {
+    if (path === cwd()) return open.set(false);
+    error.set(null);
+    const failure = await changeWorkdir(path);
+    if (failure) error.set(failure);
+    else open.set(false);
+  };
   return (
     <If when={chatWorkdir()}>
-      {(dir) => {
-        const name = () => dir().cwd.replace(/\/+$/, "").split("/").pop() || dir().cwd;
-        return (
-          <Crumbs
-            icon="folder"
-            parts={dir().branch ? [name(), dir().branch!] : [name()]}
-            tooltip={dir().cwd}
-            label={`Working folder: ${dir().cwd}${dir().branch ? `, on ${dir().branch}` : ""}`}
-            testID="workdir"
-          />
-        );
-      }}
+      {(dir) => (
+        <FolderMenu
+          cwd={dir().cwd}
+          name={folderName(dir().cwd)}
+          branch={dir().branch}
+          open={open()}
+          onOpenChange={(next) => {
+            if (next) {
+              const start = `${dir().cwd.replace(/\/+$/, "")}/`;
+              query.set(start);
+              folders.set([]);
+              error.set(null);
+              list(start);
+            }
+            open.set(next);
+          }}
+          query={query()}
+          onQueryChange={(next) => {
+            query.set(next);
+            error.set(null);
+            list(next);
+          }}
+          target={typed()}
+          parent={listed() ? parentFolder(listed()!) : null}
+          folders={folders()}
+          loading={loading()}
+          error={error()}
+          onUse={(path) => void use(path)}
+          disabledReason={chatWorkdirChangeable() ? null : "The folder changes once Hermes is done."}
+          testID="workdir"
+        />
+      )}
     </If>
   );
 }

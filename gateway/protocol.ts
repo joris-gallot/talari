@@ -1,5 +1,6 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
 // Shapes follow hermes-agent's tui_gateway/contracts; only the fields Talari reads are typed.
+import type { PathCompletions } from "./workdir";
 
 export interface ReadyPayload {
   heartbeat?: boolean;
@@ -501,7 +502,12 @@ export interface RpcMethods {
   "client.hello": { params: { capabilities: Record<string, unknown>; watermarks: Record<string, unknown> }; result: unknown };
   "client.capabilities": { params: { server_requests: boolean }; result: unknown };
   "gateway.ping": { params: Record<string, never>; result: unknown };
-  "session.create": { params: { request_id: string; source: "gui" }; result: SessionSnapshot };
+  /** `cwd` with `cwd_explicit`: a folder the user picked, which wins over the profile's `terminal.cwd`. */
+  "session.create": { params: { request_id: string; source: "gui"; cwd?: string; cwd_explicit?: boolean }; result: SessionSnapshot };
+  /** The folders and files under `word`'s folder that start with its last part (gateway/workdir.ts reads it). */
+  "complete.path": { params: { word: string; cwd?: string; session_id?: string; draft?: boolean }; result: PathCompletions };
+  /** With `key` `project`: the folder a new conversation runs in (`cwd` given: that folder, normalized), and its branch. */
+  "config.get": { params: { key: "project"; cwd?: string }; result: { cwd?: string; branch?: string | null } };
   "session.resume": { params: { session_id: string }; result: SessionSnapshot };
   "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
   "session.interrupt": { params: SessionTurn; result: unknown };
@@ -512,7 +518,8 @@ export interface RpcMethods {
       request_id: string;
       expected_revision: number;
       expected_generation: number;
-      operation: "model" | "reasoning" | "rewind" | "branch";
+      // `workspace` ({cwd}): the folder it runs in, refused `session_busy` mid-turn and `invalid_params` for one not there.
+      operation: "model" | "reasoning" | "rewind" | "branch" | "workspace";
       payload: Record<string, unknown>;
     };
     result: MutationReceipt;

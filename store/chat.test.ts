@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { chatLoad, chatError, chatTitle, openConversation, sendMessage, turnRunning } from "./chat";
+import { changeWorkdir, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, sendMessage, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -20,6 +20,9 @@ const snapshots: Record<string, SessionSnapshot> = {
 const gateway = new ScriptedGateway((method, params) => {
   if (holding.has(method)) return new Promise<Reply>((resolve) => held.set(method, resolve));
   if (method === "session.resume") return { result: snapshots[(params as { session_id: string }).session_id] };
+  const cwd = (params as { cwd?: string }).cwd;
+  if (method === "config.get") return { result: { cwd: cwd ?? "/home/hermes", branch: "" } };
+  if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
   return { result: {} };
 });
 gateway.push(gatewayReady(true));
@@ -92,4 +95,13 @@ test("deleting the open conversation lets go of its subscription, as the gateway
   await deleteSession({ id: "s3", title: "The third one" });
   expect(gateway.sent.some((m) => m.method === "session.close")).toBe(false);
   expect(gateway.sent.filter((m) => m.method === "session.detach").map((m) => m.params)).toEqual([{ session_id: "live-3", subscription_id: "sub-3" }]);
+});
+
+test("a folder picked for a new conversation goes with its first message, as the user's pick", async () => {
+  newConversation();
+  expect(await changeWorkdir("/srv/sites/blog")).toBe(null);
+  expect(chatWorkdir()).toEqual({ cwd: "/srv/sites/blog", branch: null });
+  await sendMessage("Draft the next post");
+  const create = gateway.sent.find((m) => m.method === "session.create");
+  expect(create?.params).toMatchObject({ cwd: "/srv/sites/blog", cwd_explicit: true });
 });

@@ -81,7 +81,7 @@ that Try again brings it.
 
 Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads] [--no-inbox]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
-import base64, datetime, hashlib, json, math, re, socket, struct, sys, threading, time, zlib
+import base64, datetime, hashlib, json, math, posixpath, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -112,6 +112,10 @@ STRICT_PARAMS = {
     "inbox.read": {"profile", "session_id", "read"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
+STRICT_PARAMS.update({
+    "complete.path": {"profile", "word", "cwd", "session_id", "draft", "cwd_explicit"},
+    "config.get": {"profile", "key", "cwd", "session_id"},
+})
 REQUIRED_PARAMS = {"session.detach": {"session_id", "subscription_id"},
                    "session.steer": {"session_id", "execution_generation", "text"},
                    "session.interrupt": {"session_id", "execution_generation"}}
@@ -607,10 +611,57 @@ def usage_of(turns):
             "cost_status": "estimated"}
 
 
+# The gateway machine's folders, for the working folder's picker; each repository's branch.
+HOME = "/home/hermes"
+FOLDERS = {
+    "/": ["home", "srv"], "/home": ["hermes"], "/srv": ["sites"], "/srv/sites": ["blog", "docs"],
+    HOME: ["backup-scripts", "notes", "web-app"], f"{HOME}/backup-scripts": ["logs", "systemd"],
+    f"{HOME}/web-app": ["src", "tests"], f"{HOME}/web-app/src": ["components", "pages"],
+}
+FILES = {HOME: ["todo.md"], f"{HOME}/backup-scripts": ["backup.sh", "README.md"]}
+BRANCHES = {f"{HOME}/backup-scripts": "fix/timer", f"{HOME}/web-app": "main", "/srv/sites/blog": "main"}
+# Each stored session's folder once moved; the others run in backup-scripts.
+CWDS = {}
+
+
+def folder_of(raw):
+    """A folder path as the gateway resolves it, `None` when it is not there."""
+    path = HOME + raw[1:] if raw.startswith("~") else raw
+    path = posixpath.normpath(path) if path else path
+    known = path in FOLDERS or any(path == f"{parent.rstrip('/')}/{name}" for parent, names in FOLDERS.items() for name in names)
+    return path if known else None
+
+
+def complete_path(word):
+    """complete.path's folders and files under the word's folder that start with its last part."""
+    folder, _, start = word.rpartition("/")
+    folder = folder_of((folder or "/") if word.startswith("/") else folder) if folder or word.startswith("/") else None
+    if folder is None:
+        return []
+    shown = [(n, True) for n in FOLDERS.get(folder, [])] + [(n, False) for n in FILES.get(folder, [])]
+    return [{"text": f"{n}/" if d else n, "display": f"{n}/" if d else n, "meta": "dir" if d else ""}
+            for n, d in sorted(shown) if n.lower().startswith(start.lower())]
+
+
+def move(conn, params):
+    """session.mutate's workspace: the authority refuses it mid-turn and for a folder that is not there, then
+    publishes the session's info (gateway/session_mutation_policy.py's prepare_workspace)."""
+    if conn in RUNNING:
+        raise Refused(4009, "session_busy", "session busy")
+    cwd = folder_of(params["payload"].get("cwd", ""))
+    if not cwd:
+        raise Refused(4000, "invalid_params", "invalid_params")
+    live = params["session_id"]
+    POLICY[conn]["cwd"] = CWDS["s0" if live == "live1" else live.removeprefix("live-")] = cwd
+    event(conn, "session.info", info(conn), session=live)
+    return {"session_id": live, "operation": "workspace", "revision": 2}
+
+
 def info(conn):
     policy = POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
+    cwd = policy.get("cwd", f"{HOME}/backup-scripts")
     return {"model": policy["model"], "provider": policy["provider"], "reasoning_effort": policy["reasoning_effort"],
-            "usage": usage_of(policy["turns"]), "cwd": "/home/hermes/backup-scripts", "branch": "fix/timer"}
+            "usage": usage_of(policy["turns"]), "cwd": cwd, "branch": BRANCHES.get(cwd, "")}
 
 
 def report_usage(conn):
@@ -630,6 +681,8 @@ def mutate(conn, params):
         return rewind(conn, params)
     if operation == "branch":
         return branch(conn, params)
+    if operation == "workspace":
+        return move(conn, params)
     policy = POLICY.setdefault(conn, dict(model="claude-sonnet-5-5", provider="anthropic", reasoning_effort="medium", turns=1))
     if conn in RUNNING:
         change = {"reasoning_effort": payload.get("effort")} if operation == "reasoning" else \
@@ -1637,6 +1690,8 @@ def handle(conn):
                 continue
         if method == "session.resume":
             sid = params["session_id"]
+            POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})["cwd"] = \
+                CWDS.get(sid, f"{HOME}/backup-scripts")
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
                       "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING or bool((inbox_run(sid) or {}).get("running")),
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
@@ -1646,12 +1701,18 @@ def handle(conn):
             POLICY.pop(conn, None)
             own = next(p for p in PROFILES if p["name"] == (params.get("profile") or "default"))
             info(conn)
-            POLICY[conn].update({"model": own["model"], "provider": own["provider"]})
+            POLICY[conn].update({"model": own["model"], "provider": own["provider"], "cwd": folder_of(params.get("cwd") or "") or HOME})
+            CWDS["s0"] = POLICY[conn]["cwd"]
             HISTORY["s0"] = []
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
                       "subscription_id": "sub-s0",
                       "info": {**info(conn), "usage": None}}
             POLICY[conn]["turns"] = 0
+        elif method == "complete.path":
+            result = {"items": complete_path(params.get("word", ""))}
+        elif method == "config.get" and params.get("key") == "project":
+            cwd = folder_of(params.get("cwd") or "") or HOME
+            result = {"cwd": cwd, "branch": BRANCHES.get(cwd, "")}
         elif method == "session.close":
             # The gateway's socket refuses it (tests/hermes_cli/serve_handler_ledger.json): session.detach lets go.
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))

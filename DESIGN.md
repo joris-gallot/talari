@@ -187,7 +187,14 @@ after the name; no chevrons) and the usage.
 Working directory: Hermes runs each conversation in a folder of the gateway's machine (the session's `cwd`, its
 terminal's), on a git branch when it is a repository. The line names the folder by its last part, a folder icon
 before it, then the branch after a chevron, all muted; pointing at it shows the whole path. It shows once the gateway
-reports it, and only then. Models read by name, as the Hermes
+reports it: a stored conversation's own, a new one's its agent's default (`config.get` `project`), read again when
+its agent changes unless a folder was picked. Pressed, a popup above it (the model popup's motion, w-96) holds a path
+field, monospaced, starting on the folder with a trailing `/`, over the folders the gateway lists under it
+(`complete.path`, files left out): first "Use" and the typed path (a check when it is the current folder), then
+"Folders": `..` (corner-left-up) and each folder with a chevron. Choosing a folder goes into it, choosing Use moves
+the conversation there (`session.mutate` `workspace`; a new one carries it to `session.create` as the user's pick) and closes the
+popup; a refusal shows in destructive text under the list. During a turn the button is off, its tooltip saying the
+folder changes once Hermes is done. Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
 provider selected), a search field, the tab's models with their context window, the current one checked on the same wash as the row under the pointer
@@ -369,6 +376,7 @@ reopened conversation.
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
 | Draft wraps past one line, or comes back to one | The pill becomes the stacked card (field over its buttons) at once, and back at once; the caret stays |
+| Working folder popup opens | As the model popup |
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
 | Pointer over a model | The row takes the hover wash, `instant`; the current model keeps it, so two rows show it while the pointer is elsewhere |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |

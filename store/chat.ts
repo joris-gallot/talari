@@ -1,5 +1,5 @@
 // The open conversation: its items, its running turn, and the commands on it.
-import { batch, computed, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { batch, computed, effect, LayoutAnimation, reduceMotion, signal, untracked } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalOf } from "../gateway/errors";
@@ -10,6 +10,7 @@ import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, Sess
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
+import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { layoutMove } from "../ui/motion";
@@ -52,7 +53,9 @@ const policy = signal<ChatPolicy>(noPolicy);
 // says so itself.
 const picked = signal<Partial<ChatPolicy>>({});
 const usage = signal<Usage | null>(null);
-const workdir = signal<{ cwd: string; branch: string | null } | null>(null);
+const workdir = signal<Workdir | null>(null);
+// A new conversation's folder the user picked, which its `session.create` carries, rather than its agent's default.
+const workdirPicked = signal(false);
 const suggestion = signal(noSuggestion);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
@@ -94,6 +97,8 @@ export function setChatProfile(name: string) {
     chosenProfile.set(name);
     picked.set({});
     policy.set(noPolicy);
+    // The new agent's default folder is read again; a folder the user picked stays.
+    if (!workdirPicked()) workdir.set(null);
   });
 }
 
@@ -133,6 +138,65 @@ export const chatUsage = () => usage();
 /** The folder the open conversation runs in on the gateway's machine, and its git branch, once the gateway reported them (tracked). */
 export const chatWorkdir = () => workdir();
 
+/** Whether the open conversation's folder can change now: not during a turn, nor while it opens (tracked where it is read). */
+export const chatWorkdirChangeable = () => !running() && (!!liveId() || chatProfileOpen());
+
+/** Reads the folder a new conversation will run in, its agent's default, for the line under the composer. Call it once, from a component. */
+export function watchDraftWorkdir(): void {
+  effect(() => {
+    const client = requests();
+    if (!client || !chatProfileOpen() || workdirPicked() || workdir()) return;
+    const on = chatProfile();
+    const mine = untracked(() => opening);
+    void client
+      .request("config.get", { key: "project" })
+      .then((project) => {
+        if (mine !== opening || on !== chatProfile() || !chatProfileOpen() || workdirPicked() || !project.cwd) return;
+        workdir.set({ cwd: project.cwd, branch: project.branch || null });
+      })
+      .catch(() => {});
+  });
+}
+
+/** The folders under the folder `query` names (relative to the open conversation's), as the gateway lists them. */
+export async function workdirFolders(query: string): Promise<FolderChoice[]> {
+  const client = requests();
+  if (!client) return [];
+  const base = workdir()?.cwd ?? null;
+  const word = completionWord(query, base);
+  const live = liveId();
+  const result = await client.request("complete.path", { word, ...(base ? { cwd: base } : {}), ...(live ? { session_id: live } : { draft: true }) });
+  return foldersOf(result, word);
+}
+
+/**
+ * Moves the open conversation to the folder `cwd`: a live one at once, a new one when its first message creates it.
+ * Resolves to why the gateway refused, `null` once moved.
+ */
+export async function changeWorkdir(cwd: string): Promise<string | null> {
+  const client = requests();
+  if (!client) return "Talari is not connected to the gateway.";
+  if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"));
+  const mine = opening;
+  const live = liveId();
+  try {
+    if (live) {
+      // The token socket's session authority takes it as a fenced change; `session.info` then brings the folder and branch.
+      await mutate("workspace", { cwd });
+    } else {
+      const project = await client.request("config.get", { key: "project", cwd });
+      if (mine !== opening || !chatProfileOpen()) return null;
+      batch(() => {
+        workdirPicked.set(true);
+        workdir.set({ cwd: project.cwd || cwd, branch: project.branch || null });
+      });
+    }
+    return null;
+  } catch (error) {
+    return workdirFailure(error);
+  }
+}
+
 /** The message Hermes expects next, for a composer that holds a draft or not; `null` when there is none to offer (tracked). */
 export const chatSuggestion = (hasDraft: boolean) => offeredSuggestion(suggestion(), { hasDraft, busy: running() });
 
@@ -159,6 +223,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     picked.set({});
     usage.set(null);
     workdir.set(null);
+    workdirPicked.set(false);
     load.set(next ? "loading" : "empty");
     chatFailure.set(null);
     suggestion.set(noSuggestion);
@@ -223,7 +288,12 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       mine = ++opening;
       // Its profile is fixed from here: the one it is created on.
       chosenProfile.set(on);
-      const snapshot = await client.request("session.create", { request_id: crypto.randomUUID(), source: "gui" });
+      const folder = workdirPicked() ? workdir() : null;
+      const snapshot = await client.request("session.create", {
+        request_id: crypto.randomUUID(),
+        source: "gui",
+        ...(folder ? { cwd: folder.cwd, cwd_explicit: true } : {}),
+      });
       if (mine !== opening) return false;
       live = snapshot.session_id;
       if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
