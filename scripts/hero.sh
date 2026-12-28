@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Draws the README's hero (.github/assets/readme-hero-light.png and -dark.png): for each appearance, a fresh
 # dev/mock-gateway.py, then the app on macOS playing a scene against it (one conversation planning a fix, and in the
-# sidebar one working, one done and one waiting on an answer), with Frosted Glass, its main window captured and laid
+# sidebar the Inbox folded, one working, one done and one waiting on an answer), with Frosted Glass, its main window captured and laid
 # on scripts/hero/background.jpg by scripts/hero/compose.py, which blurs the background under it as macOS would.
 #
 # Needs uv, and the mock's port (19777) free. The captures open real windows on this Mac for about 20 s each.
@@ -48,6 +48,8 @@ test("hero $1", async () => {
       "talari.connection": JSON.stringify({ origin: "$ORIGIN", token: "x" }),
       "talari.preferences": JSON.stringify({ glass: true }),
       "talari.capture": "glass",
+      // Folded, the Inbox shows its header and unread count and leaves the room to the conversations.
+      "talari.inbox-open": "closed",
     },
   });
   await app.waitFor("id:session-s2", { timeout: 20000 });
