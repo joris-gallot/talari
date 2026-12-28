@@ -21,6 +21,7 @@ components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a 
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
+                 export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
@@ -61,6 +62,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  inbox.ts (Hermes' inbox: the runs of its scheduled tasks, which ended since the last list),
+                 export.ts (a conversation as Markdown: its messages, replies and their tools, and the file's name),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with),

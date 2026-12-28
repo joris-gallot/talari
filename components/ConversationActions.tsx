@@ -16,7 +16,8 @@ export interface ConversationCommands {
   onDelete: (session: SessionSummary) => void;
 }
 
-export function ConversationMenuItems(props: { session: () => SessionSummary; commands: ConversationCommands }) {
+/** `onExport`: the open conversation's header offers Export as Markdown; a sidebar row has not loaded its messages. */
+export function ConversationMenuItems(props: { session: () => SessionSummary; commands: ConversationCommands; onExport?: () => void }) {
   return (
     <>
       <MenuItem icon="pencil" label="Rename" onSelect={() => props.commands.onRename(props.session())} />
@@ -26,6 +27,7 @@ export function ConversationMenuItems(props: { session: () => SessionSummary; co
       >
         <MenuItem icon="archive-restore" label="Unarchive" onSelect={() => void unarchiveSession(props.session())} />
       </If>
+      <If when={props.onExport}>{(onExport) => <MenuItem icon="file-down" label="Export as Markdown" onSelect={() => onExport()()} />}</If>
       <MenuSeparator />
       <MenuItem icon="trash-2" label="Delete" destructive onSelect={() => props.commands.onDelete(props.session())} />
     </>

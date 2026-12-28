@@ -45,6 +45,7 @@ import {
   takeDraft,
 } from "../store/composer";
 import { windowGlass } from "../store/backdrop";
+import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
 import { forgetReadingError, readingError, stopReading } from "../store/speech";
@@ -263,8 +264,8 @@ export function Conversation(props: { topInset: number }) {
           <If when={chatPlan().length}>
             <Plan />
           </If>
-          <If when={chatError() ?? attachmentError() ?? dictationError() ?? readingError()}>
-            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatError() ?? attachmentError() ?? dictationError() ?? readingError()}</Text>
+          <If when={chatError() ?? exportError() ?? attachmentError() ?? dictationError() ?? readingError()}>
+            {(error) => <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{error()}</Text>}
           </If>
           <PromptInput
             ref={(input) => (composer = input)}

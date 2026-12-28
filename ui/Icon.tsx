@@ -24,6 +24,7 @@ import cornerLeftUp from "./icons/corner-left-up.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import eye from "./icons/eye.svg";
 import file from "./icons/file.svg";
+import fileDown from "./icons/file-down.svg";
 import flame from "./icons/flame.svg";
 import folder from "./icons/folder.svg";
 import folderCheck from "./icons/folder-check.svg";
@@ -89,6 +90,7 @@ const icons = {
   "ellipsis": ellipsis,
   "eye": eye,
   "file": file,
+  "file-down": fileDown,
   "flame": flame,
   "folder": folder,
   "folder-check": folderCheck,

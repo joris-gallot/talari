@@ -139,6 +139,13 @@ seconds after an archive, a notice at the foot of the sidebar names the conversa
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
 it, open or closed, across launches.
 
+The header's menu also offers Export as Markdown (after Archive, before the separator), and File does too (⇧⌘E), once the open
+conversation has its messages: the system's save dialog suggests its title as the file's name, and the file holds the
+title, the agent's name and the date, then each message under You and each reply under the agent's name, its tools as a
+list before its text (failed ones say so), questions and their answers quoted; reasoning, approvals and commands' output
+are left out. A row's context menu does not offer it: its messages are not loaded. A file that could not be written says
+so above the composer, as a message not sent does.
+
 Hermes runs scheduled tasks (cron jobs) on its own and delivers each run as a conversation of its own, outside the
 dated list. The sidebar's Inbox section, at the top of the list, holds them, newest first: it appears once any agent has
 a run, and shows only on a gateway that keeps an inbox. Its header reads "Inbox" with how many runs are unread, on a
@@ -438,7 +445,7 @@ reopened conversation.
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide
-Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
+Others, Show All, Quit), File (New Conversation ⌘N, then Export as Markdown ⇧⌘E), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
 Conversation (Retry Last Message ⌘R, Undo Last Message, then, where the system recognizes speech, Dictate ⇧⌘D), Agent (with more than one agent, the sidebar's filter: All
 Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice checked; then Agent Settings ⇧⌘A; only on a
 gateway that lists agents), View

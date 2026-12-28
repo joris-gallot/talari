@@ -5,6 +5,7 @@ import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./st
 import { profileLabel } from "./gateway/profiles";
 import type { ProfileRow } from "./gateway/protocol";
 import { connectionSettings } from "./store/connection";
+import { exportable, exportConversation } from "./store/export";
 import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
 import { profileList } from "./store/profiles";
@@ -29,7 +30,8 @@ export function setAppMenu(): void {
     const workspace = !!connectionSettings();
     const profiles = workspace ? profileList() : [];
     const dictation = dictationAvailable() ? { on: dictating() } : null;
-    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, dictation, profileMenu(profiles, profileFilter())));
+    const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable() };
+    Menu.setApplicationMenu(items(workspace, sidebarShown(), last, dictation, profileMenu(profiles, profileFilter())));
   });
 }
 
@@ -57,7 +59,7 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
   return [{ label: "Agent", submenu }];
 }
 
-function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
+function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean; export: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -73,7 +75,14 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
         { role: "quit" },
       ],
     },
-    { label: "File", submenu: [{ label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: inWindow(newConversation) }] },
+    {
+      label: "File",
+      submenu: [
+        { label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: inWindow(newConversation) },
+        separator,
+        { label: "Export as Markdown", shortcut: "shift+mod+e", disabled: !workspace || !last.export, onSelect: () => void exportConversation() },
+      ],
+    },
     {
       label: "Edit",
       submenu: [

@@ -10,6 +10,7 @@ import type { SessionSummary } from "../gateway/protocol";
 import { chromePercent, glassMaterial, windowGlass } from "../store/backdrop";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
+import { exportable, exportConversation } from "../store/export";
 import { findSession } from "../store/sessions";
 import {
   resizeSidebar,
@@ -87,7 +88,7 @@ export function WorkspacePage() {
           </View>
           <If when={currentSessionId()}>
             <MenuButton icon="ellipsis" label="Conversation actions">
-              <ConversationMenuItems session={() => openSession()!} commands={commands} />
+              <ConversationMenuItems session={() => openSession()!} commands={commands} onExport={exportable() ? () => void exportConversation() : undefined} />
             </MenuButton>
           </If>
           <View class="px-2">
