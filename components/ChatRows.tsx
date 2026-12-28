@@ -10,7 +10,7 @@ import { answerApproval, answerClarify, branchConversation, branchPoint, chatBra
 import { readingOf, toggleReading } from "../store/speech";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, type TextSelection, ToolCall, type ToolSubagent } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, Spinner, type TextSelection, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
@@ -458,6 +458,30 @@ function ClarifyOutcome(props: { item: Of<"clarify"> }) {
         </View>
       </View>
     </If>
+  );
+}
+
+/** A slash command run from the composer: its line, then what it printed (Talari's alone: the gateway keeps no row of it). */
+export function CommandRow(props: { item: Of<"command"> }) {
+  return (
+    <View class="gap-1.5 py-2">
+      <View class="flex-row items-center gap-2">
+        <Icon name="square-terminal" size="sm" tone="muted" />
+        <Text class="shrink font-mono text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+          {props.item().command}
+        </Text>
+        <If when={props.item().state === "running"}>
+          <Spinner size="xs" tone="muted" />
+        </If>
+      </View>
+      <If when={props.item().output}>
+        <View selectable class="rounded-md bg-foreground/5 px-2.5 py-2">
+          <Text class={`font-mono text-(length:--text-code) leading-5 ${props.item().state === "failed" ? "text-destructive" : "text-foreground"}`}>
+            {props.item().output}
+          </Text>
+        </View>
+      </If>
+    </View>
   );
 }
 

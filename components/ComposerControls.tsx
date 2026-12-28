@@ -14,6 +14,7 @@ import {
   loadModels,
   modelList,
   modelListState,
+  modelPickerAsks,
   modelSwitchToConfirm,
 } from "../store/models";
 import { DetailsButton, FolderMenu, LevelTrack, Meter, Ring, Switch } from "../ui";
@@ -55,6 +56,7 @@ export function ModelPicker() {
       testID="model-picker"
       quiet
       align="end"
+      openAsks={modelPickerAsks()}
       footerShown={levels().length > 0}
       footer={
         <LevelTrack

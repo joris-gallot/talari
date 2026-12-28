@@ -115,6 +115,10 @@ STRICT_PARAMS = {
 STRICT_PARAMS.update({
     "complete.path": {"profile", "word", "cwd", "session_id", "draft", "cwd_explicit"},
     "config.get": {"profile", "key", "cwd", "session_id"},
+    "complete.slash": {"profile", "text", "session_id"},
+    "commands.catalog": {"profile", "session_id"},
+    "slash.exec": {"profile", "session_id", "command", "ask_owner", "attachments"},
+    "command.dispatch": {"profile", "name", "arg", "session_id"},
 })
 REQUIRED_PARAMS = {"session.detach": {"session_id", "subscription_id"},
                    "session.steer": {"session_id", "execution_generation", "text"},
@@ -655,6 +659,57 @@ def move(conn, params):
     POLICY[conn]["cwd"] = CWDS["s0" if live == "live1" else live.removeprefix("live-")] = cwd
     event(conn, "session.info", info(conn), session=live)
     return {"session_id": live, "operation": "workspace", "revision": 2}
+
+
+# The slash commands the composer completes: Hermes' (a window cannot run /clear), and one skill.
+SLASH_COMMANDS = [("usage", "Show token usage and cost for this session"), ("status", "Show the session's status"),
+            ("new", "Start a new session"), ("model", "Switch the model"), ("title", "Set the session's title"),
+            ("retry", "Retry the last message"), ("stop", "Stop the running turn"), ("branch", "Branch the session"),
+            ("goal", "Set a standing goal"), ("undo", "Remove the last exchange"), ("compress", "Compress the context"),
+            ("clear", "Clear the terminal screen")]
+SLASH_SKILLS = [("backup-check", "Check that the backups ran and say what failed")]
+
+
+def complete_slash(text):
+    """complete.slash: names that start with the typed one, then skills; nothing once an argument starts."""
+    if " " in text:
+        return {"items": [], "replace_from": text.rfind(" ") + 1}
+    typed = text[1:].lower()
+    items = [{"text": n, "display": f"/{n}", "meta": d, "kind": "command"} for n, d in SLASH_COMMANDS if n.startswith(typed)]
+    items += [{"text": n, "display": f"/{n}", "meta": d, "kind": "skill"} for n, d in SLASH_SKILLS if typed in n]
+    return {"items": items, "replace_from": 1}
+
+
+def slash_exec(conn, params):
+    """slash.exec: a few of Hermes' commands, a skill rerouted as command.dispatch does; others are unknown."""
+    name, _, arg = params["command"].strip().partition(" ")
+    policy = POLICY.get(conn, {})
+    if name == "usage":
+        usage = usage_of(policy.get("turns", 1))
+        return {"output": f"Model     {policy.get('model', 'claude-sonnet-5-5')}\nTokens    {usage['total']:,} ({usage['input']:,} in, "
+                          f"{usage['output']:,} out)\nContext   {usage['context_percent']}% of {usage['context_max']:,}\n"
+                          f"Cost      ${usage['cost_usd']:.3f} (estimated)"}
+    if name == "status":
+        return {"output": f"Session   {params['session_id']}\nFolder    {policy.get('cwd', HOME + '/backup-scripts')}\nRunning   no"}
+    if name == "goal":
+        if not arg:
+            return {"output": "No goal set."}
+        return {"type": "send", "message": arg, "notice": f"Goal set: {arg}"}
+    if name == "undo":
+        return {"type": "prefill", "message": "Draft a Renovate config for the monorepo."}
+    dispatched = dispatch(name, arg)
+    if dispatched is None:
+        raise Refused(4018, "unknown_command", f"unknown command: /{name}")
+    return dispatched
+
+
+def dispatch(name, arg):
+    """command.dispatch: the skill alone; `None` for anything else."""
+    if name == "backup-check":
+        return {"type": "skill", "name": name, "display": f"/{name}{' ' + arg if arg else ''}",
+                "message": "[Skill: backup-check] Read the backup timer's journal for the last night, list what failed "
+                           "and why, and say what to fix first." + (f"\n\n{arg}" if arg else "")}
+    return None
 
 
 def info(conn):
@@ -1708,6 +1763,20 @@ def handle(conn):
                       "subscription_id": "sub-s0",
                       "info": {**info(conn), "usage": None}}
             POLICY[conn]["turns"] = 0
+        elif method == "complete.slash":
+            result = complete_slash(params.get("text", ""))
+        elif method == "commands.catalog":
+            result = {"commands": {f"/{n}": {"desktop": "terminal" if n == "clear" else None, "slash_exec": True} for n, _ in SLASH_COMMANDS}}
+        elif method in ("slash.exec", "command.dispatch"):
+            try:
+                result = slash_exec(conn, params) if method == "slash.exec" else dispatch(params["name"], params.get("arg", ""))
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
+            if result is None:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": 4018, "message": f"not a quick/plugin/bundle/skill command: /{params['name']}"}})))
+                continue
         elif method == "complete.path":
             result = {"items": complete_path(params.get("word", ""))}
         elif method == "config.get" and params.get("key") == "project":

@@ -54,6 +54,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
                  subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
+                 slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  inbox.ts (Hermes' inbox: the runs of its scheduled tasks, which ended since the last list),

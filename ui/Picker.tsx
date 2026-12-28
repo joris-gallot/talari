@@ -1,4 +1,4 @@
-import { computed, effect, type JSX, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { Button, Command, type CommandRef, Popover, Tab, Tabs } from "nsh/base";
 import { TooltipLabel } from "./Button";
 import { LoadFailed } from "./LoadFailed";
@@ -56,11 +56,23 @@ export function ModelMenu(props: {
   align?: "start" | "end";
   /** Without the up-down chevrons: a quiet button in a line of others (under the composer). */
   quiet?: boolean;
+  /** Opens the popup each time it moves past 0 (a command asked for it). */
+  openAsks?: number;
   testID?: string;
 }) {
   const open = signal(false);
   const tab = signal<string | null>(null);
   const query = signal("");
+  // Asks made before this menu was shown are not its own.
+  let asked = untracked(() => props.openAsks ?? 0);
+  effect(() => {
+    const asks = props.openAsks ?? 0;
+    if (asks === asked) return;
+    asked = asks;
+    tab.set(null);
+    query.set("");
+    open.set(true);
+  });
   const shownTab = () => tab() ?? props.provider ?? props.tabs[0]?.id ?? null;
   const names = computed(() => new Map(props.tabs.map((t) => [t.id, t.name])));
   const byId = computed(() => new Map(props.items.map((item) => [item.id, item])));

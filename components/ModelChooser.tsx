@@ -20,6 +20,7 @@ export function ModelChooser(props: {
   align?: "start" | "end";
   /** Without chevrons, under the composer. */
   quiet?: boolean;
+  openAsks?: number;
   testID?: string;
 }) {
   const items = computed(() =>
@@ -57,6 +58,7 @@ export function ModelChooser(props: {
       placement={props.placement}
       align={props.align}
       quiet={props.quiet}
+      openAsks={props.openAsks}
       testID={props.testID}
     />
   );

@@ -27,6 +27,14 @@ const emptyCatalog: Catalog = { choices: [], defaults: { model: null, provider: 
 // Each profile has its own providers and default model: one catalog each, by name ("" on a gateway without profiles).
 const catalogs = keyed<Catalog>();
 const pendingSwitch = signal<PendingSwitch | null>(null);
+// Counts the times the model popup was asked for (`/model`): the composer's picker opens on each.
+const pickerAsks = signal(0);
+
+/** Opens the composer's model popup, as `/model` does. */
+export const askModelPicker = () => pickerAsks.update((n) => n + 1);
+
+/** How many times the model popup was asked for: it opens as this moves (tracked where it is read). */
+export const modelPickerAsks = () => pickerAsks();
 
 const keyOf = (profile: string | null) => profile ?? "";
 

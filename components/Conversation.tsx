@@ -1,8 +1,9 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
-import { cleanup, computed, effect, keymap, List, Scroll, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, keymap, linkedSignal, List, Scroll, signal, Text, untracked, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
+import { completesCommand, isLocalCommand, type LocalCommand, slashCommandOf } from "../gateway/slash";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
   chatItems,
@@ -15,11 +16,19 @@ import {
   dismissChatSuggestion,
   onDraftReturned,
   openConversation,
+  branchConversation,
+  newConversation,
+  noteCommand,
+  retryLastTurn,
+  runCommand,
   sendMessage,
+  slashChoices,
   stopTurn,
   turnRunning,
   chatProfileOpen,
 } from "../store/chat";
+import { askModelPicker } from "../store/models";
+import { findSession, renameSession } from "../store/sessions";
 import {
   attachDropped,
   attachmentError,
@@ -42,11 +51,11 @@ import { onConversationEvent } from "../store/following";
 import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
-import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
-import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
 export function Conversation(props: { topInset: number }) {
@@ -84,9 +93,55 @@ export function Conversation(props: { topInset: number }) {
     list?.scrollToEnd({ animated });
   };
 
+  // The completions of a `/` line, while it is one and Escape has not closed them.
+  const asking = computed(() => online() && completesCommand(draftText()));
+  // Escape closes them until the line stops being a command.
+  const completionsClosed = linkedSignal(() => (void asking(), false));
+  const found = signal<PromptCompletion[]>([]);
+  const completions = () => (asking() && !completionsClosed() ? found() : []);
+  let asked = 0;
+  effect(() => {
+    const line = draftText();
+    const mine = ++asked;
+    if (!asking() || completionsClosed()) return;
+    const timer = setTimeout(() => {
+      slashChoices(line)
+        .then((choices) => {
+          if (mine !== asked) return;
+          found.set(choices.map((c) => ({ id: c.id, fill: c.fill, label: c.label, detail: c.description, tag: c.skill ? "Skill" : null })));
+        })
+        .catch(() => mine === asked && found.set([]));
+    }, 80);
+    return () => clearTimeout(timer);
+  });
+
+  // The commands Talari runs itself; one that cannot run now says why under it.
+  const localRuns: Record<LocalCommand, (arg: string, line: string) => unknown> = {
+    new: () => newConversation(),
+    model: () => askModelPicker(),
+    stop: (_, line) => (working() ? stopTurn() : noteCommand(line, "Hermes is not working.", true)),
+    retry: async (_, line) => (await retryLastTurn()) || noteCommand(line, "There is no reply to ask again for.", true),
+    branch: async (_, line) => (await branchConversation(null)) || noteCommand(line, "Only a conversation with messages can be copied.", true),
+    title: (arg, line) => {
+      const session = findSession(currentSessionId() ?? "");
+      if (!session) return noteCommand(line, "Only a conversation with messages can be renamed.", true);
+      if (!arg) return noteCommand(line, "Write the title after /title.", true);
+      return renameSession(session, arg);
+    },
+  };
+
   const send = async () => {
     if (!canSend()) return;
     stopDictation();
+    const command = draftAttachments().length ? null : slashCommandOf(draftText().trim());
+    if (command) {
+      const line = takeDraft().text.trim();
+      found.set([]);
+      toEnd(true);
+      if (isLocalCommand(command.name)) await localRuns[command.name](command.arg, line);
+      else await runCommand(line);
+      return;
+    }
     const draft = takeDraft();
     toEnd(true);
     if (!(await sendMessage(draft.text, draft.attachments))) {
@@ -218,6 +273,8 @@ export function Conversation(props: { topInset: number }) {
             label="Message"
             suggestion={online() ? chatSuggestion(!!draftText().trim() || draftAttachments().length > 0) : null}
             onDismissSuggestion={dismissChatSuggestion}
+            completions={completions()}
+            onDismissCompletions={() => completionsClosed.set(true)}
             pasteMaxSize={attachmentMaxBytes}
             onPasteFiles={(e) => {
               refuseTooLarge(e.tooLarge.map((file) => file.name));
@@ -345,6 +402,8 @@ function ChatRow(props: { item: () => ShownItem }) {
         <ClarifyRow item={props.item as Of<"clarify">} />
       ) : kind() === "work" ? (
         <WorkRow item={props.item as Of<"work">} />
+      ) : kind() === "command" ? (
+        <CommandRow item={props.item as Of<"command">} />
       ) : (
         <NoticeRow item={props.item as Of<"notice">} />
       )}

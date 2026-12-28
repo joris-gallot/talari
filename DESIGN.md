@@ -194,7 +194,18 @@ field, monospaced, starting on the folder with a trailing `/`, over the folders 
 "Folders": `..` (corner-left-up) and each folder with a chevron. Choosing a folder goes into it, choosing Use moves
 the conversation there (`session.mutate` `workspace`; a new one carries it to `session.create` as the user's pick) and closes the
 popup; a refusal shows in destructive text under the list. During a turn the button is off, its tooltip saying the
-folder changes once Hermes is done. Models read by name, as the Hermes
+folder changes once Hermes is done.
+Slash commands: a draft that starts with `/` and a name (one line, no attachment) is a command, not a message. While
+it is written, a panel over the card (the popup surface, the card's width, up to eight rows then scrolling) lists the
+gateway's completions (`complete.slash`): the name in monospace, its description muted, "Skill" after a skill; the
+commands a window cannot run (`commands.catalog` says terminal, settings, messaging) are left out. Up and Down move the
+highlight (the row's wash, the panel scrolling to keep it in view), Tab takes it, Return too unless the line already is it (then it runs), Escape closes the
+panel until the line stops being a command. Talari runs `/new`, `/model` (the model popup opens), `/stop`, `/retry`,
+`/branch` and `/title <title>` itself; the others go to the gateway (`slash.exec`, else `command.dispatch`) and show
+in the conversation as a row: a terminal icon and the line, muted monospace, a spinner while it runs, then what it
+printed in a code block (destructive text when it failed). A skill sends its message, the bubble reading the
+command; a draft it gives back (`/undo`) returns to the composer. On a new conversation the command first creates its
+session, as a first message would (the sidebar lists it once a message is sent). Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
 provider selected), a search field, the tab's models with their context window, the current one checked on the same wash as the row under the pointer
@@ -375,6 +386,7 @@ reopened conversation.
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
+| Slash command panel shows or goes | At once, over the composer |
 | Draft wraps past one line, or comes back to one | The pill becomes the stacked card (field over its buttons) at once, and back at once; the caret stays |
 | Working folder popup opens | As the model popup |
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |

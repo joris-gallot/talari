@@ -84,7 +84,9 @@ export type ChatItem =
       /** The answer as the reader sees it (choices joined), once answered. */
       answer: string;
     }
-  | { id: string; kind: "notice"; text: string };
+  | { id: string; kind: "notice"; text: string }
+  /** A slash command run from the composer, and what it printed: Talari's alone, the gateway keeps no row of it. */
+  | { id: string; kind: "command"; command: string; output: string; state: "running" | "done" | "failed" };
 
 /** A question waiting, answered, skipped, or closed without an answer (timed out, or answered elsewhere). */
 export type ClarifyState = "open" | "answered" | "skipped" | "closed";

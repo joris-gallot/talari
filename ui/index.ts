@@ -18,7 +18,7 @@ export { Ring } from "./Ring";
 export { duration, layoutMove } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
 export { ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem, type ProfileMenuPlace } from "./ProfileMenu";
-export { PromptInput } from "./PromptInput";
+export { type PromptCompletion, PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
 export { Segmented } from "./Segmented";
 export { Select, type SelectOption } from "./Select";

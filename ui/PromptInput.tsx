@@ -1,7 +1,17 @@
-import type { InputRef, JSX, PasteEvent } from "nsh";
-import { effect, keymap, platform, signal, Text, untracked, View } from "nsh";
-import { Input } from "nsh/base";
+import type { InputRef, JSX, PasteEvent, ViewRef } from "nsh";
+import { effect, keymap, linkedSignal, platform, Scroll, signal, Text, untracked, View } from "nsh";
+import { Button, Input } from "nsh/base";
+import { popupSurface } from "./classes";
 import { glassSurface } from "./surface";
+
+/** A completion offered over the composer: the line it leaves (`fill`), how it reads, and a tag after it (Skill). */
+export interface PromptCompletion {
+  id: string;
+  fill: string;
+  label: string;
+  detail: string;
+  tag?: string | null;
+}
 
 /** The composer: a card holding a growing multiline field and its actions, over a line of quiet controls. One line, it
  * is a pill, its actions either side of the field; longer, or with something above it, the field spans the card over a
@@ -29,6 +39,12 @@ export function PromptInput(props: {
   /** What the empty field offers to write (shown as its placeholder): Tab or the right arrow writes it, Escape hides it. */
   suggestion?: string | null;
   onDismissSuggestion?: () => void;
+  /**
+   * Completions of the line (a slash command), over the card: Up and Down move, Tab takes one, Return too unless the
+   * line already is it (then it sends), Escape closes them.
+   */
+  completions?: readonly PromptCompletion[];
+  onDismissCompletions?: () => void;
 }) {
   // 20pt is one line at the composer's 15/20 type; it grows to five lines, then scrolls.
   const contentHeight = signal(20);
@@ -52,8 +68,62 @@ export function PromptInput(props: {
     const take = () => field?.insertText(offered);
     return keymap.bind({ tab: take, right: take, escape: () => props.onDismissSuggestion?.() }, { when: "always", overFocused: true });
   });
+  // A new list starts on its first completion.
+  const highlighted = linkedSignal(() => (void props.completions, 0));
+  const offered = () => (focused() ? (props.completions ?? []) : []);
+  // The rows by completion id, so the highlighted one scrolls into view as the keys move it.
+  const rows = new Map<string, ViewRef>();
+  effect(() => {
+    const choice = offered()[highlighted()];
+    if (choice) untracked(() => rows.get(choice.id))?.reveal({ vertical: "nearest", animated: false });
+  });
+  const take = (choice: PromptCompletion) => {
+    props.onChange(choice.fill);
+    queueMicrotask(() => field?.setSelection(choice.fill.length));
+  };
+  effect(() => {
+    const choices = offered();
+    if (!choices.length) return;
+    const current = () => choices[Math.min(untracked(highlighted), choices.length - 1)]!;
+    const move = (by: number) => highlighted.update((at) => (at + by + choices.length) % choices.length);
+    const keys: Record<string, () => void> = {
+      up: () => move(-1),
+      down: () => move(1),
+      tab: () => take(current()),
+      escape: () => props.onDismissCompletions?.(),
+    };
+    // Return sends a line that already is the completion.
+    if (choices[Math.min(highlighted(), choices.length - 1)]!.fill.trim() !== props.value.trim()) keys.enter = () => take(current());
+    return keymap.bind(keys, { when: "always", overFocused: true });
+  });
   return (
     <View class="gap-1.5">
+      <If when={offered().length}>
+        <View class={`absolute bottom-full left-0 right-0 mb-2 ${popupSurface}`}>
+          <Scroll class="max-h-64">
+            <Each of={offered() as PromptCompletion[]} key={(choice) => choice.id}>
+              {(choice, index) => (
+                <View ref={(row) => rows.set(choice().id, row)}>
+                  <Button
+                    onPress={() => take(choice())}
+                    selected={index() === highlighted()}
+                    accessibilityLabel={`${choice().label}${choice().detail ? `, ${choice().detail}` : ""}`}
+                    class="h-8 flex-row items-center gap-3 rounded-sm px-2 hover:bg-foreground/5 selected:bg-foreground/5"
+                  >
+                    <Text class="font-mono text-sm text-popover-foreground">{choice().label}</Text>
+                    <Text class="flex-1 text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+                      {choice().detail}
+                    </Text>
+                    <If when={choice().tag}>
+                      <Text class="text-xs text-muted-foreground">{choice().tag ?? ""}</Text>
+                    </If>
+                  </Button>
+                </View>
+              )}
+            </Each>
+          </Scroll>
+        </View>
+      </If>
       <View
         class={`gap-1 border border-input p-1.5 transition-colors duration-120 focus-within:border-ring/50 ${stacked() ? "rounded-(--radius-bubble)" : "rounded-full"} ${glassSurface}`}
       >

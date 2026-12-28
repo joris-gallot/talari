@@ -1,5 +1,6 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
 // Shapes follow hermes-agent's tui_gateway/contracts; only the fields Talari reads are typed.
+import type { CommandsCatalog, SlashCompletions } from "./slash";
 import type { PathCompletions } from "./workdir";
 
 export interface ReadyPayload {
@@ -506,6 +507,14 @@ export interface RpcMethods {
   "session.create": { params: { request_id: string; source: "gui"; cwd?: string; cwd_explicit?: boolean }; result: SessionSnapshot };
   /** The folders and files under `word`'s folder that start with its last part (gateway/workdir.ts reads it). */
   "complete.path": { params: { word: string; cwd?: string; session_id?: string; draft?: boolean }; result: PathCompletions };
+  /** The completions of a `/` line: commands, then skills; `session_id` binds a conversation's, `profile` a new one's. */
+  "complete.slash": { params: { text: string; session_id?: string }; result: SlashCompletions };
+  /** Every command by `/name`, and where a client may run it (gateway/slash.ts reads it). */
+  "commands.catalog": { params: Record<string, never>; result: CommandsCatalog };
+  /** Runs a command on the conversation's slash worker: plain output, or a directive (`type`). */
+  "slash.exec": { params: { session_id: string; command: string }; result: unknown };
+  /** A quick, plugin, bundle or skill command, with or without a conversation: a directive. */
+  "command.dispatch": { params: { name: string; arg?: string; session_id?: string }; result: unknown };
   /** With `key` `project`: the folder a new conversation runs in (`cwd` given: that folder, normalized), and its branch. */
   "config.get": { params: { key: "project"; cwd?: string }; result: { cwd?: string; branch?: string | null } };
   "session.resume": { params: { session_id: string }; result: SessionSnapshot };

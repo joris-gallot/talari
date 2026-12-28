@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { changeWorkdir, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, sendMessage, turnRunning } from "./chat";
+import { changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -22,6 +22,12 @@ const gateway = new ScriptedGateway((method, params) => {
   if (method === "session.resume") return { result: snapshots[(params as { session_id: string }).session_id] };
   const cwd = (params as { cwd?: string }).cwd;
   if (method === "config.get") return { result: { cwd: cwd ?? "/home/hermes", branch: "" } };
+  const command = (params as { command?: string }).command;
+  if (method === "slash.exec" && command?.startsWith("work")) return { error: { code: 4018, message: "skill commands go through command.dispatch" } };
+  if (method === "slash.exec") return { result: { output: "42 calls" } };
+  const name = (params as { name?: string }).name;
+  if (method === "command.dispatch" && name === "work") return { result: { type: "skill", name, message: "# The work skill", display: "/work fix it" } };
+  if (method === "command.dispatch") return { error: { code: 4018, message: `not a quick/plugin/bundle/skill command: /${name}` } };
   if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
   return { result: {} };
 });
@@ -104,4 +110,25 @@ test("a folder picked for a new conversation goes with its first message, as the
   await sendMessage("Draft the next post");
   const create = gateway.sent.find((m) => m.method === "session.create");
   expect(create?.params).toMatchObject({ cwd: "/srv/sites/blog", cwd_explicit: true });
+});
+
+test("a command shows what it printed, a new conversation's session created first", async () => {
+  await openConversation("s2");
+  expect(await runCommand("/usage")).toBe(true);
+  expect(chatItems().at(-1)).toMatchObject({ kind: "command", command: "/usage", output: "42 calls", state: "done" });
+  newConversation();
+  const created = gateway.sent.filter((m) => m.method === "session.create").length;
+  expect(await runCommand("/usage")).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "session.create").length).toBe(created + 1);
+  expect(gateway.sent.findLast((m) => m.method === "slash.exec")?.params).toEqual({ session_id: "live-9", command: "usage" });
+  expect(chatItems().at(-1)).toMatchObject({ kind: "command", output: "42 calls", state: "done" });
+});
+
+test("a skill's message is sent, its bubble showing the command", async () => {
+  newConversation();
+  await runCommand("/work fix it");
+  const submit = gateway.sent.findLast((m) => m.method === "prompt.submit");
+  expect((submit?.params as { text: string }).text).toBe("# The work skill");
+  expect(chatItems().find((item) => item.kind === "user")).toMatchObject({ text: "/work fix it" });
+  expect(chatItems().some((item) => item.kind === "command")).toBe(false);
 });

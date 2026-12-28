@@ -10,6 +10,7 @@ import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, Sess
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
+import { type SlashChoice, slashChoicesOf, type SlashOutcome, slashCommandOf, slashOutcomeOf, unavailableCommands } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -258,27 +259,27 @@ const shownOf = (attachments: readonly DraftAttachment[]) =>
 
 /**
  * Sends a message and its attachments, creating the conversation first when it is new. During a turn, Hermes reads it
- * in that turn, without stopping it; a turn that has just ended takes it as the next message.
+ * in that turn, without stopping it; a turn that has just ended takes it as the next message. `shown` is what its
+ * bubble reads, when not the message itself (a skill's invocation, not the skill).
  */
-export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
+export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = [], shown?: string): Promise<boolean> {
   const prompt = text.trim();
+  const bubble = shown?.trim() || prompt;
   const client = requests();
   if ((!prompt && !attachments.length) || !client) return false;
   let mine = opening;
   const live = liveId();
   if (running() && live) {
-    const steered = await steer(client, live, prompt, attachments);
+    const steered = await steer(client, live, prompt, attachments, bubble);
     if (steered !== "ended") return steered;
     // The turn ended as it was sent: once its end has arrived here, the message starts the next one.
     if (!(await settled()) || mine !== opening) return false;
   }
   if (running()) return false;
-  let id = storedId();
   const on = chatProfile();
   const pendingId = sentPromptId(pendingIds++);
-  const shown = shownOf(attachments);
   batch(() => {
-    items.update((list) => withPendingPrompt(list, pendingId, prompt, Date.now() / 1000, shown));
+    items.update((list) => withPendingPrompt(list, pendingId, bubble, Date.now() / 1000, shownOf(attachments)));
     running.set(true);
     chatFailure.set(null);
   });
@@ -286,30 +287,10 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     let live = liveId();
     if (!live) {
       mine = ++opening;
-      // Its profile is fixed from here: the one it is created on.
-      chosenProfile.set(on);
-      const folder = workdirPicked() ? workdir() : null;
-      const snapshot = await client.request("session.create", {
-        request_id: crypto.randomUUID(),
-        source: "gui",
-        ...(folder ? { cwd: folder.cwd, cwd_explicit: true } : {}),
-      });
-      if (mine !== opening) return false;
-      live = snapshot.session_id;
-      if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
-      batch(() => {
-        liveId.set(snapshot.session_id);
-        unlisted = created = id = snapshot.stored_session_id ?? snapshot.session_id;
-        profileOf.set(created, on);
-        lastProfile.set(on);
-        storedId.set(created);
-        generation = snapshot.execution_generation ?? generation;
-        load.set("ready");
-      });
-      follow(snapshot.session_id, storedId()!, { running: true, waiting: false });
-      adoptInfo(snapshot.info);
-      await applyEarlyPicks();
+      live = await createLive(client, mine, true);
+      if (!live) return false;
     }
+    const id = storedId();
     const { refs, images } = await stageAttachments(client, live, attachments);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request("prompt.submit", {
@@ -325,7 +306,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     });
     // Listed once its first message is in: the gateway does not list one whose first send failed.
     if (unlisted && unlisted === id) {
-      addSession({ id: unlisted, profile: on, title: null, preview: prompt || attachments[0].name, last_active: Date.now() / 1000 });
+      addSession({ id: unlisted, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
       unlisted = null;
     }
     // The user went to another conversation meanwhile: this one's turn is followed in the background.
@@ -344,6 +325,126 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   }
 }
 
+/**
+ * Creates the new conversation's session on the gateway, on its agent and folder, and returns its live id; `null` once
+ * another conversation opened meanwhile (`mine` is the caller's turn of `opening`). Hermes stores it with its first
+ * message: until then the sidebar does not list it.
+ */
+async function createLive(client: ProfileRequests, mine: number, turn: boolean): Promise<string | null> {
+  const on = chatProfile();
+  // Its profile is fixed from here: the one it is created on.
+  chosenProfile.set(on);
+  const folder = workdirPicked() ? workdir() : null;
+  const snapshot = await client.request("session.create", {
+    request_id: crypto.randomUUID(),
+    source: "gui",
+    ...(folder ? { cwd: folder.cwd, cwd_explicit: true } : {}),
+  });
+  if (mine !== opening) return null;
+  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+  batch(() => {
+    liveId.set(snapshot.session_id);
+    unlisted = created = snapshot.stored_session_id ?? snapshot.session_id;
+    profileOf.set(created, on);
+    lastProfile.set(on);
+    storedId.set(created);
+    generation = snapshot.execution_generation ?? generation;
+    load.set("ready");
+  });
+  follow(snapshot.session_id, storedId()!, { running: turn, waiting: false });
+  adoptInfo(snapshot.info);
+  await applyEarlyPicks();
+  return snapshot.session_id;
+}
+
+// The commands a window cannot run, by profile, from `commands.catalog`: read once per connection.
+const unavailableByProfile = new Map<string, Promise<Set<string>>>();
+
+/** The completions of the `/` line `line`, for the open conversation's agent: the ones a window cannot run left out. */
+export async function slashChoices(line: string): Promise<SlashChoice[]> {
+  const client = requests();
+  if (!client) return [];
+  const key = chatProfile() ?? "";
+  let unavailable = unavailableByProfile.get(key);
+  if (!unavailable) {
+    unavailable = client.request("commands.catalog", {}).then(unavailableCommands, () => new Set<string>());
+    unavailableByProfile.set(key, unavailable);
+  }
+  const live = liveId();
+  const [result, hidden] = await Promise.all([client.request("complete.slash", { text: line, ...(live ? { session_id: live } : {}) }), unavailable]);
+  return slashChoicesOf(result, line, hidden);
+}
+
+/** Shows a command the composer ran and what it printed, in the conversation only. */
+export function noteCommand(line: string, output: string, failed = false) {
+  items.update((list) => [...list, { id: `command:${pendingIds++}`, kind: "command", command: line.trim(), output, state: failed ? "failed" : "done" }]);
+}
+
+/**
+ * Runs a slash command on the gateway (`slash.exec` on the conversation, else `command.dispatch`), showing it and what
+ * it printed in the conversation; a skill's message is sent, a draft goes back to the composer. A new conversation's
+ * session is created first, as its first message would.
+ */
+export async function runCommand(line: string, depth = 0): Promise<boolean> {
+  const command = slashCommandOf(line.trim());
+  const client = requests();
+  if (!command || !client) return false;
+  let mine = opening;
+  const id = `command:${pendingIds++}`;
+  const settle = (output: string, state: "done" | "failed") =>
+    mine === opening && items.update((list) => list.map((item) => (item.id === id && item.kind === "command" ? { ...item, output, state } : item)));
+  batch(() => {
+    items.update((list) => [...list, { id, kind: "command", command: line.trim(), output: "", state: "running" }]);
+    chatFailure.set(null);
+  });
+  let live = liveId();
+  if (!live) {
+    mine = ++opening;
+    try {
+      live = await createLive(client, mine, false);
+    } catch (error) {
+      return !!settle(messageOf(error, "The conversation could not start."), "failed");
+    }
+    if (!live) return true;
+  }
+  let outcome: SlashOutcome | null = null;
+  let execFailure: unknown = null;
+  try {
+    outcome = slashOutcomeOf(await client.request("slash.exec", { session_id: live, command: line.trim().replace(/^\/+/, "") }), command.name);
+  } catch (error) {
+    execFailure = error;
+  }
+  if (!outcome) {
+    try {
+      const params = { name: command.name, ...(command.arg ? { arg: command.arg } : {}), session_id: live };
+      outcome = slashOutcomeOf(await client.request("command.dispatch", params), command.name);
+    } catch (error) {
+      // "Not a quick/plugin/skill command" only says the fallback had nothing to add.
+      const routing = /not a quick\/plugin\//i.test(messageOf(error, ""));
+      return !!settle(messageOf(routing && execFailure ? execFailure : error, `/${command.name} failed.`), "failed");
+    }
+  }
+  if (mine !== opening) return true;
+  if (!outcome) return !!settle("The gateway gave no answer.", "failed");
+  switch (outcome.kind) {
+    case "output":
+      settle(outcome.text, "done");
+      return true;
+    case "alias":
+      items.update((list) => list.filter((item) => item.id !== id));
+      return depth < 3 && runCommand(`/${outcome.target}${command.arg ? ` ${command.arg}` : ""}`, depth + 1);
+    case "prefill":
+      settle(outcome.notice ?? "Back in the composer, to edit.", "done");
+      draftReturned.emit(outcome.message);
+      return true;
+    case "send":
+      // The message's bubble stands for the command, unless the gateway had something to say first.
+      if (outcome.notice) settle(outcome.notice, "done");
+      else items.update((list) => list.filter((item) => item.id !== id));
+      return sendMessage(outcome.message, [], outcome.shown ?? line);
+  }
+}
+
 /** Steer refusals given before any agent saw the text: the turn is gone, so it goes out as the next prompt. */
 const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "unsupported_control"]);
 
@@ -351,11 +452,11 @@ const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "un
  * Hands a message to the running turn (`session.steer`): Hermes reads it with its tools' next results, or starts the
  * next turn from it. `"ended"` when the gateway has no turn running any more.
  */
-async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[]): Promise<boolean | "ended"> {
+async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[], bubble: string): Promise<boolean | "ended"> {
   const pendingId = sentPromptId(pendingIds++);
   const mine = opening;
   batch(() => {
-    items.update((list) => withSteer(list, pendingId, prompt, Date.now() / 1000, shownOf(attachments)));
+    items.update((list) => withSteer(list, pendingId, bubble, Date.now() / 1000, shownOf(attachments)));
     chatFailure.set(null);
   });
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
@@ -746,6 +847,7 @@ onSessionRenamed((id, next) => {
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
   subscriptions.clear();
+  unavailableByProfile.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
 });
