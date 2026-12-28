@@ -83,6 +83,7 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 
 ## Rules
 
+- `TODO.md` lists ideas for later, one line each: remove the line in the change that does it.
 - Colors come from `theme.json` tokens (`bg-primary`, `text-muted-foreground`, `bg-foreground/5`). No hex, rgb or
   palette classes in components. A missing role is added to the theme first.
 - Features never import controls from `nsh/base` and never style controls: add a variant to `ui/` instead.
