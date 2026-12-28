@@ -18,6 +18,8 @@ export function ModelChooser(props: {
   footerShown?: boolean;
   placement?: "top" | "bottom";
   align?: "start" | "end";
+  /** Without chevrons, under the composer. */
+  quiet?: boolean;
   testID?: string;
 }) {
   const items = computed(() =>
@@ -54,6 +56,7 @@ export function ModelChooser(props: {
       footerShown={props.footerShown}
       placement={props.placement}
       align={props.align}
+      quiet={props.quiet}
       testID={props.testID}
     />
   );

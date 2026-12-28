@@ -1,7 +1,7 @@
-// The composer's controls on the open conversation: its model, its reasoning effort, and its usage.
+// The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
 import { computed, signal, Text, View } from "nsh";
 import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
-import { chatPolicy, chatUsage } from "../store/chat";
+import { chatPolicy, chatUsage, chatWorkdir } from "../store/chat";
 import {
   cancelModelSwitch,
   chooseEffort,
@@ -15,7 +15,7 @@ import {
   modelListState,
   modelSwitchToConfirm,
 } from "../store/models";
-import { DetailsButton, LevelTrack, Meter, Switch } from "../ui";
+import { Crumbs, DetailsButton, LevelTrack, Meter, Ring, Switch } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
@@ -52,6 +52,8 @@ export function ModelPicker() {
       state={modelListState()}
       onRetry={() => void loadModels()}
       testID="model-picker"
+      quiet
+      align="end"
       footerShown={levels().length > 0}
       footer={
         <LevelTrack
@@ -123,10 +125,30 @@ export function UsageButton() {
         }
       >
         <If when={percent() !== null} else={<Text class="text-xs text-muted-foreground">Usage</Text>}>
-          <Meter value={percent() ?? 0} />
+          <Ring value={percent() ?? 0} />
           <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${percent()}%`}</Text>
         </If>
       </DetailsButton>
+    </If>
+  );
+}
+
+/** The folder the conversation runs in on the gateway's machine, by its last part, and its git branch. */
+export function Workdir() {
+  return (
+    <If when={chatWorkdir()}>
+      {(dir) => {
+        const name = () => dir().cwd.replace(/\/+$/, "").split("/").pop() || dir().cwd;
+        return (
+          <Crumbs
+            icon="folder"
+            parts={dir().branch ? [name(), dir().branch!] : [name()]}
+            tooltip={dir().cwd}
+            label={`Working folder: ${dir().cwd}${dir().branch ? `, on ${dir().branch}` : ""}`}
+            testID="workdir"
+          />
+        );
+      }}
     </If>
   );
 }

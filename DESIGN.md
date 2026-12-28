@@ -43,8 +43,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
 - **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
   in chrome, `text-xs` for metadata. Weights 400 to 600.
-- **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards and the
-  composer, `radius-bubble` 18 for the user's message.
+- **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards,
+  `radius-bubble` 18 for the user's message and the composer past one line (a pill on one).
 - **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
   edges, 24 between sections.
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
@@ -116,8 +116,8 @@ menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filteri
 list and its search to that agent; the open conversation stays. The filter is kept for the next launch; an agent the
 gateway no longer has falls back to all.
 A new conversation (⌘N, the bar's plus) starts on the filter's agent; with no filter, on the agent of the
-conversation opened last; else on the gateway's default one. Until its first message, the composer's actions show an
-agent button before the model button (its avatar and name), which opens the same menu without "All agents", upward;
+conversation opened last; else on the gateway's default one. Until its first message, the line under the composer starts
+with an agent button (its avatar and name, no chevrons), which opens the same menu without "All agents", upward;
 picking one moves the new conversation there and its model to that agent's default. Once the first message is sent,
 the conversation's agent is fixed and the button goes; from then on the window's bar names it before the
 conversation's title, as a path: its avatar (20), its name (muted), a chevron, then the title. The avatar and name
@@ -176,8 +176,18 @@ the words written between them, under one "Worked for 2m 45s" line above the ans
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
 
-The composer's row of actions carries one model button on the left (the provider's logo, the model's name and, for a
-model that reasons, its effort, muted, after the name) and the usage and Send on the right. Models read by name, as the Hermes
+The composer is a card. On one line it is a pill (fully round): Attach (a plus on the `secondary` fill, round) at its
+start, the field, then the microphone and Send, round, at its end. Once the text wraps or holds a line break, or files
+wait above it, it takes `radius-bubble` and the field spans the card over a row of the same buttons, Attach on the
+left, the microphone and Send on the right, at once; it goes back to a pill once the text is shorter than when it
+wrapped, without a line break, and nothing is attached. The field keeps its focus and caret through both. Under the card, outside it, a line of quiet controls
+on the conversation's ground: on the left the agent button (until the first message) and the working directory; on
+the right the model button (the provider's logo, the model's name and, for a model that reasons, its effort, muted,
+after the name; no chevrons) and the usage.
+Working directory: Hermes runs each conversation in a folder of the gateway's machine (the session's `cwd`, its
+terminal's), on a git branch when it is a repository. The line names the folder by its last part, a folder icon
+before it, then the branch after a chevron, all muted; pointing at it shows the whole path. It shows once the gateway
+reports it, and only then. Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
 provider selected), a search field, the tab's models with their context window, the current one checked on the same wash as the row under the pointer
@@ -196,7 +206,7 @@ declares, else Hermes' whole scale (minimal to ultra, persistent only when offer
 A pick applies to the conversation from its next turn (a running turn keeps its model); in a new conversation it waits
 for the first message. When the gateway asks before a switch (a costly model, a smaller context), a dialog says why
 and switches only on Switch; for a model picked before the first message, the dialog comes once it is sent and the
-switch applies from the next turn. The usage shows how full the context is as a short meter and a percentage; it opens
+switch applies from the next turn. The usage shows how full the context is as a small ring (`primary`, `destructive` past 85%) and a percentage; it opens
 the details: the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the
 gateway knows it.
 
@@ -234,7 +244,7 @@ are left out, and it is read in pieces of whole paragraphs or sentences, about 6
 while one plays, so the reading starts after the first piece. While the first is being made the speaker is a spinner;
 while it plays, a square, Stop Reading. One reply reads at a time: another's Read Aloud stops the first. Opening
 another conversation stops it too. A voice the agent does not have, or one that fails, shows in the error line above
-the composer, until the draft changes. Dictate, a microphone after the paperclip (only where the system can
+the composer, until the draft changes. Dictate, a microphone before Send (only where the system can
 recognize speech, and on macOS in a packaged app: `nsh run`'s host has no Info.plist to ask with), writes what the user says into the draft as they speak, with the system's own recognition (macOS
 asks once for the microphone and for speech recognition), in the language picked in Settings, Voice (the Mac's
 language until one is): after what is already written, on its line after a space.
@@ -243,7 +253,7 @@ what was heard. Typing meanwhile stops it, the typed text kept; sending, or open
 Dictate is also in the Conversation menu (⇧⌘D, Stop Dictation while it listens). A microphone the user did not allow,
 or a recognizer that fails, shows in the error line, the System Settings pane to visit named; silence says nothing.
 
-Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
+Attachments. Attach, a plus at the start of the composer, opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
 thumbnail, any other file as a chip (a file icon, its name, its size, muted), each with a remove button in its corner.
@@ -262,7 +272,7 @@ composer. A turn that ended as it was sent takes it as an ordinary message. The 
 there is something to send.
 
 After a turn, Hermes may suggest what to say next (the gateway's prompt suggestion): the empty composer shows it in
-place of its placeholder, in muted text, with a "Tab" key cap at the field's end. Tab or the right arrow puts it in the
+place of its placeholder, in muted text, with a "Tab" key cap before the microphone. Tab or the right arrow puts it in the
 field, to send as it is or to edit; Escape hides it until the next turn. Typing, a turn starting or another
 conversation hides it too. It is never sent for the user.
 
@@ -358,6 +368,7 @@ reopened conversation.
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
+| Draft wraps past one line, or comes back to one | The pill becomes the stacked card (field over its buttons) at once, and back at once; the caret stays |
 | Model popup opens | Menu motion (grows from 0.97, fades in, slides 4pt from the composer upward), `fast`; leaves fading, `instant` |
 | Pointer over a model | The row takes the hover wash, `instant`; the current model keeps it, so two rows show it while the pointer is elsewhere |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |

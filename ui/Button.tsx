@@ -101,6 +101,8 @@ export function IconButton(props: {
   badge?: boolean;
   /** A spinner in place of its icon, still pressable (to cancel what it started). */
   loading?: boolean;
+  /** A circle rather than a rounded square (the composer's Send). */
+  round?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
@@ -129,7 +131,7 @@ export function IconButton(props: {
           <TooltipLabel placement={props.tooltipPlacement} text={props.shortcut ? `${props.label}  ${props.shortcut}` : props.label} />
         )
       }
-      class={`items-center justify-center ${square[size()]} ${variant() === "floating" ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focusRing} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
+      class={`items-center justify-center ${square[size()]} ${variant() === "floating" || props.round ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focusRing} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
       {props.children ??
         (props.loading ? (

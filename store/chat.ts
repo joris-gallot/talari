@@ -52,6 +52,7 @@ const policy = signal<ChatPolicy>(noPolicy);
 // says so itself.
 const picked = signal<Partial<ChatPolicy>>({});
 const usage = signal<Usage | null>(null);
+const workdir = signal<{ cwd: string; branch: string | null } | null>(null);
 const suggestion = signal(noSuggestion);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
@@ -129,6 +130,9 @@ export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
 /** The open conversation's usage, once the gateway reported it (tracked where it is read). */
 export const chatUsage = () => usage();
 
+/** The folder the open conversation runs in on the gateway's machine, and its git branch, once the gateway reported them (tracked). */
+export const chatWorkdir = () => workdir();
+
 /** The message Hermes expects next, for a composer that holds a draft or not; `null` when there is none to offer (tracked). */
 export const chatSuggestion = (hasDraft: boolean) => offeredSuggestion(suggestion(), { hasDraft, busy: running() });
 
@@ -154,6 +158,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     policy.set(noPolicy);
     picked.set({});
     usage.set(null);
+    workdir.set(null);
     load.set(next ? "loading" : "empty");
     chatFailure.set(null);
     suggestion.set(noSuggestion);
@@ -572,6 +577,7 @@ function adoptInfo(info: SessionInfo | null | undefined) {
       return left;
     });
     if (info.usage) usage.set(info.usage);
+    if (info.cwd) workdir.set({ cwd: info.cwd, branch: info.branch || null });
   });
 }
 

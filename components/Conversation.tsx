@@ -43,7 +43,7 @@ import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
-import { ModelPicker, ModelSwitchDialog, UsageButton } from "./ComposerControls";
+import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
 import { ApprovalRow, AssistantRow, ClarifyRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
@@ -246,15 +246,17 @@ export function Conversation(props: { topInset: number }) {
                 </Scroll>
               </If>
             }
-            actions={
+            stacked={draftAttachments().length > 0}
+            leading={<IconButton icon="plus" label="Attach files" variant="secondary" round tooltipPlacement="top" onPress={() => void pickAttachments()} />}
+            trailing={
               <>
-                <IconButton icon="paperclip" label="Attach files" tooltipPlacement="top" onPress={() => void pickAttachments()} />
                 <If when={dictationAvailable()}>
                   <IconButton
                     icon="mic"
                     label={dictating() ? "Stop Dictation" : "Dictate"}
                     shortcut={keymap.label("shift+mod+d")}
                     selected={dictating()}
+                    round
                     tooltipPlacement="top"
                     onPress={() => {
                       toggleDictation();
@@ -262,24 +264,30 @@ export function Conversation(props: { topInset: number }) {
                     }}
                   />
                 </If>
-                <If when={profilesShown() && chatProfileOpen()}>
-                  <ComposerProfilePicker />
-                </If>
-                <ModelPicker />
-                <View class="flex-1" />
-                <UsageButton />
                 <If when={working() && canSend()}>
-                  <IconButton icon="arrow-up" label="Send" variant="primary" tooltipPlacement="top" onPress={() => void send()} appear />
+                  <IconButton icon="arrow-up" label="Send" variant="primary" round tooltipPlacement="top" onPress={() => void send()} appear />
                 </If>
                 <IconButton
                   icon={working() ? "square" : "arrow-up"}
                   swap={["arrow-up", "square"]}
                   label={working() ? "Stop" : "Send"}
                   variant={working() ? "secondary" : "primary"}
+                  round
                   tooltipPlacement="top"
                   disabled={!working() && !canSend()}
                   onPress={() => void (working() ? stopTurn() : send())}
                 />
+              </>
+            }
+            footer={
+              <>
+                <If when={profilesShown() && chatProfileOpen()}>
+                  <ComposerProfilePicker />
+                </If>
+                <Workdir />
+                <View class="flex-1" />
+                <ModelPicker />
+                <UsageButton />
               </>
             }
           />

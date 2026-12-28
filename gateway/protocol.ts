@@ -234,6 +234,10 @@ export interface SessionInfo {
   /** The level the session thinks at (`none`: thinking off); unset means the model's default. */
   reasoning_effort?: string | null;
   usage?: Usage | null;
+  /** The folder the session runs in, on the gateway's machine (`""` before the agent is built). */
+  cwd?: string | null;
+  /** Its git branch, when the folder is a repository. */
+  branch?: string | null;
 }
 
 /** A session's usage as the status bar reads it (`session.usage` event's `usage`). Counts are tokens. */

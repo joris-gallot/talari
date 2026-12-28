@@ -73,6 +73,8 @@ POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of abou
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
 Edge's default voice, work an English (UK) one.
 
+Every session runs in /home/hermes/backup-scripts, on the fix/timer branch (session.info's cwd and branch).
+
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
 that Try again brings it.
@@ -608,7 +610,7 @@ def usage_of(turns):
 def info(conn):
     policy = POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
     return {"model": policy["model"], "provider": policy["provider"], "reasoning_effort": policy["reasoning_effort"],
-            "usage": usage_of(policy["turns"])}
+            "usage": usage_of(policy["turns"]), "cwd": "/home/hermes/backup-scripts", "branch": "fix/timer"}
 
 
 def report_usage(conn):

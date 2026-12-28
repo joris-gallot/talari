@@ -54,6 +54,8 @@ export function ModelMenu(props: {
   placement?: "top" | "bottom";
   /** Which of the button's edges the popup lines up with: its start (the default), or its end, at a form's trailing edge. */
   align?: "start" | "end";
+  /** Without the up-down chevrons: a quiet button in a line of others (under the composer). */
+  quiet?: boolean;
   testID?: string;
 }) {
   const open = signal(false);
@@ -116,7 +118,9 @@ export function ModelMenu(props: {
           <If when={props.suffix}>
             <Text class="text-xs text-muted-foreground">{props.suffix}</Text>
           </If>
-          <Icon name="chevrons-up-down" size="xs" tone="muted" />
+          <If when={!props.quiet}>
+            <Icon name="chevrons-up-down" size="xs" tone="muted" />
+          </If>
         </Button>
       }
     >

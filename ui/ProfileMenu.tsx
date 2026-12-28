@@ -101,7 +101,10 @@ export function ProfileMenu(props: {
           <Text class={triggerText[place()]} style={{ numberOfLines: 1 }}>
             {label()}
           </Text>
-          <Icon name="chevrons-up-down" size="xs" tone="muted" />
+          {/* Under the composer it is one of a line of quiet buttons, without chevrons. */}
+          <If when={place() !== "composer"}>
+            <Icon name="chevrons-up-down" size="xs" tone="muted" />
+          </If>
         </Button>
       }
     >
