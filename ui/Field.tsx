@@ -1,6 +1,7 @@
 import type { InputRef, ViewRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { Input, type ScrollbarTheme } from "nsh/base";
+import { CopyButton } from "./CopyButton";
 import { SavedNote } from "./Settings";
 
 // The platform's indicator sits inside the padding; this bar lies on the editor's frame, against its border, as an overlay scroller.
@@ -13,7 +14,7 @@ const editorScrollbar: ScrollbarTheme = {
   },
 };
 
-/** A labelled text field with its help or error line under it. */
+/** A labelled text field with its help or error line under it, which can be selected and copied. */
 export function Field(props: {
   label: string;
   value: string;
@@ -21,6 +22,8 @@ export function Field(props: {
   /** Shown once the app has checked the value. */
   error?: string | null;
   help?: string;
+  /** A text the help names that the user runs elsewhere (a command): a button at the help line's end copies it. */
+  copy?: { text: string; label: string };
   /** The value was just saved: the help line says so (`savedFlash`). */
   saved?: boolean;
   placeholder?: string;
@@ -68,9 +71,16 @@ export function Field(props: {
       />
       <If when={props.saved && !props.error} else={
         <If when={message()}>
-          <Text ref={line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`}>
-            {message()}
-          </Text>
+          <View class="flex-row items-start gap-1">
+            <View selectable class={`min-w-0 ${props.copy && !props.error ? "shrink" : "flex-1"}`}>
+              <Text ref={line} class={`text-xs ${props.error ? "text-destructive" : "text-muted-foreground"}`}>
+                {message()}
+              </Text>
+            </View>
+            <If when={props.error ? null : props.copy}>
+              {(copy) => <CopyButton text={copy().text} label={copy().label} class="-mt-1 -mb-1" />}
+            </If>
+          </View>
         </If>
       }>
         <SavedNote />

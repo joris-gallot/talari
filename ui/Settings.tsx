@@ -138,12 +138,16 @@ export function SettingsGroup(props: {
 /** What a card hears dropped on it: local files' URLs, files given with their bytes (the Web), web links. */
 export type FileDrop = Parameters<NonNullable<ViewProps["onFileDrop"]>>[0];
 
-/** A footnote's text: muted, under its card; with `saved`, the check and Saved in its place. */
+/** A footnote's text, which can be selected: muted, under its card; with `saved`, the check and Saved in its place. */
 export function SettingsNote(props: { children?: JSX.Element; tone?: "muted" | "destructive"; saved?: boolean }) {
   return (
     <If
       when={props.saved}
-      else={<Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.children}</Text>}
+      else={
+        <View selectable>
+          <Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.children}</Text>
+        </View>
+      }
     >
       <SavedNote />
     </If>

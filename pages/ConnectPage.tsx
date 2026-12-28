@@ -85,6 +85,7 @@ export function ConnectPage() {
               }}
               error={tokenError()}
               help="On the server: cat ~/.hermes/webapp/session-token"
+              copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
               masked
               returnKeyType="done"
               onSubmit={() => void submit()}

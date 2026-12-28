@@ -50,6 +50,10 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
 - **Layout.** The window's bar is 44 high, across the window; under it, the sidebar, 264 by default (`--sidebar-width`), resizable from 200 to 420, messages and composer in a centered 760 column (`--column-width`).
 - **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
+- **Selection.** As in a native app, chrome does not select: titles, labels, buttons, rows. What a user may want to copy
+  does, as in a browser: messages, code, tool output, a field's help or error line and a card's note. A command a help
+  line names (the session token's `cat`) also has a copy button after it (an icon button, `sm`, its copy icon
+  swapping to a check for 1.5 s, "Copied" in its tooltip).
 - **Confirmations.** An action that cannot be undone (deleting a conversation, resetting an agent's tools, dropping an
   edit, disconnecting) asks first in the app's dialog (`ui/ConfirmDialog`), never the system's alert: a title that asks
   the question with what it acts on, a line on what is lost, then Cancel and the action named again, in `danger`.
