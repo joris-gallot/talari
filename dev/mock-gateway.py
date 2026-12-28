@@ -69,7 +69,9 @@ limit as over budget); /api/memory names work's provider (honcho) and /api/memor
 note past 1,200 characters, which the graph cuts.
 
 POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of about a second per 100 characters, after
-0.8 s; research has no voice and is refused, as a profile whose TTS provider fails.
+0.8 s; research speaks through ElevenLabs without a key and is refused, as a profile whose TTS provider fails. Each
+profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
+Edge's default voice, work an English (UK) one.
 
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
@@ -373,13 +375,35 @@ def memory_route(conn, method, path, query, body):
     return reply(conn, 200, {"ok": True, "message": "updated memory"})
 
 
+TTS = {
+    "default": {"provider": "edge", "edge": {"voice": "en-US-AriaNeural"}},
+    "work": {"provider": "edge", "edge": {"voice": "en-GB-SoniaNeural"}},
+    "research": {"provider": "elevenlabs", "edge": {"voice": "en-US-AriaNeural"}},
+}
+
+
+def merged(base, change):
+    return {**base, **{k: merged(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v for k, v in change.items()}}
+
+
+def config_route(conn, method, query, body):
+    """GET and PUT /api/config (hermes_cli/web_routers/config_env.py): only `tts` here, merged over by PUT."""
+    profile = query.get("profile") or "default"
+    if profile not in TTS:
+        return reply(conn, 404, {"detail": "profile_unknown"})
+    if method == "PUT":
+        TTS[profile] = merged(TTS[profile], (body.get("config") or {}).get("tts") or {})
+        return reply(conn, 200, {"ok": True})
+    return reply(conn, 200, {"tts": TTS[profile], "model_context_length": 0})
+
+
 def speak_route(conn, query, body):
     """POST /api/audio/speak (hermes_cli/web_routers/audio.py): the text's audio as a data URL."""
     text = (body.get("text") or "").strip()
     if not text:
         return reply(conn, 400, {"detail": "Text is required"})
     if query.get("profile") == "research":
-        return reply(conn, 400, {"detail": "No TTS provider is configured for this profile."})
+        return reply(conn, 400, {"detail": "ELEVENLABS_API_KEY is not set."})
     time.sleep(0.8)
     rate, seconds = 16000, min(6.0, max(0.6, len(text) / 100))
     frames = b"".join(struct.pack("<h", int(3000 * math.sin(2 * math.pi * 330 * i / rate) * min(1, i / 800, (rate * seconds - i) / 800)))
@@ -1468,6 +1492,8 @@ def sessions_route(conn, method, url, body):
         return analytics_route(conn, query)
     if method == "POST" and path == "/api/audio/speak":
         return speak_route(conn, query, json.loads(body or b"{}"))
+    if path == "/api/config" and method in ("GET", "PUT"):
+        return config_route(conn, method, query, json.loads(body or b"{}") if method == "PUT" else {})
     if path.startswith(("/api/memory", "/api/learning/")):
         return memory_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/cron/"):
@@ -1563,7 +1589,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

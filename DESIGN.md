@@ -229,7 +229,7 @@ original stays as it was. While a turn runs, its own answer cannot be branched f
 answers can.
 
 Voice. Read Aloud, a speaker beside Copy under any answer, has the agent read it with its own voice (Hermes' text to
-speech, `/api/audio/speak`, as set up on the agent: Edge's free voices unless another is configured): its code blocks
+speech, `/api/audio/speak`, as set up on the agent: Edge's free voices unless another is configured, the Edge one picked in Agent Settings, General): its code blocks
 are left out, and it is read in pieces of whole paragraphs or sentences, about 600 characters each, the next asked for
 while one plays, so the reading starts after the first piece. While the first is being made the speaker is a spinner;
 while it plays, a square, Stop Reading. One reply reads at a time: another's Read Aloud stops the first. Opening
@@ -558,6 +558,16 @@ is connected; disconnecting closes it.
   Then Default model, the model a new conversation of this agent starts on: the model button of the composer, its
   popup under it when there is room and lined up with its end, without the reasoning section; a costly pick asks
   first in a dialog, as a conversation's does. Every change shows at once in the sidebar, the composer and the menus.
+  Then a card of one row, Voice, the voice the agent's replies are read aloud with (its config's `tts`, read from
+  `/api/config` and merged over by a `PUT` of the voice alone). With Edge, Hermes' default provider, its detail says to
+  pick one that speaks the user's language, or a Multilingual one, and the row ends with a select: a button naming
+  the voice (its name, its language) with up-down chevrons, whose list opens under it, lined up with its end, 256 wide
+  and 320 tall at most, a search field (by name or language) over the voices grouped by language, Multilingual first,
+  the agent's on the selected row; a voice Talari does not list keeps its id on the button. Another provider is only
+  named (its voice is set in Hermes). Then Listen, a speaker that reads a sentence in the voice's language with it, as
+  Read Aloud does (a spinner while it is made, a square, Stop, while it plays). A voice picked shows at once and stops
+  the sample playing; a refusal puts the old one back and shows under the card, as a sample that fails does. While the
+  config is read the row holds a small spinner; a failed read says so with Try Again.
   Last, for any agent but the default one (Hermes keeps it), a card of its own: Delete Agent, its detail saying its
   conversations, personality and settings go with it, and Delete Agent in `danger`, which asks first in the
   confirmation dialog. Delete Agent shows a spinner while the gateway deletes it (it stops what runs for the agent
@@ -669,6 +679,9 @@ is connected; disconnecting closes it.
 | Agent's color picked | The ring moves to it at once; the disc takes it everywhere the agent shows once the gateway took it, at once; a refusal puts the ring back and shows under the card |
 | Agent's name or description saved | The field keeps its text; its help line turns to the check and Saved at once, and back after 2 s, at once; a refusal's line appears under it, color only; the sidebar row and the bar take the new name at once |
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
+| Voice list opened | It grows in from 0.97 and slides 4pt from the button, `fast`; it fades out `instant` |
+| Voice picked | The button's label changes at once; it comes back if the gateway refuses, the refusal under the card |
+| Listen pressed | As Read Aloud: a spinner at once, then the square, `fast`, and back to the speaker when it ends |
 | Delete Agent pressed | The confirmation dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`) |
 | Agent being deleted | Delete Agent keeps its size, a spinner in place of its label, and takes no second press |
 | Agent deleted | Its row leaves the tree and the detail swaps to the default agent's General at once; its conversations leave the sidebar at once |

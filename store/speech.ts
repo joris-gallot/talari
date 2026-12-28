@@ -13,7 +13,8 @@ import { gatewayApi, onGatewayForgotten } from "./connection";
 export type ReadingState = "loading" | "playing";
 
 const reading = signal<{ id: string; state: ReadingState } | null>(null);
-const refused = signal<string | null>(null);
+// `shown` is false for a reading whose caller shows its own refusal (`readingErrorOf`).
+const refused = signal<{ id: string; message: string; shown: boolean } | null>(null);
 // Each reading's token: a reading stopped or replaced finds it changed, and lets go.
 let token = 0;
 let player: AudioPlayer | null = null;
@@ -27,11 +28,21 @@ export const readingOf = (id: string): ReadingState | null => {
   return now?.id === id ? now.state : null;
 };
 
-/** Why the last reading failed, until the next one (tracked where it is read). */
-export const readingError = () => refused();
+/** Why the last reading of a reply failed, until the next one (tracked where it is read). */
+export const readingError = () => {
+  const now = refused();
+  return now?.shown ? now.message : null;
+};
 
-/** Reads reply `id` aloud with `profile`'s voice, or stops it when it is the one being read. */
-export function toggleReading(profile: string | null, id: string, markdown: string) {
+/** Why reading `id` failed, until the next reading (tracked where it is read). */
+export const readingErrorOf = (id: string) => {
+  const now = refused();
+  return now?.id === id ? now.message : null;
+};
+
+/** Reads reply `id` aloud with `profile`'s voice, or stops it when it is the one being read; a `failure` of its own opens
+ * a refusal its caller shows. */
+export function toggleReading(profile: string | null, id: string, markdown: string, failure?: string) {
   if (reading()?.id === id) {
     stopReading();
     return;
@@ -41,7 +52,7 @@ export function toggleReading(profile: string | null, id: string, markdown: stri
   if (!pieces.length) return;
   refused.set(null);
   reading.set({ id, state: "loading" });
-  void read(profile, ++token, pieces);
+  void read(profile, ++token, pieces, id, failure);
 }
 
 /** Stops the reading, if one plays. */
@@ -54,10 +65,11 @@ export function stopReading() {
   reading.set(null);
 }
 
-async function read(profile: string | null, mine: number, pieces: string[]) {
+async function read(profile: string | null, mine: number, pieces: string[], id: string, failure?: string) {
   const api = gatewayApi(profile);
   const dir = folder();
-  if (!api || !dir) return fail(mine, "Talari cannot play audio here.");
+  const refuse = (message: string) => fail(mine, { id, message, shown: failure === undefined });
+  if (!api || !dir) return refuse("Talari cannot play audio here.");
   const made: string[] = [];
   // Asks for a piece's audio and writes it to a file; the next is asked for while this one plays.
   const fetchPiece = async (index: number): Promise<string> => {
@@ -82,7 +94,7 @@ async function read(profile: string | null, mine: number, pieces: string[]) {
     }
     reading.set(null);
   } catch (error) {
-    fail(mine, `This reply could not be read aloud: ${refusalLine(messageOf(error, "the agent's voice did not answer."))}`);
+    refuse(`${failure ?? "This reply could not be read aloud"}: ${refusalLine(messageOf(error, "the agent's voice did not answer."))}`);
   } finally {
     for (const path of made) void fs.unlink(path).catch(() => {});
   }
@@ -102,10 +114,10 @@ function play(mine: number, path: string): Promise<void> {
   });
 }
 
-function fail(mine: number, message: string) {
+function fail(mine: number, refusal: { id: string; message: string; shown: boolean }) {
   if (mine !== token) return;
   reading.set(null);
-  refused.set(message);
+  refused.set(refusal);
 }
 
 /** Clears a reading's refusal (the user moved on). */

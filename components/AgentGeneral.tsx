@@ -1,9 +1,13 @@
-// Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model, and deleting it.
+// Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model,
+// its voice, and deleting it.
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
+import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
 import { profileLabel, profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
+import { forgetReadingError, readingErrorOf, readingOf, stopReading } from "../store/speech";
+import { agentVoice, loadVoice, setEdgeVoice, toggleVoiceSample, voiceSampleId } from "../store/voice";
 import {
   type AgentChange,
   chooseAgentAvatar,
@@ -21,7 +25,11 @@ import {
   Button,
   ConfirmDialog,
   Field,
+  IconButton,
+  LoadFailed,
+  LoadingSpinner,
   ProfileAvatar,
+  Select,
   SettingsCell,
   SettingsDivider,
   SettingsGroup,
@@ -164,6 +172,7 @@ export function AgentGeneral(props: { name: string }) {
         <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
       </SettingsRow>
     </SettingsGroup>
+    <AgentVoice name={props.name} />
     <If when={!row()?.is_default && props.name !== "default"}>
       <DeleteAgent name={props.name} />
     </If>
@@ -192,6 +201,85 @@ function AgentColor(props: { name: string; onError: (message: string | null) => 
       onChange={(tone) => void pick(tone)}
       testID="agent-color"
     />
+  );
+}
+
+const voiceOptions = edgeVoices.map((voice) => ({ value: voice.id, title: voice.name, group: voice.language, keywords: [voice.language] }));
+
+/** The voice its replies are read aloud with: an Edge voice picked here, another provider's only named. */
+function AgentVoice(props: { name: string }) {
+  const error = signal<string | null>(null);
+  untracked(() => void loadVoice(props.name));
+  const read = () => agentVoice(props.name);
+  const voice = () => {
+    const now = read();
+    return now?.state === "ready" ? now.voice : null;
+  };
+  const sample = () => readingOf(voiceSampleId(props.name));
+  const note = () => error() ?? readingErrorOf(voiceSampleId(props.name));
+  const pick = async (voice: string) => {
+    // The sample playing is the old voice's.
+    if (sample()) stopReading();
+    forgetReadingError();
+    error.set(null);
+    error.set(await setEdgeVoice(props.name, voice));
+  };
+  return (
+    <SettingsGroup footnote={note() ? <SettingsNote tone="destructive">{note()}</SettingsNote> : undefined} testID="agent-voice">
+      <If
+        when={voice()}
+        else={
+          <If
+            when={read()?.state === "failed"}
+            else={
+              <SettingsRow label="Voice">
+                <LoadingSpinner label="Reading the agent's voice" size="sm" />
+              </SettingsRow>
+            }
+          >
+            <SettingsCell>
+              <View class="py-1">
+                <LoadFailed message="The agent's voice could not be read." onRetry={() => void loadVoice(props.name, true)} />
+              </View>
+            </SettingsCell>
+          </If>
+        }
+      >
+        {(known) => (
+          <SettingsRow
+            label="Voice"
+            detail={
+              known().edgeVoice
+                ? "Replies are read aloud with it. Pick one that speaks your language, or a Multilingual one."
+                : `Replies are read aloud by ${providerName(known().provider)}, whose voice is set in Hermes.`
+            }
+          >
+            <View class="flex-row items-center gap-1">
+              <If when={known().edgeVoice}>
+                {(edge) => (
+                  <Select
+                    label="Voice"
+                    value={edge()}
+                    valueTitle={edgeVoiceTitle(edge())}
+                    options={voiceOptions}
+                    onChange={(next) => void pick(next)}
+                    testID="agent-voice-pick"
+                  />
+                )}
+              </If>
+              <IconButton
+                icon={sample() === "playing" ? "square" : "volume-2"}
+                swap={["volume-2", "square"]}
+                loading={sample() === "loading"}
+                label={sample() ? "Stop" : "Listen"}
+                size="sm"
+                onPress={() => toggleVoiceSample(props.name)}
+              />
+            </View>
+          </SettingsRow>
+        )}
+      </If>
+    </SettingsGroup>
   );
 }
 

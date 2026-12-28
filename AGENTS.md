@@ -17,7 +17,7 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
-                 sections: AgentGeneral, AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
+                 sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
                  AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
@@ -27,6 +27,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  composer (the next message's attachments), media (stored images read back from the gateway),
                  dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its
                  agent's voice, piece by piece, from files in the app's data),
+                 voice (each agent's voice, read from its config, an Edge voice picked, and heard),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
@@ -59,6 +60,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
                  speech.ts (what of a reply is read aloud, in which pieces, and the audio the gateway sends back),
+                 voice.ts (an agent's voice in its config: the provider, the Edge voices offered, and Listen's sentence),
                  schedules.ts (an agent's scheduled tasks, Hermes' cron jobs: their state, next run, and what an edit sends),
                  memory.ts (an agent's memory: USER.md and MEMORY.md entries from the learning graph, and Hermes' refusals),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),

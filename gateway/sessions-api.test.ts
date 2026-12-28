@@ -199,3 +199,12 @@ test("a text is read aloud by the agent's own voice", async () => {
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["POST http://gw/api/audio/speak?profile=work"]);
   expect(gateway.sent[0].body).toEqual({ text: "Hello." });
 });
+
+test("an agent's config is read and its voice merged over it", async () => {
+  const gateway = scripted(() => [200, { ok: true }]);
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  await api.config();
+  await api.changeConfig({ config: { tts: { edge: { voice: "fr-FR-DeniseNeural" } } } });
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["GET http://gw/api/config?profile=work", "PUT http://gw/api/config?profile=work"]);
+  expect(gateway.sent[1].body).toEqual({ config: { tts: { edge: { voice: "fr-FR-DeniseNeural" } } } });
+});

@@ -10,6 +10,7 @@ import { forgetMemory } from "./memory";
 import { forgetSchedules } from "./schedules";
 import { forgetTools } from "./tools";
 import { forgetUsage } from "./usage";
+import { forgetVoice } from "./voice";
 
 export const agentsWindowId = "agents";
 
@@ -94,6 +95,7 @@ export async function removeAgent(agent: string): Promise<AgentChange> {
     forgetUsage(agent);
     forgetSchedules(agent);
     forgetMemory(agent);
+    forgetVoice(agent);
     forgetAvatar(agent);
     void refreshSessions();
   }

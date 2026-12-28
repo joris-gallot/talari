@@ -421,6 +421,11 @@ export function speakUrl(origin: string): string {
   return `${origin}/api/audio/speak`;
 }
 
+/** A profile's config.yaml (`GET`, with Hermes' defaults filled in), merged over by `PUT`. */
+export function configUrl(origin: string): string {
+  return `${origin}/api/config`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

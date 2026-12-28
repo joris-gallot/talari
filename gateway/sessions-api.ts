@@ -23,6 +23,7 @@ import {
   sessionUrl,
   skillContentUrl,
   speakUrl,
+  configUrl,
   skillsUrl,
   usageAnalyticsUrl,
   withProfile,
@@ -178,6 +179,16 @@ export class SessionsApi {
   /** `text` read by the profile's voice (read with `spokenAudioOf`); Hermes refuses with a reason when it has none. */
   speak(text: string): Promise<unknown> {
     return this.call("POST", speakUrl(this.origin), { text });
+  }
+
+  /** The profile's config, with Hermes' defaults (read with `agentVoiceOf`). */
+  config(): Promise<unknown> {
+    return this.call("GET", configUrl(this.origin));
+  }
+
+  /** Merges `change` over the profile's config.yaml. */
+  changeConfig(change: { config: Record<string, unknown> }): Promise<unknown> {
+    return this.call("PUT", configUrl(this.origin), change);
   }
 
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */
