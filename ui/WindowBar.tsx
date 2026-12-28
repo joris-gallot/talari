@@ -1,12 +1,13 @@
 import type { Bounds, JSX } from "nsh";
 import { signal, View } from "nsh";
 import { TitleBar } from "nsh/base";
-import { chromeSurface } from "./surface";
+import { chromeSurface, clearChromeSurface } from "./surface";
 
-// A sidebar's bar is see-through: the sidebar's ground is under it. A chrome one floats over content that scrolls under it.
-export type WindowBarSurface = "background" | "sidebar" | "chrome";
+// A sidebar's bar is see-through: the sidebar's ground is under it. A chrome one floats over content that scrolls under
+// it; a clear one too, over the desktop the system blurs, the content fading out under it.
+export type WindowBarSurface = "background" | "sidebar" | "chrome" | "clear";
 
-const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", chrome: chromeSurface };
+const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", chrome: chromeSurface, clear: clearChromeSurface };
 
 // The row's gap, between the leading part and what follows it.
 const rowGap = 4;

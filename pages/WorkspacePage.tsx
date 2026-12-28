@@ -7,7 +7,7 @@ import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type Re
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
-import { windowGlass } from "../store/backdrop";
+import { glassMaterial, windowGlass } from "../store/backdrop";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "../store/sessions";
@@ -42,7 +42,7 @@ export function WorkspacePage() {
     <View
       class={`flex-1 ${windowGlass() ? "" : "bg-background"}`}
       // The desktop behind the window, blurred, kept lively while the window is not in front as the chrome is.
-      macos={{ backdrop: windowGlass() ? { material: "underWindowBackground", blending: "behindWindow", state: "active" } : undefined }}
+      macos={{ backdrop: glassMaterial() ? { material: "underWindowBackground", blending: "behindWindow", state: "active" } : undefined }}
     >
       <Backdrop />
       <SidebarSplit
@@ -53,13 +53,14 @@ export function WorkspacePage() {
         minWidth={sidebarWidths.min}
         maxWidth={sidebarWidths.max}
         onResize={resizeSidebar}
+        clear={windowGlass()}
         sidebar={<Sidebar commands={commands} />}
       >
         <Conversation topInset={barHeight()} />
       </SidebarSplit>
       <View class="absolute left-0 right-0 top-0">
         <WindowBar
-          surface="chrome"
+          surface={windowGlass() ? "clear" : "chrome"}
           leading={
             <>
               <IconButton

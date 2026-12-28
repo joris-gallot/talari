@@ -34,6 +34,7 @@ import {
   showDraftOf,
   takeDraft,
 } from "../store/composer";
+import { windowGlass } from "../store/backdrop";
 import { connectionState } from "../store/connection";
 import { onConversationEvent } from "../store/following";
 import { allowNotifications } from "../store/notifications";
@@ -133,40 +134,43 @@ export function Conversation(props: { topInset: number }) {
     >
       {/* The messages pass under the glass composer and fade out at the window's edge, over whatever ground shows there. */}
       <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: "linear-gradient(to top, transparent 16px, black 40px)" }}>
-        <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
-          <If when={chatLoad() !== "failed"} else={<ConversationFailed />}>
-            <If when={chatItems().length} else={<EmptyConversation />}>
-              <List
-                ref={list}
-                each={shown()}
-                keyExtractor={(item) => item.id}
-                estimatedItemSize={96}
-                alignment="bottom"
-                class="flex-1"
-                contentClass="px-6 pb-4 pt-6"
-                scrollbarInset={{ top: props.topInset, bottom: dockHeight() }}
-                header={<View style={{ height: props.topInset }} />}
-                // Room under the composer as content, not an inset: on macOS an inset lets a list shorter than the window scroll.
-                footer={<View style={{ height: dockHeight() }} />}
-                maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 48 }}
-                scrollEventThrottle={100}
-                onScrollDragStart={() => (dragging = true)}
-                onScroll={(e) => {
-                  if (quoteOffer()) dropQuoteOffer();
-                  const atEnd = e.offset.y + e.size.height >= e.contentSize.height - 48;
-                  // A mouse wheel reports no drag: a move back is the user's, as the list itself only moves to its end.
-                  if (atEnd) follow(true);
-                  else if (dragging || e.offset.y < lastOffset) follow(false);
-                  lastOffset = e.offset.y;
-                }}
-                onMomentumEnd={() => (dragging = false)}
-                onScrollEnd={() => (dragging = false)}
-              >
-                {(item) => <ChatRow item={item} />}
-              </List>
+        {/* Under a clear bar, which does not blur them, the messages fade out as they pass under it. */}
+        <View class="flex-1" style={{ maskImage: windowGlass() ? `linear-gradient(to bottom, transparent ${props.topInset - 12}px, black ${props.topInset + 4}px)` : undefined }}>
+          <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
+            <If when={chatLoad() !== "failed"} else={<ConversationFailed />}>
+              <If when={chatItems().length} else={<EmptyConversation />}>
+                <List
+                  ref={list}
+                  each={shown()}
+                  keyExtractor={(item) => item.id}
+                  estimatedItemSize={96}
+                  alignment="bottom"
+                  class="flex-1"
+                  contentClass="px-6 pb-4 pt-6"
+                  scrollbarInset={{ top: props.topInset, bottom: dockHeight() }}
+                  header={<View style={{ height: props.topInset }} />}
+                  // Room under the composer as content, not an inset: on macOS an inset lets a list shorter than the window scroll.
+                  footer={<View style={{ height: dockHeight() }} />}
+                  maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 48 }}
+                  scrollEventThrottle={100}
+                  onScrollDragStart={() => (dragging = true)}
+                  onScroll={(e) => {
+                    if (quoteOffer()) dropQuoteOffer();
+                    const atEnd = e.offset.y + e.size.height >= e.contentSize.height - 48;
+                    // A mouse wheel reports no drag: a move back is the user's, as the list itself only moves to its end.
+                    if (atEnd) follow(true);
+                    else if (dragging || e.offset.y < lastOffset) follow(false);
+                    lastOffset = e.offset.y;
+                  }}
+                  onMomentumEnd={() => (dragging = false)}
+                  onScrollEnd={() => (dragging = false)}
+                >
+                  {(item) => <ChatRow item={item} />}
+                </List>
+              </If>
             </If>
           </If>
-        </If>
+        </View>
       </View>
 
       <View

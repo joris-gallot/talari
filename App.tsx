@@ -8,7 +8,7 @@ import { SettingsWindow } from "./pages/SettingsWindow";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { watchActivity } from "./store/activity";
 import { watchAppearance } from "./store/appearance";
-import { windowGlass } from "./store/backdrop";
+import { restoreCaptureMode, windowGlass } from "./store/backdrop";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
@@ -40,6 +40,7 @@ void restoreLayout();
 void restorePreferences();
 void restoreConnection();
 void restoreSkins();
+void restoreCaptureMode();
 watchForUpdates();
 Application.on("reopen", showMainWindow);
 

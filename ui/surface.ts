@@ -11,3 +11,6 @@ export const glassSurface = "glass backdrop-blur-xl bg-background/40 dark:bg-bac
  * would draw rims along the panels' edges and go flat while the window is inactive.
  */
 export const chromeSurface = "backdrop-blur-xl bg-background/40 dark:bg-background/70";
+
+/** The chrome over the system's blur of the desktop: the wash alone, as a blur of its own would draw it opaque. */
+export const clearChromeSurface = "bg-background/40 dark:bg-background/70";

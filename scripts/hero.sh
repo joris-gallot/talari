@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Draws the README's hero (.github/assets/readme-hero-light.png and -dark.png): for each appearance, a fresh
 # dev/mock-gateway.py, then the app on macOS playing a scene against it (one conversation planning a fix, and in the
-# sidebar one working, one done and one waiting on an answer), its main window captured and laid on
-# scripts/hero/background.jpg by scripts/hero/compose.py.
+# sidebar one working, one done and one waiting on an answer), with Frosted Glass, its main window captured and laid
+# on scripts/hero/background.jpg by scripts/hero/compose.py, which blurs the background under it as macOS would.
 #
 # Needs uv, and the mock's port (19777) free. The captures open real windows on this Mac for about 20 s each.
 # The open conversation shows a check (done since last seen): the app under test never comes to the front.
@@ -43,7 +43,12 @@ test("hero $1", async () => {
     colorScheme: "$1",
     width: 960,
     height: 680,
-    storage: { "talari.connection": JSON.stringify({ origin: "$ORIGIN", token: "x" }) },
+    // Frosted Glass, drawn without the system's material: compose.py lays the blurred background under the window.
+    storage: {
+      "talari.connection": JSON.stringify({ origin: "$ORIGIN", token: "x" }),
+      "talari.preferences": JSON.stringify({ glass: true }),
+      "talari.capture": "glass",
+    },
   });
   await app.waitFor("id:session-s2", { timeout: 20000 });
   // Waits on an answer.

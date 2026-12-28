@@ -1,6 +1,6 @@
 import { type JSX, View } from "nsh";
 import { ResizablePanel, ResizablePanelGroup } from "nsh/base";
-import { chromeSurface } from "./surface";
+import { chromeSurface, clearChromeSurface } from "./surface";
 
 /**
  * A sidebar beside the main pane, whose edge the user drags to resize it, and which slides out to the window's edge.
@@ -19,6 +19,8 @@ export function SidebarSplit(props: {
   minWidth: number;
   maxWidth: number;
   onResize: (width: number) => void;
+  /** Over the system's blur of the desktop: the sidebar takes the wash alone. */
+  clear?: boolean;
   sidebar: JSX.Element;
   children: JSX.Element;
 }) {
@@ -39,7 +41,7 @@ export function SidebarSplit(props: {
         onResize={(event) => props.onResize(event.size)}
         class="flex-row justify-end overflow-hidden"
       >
-        <View class={`flex-1 border-r border-sidebar-border ${chromeSurface}`} style={{ minWidth: props.slidingWidth ?? 0, marginTop: props.top }}>
+        <View class={`flex-1 border-r border-sidebar-border ${props.clear ? clearChromeSurface : chromeSurface}`} style={{ minWidth: props.slidingWidth ?? 0, marginTop: props.top }}>
           {props.sidebar}
         </View>
       </ResizablePanel>

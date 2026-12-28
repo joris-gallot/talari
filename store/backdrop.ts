@@ -1,7 +1,7 @@
 // The main window's ground (DESIGN.md, Foundations, Material): the picture the user picked, kept as a file in the
 // app's data, else the Talari skin's background, and the veil of the theme's background over either.
 import fs from "fs/promises";
-import { Picker, platform, signal } from "nsh";
+import { Picker, platform, signal, Storage } from "nsh";
 import process from "process";
 import type { SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
@@ -33,6 +33,18 @@ export function skinGround(): SkinBackground | null {
   if (!ground || !refused().has(shown!.skin.id)) return ground;
   return ground.color ? { ...ground, kind: "color" } : null;
 }
+
+// scripts/hero.sh captures the window, which never holds the desktop: without the system's material its ground keeps
+// its transparency, and the script lays the blurred background under it.
+const captured = signal(false);
+
+/** Reads whether the window is drawn for scripts/hero.sh's captures (`talari.capture` in the app's storage). */
+export async function restoreCaptureMode() {
+  captured.set((await Storage.getItem("talari.capture").catch(() => null)) === "glass");
+}
+
+/** Whether the system's blur of the desktop draws under the window's ground (tracked where it is read). */
+export const glassMaterial = () => windowGlass() && !captured();
 
 /** Whether Frosted Glass can show on this system: macOS blurs the desktop behind a window. */
 export const glassAvailable = platform.os === "macos";
