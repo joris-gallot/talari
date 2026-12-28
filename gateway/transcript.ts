@@ -52,6 +52,8 @@ export type ChatItem =
       failure?: string | null;
       /** The change it made to files (live calls only: history keeps no diff). */
       diff?: DiffLine[];
+      /** How far it is while it runs, as an MCP server reports it. */
+      progress?: { percent: number | null; message: string };
       /** A delegate_task call's subagents, one per task. */
       subagents?: Subagent[];
       /** The delegation its result names, which its subagents' later events carry. */
@@ -464,6 +466,7 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
       const next = replaceAt(items, index, {
         ...item,
+        progress: undefined,
         state: "done",
         detail: event.summary || item.detail,
         durationS: event.durationS,
@@ -477,6 +480,13 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       });
       // Hermes reads the messages sent meanwhile with the results of its tools, once none is running.
       return next.some((other) => other.kind === "tool" && other.state === "running") ? next : steersDue(next);
+    }
+    case "tool.progress": {
+      const index = items.findIndex((item) => item.kind === "tool" && item.toolId === event.toolId && item.state === "running");
+      if (index < 0) return items as ChatItem[];
+      const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
+      // A report without a message keeps the last one: the server says it once, then counts.
+      return replaceAt(items, index, { ...item, progress: { percent: event.percent, message: event.message || item.progress?.message || "" } });
     }
     case "subagent": {
       const index = delegateCallOf(items, event.update);

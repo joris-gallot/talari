@@ -52,6 +52,8 @@ export function ToolCall(props: {
   detail: string;
   state: "running" | "done" | "failed";
   durationS: number | null;
+  /** How far it is while it runs, from 0 to 100, when it says. */
+  percent?: number | null;
   failure?: string | null;
   diff?: readonly ToolDiffLine[];
   input?: string;
@@ -62,6 +64,7 @@ export function ToolCall(props: {
   testID?: string;
 }) {
   const more = () => !!(props.failure || props.diff?.length || props.input || props.output?.text || props.subagents?.some((s) => s.line));
+  const percent = () => (props.state === "running" && typeof props.percent === "number" ? props.percent : null);
   // A function: each branch below makes its own.
   const header = () => (
     <View class="min-h-9 flex-row items-center gap-2 px-3 py-1.5">
@@ -76,6 +79,9 @@ export function ToolCall(props: {
       </Text>
       <If when={props.durationS !== null}>
         <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${props.durationS!.toFixed(1)}s`}</Text>
+      </If>
+      <If when={percent() !== null}>
+        <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${Math.round(percent()!)}%`}</Text>
       </If>
       <If when={more()}>
         <Chevron open={props.open} />
@@ -131,6 +137,14 @@ export function ToolCall(props: {
         >
           {header()}
         </Button>
+      </If>
+      <If when={percent() !== null}>
+        <View accessibilityElementsHidden class="mx-3 mb-1.5 h-0.5 overflow-hidden rounded-full bg-foreground/10">
+          <View
+            style={{ width: `${percent() ?? 0}%` }}
+            class="h-full rounded-full bg-primary transition-all duration-240 ease-out motion-reduce:transition-none"
+          />
+        </View>
       </If>
       <If when={props.subagents?.length}>
         <View class="border-t border-border py-1">

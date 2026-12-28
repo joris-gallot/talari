@@ -28,6 +28,14 @@ test("fields of the wrong kind take their defaults", () => {
   expect(decodeEvent({ type: "message.start", payload: { user_text: "Look", user_attachment_refs: ["a.png", 3, null] } })).toMatchObject({ attachmentRefs: ["a.png"] });
 });
 
+test("a call's progress is a percent when the server knows its total", () => {
+  const progress = (payload: Record<string, unknown>) => decodeEvent({ type: "tool.progress", payload: { tool_id: "c1", ...payload } });
+  expect(progress({ progress: 3, total: 12, percent: 25, message: " Indexing " })).toEqual({ type: "tool.progress", toolId: "c1", percent: 25, message: "Indexing" });
+  expect(progress({ progress: 3, total: 4 })).toMatchObject({ percent: 75 });
+  expect(progress({ progress: 3 })).toMatchObject({ percent: null, message: "" });
+  expect(progress({ percent: 140 })).toMatchObject({ percent: 100 });
+});
+
 test("thinking deltas are reasoning deltas", () => {
   expect(decodeEvent({ type: "thinking.delta", payload: { text: "Hmm" } })).toEqual({ type: "reasoning.delta", turnId: "", text: "Hmm" });
 });

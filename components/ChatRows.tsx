@@ -298,9 +298,10 @@ export function ToolRow(props: { item: Of<"tool"> }) {
     <View class="py-1">
       <ToolCall
         name={item().name}
-        detail={subagents().length ? subagentsProgress(subagents()) : item().detail}
+        detail={subagents().length ? subagentsProgress(subagents()) : item().progress?.message || item().detail}
         state={item().state === "running" ? "running" : item().failure ? "failed" : "done"}
         durationS={item().durationS}
+        percent={item().progress?.percent}
         failure={item().failure}
         diff={item().diff}
         input={item().input}

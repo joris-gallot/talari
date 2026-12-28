@@ -714,6 +714,8 @@ def turn(conn, text, images=()):
         return theme_turn(conn, text)
     if "delegate" in text.lower():
         return delegate_turn(conn, text)
+    if "index" in text.lower():
+        return index_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
@@ -881,6 +883,22 @@ def delegate_turn(conn, text, turn_id="t12"):
     for chunk in ["host1's journal fills /var; host3 is fine. ", "host2 did not answer: is it up?"]:
         event(conn, "message.delta", {"turn_id": turn_id, "text": chunk})
         time.sleep(0.1)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
+
+
+def index_turn(conn, text, turn_id="t13"):
+    """A turn whose MCP tool reports its progress (tool.progress, as tools/context.py's tool_progress_payload sends it)."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    call, name, pages = f"{turn_id}m1", "mcp_docs_index", 120
+    event(conn, "tool.start", {"tool_id": call, "name": name, "preview": "the wiki", "args": {"source": "wiki"}})
+    for done in range(0, pages + 1, 15):
+        event(conn, "tool.progress", {"tool_id": call, "name": name, "progress": float(done), "total": pages,
+                                      "percent": done * 100 / pages, "message": f"Indexed {done} of {pages} pages"})
+        time.sleep(0.5)
+    event(conn, "tool.complete", {"tool_id": call, "name": name, "summary": f"{pages} pages", "duration_s": 4.5,
+                                  "args": {"source": "wiki"}, "result": {"indexed": pages, "skipped": 0}})
+    event(conn, "message.delta", {"turn_id": turn_id, "text": f"The wiki is indexed: {pages} pages."})
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
 

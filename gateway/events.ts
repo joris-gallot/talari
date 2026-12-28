@@ -42,6 +42,8 @@ export type GatewayEvent = {
       subagents: Subagent[];
       delegationId: string;
     }
+  /** A running call's progress, as an MCP server reports it: `percent` from 0 to 100 when it knows its total. */
+  | { type: "tool.progress"; toolId: string; percent: number | null; message: string }
   /** subagent.spawn_requested, .start, .thinking, .tool and .complete. */
   | { type: "subagent"; update: SubagentUpdate }
   | { type: "approval.request"; promptId: string; promptGeneration?: number; command: string; description: string; choices: ApprovalChoice[] }
@@ -70,6 +72,14 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
 const integer = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+// Hermes computes it when the server sent a total (`tools/context.py`, `tool_progress_payload`); older ones send the total only.
+function percentOf(p: Record<string, unknown>): number | null {
+  const finite = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+  const total = finite(p.total);
+  const percent = finite(p.percent) ?? (total && total > 0 ? ((finite(p.progress) ?? 0) / total) * 100 : null);
+  return percent === null ? null : Math.max(0, Math.min(100, percent));
+}
 
 /** The event `raw` carries, with what its type does not hold dropped. */
 export function decodeEvent(raw: RawEvent): GatewayEvent {
@@ -126,6 +136,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         delegationId,
       };
     }
+    case "tool.progress":
+      return { ...envelope, type, toolId: text(p.tool_id), percent: percentOf(p), message: text(p.message).trim() };
     case "subagent.spawn_requested":
     case "subagent.start":
     case "subagent.thinking":

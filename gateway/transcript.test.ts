@@ -156,6 +156,22 @@ test("a stored call opens onto its arguments and its result", () => {
   expect(items[0]).toMatchObject({ kind: "tool", name: "read_file", detail: "notes.md", input: '{\n  "path": "notes.md"\n}', failure: "No such file" });
 });
 
+test("a running call shows its progress, which its end drops", () => {
+  const running = play(
+    [],
+    [
+      event("tool.start", { tool_id: "c1", name: "mcp_docs_index", preview: "docs" }),
+      event("tool.progress", { tool_id: "c1", progress: 1, total: 4, percent: 25, message: "Indexed 30 of 120 pages" }),
+      event("tool.progress", { tool_id: "c1", progress: 2, total: 4, percent: 50 }),
+      event("tool.progress", { tool_id: "other", percent: 90 }),
+    ],
+  );
+  expect(running[0]).toMatchObject({ progress: { percent: 50, message: "Indexed 30 of 120 pages" } });
+  const done = applyEvent(running, event("tool.complete", { tool_id: "c1", name: "mcp_docs_index" }));
+  expect((done[0] as Extract<ChatItem, { kind: "tool" }>).progress).toBeUndefined();
+  expect(applyEvent(done, event("tool.progress", { tool_id: "c1", percent: 99 }))).toBe(done);
+});
+
 test("a delegation's card lists its subagents, moved by their events and settled by its result", () => {
   const args = { tasks: [{ goal: "Audit host1" }, { goal: "Audit host2" }] };
   const sub = (type: string, index: number, payload: Record<string, unknown> = {}) =>
