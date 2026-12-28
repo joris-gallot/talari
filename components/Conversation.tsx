@@ -197,8 +197,8 @@ export function Conversation(props: { topInset: number }) {
         void attachDropped(e.uris, e.files);
       }}
     >
-      {/* The messages pass under the glass composer and fade out at the window's edge, over whatever ground shows there. */}
-      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: "linear-gradient(to top, transparent 16px, black 40px)" }}>
+      {/* The messages pass under the glass composer and fade out before the line under it, over whatever ground shows there. */}
+      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: "linear-gradient(to top, transparent 48px, black 80px)" }}>
         {/* Under a clear bar, which does not blur them, the messages fade out as they pass under it. */}
         <View class="flex-1" style={{ maskImage: windowGlass() ? `linear-gradient(to bottom, transparent ${props.topInset - 12}px, black ${props.topInset + 4}px)` : undefined }}>
           <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>

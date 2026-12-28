@@ -305,7 +305,8 @@ The composer sits over the end of the conversation, which scrolls down to it: th
 The composer and the plan are glass (Liquid Glass from macOS 26, a blur before it, with `background` at 40% over it in light, 70% in dark, where the glass
 alone reads lighter than the conversation),
 so scrolled up the messages pass under them, blurred, and fade out at the window's bottom edge, masked rather than painted over so a picture or a skin's ground shows through (gone
-under the composer, fading over the 24pt above). Scrolled up, a round jump button shows centered above the composer (or the plan), to say there is more
+under the line under the composer, its 48pt from the window's bottom edge, so the agent, folder and model stay clear,
+fading over the 32pt above, under the composer's glass). Scrolled up, a round jump button shows centered above the composer (or the plan), to say there is more
 below; a dot on the button says Hermes has written since.
 
 When Hermes plans its work (the todo tool), the plan shows above the composer while the turn runs: a card with
