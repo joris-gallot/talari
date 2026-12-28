@@ -64,6 +64,10 @@ export function Conversation(props: { topInset: number }) {
   const unseen = signal(false);
   // The composer's height, kept clear under the last message.
   const dockHeight = signal(0);
+  const bottomFade = () => {
+    const end = Math.max(80, dockHeight() + 16);
+    return `linear-gradient(to top, transparent ${Math.max(48, end - 48)}px, black ${end}px)`;
+  };
   const dragOver = signal(false);
   let list: ListRef | undefined;
   let composer: InputRef | undefined;
@@ -197,8 +201,9 @@ export function Conversation(props: { topInset: number }) {
         void attachDropped(e.uris, e.files);
       }}
     >
-      {/* The messages pass under the glass composer and fade out before the line under it, over whatever ground shows there. */}
-      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: "linear-gradient(to top, transparent 48px, black 80px)" }}>
+      {/* The messages pass under the glass composer and fade out over whatever ground shows there, gone before the line
+          under it: from inside the composer up to where the last message rests, so they soften before its edge. */}
+      <View class="flex-1" style={{ paddingTop: chatShowsMessages() ? 0 : props.topInset, maskImage: bottomFade() }}>
         {/* Under a clear bar, which does not blur them, the messages fade out as they pass under it. */}
         <View class="flex-1" style={{ maskImage: windowGlass() ? `linear-gradient(to bottom, transparent ${props.topInset - 12}px, black ${props.topInset + 4}px)` : undefined }}>
           <If when={chatLoad() !== "loading"} else={<Centered><LoadingSpinner label="Loading the conversation" /></Centered>}>
