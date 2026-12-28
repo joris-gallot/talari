@@ -2,6 +2,7 @@
 import { effect, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
+import { AgentMemory } from "../components/AgentMemory";
 import { AgentPersonality } from "../components/AgentPersonality";
 import { AgentSchedules } from "../components/AgentSchedules";
 import { AgentMcp, AgentSkills, AgentTools } from "../components/AgentTools";
@@ -29,6 +30,7 @@ import { Button, Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebar
 const sectionLabel: Record<AgentSection, string> = {
   general: "General",
   personality: "Personality",
+  memory: "Memory",
   skills: "Skills",
   tools: "Tools",
   mcp: "MCP Servers",
@@ -139,6 +141,9 @@ export function AgentsWindow() {
                       <View class="w-full max-w-140 gap-6">
                         <If when={agentSection() === "general"}>
                           <AgentGeneral name={agent()} />
+                        </If>
+                        <If when={agentSection() === "memory"}>
+                          <AgentMemory name={agent()} />
                         </If>
                         <If when={agentSection() === "skills"}>
                           <AgentSkills name={agent()} />

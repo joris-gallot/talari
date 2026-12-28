@@ -63,6 +63,11 @@ with a 400, as Hermes does), change, pause, resume, run now and remove; each cha
 now files a run in the inbox, running for 6 s. "Check the disks" last failed; "Renew the TLS certificates" is paused
 and "Remind me about the vendor call" is a one-off already done.
 
+Each profile's memory (USER.md and MEMORY.md entries) is listed in /api/learning/graph and changed or removed on
+/api/learning/node by its node id, as Hermes does (a changed entry's id is refused as stale, an edit past the file's
+limit as over budget); /api/memory names work's provider (honcho) and /api/memory/reset erases it all. Research has a
+note past 1,200 characters, which the graph cuts.
+
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
 that Try again brings it.
@@ -285,6 +290,84 @@ def run_job_now(profile, found):
         broadcast("cron.changed", {})
 
     threading.Thread(target=end, daemon=True).start()
+
+
+# Each profile's memory (tools/memory_tool.py): USER.md ("user") and MEMORY.md ("memory") entries, and the files' limits.
+MEMORY = {
+    "default": {
+        "memory": [
+            "The home server is `atlas` (Debian 13), reached over Tailscale; backups go to a Hetzner storage box every night at 3am.",
+            "Deploys go through Dokploy on the `ops` host. Never restart Postgres during office hours.",
+            "The backup timer failed in December because the storage box's SSH key rotated: check the key first when it fails again.",
+        ],
+        "user": [
+            "Sam, a developer in Lyon. Prefers short answers in French, code and commits in English.",
+            "Uses pnpm, never npm. Wants a single-line conventional commit message at the end of each task.",
+        ],
+    },
+    "work": {
+        "memory": ["The team's standup is at 9:30 on weekdays; the digest should land before it."],
+        "user": ["Works on the billing service; the vendor renewal is due in March."],
+    },
+    "research": {
+        "memory": ["Papers to read are tracked in `~/papers/queue.md`, newest first. " + "Each entry keeps the title, the authors, the venue, why it matters and what to compare it with. " * 12],
+        "user": [],
+    },
+}
+MEMORY_LIMITS = {"memory": 2200, "user": 1375}
+MEMORY_SOURCES = (("memory", "memory"), ("user", "profile"))
+
+
+def memory_cards(profile):
+    """The graph's memory cards (agent/learning_graph.py), MEMORY.md's first, each with its node id."""
+    cards = []
+    for target, source in MEMORY_SOURCES:
+        for text in MEMORY[profile][target]:
+            fingerprint = hashlib.sha256(text.strip().encode()).hexdigest()[:12]
+            cards.append({"source": source, "timestamp": int(NOW), "title": text.splitlines()[0][:80], "body": text[:1200],
+                          "fingerprint": fingerprint, "id": f"memory:{source}:{len(cards)}:{fingerprint}", "target": target, "text": text})
+    return cards
+
+
+def memory_route(conn, method, path, query, body):
+    profile = query.get("profile") or "default"
+    if profile not in MEMORY:
+        return reply(conn, 404, {"detail": "profile_unknown"})
+    mem = MEMORY[profile]
+    if method == "GET" and path == "/api/memory":
+        return reply(conn, 200, {"active": "honcho" if profile == "work" else "", "providers": [], "pending_count": 0,
+                                 "builtin_files": {t: len("\n§\n".join(mem[t])) for t in ("memory", "user")}})
+    if method == "POST" and path == "/api/memory/reset":
+        for target in ("memory", "user"):
+            if body.get("target", "all") in ("all", target):
+                mem[target].clear()
+        return reply(conn, 200, {"ok": True, "deleted": ["MEMORY.md", "USER.md"]})
+    cards = memory_cards(profile)
+    if method == "GET" and path == "/api/learning/graph":
+        time.sleep(SLOW_LOADS)
+        nodes = [{"id": c["id"], "label": c["title"], "kind": "memory", "memorySource": c["source"], "category": "memory"} for c in cards]
+        return reply(conn, 200, {"nodes": nodes, "edges": [], "clusters": [], "stats": {},
+                                 "memory": [{k: c[k] for k in ("source", "timestamp", "title", "body", "fingerprint")} for c in cards]})
+    if path != "/api/learning/node":
+        return reply(conn, 404, {"detail": "Not Found"})
+    node = query.get("id") if method == "GET" else body.get("id", "")
+    found = next((c for c in cards if c["id"].split(":")[3:] == node.split(":")[3:] and c["source"] == node.split(":")[1]), None)
+    if not found:
+        return reply(conn, 404 if method == "GET" else 400, {"detail": "memory node id is stale - refresh the graph"})
+    entries = mem[found["target"]]
+    if method == "GET":
+        return reply(conn, 200, {"ok": True, "kind": "memory", "id": node, "label": found["title"], "content": found["text"]})
+    at = entries.index(found["text"])
+    if method == "DELETE":
+        entries.pop(at)
+        return reply(conn, 200, {"ok": True, "message": "deleted memory"})
+    content = body.get("content", "").strip()
+    after = entries[:at] + [content] + entries[at + 1:]
+    total, limit = len("\n§\n".join(after)), MEMORY_LIMITS[found["target"]]
+    if total > limit:
+        return reply(conn, 400, {"detail": f"Replacement would put memory at {total:,}/{limit:,} chars. Shorten the new content."})
+    entries[at] = content
+    return reply(conn, 200, {"ok": True, "message": "updated memory"})
 
 
 def cron_route(conn, method, path, query, body):
@@ -1364,6 +1447,8 @@ def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
     if method == "GET" and path == "/api/analytics/usage":
         return analytics_route(conn, query)
+    if path.startswith(("/api/memory", "/api/learning/")):
+        return memory_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/cron/"):
         return cron_route(conn, method, path, query, json.loads(body or b"{}") if method in ("POST", "PUT") else {})
     if path.startswith("/api/skills"):
@@ -1457,7 +1542,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

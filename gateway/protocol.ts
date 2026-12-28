@@ -401,6 +401,21 @@ export function cronJobUrl(origin: string, id: string, verb?: "pause" | "resume"
   return `${cronJobsUrl(origin)}/${encodeURIComponent(id)}${verb ? `/${verb}` : ""}`;
 }
 
+/** The profile's learned skills and memory entries (`hermes_cli/web_routers/status.py`), read by `agentMemoryOf`. */
+export function learningGraphUrl(origin: string): string {
+  return `${origin}/api/learning/graph`;
+}
+
+/** A memory entry by its node id: `GET` reads its whole text (with `id`), `PUT` rewrites it, `DELETE` removes it. */
+export function learningNodeUrl(origin: string, id?: string): string {
+  return `${origin}/api/learning/node${id === undefined ? "" : `?id=${encodeURIComponent(id)}`}`;
+}
+
+/** The profile's memory (`hermes_cli/web_routers/ops.py`): `GET` names its provider, `reset` erases its files. */
+export function memoryUrl(origin: string, verb?: "reset"): string {
+  return `${origin}/api/memory${verb ? `/${verb}` : ""}`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

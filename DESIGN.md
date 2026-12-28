@@ -497,11 +497,12 @@ refused says the same here as on the connect page.
 ### Agent Settings
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on,
-who they are (their personality), what they can use (their skills, tools and MCP servers), what they do on their own (their scheduled tasks) and what they spent (their usage). Object: an agent, as the gateway's profile holds it. Always available: closing the
+who they are (their personality), what they remember (their memory), what they can use (their skills, tools and MCP servers), what they do on their own (their scheduled tasks) and what they spent (their usage). Object: an agent, as the gateway's profile holds it. Always available: closing the
 window (its close button, ⌘W), picking another agent and another of its sections, making a new agent. States: no agent listed (disconnected), an agent
 picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
-changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
+changed on the gateway meanwhile, its memory loading, failed or empty, an entry being changed, removed or refused,
+changed meanwhile or too long, all of it being forgotten, its tools loading or failed, on the defaults or its own, a switch being saved or
 refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off,
 the Talari Skins skill being read, unread, missing, older, installed, being written or refused, its scheduled tasks loading,
 failed or none, one running, paused, done or whose last run failed, one being made, changed, run now, removed or refused, its usage loading, failed,
@@ -512,7 +513,7 @@ first time, centered on the main window, above it and closing with it, resizable
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
 surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
 model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
-General, Personality, Skills, Tools, MCP Servers, Schedules and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
+General, Personality, Memory, Skills, Tools, MCP Servers, Schedules and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
 The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. At the
@@ -561,6 +562,24 @@ is connected; disconnecting closes it.
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
   `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
   window closing; Revert drops it, once confirmed in the confirmation dialog.
+- **Memory.** The same column as General: what the agent keeps between conversations, the entries Hermes writes
+  itself with its memory tool (`USER.md` and `MEMORY.md`, read through `/api/learning/graph`). A muted line says so, and
+  that a wrong one can be changed or removed; when the agent also remembers through a memory provider (Honcho,
+  Mem0...), a second line says that one keeps its own memories, which Talari does not show. Then two cards: About You
+  (`USER.md`: who the user is, how they like to work) and Its Notes (`MEMORY.md`: what it learned of its work and its
+  machines), each entry a row of its text (14, selectable, wrapping to six lines at most, which end with an ellipsis past
+  them; Edit shows the whole of it), with at its end, on its first line, a menu button (an ellipsis) holding Edit and, after a separator,
+  Remove (destructive), which asks first in the confirmation dialog. An empty card says so ("Nothing about you yet.",
+  "No notes yet."). Under the cards, a muted line: new conversations start with these, the open ones keep what they
+  started with; a refusal takes its place, in `destructive`. Edit opens the app's dialog, Edit Memory, wider than the others (560), on one field
+  (Memory, fourteen lines high, scrolling past them with the Personality editor's bar; Shift-Return breaks a line) holding the entry's whole text; Save (`primary`) checks it is
+  not empty (it says to remove it instead), then shows a spinner while the gateway takes it. Hermes refuses an entry
+  that would take its file past its limit (the line says how long it would be and its limit, under the field), and
+  one that changed since it was read: the dialog closes, the entries are read again and the line says so. Last, while
+  it remembers anything, a card of its own: Forget Everything, its detail saying the conversations stay, and Forget
+  Everything in `danger`, which asks first in the confirmation dialog; both cards then say they are empty. Read as the
+  section shows the agent (a skeleton after 400 ms, a line and Try again if it fails), and again, over what shows,
+  each time it shows the agent again: the agent writes these during its conversations.
 - **Skills.** The same column as General. First a card of one row, Talari Skins: the skill that teaches the agent to
   theme Talari (`skills/talari-skins`), shipped with the app and written to the agent through the gateway. Install
   when the agent lacks it, Update when its copy's version is older than the app's (its line says so; a newer one, as
@@ -653,6 +672,10 @@ is connected; disconnecting closes it.
 | Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
+| Memory loading | As Tools' skeleton |
+| Memory entry edited | The app's dialog, as New Agent's; Save keeps its size, a spinner in place of its label; the dialog leaves fading, `fast`, and the row's text changes at once; a refusal's line appears under the field, color only |
+| Memory entry removed | The confirmation dialog, as above; on Remove, the row leaves at once (it comes back with a refusal) |
+| Forget Everything | The confirmation dialog, as above; on Forget, the cards empty at once and the card of Forget Everything goes |
 | Schedules loading | As Tools' skeleton |
 | A task paused or resumed | The thumb slides and the track takes its color, `fast`; its line changes at once; a refused one slides back, and the line under the card appears, color only |
 | Run Now | The task's line says "Running now" at once until the gateway answers; then the line under the card says the run is in the Inbox, where its row comes in |

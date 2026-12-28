@@ -170,3 +170,25 @@ test("a refused schedule keeps Hermes' reason", async () => {
   expect(refused instanceof GatewayError).toBe(true);
   expect((refused as GatewayError).reason).toBe("Invalid schedule 'soon'. Use:\n  - Interval: '30m'");
 });
+
+test("an agent's memory is read and changed on its own routes, the entry named in the body", async () => {
+  const gateway = scripted((method) => [200, method === "GET" ? { content: "Prefers short answers." } : {}]);
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  await api.learningGraph();
+  await api.memoryStatus();
+  expect(await api.memoryEntry("memory:profile:3:abc")).toBe("Prefers short answers.");
+  await api.writeMemory("memory:profile:3:abc", "Prefers long answers.");
+  await api.removeMemory("memory:profile:3:abc");
+  await api.resetMemory();
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
+    "GET http://gw/api/learning/graph?profile=work",
+    "GET http://gw/api/memory?profile=work",
+    "GET http://gw/api/learning/node?id=memory%3Aprofile%3A3%3Aabc&profile=work",
+    "PUT http://gw/api/learning/node?profile=work",
+    "DELETE http://gw/api/learning/node?profile=work",
+    "POST http://gw/api/memory/reset?profile=work",
+  ]);
+  expect(gateway.sent[3].body).toEqual({ id: "memory:profile:3:abc", content: "Prefers long answers." });
+  expect(gateway.sent[4].body).toEqual({ id: "memory:profile:3:abc" });
+  expect(gateway.sent[5].body).toEqual({ target: "all" });
+});

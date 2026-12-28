@@ -10,6 +10,8 @@ export function Dialog(props: {
   onClose: () => void;
   actions: JSX.Element;
   children?: JSX.Element;
+  /** Wider, for a long text to edit. */
+  wide?: boolean;
   testID?: string;
 }) {
   // The scrim fades with the dialog; the panel also rises 8pt from 0.97 as it opens.
@@ -33,7 +35,7 @@ export function Dialog(props: {
       accessibilityDescription={props.description}
       onOpenChange={({ open }) => !open && props.onClose()}
       backdropClass="bg-overlay"
-      class="m-auto w-96"
+      class={`m-auto ${props.wide ? "w-140" : "w-96"}`}
       testID={props.testID}
     >
       <View style={panel.style} class="gap-4 rounded-lg border border-border bg-popover p-5 shadow-lg">
