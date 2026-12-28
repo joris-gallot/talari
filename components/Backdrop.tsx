@@ -63,9 +63,12 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   const paused = () => props.still || still();
   const fill = () => ({ backgroundColor: props.background.color ?? undefined });
   const kind = () => props.background.kind;
+  // A new source makes a new shader: one kept would take it before its uniforms, and warn of the old ones it lacks.
+  const shader = () => (kind() === "shader" && props.background.source ? [props.background.source] : []);
+  const effects = () => (props.background.effect ? [props.background.effect] : []);
   return (
     <View class="absolute inset-0" style={fill()}>
-      <If when={kind() === "shader" ? props.background.source : null}>
+      <Each of={shader()}>
         {(source) => (
           <Shader
             source={source()}
@@ -77,15 +80,17 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
             class="absolute inset-0"
           />
         )}
-      </If>
+      </Each>
       <If when={kind() === "image" ? props.background.src : null}>
         {(src) => (
           <If when={props.background.effect} else={<Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />}>
-            {(effect) => (
-              <ShaderEffect source={effect()} uniforms={uniforms(effect())} paused={paused()} class="absolute inset-0">
-                <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />
-              </ShaderEffect>
-            )}
+            <Each of={effects()}>
+              {(effect) => (
+                <ShaderEffect source={effect()} uniforms={uniforms(effect())} paused={paused()} class="absolute inset-0">
+                  <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />
+                </ShaderEffect>
+              )}
+            </Each>
           </If>
         )}
       </If>
