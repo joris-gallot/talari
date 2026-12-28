@@ -43,6 +43,9 @@ export async function restoreCaptureMode() {
   captured.set((await Storage.getItem("talari.capture").catch(() => null)) === "glass");
 }
 
+/** Whether the window is drawn for scripts/hero.sh's captures (tracked where it is read). */
+export const captureMode = () => captured();
+
 /** Whether the system's blur of the desktop draws under the window's ground (tracked where it is read). */
 export const glassMaterial = () => windowGlass() && !captured();
 

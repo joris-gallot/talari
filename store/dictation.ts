@@ -3,9 +3,11 @@ import { signal } from "nsh";
 import { shellInfo } from "nsh/updater";
 import process from "process";
 import { Speech, type SpeechErrorCode, type SpeechSession } from "nsh-extra";
+import { captureMode } from "./backdrop";
 import { draftText, setDraftText } from "./composer";
 
-const available = signal(false);
+// Whether the system recognizes speech; dictation also needs an app that may ask for it (`bareMacHost`).
+const recognizes = signal(false);
 const listening = signal(false);
 const refused = signal<string | null>(null);
 let session: SpeechSession | null = null;
@@ -86,9 +88,11 @@ export function stopDictation() {
 export const forgetDictationError = () => refused.set(null);
 
 // `nsh run` starts macOS' host as a bare binary, without the Info.plist that names why the app asks: the system kills an
-// app that asks for speech recognition without it, so only a packaged app (one with a version) dictates there.
+// app that asks for speech recognition without it, so only a packaged app (one with a version) dictates there. The
+// README's hero, captured on that host, shows the microphone as a packaged app does (nothing presses it).
 const bareMacHost = process.platform === "macos" && shellInfo().version === null;
+const available = () => recognizes() && (!bareMacHost || captureMode());
 
 void Speech.available()
-  .then((yes) => available.set(yes && !bareMacHost))
+  .then((yes) => recognizes.set(yes))
   .catch(() => {});

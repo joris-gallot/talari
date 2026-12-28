@@ -129,7 +129,8 @@ usually waiting on that prompt: ask the user to answer it rather than debugging 
 The README's hero (`.github/assets/readme-hero-*.png`) is redrawn by `scripts/hero.sh` (needs uv and the mock's port
 free): it plays a scene against a fresh mock for each appearance and lays the captures on `scripts/hero/background.jpg`.
 It shows Frosted Glass: the scene sets `talari.capture` in the app's storage so the window draws no system material,
-and `compose.py` blurs the background under it. Redraw it when the workspace's look changes, and keep the scene's
+and `compose.py` blurs the background under it; that flag also shows the dictation microphone, which `nsh run`'s
+host hides. Redraw it when the workspace's look changes, and keep the scene's
 conversations and agents in the mock.
 
 ## Releases
