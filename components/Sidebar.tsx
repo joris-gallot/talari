@@ -171,6 +171,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
       </If>
       <View class="px-2 pb-2">
         <SearchField
+          surface="chrome"
           ref={(input) => {
             releaseSearch?.();
             releaseSearch = provideSearchField(() => input.focus());

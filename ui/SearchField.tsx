@@ -4,8 +4,14 @@ import { IconButton } from "./Button";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 
+/** Where it sits: on an opaque surface, or on the chrome, which the window's ground shows through (a wash of the text's color). */
+export type SearchFieldSurface = "solid" | "chrome";
+
+const surfaceClass: Record<SearchFieldSurface, string> = { solid: "bg-background", chrome: "bg-foreground/5" };
+
 /** A compact search field: a search icon (a spinner while `busy`), and a clear button once there is text. Escape clears it. */
 export function SearchField(props: {
+  surface?: SearchFieldSurface;
   value: string;
   onChange: (value: string) => void;
   label: string;
@@ -15,7 +21,7 @@ export function SearchField(props: {
 }) {
   let unbindEscape: (() => void) | undefined;
   return (
-    <View class="h-7 flex-row items-center gap-1.5 rounded-md border border-input bg-background pl-2 transition-colors duration-120 focus-within:border-ring/50 motion-reduce:transition-none">
+    <View class={`h-7 flex-row items-center gap-1.5 rounded-md border border-input ${surfaceClass[props.surface ?? "solid"]} pl-2 transition-colors duration-120 focus-within:border-ring/50 motion-reduce:transition-none`}>
       <If when={props.busy} else={<Icon name="search" size="sm" tone="muted" />}>
         <Spinner size="sm" />
       </If>

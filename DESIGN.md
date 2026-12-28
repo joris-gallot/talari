@@ -103,6 +103,8 @@ conversation failed, offline and reconnecting, one agent or several, filtered to
 The sidebar's rows read quiet: titles in the text's color at 85% (lighter than the full color, darker than the muted
 labels and ages), all at the regular weight; the open conversation's
 title takes the text's color, on the `sidebar-accent` fill (the foreground at 10%, so it reads on the material).
+Its search field is the foreground at 5% under its hairline, not an opaque fill, so the ground shows through it too
+(a touch darker than the sidebar in light, lighter in dark, as macOS's sidebar fields).
 
 A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
 The interface calls them agents, the word a user thinks in; "profile" stays Hermes' own name, in the code and the
