@@ -28,7 +28,7 @@ export const themeSwatch = (tokens: Record<string, string>): ThemeSwatch => ({
   border: tokens.border,
 });
 
-/** One theme among a few, each a small window in its colors over its name; the picked one takes a `primary` border. */
+/** One theme among a few, three to a line filling it, each a small window in its colors over its name; the picked one takes a `primary` border. */
 export function ThemeTiles<T extends string>(props: {
   label: string;
   /** `ground`: what a theme draws behind its conversations, under `veil` (0 to 1) of its background; `menu`: its context menu's items. */
@@ -38,7 +38,7 @@ export function ThemeTiles<T extends string>(props: {
   testID?: string;
 }) {
   return (
-    <ToggleGroup axis="horizontal" accessibilityLabel={props.label} testID={props.testID} class="flex-row flex-wrap gap-3">
+    <ToggleGroup axis="horizontal" accessibilityLabel={props.label} testID={props.testID} class="-mx-1.5 flex-row flex-wrap gap-y-3">
       <Each of={props.options}>
         {(option) => {
           const tile = (
@@ -47,10 +47,11 @@ export function ThemeTiles<T extends string>(props: {
               onChange={() => props.onChange(option().value)}
               accessibilityLabel={`${option().label}, ${option().detail}`}
               testID={props.testID ? `${props.testID}-${option().value}` : undefined}
-              class={`group w-42 gap-2 rounded-lg ${focusRing}`}
+              class={`group w-full gap-2 rounded-lg ${focusRing}`}
             >
               <View
-                class="h-24 flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
+                style={{ aspectRatio: 7 / 4 }}
+                class="flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
               >
                 <ThemePreview swatch={option().swatch} ground={option().ground} veil={option().veil} />
               </View>
@@ -60,10 +61,13 @@ export function ThemeTiles<T extends string>(props: {
               </View>
             </Toggle>
           );
+          // Columns of a third, their padding the gap between tiles, so the line is filled edge to edge.
           return (
-            <If when={option().menu} else={tile}>
-              {(menu) => <ContextMenu trigger={tile}>{menu()}</ContextMenu>}
-            </If>
+            <View class="w-1/3 px-1.5">
+              <If when={option().menu} else={tile}>
+                {(menu) => <ContextMenu trigger={tile}>{menu()}</ContextMenu>}
+              </If>
+            </View>
           );
         }}
       </Each>

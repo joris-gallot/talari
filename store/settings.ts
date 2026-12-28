@@ -14,8 +14,10 @@ export interface Preferences {
   theme: ThemeSource;
   /** The main window's background picture: its file in the app's data, `null` for the theme's background alone. */
   backdrop: string | null;
-  /** How much of the theme's background covers the picture or the skin's background, 0 to 90 (%); `null`: the skin's own, else 60. */
+  /** How much of the theme's background covers the picture, the skin's background or the glass, 0 to 90 (%); `null`: the skin's own, else 60. */
   veil: number | null;
+  /** The desktop shows through the main window, blurred, where nothing else covers its ground. */
+  glass: boolean;
   /** The chimes. */
   sounds: boolean;
   /** Chime and notify when the agent waits on an approval or a question. */
@@ -32,6 +34,7 @@ const defaults: Preferences = {
   theme: "talari",
   backdrop: null,
   veil: null,
+  glass: false,
   sounds: true,
   needsYou: true,
   replies: true,

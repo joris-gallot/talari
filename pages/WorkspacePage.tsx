@@ -7,6 +7,7 @@ import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type Re
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
+import { windowGlass } from "../store/backdrop";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "../store/sessions";
@@ -38,7 +39,11 @@ export function WorkspacePage() {
   };
 
   return (
-    <View class="flex-1 bg-background">
+    <View
+      class={`flex-1 ${windowGlass() ? "" : "bg-background"}`}
+      // The desktop behind the window, blurred, kept lively while the window is not in front as the chrome is.
+      macos={{ backdrop: windowGlass() ? { material: "underWindowBackground", blending: "behindWindow", state: "active" } : undefined }}
+    >
       <Backdrop />
       <SidebarSplit
         width={sidebarWidth()}

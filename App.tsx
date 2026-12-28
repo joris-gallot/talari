@@ -8,6 +8,7 @@ import { SettingsWindow } from "./pages/SettingsWindow";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import { watchActivity } from "./store/activity";
 import { watchAppearance } from "./store/appearance";
+import { windowGlass } from "./store/backdrop";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
@@ -43,7 +44,7 @@ watchForUpdates();
 Application.on("reopen", showMainWindow);
 
 mount(() => (
-  <Window id="main" closeOnPress={false} onClosePress={hideMainWindow}>
+  <Window id="main" closeOnPress={false} onClosePress={hideMainWindow} transparent={windowGlass()}>
     <App />
   </Window>
 ));

@@ -26,7 +26,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance),
   else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
   day, the season and the open conversation's agent), covering the window under a veil of the `background` (the
-  skin's own, 60% for a picture, until the user moves it), and its chrome floats over it, blurred, with `background`
+  skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
+  ground is the desktop behind the window, blurred by the system, under that veil. Its chrome floats over it, blurred, with `background`
   at 40% over the blur in light, 70% in dark, so the ground shows through it blurred. A shader draws at half the
   screen's pixels and 30 frames a second at most (a skin may ask up to 60), and stands still while Talari is not the
   active app and with Reduce Motion; one the GPU refuses leaves the skin's color. The window's bar, across its whole width, and the sidebar under it
@@ -374,7 +375,7 @@ Object: the app's preferences and the connection. Always available: closing the 
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
 reconnecting, token refused, a new token being checked, refused or not saved, saved.
 
-A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 680 by 540, centered on
+A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 800 by 540 (three theme tiles to a line, filling it), centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
 (Appearance, Notifications, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
@@ -384,7 +385,7 @@ inset-grouped cards: `card` surfaces with a border, rows 40 high or more split b
 under a card. Switches and choices take effect at once and are kept between launches. It opens on Appearance the
 first time.
 
-- **Appearance.** Theme: a card of tiles, two to a row, Talari (the default), Hermes Skin, then the Talari skins
+- **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
   (Lake, Daylight and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
   message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
@@ -405,9 +406,12 @@ first time.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
   is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
   is set, a thumbnail of it leading the row (while a Talari skin with a background of its own is picked, its line
-  says the skin's background shows and a picture takes its place); then, with a picture or a skin's background, Veil,
-  a slider from 0 to 90% (by steps of 5) with its value after it: how much of the theme's background covers it, so
-  text keeps reading on it, the skin's own (60% for a picture) until it is moved. A picture that cannot be read, or a
+  says the skin's background shows and a picture takes its place); then Frosted Glass, a switch, off by default: the
+  desktop shows through the main window, blurred by the system, where its ground would be the `background` alone
+  (disabled, its line saying why, while a picture or a skin's background covers the window); then, with a picture, a
+  skin's background or the glass, Veil, a slider from 0 to 90% (by steps of 5) with its value after it: how much of the
+  theme's background covers it, so text keeps reading on it, the skin's own (60% for a picture, 40% for the glass)
+  until it is moved. A picture that cannot be read, or a
   skin's background the GPU refused, says so in the card's footnote.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
@@ -437,6 +441,7 @@ refused says the same here as on the connect page.
 | A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |
 | The open conversation's agent starts or stops working, waits or fails | The skin's shader takes the agent's activity over 360 ms, easing in and out; nothing else moves |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
+| Frosted Glass switched | The main window's ground becomes the blurred desktop under the veil at once, or the `background` again; Veil appears or leaves at once |
 | Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |
 | Veil dragged | The ground follows frame by frame; the value after the slider with it; kept when the drag ends |
 | Token being checked | Save keeps its size, spinner replaces the icon |

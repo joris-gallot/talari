@@ -1,10 +1,11 @@
 // The main window's ground under the veil of the theme's background (DESIGN.md, Foundations, Material): the picture
-// the user picked, else the Talari skin's background, a color, a picture, a video or a shader.
+// the user picked, else the Talari skin's background, a color, a picture, a video or a shader, else with Frosted Glass
+// the desktop the system blurs behind the window.
 import { createAnimatedValue, Easing, effect, Image, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, token, untracked, Video, View } from "nsh";
 import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
-import { backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent } from "../store/backdrop";
+import { backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
 import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
@@ -19,7 +20,7 @@ export function Backdrop() {
       >
         {(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} onError={backdropFailed} />}
       </If>
-      <If when={backdropSource() || skinGround()}>
+      <If when={backdropSource() || skinGround() || windowGlass()}>
         <View class="absolute inset-0 bg-background" style={{ opacity: veilPercent() / 100 }} />
       </If>
     </View>

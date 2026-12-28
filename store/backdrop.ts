@@ -1,7 +1,7 @@
 // The main window's ground (DESIGN.md, Foundations, Material): the picture the user picked, kept as a file in the
 // app's data, else the Talari skin's background, and the veil of the theme's background over either.
 import fs from "fs/promises";
-import { Picker, signal } from "nsh";
+import { Picker, platform, signal } from "nsh";
 import process from "process";
 import type { SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
@@ -34,6 +34,12 @@ export function skinGround(): SkinBackground | null {
   return ground.color ? { ...ground, kind: "color" } : null;
 }
 
+/** Whether Frosted Glass can show on this system: macOS blurs the desktop behind a window. */
+export const glassAvailable = platform.os === "macos";
+
+/** Whether the desktop shows through the main window: Frosted Glass is on and no picture or skin's background covers it (tracked where it is read). */
+export const windowGlass = () => glassAvailable && currentPreferences().glass && !backdropSource() && !skinGround();
+
 /** Whether the shown skin has a background the GPU refused, its color showing in its place (tracked where it is read). */
 export const skinGroundRefused = () => {
   const shown = shownTalariSkin();
@@ -45,11 +51,12 @@ export const refuseSkinGround = (id: string) => refused.update((ids) => new Set(
 
 /**
  * How much of the theme's background covers the ground, 0 to 90 (%), following its slider as it is dragged: the
- * user's, else the skin's own under no picture, else 60 (tracked where it is read).
+ * user's, else the skin's own under no picture, else 40 over the glass and 60 over a picture (tracked where it is read).
  */
 export const veilPercent = () => {
   const skinVeil = skinGround()?.veil;
-  return draggedVeil() ?? currentPreferences().veil ?? (skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : 60);
+  const own = skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : windowGlass() ? 40 : 60;
+  return draggedVeil() ?? currentPreferences().veil ?? own;
 };
 
 /** Whether the picture failed to show (tracked where it is read). */

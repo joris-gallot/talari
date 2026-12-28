@@ -9,12 +9,14 @@ import {
   backdropSource,
   backdropUnreadable,
   chooseBackdrop,
+  glassAvailable,
   refuseSkinGround,
   removeBackdrop,
   setVeil,
   skinGround,
   skinGroundRefused,
   veilPercent,
+  windowGlass,
 } from "../store/backdrop";
 import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../store/skins";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
@@ -113,7 +115,7 @@ export function SettingsWindow() {
       title="Settings"
       parent="main"
       defaultPosition="parentCenter"
-      defaultSize={{ width: 680, height: 540 }}
+      defaultSize={{ width: 800, height: 540 }}
       titleBar={{ style: "hidden", height: 44 }}
       resizable={false}
       minimizable={false}
@@ -370,7 +372,20 @@ function BackdropGroup() {
           </View>
         </View>
       </SettingsCell>
-      <If when={backdropSource() || skinGround()}>
+      <If when={glassAvailable}>
+        <SettingsDivider />
+        <SettingsCell>
+          <Switch
+            label="Frosted Glass"
+            detail={backdropSource() || skinGround() ? "The picture or the skin's background covers the window." : "The desktop shows through the window, blurred."}
+            checked={currentPreferences().glass}
+            disabled={!!(backdropSource() || skinGround())}
+            onChange={(on) => setPreference("glass", on)}
+            testID="setting-glass"
+          />
+        </SettingsCell>
+      </If>
+      <If when={backdropSource() || skinGround() || windowGlass()}>
         <SettingsDivider />
         <SettingsRow label="Veil" detail="How much of the theme's background covers it.">
           <Slider

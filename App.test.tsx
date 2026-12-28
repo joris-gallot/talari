@@ -133,7 +133,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, sounds: false, needsYou: true, replies: false });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, glass: false, sounds: false, needsYou: true, replies: false });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -193,6 +193,25 @@ test("a background picture shows behind the conversations under its veil, and go
   await app.waitFor("Veil", { state: "gone" });
   expect(kept().backdrop).toBe(null);
   expect(files).toEqual([["write", written], ["unlink", written]]);
+});
+
+test("Frosted Glass is kept between launches, brings the veil, and waits while a picture covers the window", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ backdrop: "backdrop-1.png" }) },
+    modules: { ...store.modules, process: { "default.dataDir": "/data" } },
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.waitFor("The picture or the skin's background covers the window.");
+  await app.press("role:button[Remove]");
+  await app.waitFor("The desktop shows through the window, blurred.");
+  expect(app.count("label:Veil")).toBe(0);
+  await app.press("id:setting-glass");
+  await app.waitFor("40%");
+  const kept = () => JSON.parse(app.storage()["talari.preferences"]!) as { glass: boolean };
+  expect(kept().glass).toBe(true);
 });
 
 // The app's data folder, in memory: what the skins store keeps and removes there.

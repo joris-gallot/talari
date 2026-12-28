@@ -29,7 +29,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
                  skins (the Talari skins offered, shipped or added by the user and kept in the app's data, and the moment they
                  follow: hour, season, what the agent is doing),
-                 backdrop (the main window's ground: a background picture, a file in the app's data, else the skin's, and its veil),
+                 backdrop (the main window's ground: a background picture, a file in the app's data, else the skin's, else the
+                 desktop through Frosted Glass, and its veil),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
