@@ -45,6 +45,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 - **Images and files**: attach them by the picker, a drop or a paste.
 - **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
 - **Knows when it needs you**: each conversation shows in the sidebar whether it is working, waiting on you, or done since you last looked, with a chime, and a notification while you are in another app.
+- **Your look**: Talari's colors, your agent's Hermes skin, or a Talari skin whose background moves with the hour, the season and what the agent is doing; a picture of your own behind the conversations; a color per agent. Ask Hermes for a skin and it shows in the reply, ready to apply.
 - **Built for the Mac**: a native window in light or dark, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
 ## Download
@@ -60,6 +61,22 @@ Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by de
 
 The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.
 
+## Skins
+
+Settings > Appearance (⌘,) picks the theme:
+
+- **Talari**: Talari's own colors.
+- **Hermes Skin**: the skin of the open conversation's agent, as `hermes skin use` and `hermes skin set` change it, live.
+- **A Talari skin**: Lake, Daylight and Drift ship with the app, with shader backgrounds that follow the time of day, the season and the agent's work. Add others from a `.talari-skin` file (Add Skin, a drop on the Theme card, or Add from Link); `skins/examples/` has one to try. Remove an added skin from its tile's menu.
+
+Hermes can write you a skin: a Talari skin in its reply shows as a card with a live preview, and nothing changes until you press Apply (or Save, to keep it for later). To teach it the format, copy the skill from this repository into the agent's skills, on the machine the gateway runs on:
+
+```sh
+cp -r skills/talari-skins ~/.hermes/skills/
+```
+
+For another agent, copy it to `~/.hermes/profiles/<name>/skills/` instead. Then ask it, say, for "a Talari skin with an autumn forest that moves while you work".
+
 ## Development
 
 TSX on [Native Shell](https://nsh.dev), with a small Rust module in `ext/` for the system's credential store.
@@ -73,6 +90,8 @@ nsh build                   # bundle, and read its warnings
 nsh test                    # headless tests: CI runs these three
 python3 dev/mock-gateway.py # a fake gateway at http://127.0.0.1:19777, any token
 ```
+
+`skills/talari-skins/SKILL.md` documents the `talari-skin/1` format for anyone writing a skin by hand; `skins/examples/make.py` packs a skin's folder into a `.talari-skin` file.
 
 ## License
 
