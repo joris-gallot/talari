@@ -1,7 +1,7 @@
 // The main window's ground (DESIGN.md, Foundations, Material): the picture the user picked, kept as a file in the
 // app's data, else the Talari skin's background, and the veil of the theme's background over either.
 import fs from "fs/promises";
-import { colorScheme, Picker, platform, signal, Storage } from "nsh";
+import { Picker, platform, signal, Storage } from "nsh";
 import process from "process";
 import type { SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
@@ -77,10 +77,10 @@ export const veilPercent = () => {
 
 /**
  * How much of the theme's background washes the sidebar and the window's bar over their blur, 0 to 90 (%), following
- * its slider as it is dragged: the user's, else 70 in dark, and in light 75 over their own blur, 40 over the glass's
- * (tracked where it is read). At 0 they show the ground as the conversation does, blurred.
+ * its slider as it is dragged: the user's, else 30 (tracked where it is read). At 0 they show the ground as the
+ * conversation does, blurred.
  */
-export const chromePercent = () => draggedChrome() ?? currentPreferences().chrome ?? (colorScheme() === "dark" ? 70 : windowGlass() ? 40 : 75);
+export const chromePercent = () => draggedChrome() ?? currentPreferences().chrome ?? 30;
 
 /** Moves the chrome's wash while its slider is dragged; `done` keeps it. */
 export function setChrome(percent: number, done: boolean) {

@@ -76,13 +76,12 @@ test("disconnecting forgets the skins", async () => {
   setPreference("theme", "talari");
 });
 
-test("the sidebar and bar's wash follows its slider, kept once let go, the appearance's own until then", () => {
-  const own = chromePercent();
-  expect([40, 70, 75]).toContain(own);
+test("the sidebar and bar's wash follows its slider, kept once let go, 30% until then", () => {
+  expect(chromePercent()).toBe(30);
   setChrome(10, false);
   expect(chromePercent()).toBe(10);
   setChrome(0, true);
   expect(chromePercent()).toBe(0);
   setPreference("chrome", null);
-  expect(chromePercent()).toBe(own);
+  expect(chromePercent()).toBe(30);
 });
