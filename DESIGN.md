@@ -687,12 +687,12 @@ is connected; disconnecting closes it.
   under the card. Install shows a spinner until Hermes is done (it installs in the background, read again every 1.2 s):
   then Installed, the skill joins Installed from the Hub and the Installed tab. A refusal shows under its row, in
   `destructive`: Hermes' reason, or, when its scan blocked the skill, that Hermes' security scan blocked it, Details
-  then showing why; Install stays disabled once the scan blocked it. Details opens the app's dialog, wide (560): the skill's name and description, a muted line of its
+  then showing why; Install stays disabled once the scan blocked it. Details opens the app's dialog, large (most of the window, 48 from its top, clear of the window's buttons, 24 from its other edges, up to 800 by 720): the skill's name and description, a muted line of its
   trust, source and identifier; Safety, a card of one row: Check Safety (a shield, `ghost`) runs Hermes' scan without
   installing (a spinner meanwhile), then the verdict (No issue found, `success`; Caution, `warning`; Dangerous,
   `destructive`, each with its icon), whether Hermes will install it and why not, and the findings, up to eight, each
   its severity, its file and line, and what was found; then its SKILL.md as Markdown, muted (a spinner while it is read,
-  a line if it fails). Safety and the SKILL.md scroll together, 320 high, between hairlines across the dialog. Close (`ghost`) and Install (`primary`), or Installed. The
+  a line if it fails). Safety and the SKILL.md scroll together, taking the dialog's height, between hairlines across it. Close (`ghost`) and Install (`primary`), or Installed. The
   hub is read as the tab first shows the agent, a skeleton meanwhile, a line and Try Again if it fails.
 - **Tools.** The same column as General. As in Skills, a search field and, at its end, how many toolsets are on
   ("17 of 19 on"). Then a card, without a title, of the agent's toolsets as Hermes lists them for it: each row its

@@ -279,7 +279,7 @@ function SkillDetails(props: { agent: string; skill: HubSkill | null; onClose: (
       title={props.skill?.name ?? ""}
       description={props.skill?.description || undefined}
       onClose={props.onClose}
-      wide
+      large
       testID="hub-details"
       actions={
         <>
@@ -288,11 +288,11 @@ function SkillDetails(props: { agent: string; skill: HubSkill | null; onClose: (
         </>
       }
     >
-      <View class="gap-3">
+      <View class="flex-1 gap-3">
         <View selectable>
           <Text class="text-xs text-muted-foreground">{`${origin()} · ${props.skill?.identifier ?? ""}`}</Text>
         </View>
-        <Scroll class="-mx-5 h-80 border-y border-border" contentClass="gap-5 px-5 py-4">
+        <Scroll class="-mx-5 flex-1 border-y border-border" contentClass="gap-5 px-5 py-4">
           <If when={props.skill}>{(skill) => <Safety agent={props.agent} skill={skill()} />}</If>
           <If
             when={detail()?.preview.state === "ready"}
