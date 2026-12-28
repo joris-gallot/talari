@@ -386,6 +386,11 @@ export function skillContentUrl(origin: string, name?: string): string {
   return `${origin}/api/skills/content${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}`;
 }
 
+/** A profile's tokens, costs, models and tools over the last `days` (`hermes_cli/web_routers/analytics.py`). */
+export function usageAnalyticsUrl(origin: string, days: number): string {
+  return `${origin}/api/analytics/usage?days=${days}`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

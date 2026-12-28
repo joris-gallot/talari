@@ -87,6 +87,12 @@ test("a profile's routes all name it, its fenced writes included", async () => {
   expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/)?.[0])).toEqual(["profile=work", "profile=work", "profile=work"]);
 });
 
+test("an agent's usage asks for its period, scoped to it", async () => {
+  const gateway = scripted(() => [200, { totals: {} }]);
+  await new SessionsApi("http://gw", "tok", "research", gateway.fetch).usage(90);
+  expect(gateway.sent.map((r) => [r.method, r.url])).toEqual([["GET", "http://gw/api/analytics/usage?days=90&profile=research"]]);
+});
+
 test("the list across profiles names its scope once, whatever profile the routes were made for", async () => {
   const gateway = scripted(() => [200, { sessions: [], total: 0 }]);
   await new SessionsApi("http://gw", "tok", null, gateway.fetch).listAcross(0, "listed", null);

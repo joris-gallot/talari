@@ -1,5 +1,5 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, a profile's skills (read and written), and deleting a profile.
+// list, stored images, a profile's skills (read and written) and usage, and deleting a profile.
 import {
   mediaUrl,
   type ModelOptions,
@@ -18,6 +18,7 @@ import {
   sessionUrl,
   skillContentUrl,
   skillsUrl,
+  usageAnalyticsUrl,
   withProfile,
 } from "./protocol";
 import { GatewayError } from "./errors";
@@ -101,6 +102,11 @@ export class SessionsApi {
   /** Writes a skill's SKILL.md over the one the profile has. */
   writeSkill(name: string, content: string): Promise<unknown> {
     return this.call("PUT", skillContentUrl(this.origin), { name, content });
+  }
+
+  /** The profile's usage over the last `days`, as the gateway sums it (read with `agentUsageOf`). */
+  usage(days: number): Promise<unknown> {
+    return this.call("GET", usageAnalyticsUrl(this.origin, days));
   }
 
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */

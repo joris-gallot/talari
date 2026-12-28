@@ -4,6 +4,7 @@ import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
 import { AgentPersonality } from "../components/AgentPersonality";
 import { AgentMcp, AgentSkills, AgentTools } from "../components/AgentTools";
+import { AgentUsageSection } from "../components/AgentUsage";
 import { NewAgentDialog } from "../components/NewAgentDialog";
 import { itemOf } from "../components/ProfilePickers";
 import { modelName } from "../gateway/models";
@@ -30,6 +31,7 @@ const sectionLabel: Record<AgentSection, string> = {
   skills: "Skills",
   tools: "Tools",
   mcp: "MCP Servers",
+  usage: "Usage",
 };
 
 const sections = (Object.keys(sectionLabel) as AgentSection[]).map((id) => ({ id, label: sectionLabel[id] }));
@@ -144,6 +146,9 @@ export function AgentsWindow() {
                         </If>
                         <If when={agentSection() === "mcp"}>
                           <AgentMcp name={agent()} />
+                        </If>
+                        <If when={agentSection() === "usage"}>
+                          <AgentUsageSection name={agent()} />
                         </If>
                       </View>
                     </Scroll>

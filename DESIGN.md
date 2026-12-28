@@ -475,20 +475,21 @@ refused says the same here as on the connect page.
 ### Agent Settings
 
 Task: shape the gateway's agents: what they are called, how they look, what they are for, the model they start on,
-who they are (their personality) and what they can use (their skills, tools and MCP servers). Object: an agent, as the gateway's profile holds it. Always available: closing the
+who they are (their personality), what they can use (their skills, tools and MCP servers) and what they spent (their usage). Object: an agent, as the gateway's profile holds it. Always available: closing the
 window (its close button, ⌘W), picking another agent and another of its sections, making a new agent. States: no agent listed (disconnected), an agent
 picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
 refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off,
-the Talari Skins skill being read, unread, missing, older, installed, being written or refused.
+the Talari Skins skill being read, unread, missing, older, installed, being written or refused, its usage loading, failed,
+or empty for the period, its cost estimated or nothing billed.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
 surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
 model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
-General, Personality, Skills, Tools and MCP Servers. The picked section is on the selection fill (the agent's row instead, while it is folded).
+General, Personality, Skills, Tools, MCP Servers and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
 unfolds it. Each agent stays folded or unfolded as left while the app runs; the shown one is unfolded the first time.
 The default agent shows the first time, on General, and an agent the gateway no longer lists gives way to it. At the
@@ -565,6 +566,21 @@ is connected; disconnecting closes it.
   the search line goes, as in Skills and Tools for an agent without any); a
   search with no match, the card says that instead. Under the card, the same line as Tools'; switches save, are refused
   and are read as theirs do.
+- **Usage.** The same column as General: what the agent's stored conversations spent, as the gateway sums them
+  (`/api/analytics/usage`). A segmented control picks the period, 7, 30 or 90 days (30 the first time, the same for every
+  agent while the app runs), with "From the conversations stored on the gateway." (muted) at the line's end. Then a card
+  of three figures side by side, split by hairlines: Cost (what the providers billed, else Hermes' estimate, then labelled
+  Cost (estimated)), Tokens and Conversations, each a muted label, the number (`text-2xl`, semibold) and a muted line
+  (model calls, or Nothing billed; in and out; a day on average). Then "Cost per day" (or "Tokens per day" when nothing was billed: a local
+  model, a plan): a card with one column a day, oldest on the left, in `primary`, its top corners rounded, 24 wide at
+  most, growing from a hairline baseline, the highest day 116 high; a day nothing ran has no column. Above them a muted
+  line says the period's average a day; the pointer over a day puts its date, amount and conversations there instead and
+  washes its column's slot (`foreground/5`); the first day and Today sit under the baseline (muted). Each column reads
+  its day out to screen readers. Then Models and Tools, two cards of rows: a name (a tool's in monospace), its figures
+  at the end (muted: tokens and cost; calls and share), and under them a 4 high bar of its share (`primary` on
+  `foreground/10`); Tools shows the eight most called, then "And N more." under the card. Read as the section or the
+  period shows (a spinner after 400 ms, a line and Try again if it fails), once per agent and period while the app runs;
+  a period without conversations says so in a card instead.
 
 | Change | Motion |
 |---|---|
@@ -590,6 +606,8 @@ is connected; disconnecting closes it.
 | Personality saved | Save shows a spinner until the gateway answers, then both turn disabled, `instant`, and the line turns to the check and Saved, at once, for 2 s; a refusal's line takes `destructive`, color only |
 | Personality changed meanwhile | The app's dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`); Keep Theirs puts their text in the editor at once |
 | Personality reverted | The confirmation dialog opens, as above; on Revert, the editor takes the gateway's text at once |
+| Usage period picked | The segment's fill moves at once; a period not read yet shows the spinner, the others swap at once |
+| Pointer over a day of the chart | Its slot's wash and the line above the chart change at once, and go back when it leaves the chart |
 | Tools, skills or MCP servers loading | After 400 ms, a skeleton fades in, `base`: the search field's place and a card of six rows (a name's bar, a switch's pill), pulsing; the cards replace it at once |
 | Skills, tools or MCP servers searched | The rows narrow down as the text changes, at once |
 | Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |

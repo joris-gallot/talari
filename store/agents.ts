@@ -7,10 +7,11 @@ import { layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, forgetAvatar, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
 import { forgetTools } from "./tools";
+import { forgetUsage } from "./usage";
 
 export const agentsWindowId = "agents";
 
-export type AgentSection = "general" | "personality" | "skills" | "tools" | "mcp";
+export type AgentSection = "general" | "personality" | "skills" | "tools" | "mcp" | "usage";
 
 /** An agent's SOUL.md in the editor: the gateway's text as last read (`base`), the edit over it, and where saving stands. */
 export interface SoulEdit {
@@ -88,6 +89,7 @@ export async function removeAgent(agent: string): Promise<AgentChange> {
     unfolded.update(({ [agent]: _gone, ...rest }) => rest);
     souls.remove(agent);
     forgetTools(agent);
+    forgetUsage(agent);
     forgetAvatar(agent);
     void refreshSessions();
   }

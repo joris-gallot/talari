@@ -60,7 +60,7 @@ that Try again brings it.
 
 Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
-import base64, hashlib, json, re, socket, struct, sys, threading, time, zlib
+import base64, datetime, hashlib, json, math, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -1107,8 +1107,63 @@ def skills_route(conn, method, path, query, body):
     return reply(conn, 405, {"detail": "Method Not Allowed"})
 
 
+# Each profile's daily use for analytics_route: its models (name, $ per 1k tokens) and a base of tokens a day.
+# research's model comes with a plan: Hermes counts its tokens but no cost.
+USAGE_SHAPE = {
+    "default": ([("anthropic/claude-sonnet-5-5", 0.009), ("anthropic/claude-haiku-5-5", 0.002)], 180_000),
+    "work": ([("openai/gpt-5.5", 0.006)], 60_000),
+    "research": ([("gemini-3.5-pro", 0.0)], 240_000),
+}
+TOOL_CALLS = [("terminal", 412), ("read_file", 268), ("patch", 141), ("web_search", 96), ("delegate_task", 31), ("browser_navigate", 22),
+              ("skill_view", 18), ("todo", 14), ("clarify", 9), ("vision_analyze", 4)]
+
+
+def analytics_route(conn, query):
+    """GET /api/analytics/usage (hermes_cli/web_routers/analytics.py): a profile's sessions summed by day and by model,
+    with its tools' call counts; made up, the same on every read."""
+    days = max(1, min(365, int(query.get("days", 30))))
+    models, base = USAGE_SHAPE.get(query.get("profile") or "default", ([], 0))
+    daily, by_model = [], {m: {"model": m, "input_tokens": 0, "output_tokens": 0, "estimated_cost": 0.0, "sessions": 0, "api_calls": 0} for m, _ in models}
+    today = datetime.date.today()
+    for back in range(days - 1, -1, -1):
+        day = today - datetime.timedelta(days=back)
+        # Quiet weekends, a busy stretch mid-month, nothing on some days.
+        wave = 0.6 + 0.4 * math.sin(day.toordinal() / 3.0) + (0.5 if 10 <= day.day <= 16 else 0.0)
+        if day.weekday() >= 5:
+            wave *= 0.25
+        if day.toordinal() % 9 == 0 or not models:
+            continue
+        row = {"day": day.isoformat(), "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0, "reasoning_tokens": 0,
+               "estimated_cost": 0.0, "actual_cost": 0.0, "sessions": 0, "api_calls": 0}
+        for i, (model, price) in enumerate(models):
+            share = 0.8 if i == 0 and len(models) > 1 else 0.2 if len(models) > 1 else 1.0
+            tokens = int(base * wave * share)
+            sessions = max(1, int(4 * wave * share))
+            cost = round(tokens / 1000 * price, 4)
+            for target in (row, by_model[model]):
+                target["input_tokens"] += int(tokens * 0.85)
+                target["output_tokens"] += tokens - int(tokens * 0.85)
+                target["estimated_cost"] += cost
+                target["sessions"] += sessions
+                target["api_calls"] += sessions * 6
+        daily.append(row)
+    totals = {"total_input": sum(r["input_tokens"] for r in daily), "total_output": sum(r["output_tokens"] for r in daily),
+              "total_cache_read": 0, "total_reasoning": 0, "total_estimated_cost": round(sum(r["estimated_cost"] for r in daily), 4),
+              "total_actual_cost": 0.0, "total_sessions": sum(r["sessions"] for r in daily), "total_api_calls": sum(r["api_calls"] for r in daily)}
+    scale = days / 30
+    tools = [{"tool": name, "count": max(1, int(n * scale))} for name, n in TOOL_CALLS] if daily else []
+    calls = sum(t["count"] for t in tools)
+    for t in tools:
+        t["percentage"] = t["count"] / calls * 100
+    time.sleep(0.3)
+    return reply(conn, 200, {"daily": daily, "by_model": list(by_model.values()), "by_task": [], "totals": totals, "period_days": days,
+                             "skills": {"summary": {}, "top_skills": []}, "tools": tools})
+
+
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if method == "GET" and path == "/api/analytics/usage":
+        return analytics_route(conn, query)
     if path.startswith("/api/skills"):
         return skills_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions", "/api/model/options"):
@@ -1200,7 +1255,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))
