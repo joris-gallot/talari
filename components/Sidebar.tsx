@@ -1,4 +1,5 @@
-// The conversations of the gateway, grouped by when they were last active, and the search over all of them.
+// The conversations of the gateway, grouped by when they were last active, the runs of its scheduled tasks above
+// them, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
 import {
@@ -10,8 +11,11 @@ import {
   sessionGroupLabel,
   sessionTitle,
 } from "../gateway/sessions";
+import type { InboxRun } from "../gateway/inbox";
+import { inboxShown } from "../gateway/inbox";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
+import { inboxOpen, inboxRuns, inboxShowingAll, setInboxRead, showAllInbox, toggleInbox } from "../store/inbox";
 import {
   allSessions,
   archiveSession,
@@ -24,6 +28,7 @@ import {
   hasMoreSessions,
   loadMoreSessions,
   loadingMoreSessions,
+  profileFilter,
   refreshArchived,
   refreshSessions,
   searchQuery,
@@ -50,6 +55,7 @@ import {
   type RowStatus,
   type SelectionEntry,
   LoadingSpinner,
+  MenuItem,
   SearchField,
 } from "../ui";
 import { type ConversationCommands, ConversationMenuItems } from "./ConversationActions";
@@ -61,14 +67,43 @@ type SessionRowData = { kind: "session"; id: string; session: SessionSummary; sn
 const slideRows = 4;
 
 type Row =
+  | { kind: "inbox"; id: string; count: number; unread: number }
+  | { kind: "run"; id: string; run: InboxRun }
+  | { kind: "inbox-more"; id: string; count: number }
   | { kind: "group"; id: string; group: SessionGroup }
   | SessionRowData
   | { kind: "archived"; id: string }
   | { kind: "archived-status"; id: string; failed: boolean };
 
-/** The list's rows: a header before each date group, then its conversations, then the Archived section. */
+/**
+ * A cell's row as its kind: a reused cell gets its next row before it is rebuilt for that row's kind, so it keeps
+ * showing the last row of its own kind meanwhile.
+ */
+function keptOf<K extends Row["kind"]>(row: () => Row, want: K): () => Extract<Row, { kind: K }> {
+  let kept: Extract<Row, { kind: K }> | undefined;
+  return () => {
+    const now = row();
+    if (now.kind === want) kept = now as Extract<Row, { kind: K }>;
+    return kept ?? (now as Extract<Row, { kind: K }>);
+  };
+}
+
+/** The Inbox section, once the filter's agents have runs: its header, and while open, the newest runs or all of them. */
+function inboxRows(): Row[] {
+  const only = profileFilter();
+  const runs = inboxRuns().filter((run) => !only || run.profile === only);
+  if (!runs.length) return [];
+  const out: Row[] = [{ kind: "inbox", id: "section:inbox", count: runs.length, unread: runs.filter((run) => run.unread).length }];
+  if (!inboxOpen()) return out;
+  const shown = inboxShowingAll() ? runs : runs.slice(0, inboxShown);
+  for (const run of shown) out.push({ kind: "run", id: `run:${run.sessionId}`, run });
+  if (shown.length < runs.length) out.push({ kind: "inbox-more", id: "section:inbox-more", count: runs.length - shown.length });
+  return out;
+}
+
+/** The list's rows: the Inbox, a header before each date group, then its conversations, then the Archived section. */
 function groupedRows(sessions: readonly SessionSummary[], now: number): Row[] {
-  const out: Row[] = [];
+  const out: Row[] = inboxRows();
   let previous: SessionGroup | null = null;
   for (const session of sessions) {
     const group = sessionGroup(session, now);
@@ -179,40 +214,49 @@ export function Sidebar(props: { commands: ConversationCommands }) {
               >
                 {(row) => {
                   const kind = computed(() => row().kind);
-                  const data = () => row() as SessionRowData;
+                  const session = keptOf(row, "session");
+                  const group = keptOf(row, "group");
+                  const run = keptOf(row, "run");
+                  const inbox = keptOf(row, "inbox");
+                  const more = keptOf(row, "inbox-more");
+                  const archivedStatus = keptOf(row, "archived-status");
+                  // In a View: a cell's content follows its row's kind only as a child expression.
                   return (
-                    <If
-                      when={kind() === "session"}
-                      else={
-                        <If
-                          when={kind() === "group"}
-                          else={
-                            <If when={kind() === "archived"} else={<ArchivedStatus failed={(row() as Extract<Row, { kind: "archived-status" }>).failed} />}>
-                              <ListSection
-                                label="Archived"
-                                count={archivedCount()}
-                                open={archivedSectionOpen()}
-                                onToggle={toggleArchivedSection}
-                                testID="archived-section"
-                              />
-                            </If>
-                          }
-                        >
-                          <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
-                            {sessionGroupLabel[(row() as Extract<Row, { kind: "group" }>).group]}
-                          </Text>
-                        </If>
-                      }
-                    >
-                      <SessionRow
-                        session={() => data().session}
-                        snippet={() => data().snippet}
-                        markArchived={() => data().markArchived}
-                        now={now}
-                        selectionEntry={selectionEntry}
-                        commands={props.commands}
-                      />
-                    </If>
+                    <View>
+                      {kind() === "session" ? (
+                    <SessionRow
+                      session={() => session().session}
+                      snippet={() => session().snippet}
+                      markArchived={() => session().markArchived}
+                      now={now}
+                      selectionEntry={selectionEntry}
+                      commands={props.commands}
+                    />
+                  ) : kind() === "group" ? (
+                    <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
+                      {sessionGroupLabel[group().group]}
+                    </Text>
+                  ) : kind() === "run" ? (
+                    <RunRow run={() => run().run} now={now} />
+                  ) : kind() === "inbox" ? (
+                    <ListSection
+                      label="Inbox"
+                      count={inbox().count}
+                      unread={inbox().unread}
+                      open={inboxOpen()}
+                      onToggle={toggleInbox}
+                      testID="inbox-section"
+                    />
+                  ) : kind() === "inbox-more" ? (
+                    <View class="items-start px-1">
+                      <Button label={`Show ${more().count} More`} variant="ghost" size="sm" onPress={showAllInbox} />
+                    </View>
+                  ) : kind() === "archived" ? (
+                    <ListSection label="Archived" count={archivedCount()} open={archivedSectionOpen()} onToggle={toggleArchivedSection} testID="archived-section" />
+                  ) : (
+                    <ArchivedStatus failed={archivedStatus().failed} />
+                  )}
+                    </View>
                   );
                 }}
               </List>
@@ -275,6 +319,41 @@ function SessionRow(props: {
     </ContextMenu>
   );
 }
+
+/** A scheduled task's run: its task, its first words, and its age, or a spinner while it runs, or a dot while unread. */
+function RunRow(props: { run: () => InboxRun; now: () => number }) {
+  const state = () => (props.run().running ? "running" : props.run().unread ? "unread" : "read");
+  return (
+    <ContextMenu
+      trigger={
+        <ListItem
+          title={props.run().jobName}
+          leading={<RowAvatar profile={props.run().profile} />}
+          subtitle={props.run().preview || undefined}
+          trailing={ageLabel(props.run().deliveredAt, props.now())}
+          status={runStatus[state()]}
+          statusLabel={runLabel[state()]}
+          selected={currentSessionId() === props.run().sessionId}
+          onPress={() => void openConversation(props.run().sessionId, props.run().profile)}
+          testID={`run-${props.run().sessionId}`}
+        />
+      }
+    >
+      <If
+        when={props.run().unread}
+        else={<MenuItem icon="mail" label="Mark as Unread" onSelect={() => void setInboxRead(props.run(), false)} />}
+      >
+        <MenuItem icon="mail-open" label="Mark as Read" onSelect={() => void setInboxRead(props.run(), true)} />
+      </If>
+    </ContextMenu>
+  );
+}
+
+type RunState = "running" | "unread" | "read";
+
+const runStatus: Record<RunState, RowStatus | null> = { running: "busy", unread: "unread", read: null };
+
+const runLabel: Record<RunState, string | undefined> = { running: "running", unread: "unread", read: undefined };
 
 const rowStatus: Record<Activity | "none", RowStatus | null> = {
   running: "busy",

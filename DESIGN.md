@@ -87,7 +87,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
-or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
+or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
 empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
@@ -130,6 +130,18 @@ Archived section under the dated groups (closed by default, with their count), w
 seconds after an archive, a notice at the foot of the sidebar names the conversation and offers Undo, which brings it
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
 it, open or closed, across launches.
+
+Hermes runs scheduled tasks (cron jobs) on its own and delivers each run as a conversation of its own, outside the
+dated list. The sidebar's Inbox section, at the top of the list, holds them, newest first: it appears once any agent has
+a run, and shows only on a gateway that keeps an inbox. Its header reads "Inbox" with how many runs are unread, on a
+`primary` pill while any is (the muted count of runs otherwise), and opens or closes like the Archived section; it
+starts open, and stays as the user left it. Open, it shows the five newest runs, then a "Show N more" row that lists
+the rest. A run's row reads like a conversation's: the agent's avatar (with several agents), the task's name, the run's
+first words muted under it, and its age at the end, or a spinner while it runs, or a `primary` dot while unread (its
+title in the text's full color). Its context menu offers Mark as Read or Mark as Unread. Opening a run reads it. A run
+still going opens read-only: its composer says so and sends nothing until it ends; a finished one takes a reply, and
+becomes a conversation the user carries on (it stays in the Inbox). The filter narrows the Inbox to its agent, and the
+search leaves it out.
 
 A row's end shows its conversation's age, or what it is doing, for the conversations this window opened since it
 connected: a spinner while a turn runs, a `warning` hand while the agent waits on an approval or a question, a
@@ -277,6 +289,10 @@ reopened conversation.
 | Conversation list scrolled | Its rows fade out over 12pt at the top edge, under the search field, and at the bottom one, above Settings, wherever more rows lie past that edge (the platform's fading edges) |
 | Conversation list loads | After 400 ms, a skeleton fades in, `base`: a date group's label and eight rows (an avatar's disc with several agents, a title's bar of varying length), pulsing; the rows replace it at once (no wave: the list is chrome) |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
+| Inbox section opens or closes | As the Archived section; "Show N more" lists the rest of the runs below the five with the same `LayoutAnimation` and goes |
+| A scheduled run lands or ends | Its row comes in at the top of the Inbox, or its spinner gives way to the unread dot, as a row's state changes; the header's count changes in place, and its pill fades in, `base` |
+| Run read | Its dot shrinks out as a row's state changes and the age grows in; the title eases to the row's 85%, `fast`; the pill's count changes in place, the pill fading out with the last unread run |
+| Scheduled run open while it runs | The composer's placeholder says the run is still going and its send button stays disabled; when the run ends they come back at once |
 | Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |
 | Conversation unarchived | Its row leaves the Archived section and takes its place among the dated groups: `LayoutAnimation`, `base` |
 | Search typed | The list becomes the results at once (flat, no date groups); a spinner replaces the field's search icon while the gateway searches, then the ranked results replace the local ones at once |
@@ -386,7 +402,9 @@ While Talari is not the active app, a conversation the window opened notifies wh
 its turn ends: the conversation's title ("Hermes" before it has one), then "Asks to run" and the command, the question, the
 reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
 notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
-the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch.
+the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch. A scheduled run that ends
+notifies the same way, with the "replies" preference: the task's name, then the run's first words; pressing it opens
+the run. Runs that ended before the app connected do not notify.
 
 ### Settings
 

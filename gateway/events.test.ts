@@ -36,6 +36,16 @@ test("a call's progress is a percent when the server knows its total", () => {
   expect(progress({ percent: 140 })).toMatchObject({ percent: 100 });
 });
 
+test("sessions.changed names the agents whose conversations moved, or none for all of them", () => {
+  const changed = (payload: Record<string, unknown>) => decodeEvent({ type: "sessions.changed", payload });
+  expect(changed({ profiles: ["work"], changes: [{ profile: "work", seq: 3 }, { profile: "research", seq: 1 }] })).toEqual({
+    type: "sessions.changed",
+    profiles: ["work", "research"],
+  });
+  expect(changed({ profiles: ["work"], full_refresh: true })).toEqual({ type: "sessions.changed", profiles: null });
+  expect(changed({})).toEqual({ type: "sessions.changed", profiles: null });
+});
+
 test("thinking deltas are reasoning deltas", () => {
   expect(decodeEvent({ type: "thinking.delta", payload: { text: "Hmm" } })).toEqual({ type: "reasoning.delta", turnId: "", text: "Hmm" });
 });

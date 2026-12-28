@@ -33,6 +33,8 @@ import image from "./icons/image.svg";
 import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
+import mail from "./icons/mail.svg";
+import mailOpen from "./icons/mail-open.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import mic from "./icons/mic.svg";
 import mousePointer from "./icons/mouse-pointer.svg";
@@ -91,6 +93,8 @@ const icons = {
   "layers": layers,
   "list-checks": listChecks,
   "loader-circle": loaderCircle,
+  "mail": mail,
+  "mail-open": mailOpen,
   "message-circle-question-mark": messageCircleQuestionMark,
   "mic": mic,
   "mouse-pointer": mousePointer,

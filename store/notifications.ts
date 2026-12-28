@@ -1,7 +1,7 @@
 // Tells the user when a conversation they are not looking at needs them or ends a turn: a chime, and a system
 // notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
-// the window is back on that conversation. The preferences choose which of them chime and notify, and whether chimes
-// play at all.
+// the window is back on that conversation. A scheduled task's run that ends tells the same way. The preferences choose
+// which of them chime and notify, and whether chimes play at all.
 import { effect, lifecycle, type NotificationPermission, Notifications, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
@@ -10,6 +10,8 @@ import requestSound from "../sounds/request.wav";
 import { chatTitle, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
 import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
+import { conversationActivity } from "./activity";
+import { inboxRun, onInboxRunEnded } from "./inbox";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "./sessions";
 import { currentPreferences, type Preferences } from "./settings";
@@ -52,6 +54,12 @@ function titleOf(sessionId: string): string {
   return listed ? sessionTitle(listed) : "Hermes";
 }
 
+/** The agent of a scheduled task's run, which the sidebar's list does not hold; `undefined` for a conversation. */
+function profileOfRun(sessionId: string): string | null | undefined {
+  const run = untracked(() => inboxRun(sessionId));
+  return run ? run.profile : undefined;
+}
+
 /** Whether the system lets Talari notify, as it stands now. */
 export async function notifyPermission(): Promise<NotificationPermission> {
   return Notifications.permission().catch(() => "unavailable" as const);
@@ -82,6 +90,20 @@ export function watchAttention(): void {
     });
   });
 
+  onInboxRunEnded((run) => {
+    untracked(() => {
+      const inFront = lifecycle() === "active";
+      // Followed here, its own turn's end already told.
+      if ((inFront && run.sessionId === currentSessionId()) || conversationActivity(run.sessionId)) return;
+      const preferences = currentPreferences();
+      if (!preferences.replies) return;
+      if (preferences.sounds) chime(doneSound);
+      if (inFront) return;
+      shown.add(run.sessionId);
+      void Notifications.show({ id: notificationId(run.sessionId), title: run.jobName, body: run.preview || "Finished.", silent: true }).catch(() => {});
+    });
+  });
+
   // Read once the window is in front on its conversation.
   effect(() => {
     const id = currentSessionId();
@@ -93,14 +115,14 @@ export function watchAttention(): void {
     showMainWindow();
     const sessionId = id.slice(prefix.length);
     if (sessionId === currentSessionId()) return;
-    if (gateway()) void openConversation(sessionId);
+    if (gateway()) void openConversation(sessionId, profileOfRun(sessionId));
     else pressed = sessionId;
   });
 
   onGatewayReady(() => {
     const sessionId = pressed;
     pressed = null;
-    if (sessionId && sessionId !== currentSessionId()) void openConversation(sessionId);
+    if (sessionId && sessionId !== currentSessionId()) void openConversation(sessionId, profileOfRun(sessionId));
   });
 
   onGatewayForgotten(() => {

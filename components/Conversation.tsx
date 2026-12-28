@@ -37,6 +37,7 @@ import {
 import { windowGlass } from "../store/backdrop";
 import { connectionState } from "../store/connection";
 import { onConversationEvent } from "../store/following";
+import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
@@ -60,8 +61,11 @@ export function Conversation(props: { topInset: number }) {
 
   const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
   const online = () => connectionState().kind === "ready";
+  // A scheduled task's run takes no message, and cannot be stopped from here, until it ends.
+  const readOnly = () => inboxRunGoing(currentSessionId());
+  const working = () => turnRunning() && !readOnly();
   // During a turn too: Hermes reads it in that turn.
-  const canSend = () => online() && (!!draftText().trim() || draftAttachments().length > 0);
+  const canSend = () => online() && !readOnly() && (!!draftText().trim() || draftAttachments().length > 0);
 
   const toDraftEnd = () => {
     composer?.focus();
@@ -198,7 +202,9 @@ export function Conversation(props: { topInset: number }) {
             value={draftText()}
             onChange={setDraftText}
             onSubmit={() => void send()}
-            placeholder={!online() ? "Waiting for the gateway" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"}
+            placeholder={
+              !online() ? "Waiting for the gateway" : readOnly() ? "This scheduled task is still running: reply once it ends" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"
+            }
             label="Message"
             suggestion={online() ? chatSuggestion(!!draftText().trim() || draftAttachments().length > 0) : null}
             onDismissSuggestion={dismissChatSuggestion}
@@ -239,17 +245,17 @@ export function Conversation(props: { topInset: number }) {
                 <ModelPicker />
                 <View class="flex-1" />
                 <UsageButton />
-                <If when={turnRunning() && canSend()}>
+                <If when={working() && canSend()}>
                   <IconButton icon="arrow-up" label="Send" variant="primary" tooltipPlacement="top" onPress={() => void send()} appear />
                 </If>
                 <IconButton
-                  icon={turnRunning() ? "square" : "arrow-up"}
+                  icon={working() ? "square" : "arrow-up"}
                   swap={["arrow-up", "square"]}
-                  label={turnRunning() ? "Stop" : "Send"}
-                  variant={turnRunning() ? "secondary" : "primary"}
+                  label={working() ? "Stop" : "Send"}
+                  variant={working() ? "secondary" : "primary"}
                   tooltipPlacement="top"
-                  disabled={!turnRunning() && !canSend()}
-                  onPress={() => void (turnRunning() ? stopTurn() : send())}
+                  disabled={!working() && !canSend()}
+                  onPress={() => void (working() ? stopTurn() : send())}
                 />
               </>
             }

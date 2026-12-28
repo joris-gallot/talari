@@ -54,11 +54,15 @@ A message with "plan" in it runs a turn that plans its work with the todo tool (
 Each conversation resumed gets a live session id of its own (`live-<stored id>`, `live1` for one it creates), and a
 turn's events carry the id of the session it runs in, as the gateway's do: a conversation left running keeps sending.
 
+Hermes' inbox (inbox.list, inbox.read) holds the runs of scheduled tasks: eight of the default profile's ("Check the
+backups" still running, until 40 s after the mock starts, when it ends unread and sends sessions.changed) and one of
+work's. `--no-inbox` answers inbox.list as a gateway without one (-32601).
+
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
 that Try again brings it.
 
-Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
+Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads] [--no-inbox]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, datetime, hashlib, json, math, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import parse_qs, unquote, urlparse
@@ -68,6 +72,7 @@ PORT = int(ARGS[0]) if ARGS else 19777
 SINGLE_PROFILE = "--single-profile" in sys.argv
 SLOW_LOADS = 2.0 if "--slow-loads" in sys.argv else 0
 FAILING_LOADS = "--failing-loads" in sys.argv
+NO_INBOX = "--no-inbox" in sys.argv
 FAILED_ONCE = set()
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
@@ -86,6 +91,8 @@ STRICT_PARAMS = {
     "session.steer": {"profile", "session_id", "execution_generation", "text", "voice_aside", "attachments"},
     "session.interrupt": {"profile", "session_id", "execution_generation", "hold_queue"},
     "session.detach": {"profile", "session_id", "subscription_id", "end_reason", "reset_to_session_id"},
+    "inbox.list": {"profile", "limit"},
+    "inbox.read": {"profile", "session_id", "read"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
 REQUIRED_PARAMS = {"session.detach": {"session_id", "subscription_id"},
@@ -136,6 +143,65 @@ for row in ALL_SESSIONS():
     row.setdefault("archived", False)
     row["preview"] = row["title"].lower()
 REVISIONS = {row["id"]: 1 for row in ALL_SESSIONS()}
+# Hermes' inbox (gateway/session_inbox.py): each profile's scheduled task runs, each a conversation of its own, outside
+# the conversation lists. Its rows: what the run was asked, then its answer.
+BRIEF = "Three things today: the 0.9 release goes out at noon, the vendor call moved to 15:00, and the backup timer failed twice overnight."
+INBOX = {
+    "default": [
+        {"session_id": "c1", "job_id": "brief", "job_name": "Morning brief", "delivered_at": NOW - 3600 * 2, "preview": BRIEF,
+         "unread": True, "running": False, "prompt": "Write my morning brief: calendar, open pull requests, anything that failed overnight."},
+        {"session_id": "c2", "job_id": "disks", "job_name": "Disk usage report", "delivered_at": NOW - 86400 - 1800,
+         "preview": "Every host is under 70%. host2's /var grew 6 GB this week, mostly journald.", "unread": False, "running": False,
+         "prompt": "Check the disk usage of every host and flag anything over 80%."},
+        {"session_id": "c3", "job_id": "backups", "job_name": "Check the backups", "delivered_at": NOW - 90, "preview": "",
+         "unread": False, "running": True, "prompt": "Check last night's backups and try a restore of one file."},
+    ] + [
+        {"session_id": f"c{3 + i}", "job_id": "brief", "job_name": "Morning brief", "delivered_at": NOW - 86400 * i - 3600 * 2,
+         "preview": f"A quiet day: {i + 1} pull requests to review and nothing failed overnight.", "unread": False, "running": False,
+         "prompt": "Write my morning brief: calendar, open pull requests, anything that failed overnight."}
+        for i in range(1, 6)
+    ],
+    "work": [
+        {"session_id": "c20", "job_id": "digest", "job_name": "Inbox digest", "delivered_at": NOW - 3600 * 5,
+         "preview": "Two replies need you: the renewal quote from the vendor, and Sam's question about laptops.", "unread": True,
+         "running": False, "prompt": "Summarize the mail that came in since yesterday and what needs a reply."},
+    ],
+}
+BACKUPS_DONE = "Last night's backups all completed. I restored /etc/nginx/nginx.conf from host1's snapshot and it matches the live file."
+RUN_ENDS_AT = NOW + 40
+# Every open socket, for what the gateway broadcasts (sessions.changed).
+CONNS = set()
+
+
+def inbox_run(sid):
+    return next((item for items in INBOX.values() for item in items if item["session_id"] == sid), None)
+
+
+def inbox_item(item):
+    return {k: v for k, v in item.items() if k != "prompt"}
+
+
+def broadcast(type_, payload, session=None):
+    for conn in list(CONNS):
+        try:
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "method": "event", "params": {"type": type_, "session_id": session, "payload": payload}})))
+        except OSError:
+            CONNS.discard(conn)
+
+
+def end_backups():
+    """The running run ends: its answer streams to whoever resumed it, then the inbox moves for everyone."""
+    time.sleep(max(0, RUN_ENDS_AT - time.time()))
+    run = inbox_run("c3")
+    with LOCK:
+        run.update(running=False, unread=True, preview=BACKUPS_DONE)
+        history("c3").append({"role": "assistant", "content": BACKUPS_DONE, "row_id": 2, "finish_reason": "stop", "timestamp": time.time()})
+    broadcast("message.delta", {"turn_id": "cron-c3", "text": BACKUPS_DONE}, "live-c3")
+    broadcast("message.complete", {"turn_id": "cron-c3", "status": "complete", "text": BACKUPS_DONE}, "live-c3")
+    broadcast("sessions.changed", {"profiles": ["default"], "changes": [{"profile": "default", "seq": 1, "session_ids": ["c3"]}]})
+
+
+threading.Thread(target=end_backups, daemon=True).start()
 LOCK = threading.Lock()
 
 # Stored rows, as recent gateways send them in session.resume: `content`, and the calls on the assistant row
@@ -385,7 +451,12 @@ def stored_of(session):
 def history(sid):
     if sid not in HISTORY:
         listed = next((row for row in ALL_SESSIONS() if row["id"] == sid), None)
-        if sid[:1] in ("w", "r") and listed:
+        run = inbox_run(sid)
+        if run:
+            base = [{"role": "user", "content": run["prompt"], "row_id": 1, "timestamp": run["delivered_at"] - 60}]
+            if not run["running"]:
+                base.append({"role": "assistant", "content": run["preview"], "row_id": 2, "finish_reason": "stop", "timestamp": run["delivered_at"]})
+        elif sid[:1] in ("w", "r") and listed:
             base = [{"role": "user", "content": listed["title"] + ".", "row_id": 1, "timestamp": listed["last_active"] - 60},
                     {"role": "assistant", "content": "Here is a first pass. Tell me what to change.", "row_id": 2,
                      "finish_reason": "stop", "timestamp": listed["last_active"]}]
@@ -1268,6 +1339,7 @@ def handle(conn):
     others = {p: skin_payload(n, p) for p, n in SKINS.items() if p != "default" and n != "default" and (not SINGLE_PROFILE)}
     event(conn, "gateway.ready", {"heartbeat": False, "resumed_handshake": True, "skin_profile": "default",
                                   "skin": skin_payload(SKINS["default"]), "profile_skins": others}, session=None)
+    CONNS.add(conn)
     while True:
         text = read_frame(conn)
         if text is None:
@@ -1301,10 +1373,10 @@ def handle(conn):
         if method == "session.resume":
             sid = params["session_id"]
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
-                      "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING,
+                      "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING or bool((inbox_run(sid) or {}).get("running")),
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
                       "revision": 1, "subscription_id": f"sub-{sid}",
-                      "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), None), **info(conn)}}
+                      "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), (inbox_run(sid) or {}).get("job_name")), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
             own = next(p for p in PROFILES if p["name"] == (params.get("profile") or "default"))
@@ -1319,6 +1391,20 @@ def handle(conn):
             # The gateway's socket refuses it (tests/hermes_cli/serve_handler_ledger.json): session.detach lets go.
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))
             continue
+        elif method == "inbox.list":
+            if NO_INBOX:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))
+                continue
+            with LOCK:
+                items = sorted((inbox_item(i) for i in INBOX.get(params.get("profile") or "default", [])), key=lambda i: -i["delivered_at"])
+            result = {"items": items[:params.get("limit", 50)], "unread_count": sum(i["unread"] for i in items)}
+        elif method == "inbox.read":
+            run = inbox_run(params.get("session_id"))
+            if not run:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": 4004, "message": "not_found", "data": {"reason": "not_found"}}})))
+                continue
+            run["unread"] = not params.get("read", True)
+            result = {"session_id": run["session_id"], "unread": run["unread"]}
         elif method == "session.detach":
             result = {"session_id": params["session_id"], "subscription_id": params["subscription_id"],
                       "detached": params["subscription_id"].startswith("sub-")}
@@ -1401,6 +1487,7 @@ def handle(conn):
                 event(conn, "skin.changed", skin_payload(SKINS[profile], profile), session=None)
             threading.Thread(target=in_session, args=(params["session_id"], turn, conn, params["text"], images), daemon=True).start()
         conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})))
+    CONNS.discard(conn)
     conn.close()
 
 

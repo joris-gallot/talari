@@ -10,6 +10,7 @@ import { watchActivity } from "./store/activity";
 import { watchAppearance } from "./store/appearance";
 import { restoreCaptureMode, windowGlass } from "./store/backdrop";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
+import { watchInbox } from "./store/inbox";
 import { watchAttention } from "./store/notifications";
 import { restorePreferences } from "./store/settings";
 import { restoreSkins, watchSkinClock } from "./store/skins";
@@ -22,6 +23,7 @@ function App() {
   watchSkinClock();
   watchActivity();
   watchAttention();
+  watchInbox();
   return (
     <View class="flex-1">
       <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center bg-background"><LoadingSpinner label="Loading" /></View>}>

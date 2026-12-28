@@ -56,6 +56,8 @@ export type GatewayEvent = {
   | { type: "session.usage"; usage: Usage | null }
   | { type: "todo.updated"; plan: TaskPlan | null }
   | { type: "model_catalog.changed" }
+  /** The gateway's stored conversations moved: `profiles` names whose, `null` when it does not say (all of them). */
+  | { type: "sessions.changed"; profiles: string[] | null }
   /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
   | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
@@ -185,6 +187,10 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, plan: parseTaskPlan(p) };
     case "model_catalog.changed":
       return { ...envelope, type };
+    case "sessions.changed": {
+      const named = [...strings(p.profiles), ...(Array.isArray(p.changes) ? p.changes.map((change) => text(record(change).profile)) : [])].filter(Boolean);
+      return { ...envelope, type, profiles: p.full_refresh === true || !named.length ? null : [...new Set(named)] };
+    }
     case "skin.changed":
       return { ...envelope, type, profile: text(p.profile) || null, skin: p as HermesSkin };
     case "error":

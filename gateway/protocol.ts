@@ -484,6 +484,9 @@ export interface RpcMethods {
   "image.attach_bytes": { params: { session_id: string; content_base64: string; filename: string }; result: AttachedImage };
   "image.detach": { params: { session_id: string; path: string }; result: unknown };
   "file.attach": { params: { session_id: string; name: string; data_url: string }; result: AttachedFile };
+  /** The scheduled tasks' runs (`gateway/session_inbox.py`), read by `inboxRunsOf` (inbox.ts). */
+  "inbox.list": { params: { limit: number }; result: unknown };
+  "inbox.read": { params: { session_id: string; read: boolean }; result: unknown };
   "profiles.list": { params: { include_sessions: boolean }; result: unknown };
   "profiles.create": { params: { name: string; description?: string }; result: ProfileCreated };
   "profiles.describe": { params: { name: string }; result: ProfileDescription };

@@ -16,10 +16,10 @@ export interface SelectionEntry {
   played: boolean;
 }
 
-/** What a row's item is doing, shown at its end in place of the note. */
-export type RowStatus = "busy" | "waiting" | "done" | "failed";
+/** What a row's item is doing, shown at its end in place of the note: `unread` is a dot, and its title in full. */
+export type RowStatus = "busy" | "waiting" | "done" | "failed" | "unread";
 
-const statusIcon: Record<Exclude<RowStatus, "busy">, { name: IconName; tone: IconTone }> = {
+const statusIcon: Record<Exclude<RowStatus, "busy" | "unread">, { name: IconName; tone: IconTone }> = {
   waiting: { name: "hand", tone: "warning" },
   done: { name: "circle-check", tone: "success" },
   failed: { name: "circle-x", tone: "destructive" },
@@ -82,7 +82,7 @@ export function ListItem(props: {
         {props.leading}
         <View class="min-w-0 flex-1 gap-0.5">
           <Text
-            class={`text-sm ${props.selected ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}
+            class={`text-sm ${props.selected || props.status === "unread" ? "text-sidebar-foreground" : "text-sidebar-foreground/85 group-hover:text-sidebar-foreground"}`}
             style={{ numberOfLines: 1 }}
           >
             {props.title}
@@ -107,6 +107,9 @@ export function ListItem(props: {
               <Spinner size="sm" />
             </If>
           </View>
+          <View class={`absolute inset-y-0 right-1 justify-center transition duration-240 ease-out motion-reduce:transition-none ${shown(props.status === "unread")}`}>
+            <View class="size-2 rounded-full bg-primary" />
+          </View>
           <Each of={["waiting", "done", "failed"] as const}>
             {(status) => (
               <View class={`absolute inset-y-0 right-0 justify-center transition duration-240 ease-out motion-reduce:transition-none ${shown(props.status === status())}`}>
@@ -130,22 +133,32 @@ export function ListItem(props: {
   );
 }
 
-/** A section of a navigation list that opens and closes in place, with how many rows it holds. The owner keeps `open`. */
-export function ListSection(props: { label: string; count: number; open: boolean; onToggle: () => void; testID?: string }) {
+/**
+ * A section of a navigation list that opens and closes in place, with how many rows it holds, or how many of them are
+ * unread, on a pill. The owner keeps `open`.
+ */
+export function ListSection(props: { label: string; count: number; unread?: number; open: boolean; onToggle: () => void; testID?: string }) {
   return (
     <Button
       onPress={props.onToggle}
       expanded={props.open}
-      accessibilityLabel={`${props.label}, ${props.count}`}
+      accessibilityLabel={props.unread ? `${props.label}, ${props.unread} unread` : `${props.label}, ${props.count}`}
       testID={props.testID}
       class={`mt-3 h-7 flex-row items-center gap-1 rounded-md px-2.5 ${wash} ${focusRing} ${rowMotion}`}
     >
       <Text class="text-xs font-medium text-muted-foreground">{props.label}</Text>
       <Chevron open={!!props.open} />
       <View class="flex-1" />
-      <Text class="text-xs tabular-nums text-muted-foreground" accessibilityElementsHidden>
-        {String(props.count)}
-      </Text>
+      <View accessibilityElementsHidden class="items-end justify-center">
+        <Text class={`text-xs tabular-nums text-muted-foreground transition-opacity duration-240 ease-out motion-reduce:transition-none ${props.unread ? "opacity-0" : "opacity-100"}`}>
+          {String(props.count)}
+        </Text>
+        <View
+          class={`absolute right-0 h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 transition-opacity duration-240 ease-out motion-reduce:transition-none ${props.unread ? "opacity-100" : "opacity-0"}`}
+        >
+          <Text class="text-[11px] font-medium tabular-nums text-primary-foreground">{String(props.unread || "")}</Text>
+        </View>
+      </View>
     </Button>
   );
 }
