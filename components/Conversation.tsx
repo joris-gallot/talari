@@ -126,7 +126,7 @@ export function Conversation(props: { topInset: number }) {
   const localRuns: Record<LocalCommand, (arg: string, line: string) => unknown> = {
     new: () => newConversation(),
     model: () => askModelPicker(),
-    stop: (_, line) => (working() ? stopTurn() : noteCommand(line, "Hermes is not working.", true)),
+    stop: (_, line) => (working() ? stopTurn() : noteCommand(line, `${chatAgentName()} is not working.`, true)),
     retry: async (_, line) => (await retryLastTurn()) || noteCommand(line, "There is no reply to ask again for.", true),
     branch: async (_, line) => (await branchConversation(null)) || noteCommand(line, "Only a conversation with messages can be copied.", true),
     title: (arg, line) => {

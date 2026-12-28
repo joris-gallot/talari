@@ -604,7 +604,7 @@ function NotificationsPage(props: { focused: number }) {
       >
         <SettingsCell>
           <Switch
-            label="When Hermes needs you"
+            label="When an agent needs you"
             detail="It asks to run a command, or asks you a question."
             checked={currentPreferences().needsYou}
             onChange={(on) => setPreference("needsYou", on)}

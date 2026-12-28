@@ -5,7 +5,7 @@
 export const localCommands = {
   new: "Start a new conversation",
   model: "Pick the model",
-  stop: "Stop Hermes' turn",
+  stop: "Stop the current turn",
   retry: "Ask again for the last reply",
   branch: "Copy this conversation into a new one",
   title: "Rename this conversation",

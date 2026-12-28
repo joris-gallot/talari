@@ -12,6 +12,7 @@ import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
 import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, Spinner, type TextSelection, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
+import { chatAgentName } from "./ProfilePickers";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
@@ -123,7 +124,7 @@ export function UserRow(props: { item: Of<"user"> }) {
         </View>
       </If>
       <If when={props.item().steer}>
-        <Text class="px-1 text-xs text-muted-foreground">Hermes reads it after this step</Text>
+        <Text class="px-1 text-xs text-muted-foreground">{`${chatAgentName()} reads it after this step`}</Text>
       </If>
     </View>
   );
@@ -339,7 +340,7 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
         <View class="flex-row items-center gap-2">
           <Icon name="wrench" size="sm" tone="primary" />
           <Text role="header" class="text-sm font-medium text-card-foreground">
-            {props.item().settled ? "Answered" : "Hermes asks to run a command"}
+            {props.item().settled ? "Answered" : `${chatAgentName()} asks to run a command`}
           </Text>
         </View>
         <If when={props.item().description}>

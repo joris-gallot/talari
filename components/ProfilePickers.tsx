@@ -1,10 +1,10 @@
 // The gateway's profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
-import { profileInitial, profileLabel, profileTitle } from "../gateway/profiles";
+import { profileInitial, profileLabel } from "../gateway/profiles";
 import { openAgents } from "../store/agents";
 import { chatProfile, chatProfileOpen, setChatProfile } from "../store/chat";
-import { loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
+import { agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
 import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
@@ -63,14 +63,8 @@ export function RowAvatar(props: { profile: string | null | undefined }) {
 /** The open conversation's agent once its first message fixed it, when the gateway has several (tracked where it is read). */
 export const conversationAgent = () => (profilesShown() && !chatProfileOpen() ? itemOf(chatProfile()) : null);
 
-/**
- * Whom the conversation talks to, as the composer and the empty conversation name it: its agent, when the gateway has
- * several or the Hermes app named it, else Hermes (an untitled lone default reads as the machine's name) (tracked where it is read).
- */
-export function chatAgentName(): string {
-  const row = profileRow(chatProfile());
-  return row && (profilesShown() || profileTitle(row)) ? profileLabel(row) : "Hermes";
-}
+/** Whom the open conversation talks to, as the composer, the empty conversation and the thread name it (tracked where it is read). */
+export const chatAgentName = (): string => agentName(chatProfile());
 
 /** The window bar's path to the open conversation: its agent (pressed, it opens Agent Settings on it), then a chevron, before the title. */
 export function ConversationAgent(props: { item: ProfileMenuItem }) {

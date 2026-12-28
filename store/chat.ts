@@ -18,7 +18,7 @@ import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
-import { defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
+import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
 
@@ -177,7 +177,7 @@ export async function workdirFolders(query: string): Promise<FolderChoice[]> {
 export async function changeWorkdir(cwd: string): Promise<string | null> {
   const client = requests();
   if (!client) return "Talari is not connected to the gateway.";
-  if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"));
+  if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"), agentName(chatProfile()));
   const mine = opening;
   const live = liveId();
   try {
@@ -194,7 +194,7 @@ export async function changeWorkdir(cwd: string): Promise<string | null> {
     }
     return null;
   } catch (error) {
-    return workdirFailure(error);
+    return workdirFailure(error, agentName(chatProfile()));
   }
 }
 
@@ -630,8 +630,8 @@ export function branchPoint(item: Extract<ChatItem, { kind: "assistant" }>): num
   return chatLastTurn()?.answer === item.id ? null : undefined;
 }
 
-const branchRefusal: Record<string, string> = {
-  session_busy: "Hermes is still on this turn: branch from it once it ends.",
+const branchRefusal: Record<string, (agent: string) => string> = {
+  session_busy: (agent) => `${agent} is still on this turn: branch from it once it ends.`,
 };
 
 /**
@@ -655,7 +655,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     void refreshSessions();
     return true;
   } catch (error) {
-    const reason = branchRefusal[refusalOf(error) ?? ""];
+    const reason = branchRefusal[refusalOf(error) ?? ""]?.(agentName(chatProfile()));
     chatFailure.set(reason ?? messageOf(error, "The conversation was not branched."));
     return false;
   } finally {

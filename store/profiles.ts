@@ -2,7 +2,7 @@
 import { batch, Picker, signal } from "nsh";
 import { codeOf, messageOf, refusalOf } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
-import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileRows, titledMeta } from "../gateway/profiles";
+import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
@@ -30,6 +30,15 @@ export const profilesShown = () => roster().length > 1;
 
 /** A profile of the roster by name, `null` when the gateway does not list it (tracked where it is read). */
 export const profileRow = (name: string | null) => (name ? (roster().find((row) => row.name === name) ?? null) : null);
+
+/**
+ * Whom a conversation of `profile` talks to, as the thread names it: its agent, when the gateway has several or the
+ * Hermes app named it, else Hermes (an untitled lone default reads as the machine's name) (tracked where it is read).
+ */
+export function agentName(profile: string | null): string {
+  const row = profileRow(profile);
+  return row && (profilesShown() || profileTitle(row)) ? profileLabel(row) : "Hermes";
+}
 
 /** The profile a new conversation starts on when nothing else says (tracked where it is read). */
 export const defaultProfile = () => defaultProfileOf(roster(), gateway()?.profile ?? null);

@@ -77,10 +77,10 @@ export function foldersOf(result: PathCompletions | null | undefined, word: stri
     .filter((folder) => folder.name !== "");
 }
 
-/** Why the folder did not change, in words for the user. */
-export function workdirFailure(error: unknown): string {
+/** Why the folder did not change, in words for the user; `agent` names whom the conversation talks to. */
+export function workdirFailure(error: unknown, agent = "Hermes"): string {
   const reason = refusalOf(error);
-  if (reason === "session_busy") return "Hermes is working: change the folder once it is done.";
+  if (reason === "session_busy") return `${agent} is working: change the folder once it is done.`;
   if (reason === "invalid_params") return "This folder does not exist on the gateway's machine.";
   return messageOf(error, "The folder did not change.");
 }

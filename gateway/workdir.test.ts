@@ -59,7 +59,7 @@ test("completions keep the folders, as whole paths from the word's folder", () =
 });
 
 test("a refused folder says why in words", () => {
-  expect(workdirFailure(new GatewayError("session busy", 4009, "session_busy"))).toBe("Hermes is working: change the folder once it is done.");
+  expect(workdirFailure(new GatewayError("session busy", 4009, "session_busy"), "Noa")).toBe("Noa is working: change the folder once it is done.");
   expect(workdirFailure(new GatewayError("invalid_params", 4000, "invalid_params"))).toBe("This folder does not exist on the gateway's machine.");
   expect(workdirFailure(new GatewayError("revision moved", 4090, "revision_conflict"))).toBe("revision moved");
   expect(workdirFailure(new Error(""))).toBe("The folder did not change.");

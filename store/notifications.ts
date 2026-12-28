@@ -7,13 +7,14 @@ import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
-import { chatTitle, currentSessionId, openConversation } from "./chat";
+import { chatProfile, chatTitle, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
 import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
 import { conversationActivity } from "./activity";
 import { inboxRun, onInboxRunEnded } from "./inbox";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "./sessions";
+import { agentName } from "./profiles";
 import { currentPreferences, type Preferences } from "./settings";
 import { showMainWindow } from "./workspace";
 
@@ -51,7 +52,9 @@ const notificationId = (sessionId: string) => `${prefix}${sessionId}`;
 function titleOf(sessionId: string): string {
   if (sessionId === currentSessionId() && chatTitle()) return chatTitle()!;
   const listed = findSession(sessionId);
-  return listed ? sessionTitle(listed) : "Hermes";
+  if (listed) return sessionTitle(listed);
+  // Not titled yet: whom it talks to.
+  return agentName(sessionId === currentSessionId() ? chatProfile() : (profileOfRun(sessionId) ?? null));
 }
 
 /** The agent of a scheduled task's run, which the sidebar's list does not hold; `undefined` for a conversation. */

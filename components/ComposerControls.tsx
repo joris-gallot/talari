@@ -19,6 +19,7 @@ import {
 } from "../store/models";
 import { DetailsButton, FolderMenu, LevelTrack, Meter, Ring, Switch } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
+import { chatAgentName } from "./ProfilePickers";
 
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
@@ -203,7 +204,7 @@ export function Workdir() {
           loading={loading()}
           error={error()}
           onUse={(path) => void use(path)}
-          disabledReason={chatWorkdirChangeable() ? null : "The folder changes once Hermes is done."}
+          disabledReason={chatWorkdirChangeable() ? null : `The folder changes once ${chatAgentName()} is done.`}
           testID="workdir"
         />
       )}

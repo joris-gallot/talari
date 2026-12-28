@@ -202,7 +202,8 @@ field, monospaced, starting on the folder with a trailing `/`, over the folders 
 "Folders": `..` (corner-left-up) and each folder with a chevron. Choosing a folder goes into it, choosing Use moves
 the conversation there (`session.mutate` `workspace`; a new one carries it to `session.create` as the user's pick) and closes the
 popup; a refusal shows in destructive text under the list. During a turn the button is off, its tooltip saying the
-folder changes once Hermes is done.
+folder changes once the agent is done (by its name, as everywhere the thread names whom the conversation talks to:
+its agent, or Hermes for an untitled lone default).
 Slash commands: a draft that starts with `/` and a name (one line, no attachment) is a command, not a message. While
 it is written, a panel over the card (the popup surface, the card's width, up to eight rows then scrolling) lists the
 gateway's completions (`complete.slash`): the name in monospace, its description muted, "Skill" after a skill; the
@@ -291,7 +292,7 @@ chips above the bubble, right-aligned with it; a reopened conversation shows the
 gateway (a muted tile with an image icon until they arrive, and if they do not).
 
 While a turn runs, the composer stays open: a message sent then reaches Hermes in the turn (the gateway's steer),
-without stopping it. It shows at the end of the flow, dimmed, under "Hermes reads it after this step", while the turn
+without stopping it. It shows at the end of the flow, dimmed, under "Noa reads it after this step" (the agent's name), while the turn
 goes on above it; once Hermes has read it (its current tools finished, or its reply finished and it answers the message next)
 it takes its place and the turn continues under it. Stopping the turn first drops it, and its text comes back in the
 composer. A turn that ended as it was sent takes it as an ordinary message. The send button shows beside Stop while
@@ -486,7 +487,7 @@ another can be picked.
 ### Notifications
 
 While Talari is not the active app, a conversation the window opened notifies when the agent waits on the user and when
-its turn ends: the conversation's title ("Hermes" before it has one), then "Asks to run" and the command, the question, the
+its turn ends: the conversation's title (its agent's name before it has one), then "Asks to run" and the command, the question, the
 reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
 notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
 the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch. A scheduled run that ends
@@ -549,7 +550,7 @@ first time.
   the window's bar over their blur, 20% until it is moved, in light and dark; at 0 they
   are the ground blurred, as the conversation shows it, apart only by the blur and their hairlines. A picture that cannot be read, or a
   skin's background the GPU refused, says so in the card's footnote.
-- **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
+- **Notifications.** Play sounds (the chimes); notify when an agent needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
   there, or this build cannot notify.
