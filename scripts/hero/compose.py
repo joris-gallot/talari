@@ -22,12 +22,15 @@ SHADOW = {"light": 80, "dark": 150}
 # The HUD material's own tint over the blurred desktop, measured: light keeps 47% of the desktop, dark 56%.
 TINT = {"light": (224, 224, 224, 135), "dark": (59, 59, 59, 112)}
 BLUR = 40
+# Black laid over the background in dark mode: the photo is light, and light text reads better on a dimmer desktop.
+DIM = {"light": 0, "dark": 90}
 
 
 def main(captures: Path, output: Path) -> None:
-    background = Image.open(HERE / "background.jpg").convert("RGBA")
-    width, height = background.size
+    photo = Image.open(HERE / "background.jpg").convert("RGBA")
+    width, height = photo.size
     for scheme, alpha in SHADOW.items():
+        background = Image.alpha_composite(photo, Image.new("RGBA", photo.size, (0, 0, 0, DIM[scheme])))
         window = Image.open(captures / f"hero-{scheme}.png").convert("RGBA")
         x, y = (width - window.width) // 2, (height - window.height) // 2
         # The window's own shape, without the faint shadow macOS leaves around its rounded corners: its see-through
