@@ -400,7 +400,9 @@ first time.
   to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Under the tiles, in the same card,
   a row for the skin the user added that is picked (its name, its author, Remove, which asks first), then Skins: Add
   Skin (the system's file picker, `.talari-skin` or its plain JSON) and Add from Link (a dialog asking for the https
-  link of one, which says there why a link is refused). A skin file dropped on the card adds it too, the card taking a
+  link of one, which says there why a link is refused); then Skins by Hermes: an agent with the Talari Skins skill
+  writes skins in its replies, and Install Skill… opens Agent Settings on the Skills section of the agent it shows
+  (disabled while no agent is listed). A skin file dropped on the card adds it too, the card taking a
   `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
   picked; one with the id of a skin added before replaces it; a file that cannot be read says why in the card's
   footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
@@ -461,7 +463,8 @@ window (its close button, ⌘W), picking another agent and another of its sectio
 picked, a new agent being named, made or refused, its picture being sent or refused, a name or description being saved or refused, its model list loading or
 failed, a model asking to be confirmed, its personality loading, failed, unchanged, edited, being saved, refused, or
 changed on the gateway meanwhile, its tools loading or failed, on the defaults or its own, a switch being saved or
-refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off.
+refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off,
+the Talari Skins skill being read, unread, missing, older, installed, being written or refused.
 
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
@@ -517,7 +520,12 @@ is connected; disconnecting closes it.
   Keep Theirs (the editor takes it) or Replace (the edit is written over it). A refusal shows in the line, in
   `destructive`. An edit not yet saved stays with its agent while the app runs, through other agents, sections and the
   window closing; Revert drops it, once confirmed in the confirmation dialog.
-- **Skills.** The same column as General. A search field (filtering by name as it is typed) and, at its end, how many
+- **Skills.** The same column as General. First a card of one row, Talari Skins: the skill that teaches the agent to
+  theme Talari (`skills/talari-skins`), shipped with the app and written to the agent through the gateway. Install
+  when the agent lacks it, Update when its copy's version is older than the app's (its line says so; a newer one, as
+  the agent may have improved it, is left alone), Installed in muted text otherwise, nothing while it is read, Check
+  Again when it could not be read. Install and Update show a spinner until the gateway answers, then the agent's skills
+  are read again; a refusal (Hermes scans every skill written) shows under the card, in `destructive`. Then a search field (filtering by name as it is typed) and, at its end, how many
   are on ("31 of 43 on"); then a card of the skills installed for the agent, by name, each with a switch.
   `hermes-agent` stays on (Hermes keeps it): its switch is disabled, its line says so. A search with no match says so
   in the card; no skill installed, the card says that instead, without the search line. Under the card: new conversations with the agent use
@@ -567,6 +575,7 @@ is connected; disconnecting closes it.
 | Personality reverted | The confirmation dialog opens, as above; on Revert, the editor takes the gateway's text at once |
 | Tools, skills or MCP servers loading | After 400 ms, a skeleton fades in, `base`: the search field's place and a card of six rows (a name's bar, a switch's pill), pulsing; the cards replace it at once |
 | Skills, tools or MCP servers searched | The rows narrow down as the text changes, at once |
+| Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
 | Reduced motion | All of the above instant |

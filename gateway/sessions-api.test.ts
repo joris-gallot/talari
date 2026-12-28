@@ -108,3 +108,30 @@ test("deleting a profile goes to its own route, unscoped, with the session token
   const refusing = scripted(() => [400, { detail: "Cannot delete the default profile" }]);
   await expect(new SessionsApi("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ code: 400 });
 });
+
+test("a profile's skill is read, written new or written over, under its profile", async () => {
+  const gateway = scripted((method, url) => {
+    if (method === "GET") return url.includes("name=talari-skins") ? [200, { name: "talari-skins", content: "---\nversion: 1.0.0\n---\n" }] : [404, { detail: "Skill 'x' not found." }];
+    return [200, { success: true }];
+  });
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  expect(await api.skillContent("talari-skins")).toBe("---\nversion: 1.0.0\n---\n");
+  expect(await api.skillContent("x")).toBeNull();
+  await api.createSkill("talari-skins", "new");
+  await api.writeSkill("talari-skins", "newer");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
+    "GET http://gw/api/skills/content?name=talari-skins&profile=work",
+    "GET http://gw/api/skills/content?name=x&profile=work",
+    "POST http://gw/api/skills?profile=work",
+    "PUT http://gw/api/skills/content?profile=work",
+  ]);
+  expect(gateway.sent[2].body).toEqual({ name: "talari-skins", content: "new" });
+  expect(gateway.sent[3].body).toEqual({ name: "talari-skins", content: "newer" });
+});
+
+test("a skill Hermes' scan refuses says why", async () => {
+  const gateway = scripted(() => [400, { detail: "Security scan blocked this skill (dangerous findings)" }]);
+  const error = await new SessionsApi("http://gw", "tok", "default", gateway.fetch).createSkill("talari-skins", "x").catch((e: unknown) => e);
+  expect(error instanceof GatewayError).toBe(true);
+  expect((error as GatewayError).reason).toBe("Security scan blocked this skill (dangerous findings)");
+});

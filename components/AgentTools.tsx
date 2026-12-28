@@ -2,7 +2,17 @@
 import { computed, type JSX, signal, untracked, View } from "nsh";
 import { profileLabel } from "../gateway/profiles";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
-import { agentTools, loadTools, resetToolsets, switchMcpServer, switchSkill, switchToolset } from "../store/tools";
+import {
+  agentTools,
+  checkSkinSkill,
+  installSkinSkill,
+  loadTools,
+  resetToolsets,
+  skinSkill,
+  switchMcpServer,
+  switchSkill,
+  switchToolset,
+} from "../store/tools";
 import { profileRow } from "../store/profiles";
 import {
   Button,
@@ -45,8 +55,53 @@ const toolsetIcons: Record<string, IconName> = {
   mobile_device: "smartphone",
 };
 
-/** The agent's Skills section: its installed skills, found by name and each switched on or off at once. */
+/** The agent's Skills section: the talari-skins skill to install, then its installed skills, each switched on or off at once. */
 export function AgentSkills(props: { name: string }) {
+  return (
+    <>
+      <SkinSkillCard name={props.name} />
+      <InstalledSkills name={props.name} />
+    </>
+  );
+}
+
+/** The talari-skins skill the app ships: Install when the agent lacks it, Update when its copy is older. */
+function SkinSkillCard(props: { name: string }) {
+  const skill = () => skinSkill(props.name);
+  void checkSkinSkill(untracked(() => props.name));
+  const detail = () => {
+    const standing = skill()?.standing;
+    if (standing === "outdated") return "This agent has an older version than the one this Talari comes with.";
+    if (standing === "unread") return "Talari could not read whether this agent has it.";
+    return "Teaches this agent to theme Talari: ask it for colors, or a moving background.";
+  };
+  return (
+    <SettingsGroup
+      footnote={skill()?.error ? <SettingsNote tone="destructive">{skill()!.error!}</SettingsNote> : undefined}
+      testID="skin-skill"
+    >
+      <SettingsRow label="Talari Skins" detail={detail()}>
+        <If when={skill()?.standing === "current"}>
+          <SettingsNote>Installed</SettingsNote>
+        </If>
+        <If when={skill()?.standing === "missing" || skill()?.standing === "outdated"}>
+          <Button
+            label={skill()?.standing === "outdated" ? "Update" : "Install"}
+            size="sm"
+            loading={skill()?.installing}
+            onPress={() => void installSkinSkill(props.name)}
+          />
+        </If>
+        <If when={skill()?.standing === "unread"}>
+          <Button label="Check Again" size="sm" variant="ghost" onPress={() => void checkSkinSkill(props.name, true)} />
+        </If>
+      </SettingsRow>
+    </SettingsGroup>
+  );
+}
+
+/** The skills installed for the agent, found by name and each switched on or off at once. */
+function InstalledSkills(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const skillsToolOff = () => tools()?.toolsets.find((toolset) => toolset.name === "skills")?.enabled === false;
   const note = () => {

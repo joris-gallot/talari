@@ -374,6 +374,16 @@ export function profileUrl(origin: string, name: string): string {
   return `${origin}/api/profiles/${encodeURIComponent(name)}`;
 }
 
+/** The profile's skills: `POST` writes a new one from its SKILL.md (`hermes_cli/web_routers/skills.py`). */
+export function skillsUrl(origin: string): string {
+  return `${origin}/api/skills`;
+}
+
+/** A skill's SKILL.md: `GET` reads it (with `name`), `PUT` writes it over. */
+export function skillContentUrl(origin: string, name?: string): string {
+  return `${origin}/api/skills/content${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

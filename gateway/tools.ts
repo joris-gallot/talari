@@ -73,3 +73,30 @@ export function skillsOff(skills: readonly ProfileSkill[], name: string, on: boo
     .filter((skill) => !essentialSkills.has(skill.name) && !(skill.name === name ? on : skill.enabled))
     .map((skill) => skill.name);
 }
+
+/** The skill that teaches an agent to theme Talari (skills/talari-skins), shipped with the app. */
+export const skinSkillName = "talari-skins";
+
+/** How an agent's copy of a skill stands against the app's: none, older, or as new. */
+export type SkillStanding = "missing" | "outdated" | "current";
+
+/** A SKILL.md's `version` from its front matter, as numbers ("1.2.0": [1, 2, 0]); `null` without one. */
+export function skillVersion(content: string): number[] | null {
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
+  const version = front ? /^version:\s*["']?(\d+(?:\.\d+)*)/m.exec(front)?.[1] : undefined;
+  return version ? version.split(".").map(Number) : null;
+}
+
+/** Where the agent's copy (`null`: none) stands against `shipped`: older by version, one without a version being older. */
+export function skillStanding(installed: string | null, shipped: string): SkillStanding {
+  if (installed === null) return "missing";
+  const theirs = skillVersion(installed);
+  const ours = skillVersion(shipped);
+  if (!ours) return "current";
+  if (!theirs) return "outdated";
+  for (let i = 0; i < Math.max(theirs.length, ours.length); i++) {
+    const diff = (theirs[i] ?? 0) - (ours[i] ?? 0);
+    if (diff !== 0) return diff < 0 ? "outdated" : "current";
+  }
+  return "current";
+}

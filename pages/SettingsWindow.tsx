@@ -2,7 +2,7 @@
 import { effect, Image, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
-import { openAgents } from "../store/agents";
+import { openAgents, showAgentSection, shownAgent } from "../store/agents";
 import { SkinGround } from "../components/Backdrop";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../store/appearance";
 import {
@@ -208,6 +208,14 @@ function AppearancePage() {
   );
 }
 
+// Agent Settings, on the Skills section of the agent it shows, where the talari-skins skill installs.
+function installSkill() {
+  const agent = shownAgent();
+  if (!agent) return;
+  showAgentSection(agent, "skills");
+  openAgents();
+}
+
 /** Appearance's Theme card: the tiles, then the skins the user adds (a file picked or dropped, a link) and removes. */
 function ThemeGroup() {
   const adding = signal(false);
@@ -254,6 +262,10 @@ function ThemeGroup() {
             <Button label="Add from Link" size="sm" variant="ghost" disabled={adding()} onPress={() => linking.set(true)} />
             <Button label="Add Skin" size="sm" loading={adding()} onPress={() => void add(addSkinFromFile)} />
           </View>
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow label="Skins by Hermes" detail="An agent with the Talari Skins skill writes skins when asked, in a reply to apply or save.">
+          <Button label="Install Skill…" size="sm" variant="ghost" disabled={!shownAgent()} onPress={installSkill} />
         </SettingsRow>
       </SettingsGroup>
       <LinkDialog open={linking()} onClose={() => linking.set(false)} onAdded={() => error.set(null)} />

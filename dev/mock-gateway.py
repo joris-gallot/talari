@@ -36,6 +36,8 @@ the gateway after its first read, so the first save there finds it changed meanw
 toolsets (Hermes' defaults until a profile has its own selection, which an empty enabled_toolsets clears) and the MCP
 servers of each profile, which profiles.configure switches; turning work's "flaky" MCP server on is refused. It lists
 each profile's installed skills too (research has none), off when in disabled_skills, except hermes-agent.
+GET /api/skills/content reads a skill's SKILL.md (work has an older talari-skins), POST /api/skills writes a new one
+and PUT /api/skills/content writes one over; research's writes are refused as Hermes' security scan refuses a skill.
 profiles.create makes a profile with the default one's skills and model, under an id as Hermes takes them; one whose
 id holds "slow" takes 3 seconds, one whose id holds "refused" is refused. DELETE /api/profiles/{name} deletes one and its
 conversations (not the default one).
@@ -488,6 +490,9 @@ SKILLS = {
     "work": ["hermes-agent", "google-workspace", "pdf-tools", "plan"],
 }
 DISABLED_SKILLS = {"default": {"youtube-transcript", "home-assistant"}}
+# The SKILL.md of the skills written over REST, by profile; the others read as a stub.
+SKILL_FILES = {"work": {"talari-skins": "---\nname: talari-skins\ndescription: \"Theme Talari.\"\nversion: 0.9.0\n---\n"}}
+SKILLS["work"].append("talari-skins")
 MCP_SERVERS = {
     "default": {"github": {"enabled": True, "transport": "stdio"}, "linear": {"enabled": False, "transport": "http"}},
     "work": {"notion": {"enabled": True, "transport": "http"}, "flaky": {"enabled": False, "transport": "sse"}},
@@ -519,6 +524,7 @@ def create(params):
                      "provider": own["provider"], "description": str(params.get("description") or "").strip(),
                      "display_name": "", "skill_count": len(SKILLS.get("default", [])), "has_avatar": False})
     SKILLS[name] = list(SKILLS.get("default", []))
+    SKILL_FILES[name] = dict(SKILL_FILES.get("default", {}))
     SOULS[name] = ""
     PROFILE_SESSIONS[name] = []
     return {"ok": True, "name": name, "path": f"/root/.hermes/profiles/{name}", "soul_written": False, "model_set": False,
@@ -956,13 +962,45 @@ def delete_profile(conn, name):
     time.sleep(1)
     with LOCK:
         PROFILES[:] = [p for p in PROFILES if p["name"] != name]
-        for table in (PROFILE_SESSIONS, SOULS, SKILLS, MCP_SERVERS, TOOLSET_PINS, DISABLED_SKILLS, AVATARS):
+        for table in (PROFILE_SESSIONS, SOULS, SKILLS, SKILL_FILES, MCP_SERVERS, TOOLSET_PINS, DISABLED_SKILLS, AVATARS):
             table.pop(name, None)
     return reply(conn, 200, {"ok": True, "path": f"/root/.hermes/profiles/{name}"})
 
 
+def skills_route(conn, method, path, query, body):
+    """/api/skills and /api/skills/content (hermes_cli/web_routers/skills.py), as the Skills page's editor uses them."""
+    profile = body.get("profile") or query.get("profile") or "default"
+    if profile not in SKILLS and profile != "research":
+        return reply(conn, 404, {"detail": "profile_unknown"})
+    installed = SKILLS.setdefault(profile, [])
+    files = SKILL_FILES.setdefault(profile, {})
+    time.sleep(0.4)
+    if method == "GET" and path == "/api/skills/content":
+        name = query.get("name", "")
+        if name not in installed:
+            return reply(conn, 404, {"detail": f"Skill '{name}' not found."})
+        content = files.get(name, f"---\nname: {name}\ndescription: \"A skill.\"\n---\n")
+        return reply(conn, 200, {"name": name, "content": content, "path": f"/root/.hermes/skills/{name}/SKILL.md"})
+    if method in ("POST", "PUT"):
+        name, content = body.get("name", ""), body.get("content", "")
+        if profile == "research":
+            return reply(conn, 400, {"detail": "Security scan blocked this skill (dangerous findings)."})
+        if method == "POST" and name in installed:
+            return reply(conn, 400, {"detail": f"A skill named '{name}' already exists."})
+        if method == "PUT" and name not in installed:
+            return reply(conn, 404, {"detail": f"Skill '{name}' not found."})
+        with LOCK:
+            if name not in installed:
+                installed.append(name)
+            files[name] = content
+        return reply(conn, 200, {"success": True, "message": f"Skill '{name}' saved."})
+    return reply(conn, 405, {"detail": "Method Not Allowed"})
+
+
 def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    if path.startswith("/api/skills"):
+        return skills_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions", "/api/model/options"):
         time.sleep(SLOW_LOADS)
         listed = path == "/api/profiles/sessions" and query.get("archived", "exclude") == "exclude" and "q" not in query
@@ -1052,7 +1090,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith("/api/sessions") or url.startswith("/api/model") or url.startswith("/api/profiles/"):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

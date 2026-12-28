@@ -1,6 +1,9 @@
-// What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and switched one by one.
-import { type AgentToolsList, agentToolsOf, essentialSkills, skillsOff, switchedOn } from "../gateway/tools";
-import { onGatewayForgotten, onGatewayReady } from "./connection";
+// What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and
+// switched one by one, and the talari-skins skill the app ships, installed on an agent from there.
+import skinSkillUrl from "../skills/talari-skins/SKILL.md?url";
+import { refusalOf } from "../gateway/errors";
+import { type AgentToolsList, agentToolsOf, essentialSkills, type SkillStanding, skillStanding, skillsOff, skinSkillName, switchedOn } from "../gateway/tools";
+import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { type AgentChange, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
@@ -26,6 +29,7 @@ export const agentTools = (agent: string) => all.get(agent);
 /** Forgets what was read of an agent's tools (it was deleted: another may take its name). */
 export function forgetTools(agent: string) {
   all.remove(agent);
+  skinSkills.remove(agent);
 }
 
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
@@ -83,6 +87,61 @@ function write(agent: string, at: ToolsCard, send: (now: AgentTools) => Promise<
   queues.set(agent, next);
 }
 
+/** Where an agent stands with the talari-skins skill: being read, unread (it failed), or its standing; and the last refusal. */
+export interface SkinSkill {
+  standing: SkillStanding | "checking" | "unread";
+  installing: boolean;
+  error: string | null;
+}
+
+const skinSkills = keyed<SkinSkill>();
+let shipped: Promise<string> | null = null;
+const shippedSkill = () => (shipped ??= fetch(skinSkillUrl).then((response) => response.text()));
+
+/** An agent's standing with the talari-skins skill, `null` before it was asked for (tracked where it is read). */
+export const skinSkill = (agent: string) => skinSkills.get(agent);
+
+/** Reads whether an agent has the talari-skins skill, and how old its copy is; `again` reads it once known too. */
+export async function checkSkinSkill(agent: string, again = false) {
+  const known = skinSkills.get(agent);
+  if (known && (known.standing === "checking" || known.installing || (known.standing !== "unread" && !again))) return;
+  skinSkills.put(agent, { standing: "checking", installing: false, error: null });
+  const latest = skinSkills.read(agent);
+  const standing = await standingOf(agent);
+  if (latest()) skinSkills.update(agent, (now) => ({ ...now, standing }));
+}
+
+/** Writes the app's talari-skins skill to an agent, new or over an older copy, then reads its skills again. */
+export async function installSkinSkill(agent: string) {
+  const known = skinSkills.get(agent);
+  const api = gatewayApi(agent);
+  if (!api || !known || known.installing || (known.standing !== "missing" && known.standing !== "outdated")) return;
+  skinSkills.update(agent, (now) => ({ ...now, installing: true, error: null }));
+  const latest = skinSkills.read(agent);
+  let error: string | null = null;
+  try {
+    const content = await shippedSkill();
+    if (known.standing === "missing") await api.createSkill(skinSkillName, content);
+    else await api.writeSkill(skinSkillName, content);
+  } catch (refused) {
+    error = refusalOf(refused) ?? "The gateway did not save the skill.";
+  }
+  const standing = await standingOf(agent);
+  if (latest()) skinSkills.put(agent, { standing, installing: false, error });
+  if (!error && all.get(agent)?.state === "ready") await read(agent);
+}
+
+async function standingOf(agent: string): Promise<SkinSkill["standing"]> {
+  const api = gatewayApi(agent);
+  if (!api) return "unread";
+  try {
+    const [installed, ours] = await Promise.all([api.skillContent(skinSkillName), shippedSkill()]);
+    return skillStanding(installed, ours);
+  } catch {
+    return "unread";
+  }
+}
+
 async function read(agent: string, keepError = false) {
   const latest = all.read(agent);
   try {
@@ -101,5 +160,9 @@ async function read(agent: string, keepError = false) {
 // Read again when next shown after a reconnection: another client may have changed them.
 onGatewayReady(() => {
   if ([...pending.values()].every((n) => n === 0)) all.clear();
+  skinSkills.keep((skill) => skill.installing);
 });
-onGatewayForgotten(() => all.clear());
+onGatewayForgotten(() => {
+  all.clear();
+  skinSkills.clear();
+});

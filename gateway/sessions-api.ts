@@ -1,5 +1,5 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, and deleting a profile.
+// list, stored images, a profile's skills (read and written), and deleting a profile.
 import {
   mediaUrl,
   type ModelOptions,
@@ -16,6 +16,8 @@ import {
   sessionsUrl,
   sessionTokenHeader,
   sessionUrl,
+  skillContentUrl,
+  skillsUrl,
   withProfile,
 } from "./protocol";
 import { GatewayError } from "./errors";
@@ -78,6 +80,27 @@ export class SessionsApi {
       .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
       .join("&");
     return this.call("DELETE", `${sessionUrl(this.origin, id)}?${query}`);
+  }
+
+  /** A skill's SKILL.md, `null` when the profile has no skill by that name. */
+  async skillContent(name: string): Promise<string | null> {
+    try {
+      const { content } = await this.call<{ content?: unknown }>("GET", skillContentUrl(this.origin, name));
+      return typeof content === "string" ? content : null;
+    } catch (error) {
+      if (error instanceof GatewayError && error.code === 404) return null;
+      throw error;
+    }
+  }
+
+  /** Writes a skill the profile does not have; Hermes scans it and refuses it with a reason when it finds a threat. */
+  createSkill(name: string, content: string): Promise<unknown> {
+    return this.call("POST", skillsUrl(this.origin), { name, content });
+  }
+
+  /** Writes a skill's SKILL.md over the one the profile has. */
+  writeSkill(name: string, content: string): Promise<unknown> {
+    return this.call("PUT", skillContentUrl(this.origin), { name, content });
   }
 
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */

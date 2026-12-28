@@ -1,5 +1,16 @@
 import { expect, test } from "nsh/test";
-import { agentToolsOf, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, skillsOff, switchedOn, toolsetLabel } from "./tools";
+import {
+  agentToolsOf,
+  matchingMcpServers,
+  matchingSkills,
+  matchingToolsets,
+  mcpReach,
+  skillsOff,
+  skillStanding,
+  skillVersion,
+  switchedOn,
+  toolsetLabel,
+} from "./tools";
 
 test("an agent's tools keep their named entries, and one without a state reads as off", () => {
   const tools = agentToolsOf({
@@ -66,4 +77,24 @@ test("a tools search finds a toolset by its label, id or tools, and a server by 
   const servers = [{ name: "github", enabled: true }, { name: "linear", enabled: false }];
   expect(matchingMcpServers(servers, "LIN").map((m) => m.name)).toEqual(["linear"]);
   expect(matchingMcpServers(servers, "  ").map((m) => m.name)).toEqual(["github", "linear"]);
+});
+
+const skill = (version?: string) => `---\nname: talari-skins\ndescription: "Theme the Talari app."\n${version ? `version: ${version}\n` : ""}---\n\n# Talari skins\n`;
+
+test("a skill's version is read from its front matter only", () => {
+  expect(skillVersion(skill("1.2.0"))).toEqual([1, 2, 0]);
+  expect(skillVersion(skill('"2.0"'))).toEqual([2, 0]);
+  expect(skillVersion(skill())).toBeNull();
+  expect(skillVersion("# No front matter\nversion: 3.0.0\n")).toBeNull();
+});
+
+test("an agent's copy of a skill is missing, older or as new as the app's", () => {
+  expect(skillStanding(null, skill("1.0.0"))).toBe("missing");
+  expect(skillStanding(skill("1.0.0"), skill("1.1.0"))).toBe("outdated");
+  expect(skillStanding(skill("1.0"), skill("1.0.1"))).toBe("outdated");
+  expect(skillStanding(skill("1.1.0"), skill("1.1.0"))).toBe("current");
+  // The agent may have improved its copy since: a newer one is left alone.
+  expect(skillStanding(skill("1.2.0"), skill("1.1.0"))).toBe("current");
+  expect(skillStanding(skill(), skill("1.0.0"))).toBe("outdated");
+  expect(skillStanding(skill("1.0.0"), skill())).toBe("current");
 });

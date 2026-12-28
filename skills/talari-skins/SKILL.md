@@ -1,6 +1,6 @@
 ---
 name: talari-skins
-description: "Theme Talari, the desktop app the user talks to Hermes in: colors, or a moving background."
+description: "Theme Talari, the user's Hermes app: colors or a background."
 version: 1.0.0
 author: Talari
 license: MIT

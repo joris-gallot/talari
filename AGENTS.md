@@ -33,7 +33,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  desktop through Frosted Glass, and its veil),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
-                 tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one),
+                 tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one, and the
+                 talari-skins skill the app ships, installed or updated on an agent through the gateway),
                  keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
@@ -55,7 +56,8 @@ ui/              styled controls over nsh/base: features import from ui/ only; c
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), their WGSL in wgsl.ts; examples/ holds skins
                  to add by hand (Dunes), packed into .talari-skin files by examples/make.py
-skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block)
+skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
+                 the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
