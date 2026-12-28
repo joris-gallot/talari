@@ -88,7 +88,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running, failed, opened, approval waiting, question waiting (picked,
+empty conversation, history loading, streaming, tool running, failed, opened, subagents at work or done, approval waiting, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -148,7 +148,12 @@ on a press: why it failed (in `destructive`), the change it made to files as a d
 added ones on `success/10`, removed ones on `destructive/10`, hunks muted), what it was given (its arguments) and what
 it gave back, both monospace and selectable, the output cut at 80 lines with how many more there were. A failure is
 read as Hermes reads it: a command's exit code other than 0, or a result that says it did not succeed. Calls read back
-from history open the same way, with their arguments and output (their diff is not stored). Once it ends, a turn that called tools folds them, with
+from history open the same way, with their arguments and output (their diff is not stored). A call that hands work
+to subagents (`delegate_task`) says how far they are where its detail goes ("1 of 3 done", then "3 subagents") and
+lists them under its line, one row each, open or closed: a state (a clock while waiting, a spinner, a check, a cross in
+`destructive`, a muted cross when stopped), its goal (one line), how long it took or how many tools it used so far (muted,
+monospace), and under them what it is doing (its last tool or thought, one line), else its reply (two lines; a
+failure's in `destructive`), whole once the card is opened. Its output is not shown: the rows are its reply. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
@@ -304,6 +309,7 @@ reopened conversation.
 | Branched from an answer | The new conversation opens as a picked one does, its row coming in on top of the sidebar and taking the selection; the button keeps its place, disabled, until it opens |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or a cross, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
+| Subagent moves on | Its state icon and its lines change in place, `instant`; a row's reply grows to its whole length as the card opens |
 | Tool call opened or closed | Its chevron turns 90°, `fast`; what it holds unfolds, its height springing from zero and back, the rows under it moving with it; at once under reduced motion |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |

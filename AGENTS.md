@@ -44,6 +44,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
+                 subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),

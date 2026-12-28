@@ -44,7 +44,7 @@ export function toolInput(args: unknown, argsText = ""): string {
 export function toolOutput(result: unknown, resultText = ""): string {
   if (resultText.trim()) return resultText;
   if (result === null || result === undefined) return "";
-  const value = typeof result === "string" ? (parsed(result) ?? result) : result;
+  const value = typeof result === "string" ? (parsed(unwrapped(result)) ?? unwrapped(result)) : result;
   if (typeof value === "string") return value;
   return commandOutput(value) ?? pretty(value);
 }
@@ -67,8 +67,18 @@ function parsed(text: string): unknown {
   }
 }
 
+// The data-not-instructions block Hermes keeps an outside source's result in (`agent/tool_dispatch_helpers.py`,
+// `_maybe_wrap_untrusted`; read back as `agent/compaction/stubs.py` does): its notice line dropped.
+const untrusted = /^<untrusted_tool_result(?: source="[^"\n]*")?>\n?(?:[^\n]*\n\n)?([\s\S]*?)\n?<\/untrusted_tool_result>$/;
+const unwrapped = (text: string) => untrusted.exec(text.trim())?.[1] ?? text;
+
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
+/** A call's result as an object: as sent, or parsed from the text it was stored as; `null` when it is not one. */
+export function resultData(result: unknown): Record<string, unknown> | null {
+  return record(typeof result === "string" ? parsed(unwrapped(result)) : result);
+}
 
 /**
  * Why a call failed, `null` when it did not, as Hermes judges it (`agent/display.py`, `_detect_tool_failure`): a
@@ -76,7 +86,7 @@ const record = (value: unknown): Record<string, unknown> | null =>
  * `error` or whose `status` is failed. A refused repeat or a user's Deny is an answer, not a failure.
  */
 export function toolFailure(name: string, result: unknown): string | null {
-  const data = record(typeof result === "string" ? parsed(result) : result);
+  const data = resultData(result);
   if (!data) return null;
   if (data.guardrail_refusal === true || data.declined === true) return null;
   if (typeof data.user_summary === "string" && data.user_summary) return data.user_summary;

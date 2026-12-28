@@ -3,6 +3,7 @@
 import { type ShownAttachment, splitAttachments } from "./attachments";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, PendingPrompt, TranscriptRow } from "./protocol";
+import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
 import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
 // `at`: when the row was last written, in Unix seconds (stored rows carry it; live ones take the event's time).
@@ -51,6 +52,10 @@ export type ChatItem =
       failure?: string | null;
       /** The change it made to files (live calls only: history keeps no diff). */
       diff?: DiffLine[];
+      /** A delegate_task call's subagents, one per task. */
+      subagents?: Subagent[];
+      /** The delegation its result names, which its subagents' later events carry. */
+      delegationId?: string;
     }
   | {
       id: string;
@@ -122,7 +127,20 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
         }
         const args = row.args ?? call?.args ?? {};
         const detail = text(row.context) || toolPreview(name, args);
-        items.push({ id, kind: "tool", toolId: id, name, detail, state: "done", durationS: null, at, ...toolDetails(args, body, name) });
+        const delegated = name === delegateTool ? subagentsOfCall(args, body) : null;
+        items.push({
+          id,
+          kind: "tool",
+          toolId: id,
+          name,
+          detail,
+          state: "done",
+          durationS: null,
+          at,
+          ...toolDetails(args, body, name),
+          ...(delegated?.subagents.length ? { subagents: delegated.subagents } : {}),
+          ...(delegated?.delegationId ? { delegationId: delegated.delegationId } : {}),
+        });
         break;
       }
       default:
@@ -437,6 +455,7 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         durationS: null,
         at,
         ...(event.input ? { input: event.input } : {}),
+        ...(event.subagents.length ? { subagents: event.subagents } : {}),
       });
     }
     case "tool.complete": {
@@ -453,9 +472,17 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         ...(event.output ? { output: clipLines(event.output) } : {}),
         failure: event.failure,
         ...(event.diff.length ? { diff: event.diff } : {}),
+        ...(event.subagents.length ? { subagents: settleSubagents(item.subagents ?? [], event.subagents) } : {}),
+        ...(event.delegationId ? { delegationId: event.delegationId } : {}),
       });
       // Hermes reads the messages sent meanwhile with the results of its tools, once none is running.
       return next.some((other) => other.kind === "tool" && other.state === "running") ? next : steersDue(next);
+    }
+    case "subagent": {
+      const index = delegateCallOf(items, event.update);
+      if (index < 0) return items as ChatItem[];
+      const item = items[index] as Extract<ChatItem, { kind: "tool" }>;
+      return replaceAt(items, index, { ...item, subagents: withSubagentUpdate(item.subagents ?? [], event.update) });
     }
     case "approval.request": {
       const { promptId } = event;
@@ -521,6 +548,20 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
     default:
       return items as ChatItem[];
   }
+}
+
+/**
+ * The delegate_task call a subagent's event is about: the one whose result named its delegation, else a call still
+ * running (the one that handed out its goal, when several are), else none. A subagent's own children are left out.
+ */
+function delegateCallOf(items: readonly ChatItem[], update: SubagentUpdate): number {
+  if (update.nested) return -1;
+  const calls = items.flatMap((item, index) => (item.kind === "tool" && item.name === delegateTool ? [{ item, index }] : []));
+  const named = update.delegationId ? calls.findLast(({ item }) => !!item.delegationId && sameDelegation(update.delegationId, item.delegationId)) : undefined;
+  if (named) return named.index;
+  const running = calls.filter(({ item }) => item.state === "running" && !item.delegationId);
+  const handedOut = running.findLast(({ item }) => !!update.goal && item.subagents?.[update.index]?.goal === update.goal);
+  return (handedOut ?? running.at(-1))?.index ?? -1;
 }
 
 /** The last turn's ends, for Retry and Edit: the user's message, its answer, and whether it can go again as it was. */

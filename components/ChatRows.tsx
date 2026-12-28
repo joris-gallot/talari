@@ -4,11 +4,12 @@ import { type Bounds, Clipboard, computed, createMotion, effect, LayoutAnimation
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
+import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
-import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, type TextSelection, ToolCall } from "../ui";
+import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, type TextSelection, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
@@ -274,6 +275,17 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
   );
 }
 
+// Their replies show on their own lines: the call's output would repeat them as JSON.
+function shownSubagent(subagent: Subagent): ToolSubagent {
+  const meta =
+    subagent.durationS !== null && subagent.status !== "running"
+      ? workDuration(subagent.durationS)
+      : subagent.status === "running" && subagent.toolCount
+        ? `${subagent.toolCount} ${subagent.toolCount === 1 ? "tool" : "tools"}`
+        : "";
+  return { goal: subagent.goal, status: subagent.status, line: subagentLine(subagent), meta };
+}
+
 /** The end of a reply being written: a dot breathing until the turn ends (still under reduced motion). */
 function Caret() {
   return <View accessibilityElementsHidden class="ml-1 size-2 rounded-full bg-primary animate-pulse motion-reduce:animate-none" />;
@@ -281,17 +293,19 @@ function Caret() {
 
 export function ToolRow(props: { item: Of<"tool"> }) {
   const item = () => props.item();
+  const subagents = () => item().subagents ?? [];
   return (
     <View class="py-1">
       <ToolCall
         name={item().name}
-        detail={item().detail}
+        detail={subagents().length ? subagentsProgress(subagents()) : item().detail}
         state={item().state === "running" ? "running" : item().failure ? "failed" : "done"}
         durationS={item().durationS}
         failure={item().failure}
         diff={item().diff}
         input={item().input}
-        output={item().output}
+        output={subagents().length ? undefined : item().output}
+        subagents={subagents().map(shownSubagent)}
         open={isOpen(item().id)}
         onToggle={() => setOpen(item().id, !isOpen(item().id))}
         testID={item().id}

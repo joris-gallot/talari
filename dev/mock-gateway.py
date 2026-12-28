@@ -712,6 +712,8 @@ def turn(conn, text, images=()):
         return think_turn(conn, text)
     if "theme" in text.lower():
         return theme_turn(conn, text)
+    if "delegate" in text.lower():
+        return delegate_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
@@ -830,6 +832,57 @@ AURORA = {
     },
     "background": {"kind": "shader", "color": "#0b1a24", "source": AURORA_SHADER, "veil": 0.45, "frameRate": 30},
 }
+
+
+HOSTS = [("Audit the disks of host1", "claude-haiku-5-5"), ("Audit the disks of host2", "claude-haiku-5-5"),
+         ("Audit the disks of host3", "claude-haiku-5-5")]
+
+
+def delegate_turn(conn, text, turn_id="t12"):
+    """A turn that hands three audits to subagents (delegate_task), two at a time: their subagent.* events, as
+    tui_gateway/tool_progress.py relays them, then the call's result (agent/subagents/batch.py). host2 times out."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "I will audit the three hosts in parallel."})
+    args = {"tasks": [{"goal": goal} for goal, _ in HOSTS]}
+    call = f"{turn_id}d1"
+    event(conn, "tool.start", {"tool_id": call, "name": "delegate_task", "preview": "3 tasks", "args": args})
+
+    def sub(type_, index, **payload):
+        goal, model = HOSTS[index]
+        event(conn, type_, {"goal": goal, "task_count": len(HOSTS), "task_index": index, "subagent_id": f"sa-{index}",
+                            "depth": 0, "model": model, "delegation_id": "deleg-7f3a", **payload})
+
+    for i in range(len(HOSTS)):
+        sub("subagent.spawn_requested", i, status="queued")
+    for i in (0, 1):
+        sub("subagent.start", i, status="running")
+    time.sleep(0.6)
+    sub("subagent.tool", 0, tool_name="terminal", tool_preview="ssh host1 df -h", tool_count=1)
+    sub("subagent.tool", 1, tool_name="terminal", tool_preview="ssh host2 df -h", tool_count=1)
+    time.sleep(1.2)
+    sub("subagent.thinking", 0, text="/var is at 91%: look at what grew this week.")
+    sub("subagent.tool", 0, tool_name="terminal", tool_preview="ssh host1 du -sh /var/*", tool_count=2)
+    time.sleep(1.2)
+    host1 = "/var is 91% full: /var/log/journal holds 38 GB. Vacuuming the journal to 2 GB would bring it to 54%."
+    sub("subagent.complete", 0, status="completed", summary=host1, duration_seconds=3.1, tool_count=2)
+    sub("subagent.start", 2, status="running")
+    time.sleep(0.8)
+    sub("subagent.tool", 2, tool_name="terminal", tool_preview="ssh host3 df -h", tool_count=1)
+    time.sleep(1.0)
+    host3 = "Every disk is under 60%; nothing to do."
+    sub("subagent.complete", 2, status="completed", summary=host3, duration_seconds=1.9, tool_count=1)
+    host2 = "Timed out after 5s: host2 did not answer over SSH."
+    sub("subagent.complete", 1, status="timeout", summary=host2, duration_seconds=5.0, tool_count=1)
+    results = [{"task_index": 0, "status": "completed", "summary": host1, "model": HOSTS[0][1], "duration_seconds": 3.1},
+               {"task_index": 1, "status": "timeout", "summary": None, "error": host2, "duration_seconds": 5.0},
+               {"task_index": 2, "status": "completed", "summary": host3, "model": HOSTS[2][1], "duration_seconds": 1.9}]
+    event(conn, "tool.complete", {"tool_id": call, "name": "delegate_task", "summary": "3 tasks", "duration_s": 5.1, "args": args,
+                                  "result": {"results": results, "total_duration_seconds": 5.1, "delegation_id": "deleg-7f3a"}})
+    for chunk in ["host1's journal fills /var; host3 is fine. ", "host2 did not answer: is it up?"]:
+        event(conn, "message.delta", {"turn_id": turn_id, "text": chunk})
+        time.sleep(0.1)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def theme_turn(conn, text, turn_id="t11"):

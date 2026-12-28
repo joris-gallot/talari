@@ -1,6 +1,7 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
 import type { ApprovalChoice, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
+import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
 
@@ -26,8 +27,23 @@ export type GatewayEvent = {
   | { type: "reasoning.delta"; turnId: string; text: string }
   | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
   | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
-  | { type: "tool.start"; toolId: string; name: string; detail: string; input: string }
-  | { type: "tool.complete"; toolId: string; summary: string; durationS: number | null; input: string; output: string; failure: string | null; diff: DiffLine[] }
+  /** `subagents`: a delegate_task call's, from its goals (none for another tool). */
+  | { type: "tool.start"; toolId: string; name: string; detail: string; input: string; subagents: Subagent[] }
+  | {
+      type: "tool.complete";
+      toolId: string;
+      summary: string;
+      durationS: number | null;
+      input: string;
+      output: string;
+      failure: string | null;
+      diff: DiffLine[];
+      /** A delegate_task call's, as its result settles them, and the delegation it names. */
+      subagents: Subagent[];
+      delegationId: string;
+    }
+  /** subagent.spawn_requested, .start, .thinking, .tool and .complete. */
+  | { type: "subagent"; update: SubagentUpdate }
   | { type: "approval.request"; promptId: string; promptGeneration?: number; command: string; description: string; choices: ApprovalChoice[] }
   | { type: "approval.settled"; promptId: string }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
@@ -48,6 +64,7 @@ export type GatewayEvent = {
 export type GatewayEventType = GatewayEvent["type"];
 
 const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
+const noSubagents = { subagents: [] as Subagent[], delegationId: "" };
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
@@ -88,9 +105,13 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         error: text(p.error),
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
       };
-    case "tool.start":
-      return { ...envelope, type, toolId: text(p.tool_id), name: text(p.name), detail: text(p.preview) || text(p.context), input: toolInput(p.args, text(p.args_text)) };
-    case "tool.complete":
+    case "tool.start": {
+      const name = text(p.name);
+      const { subagents } = name === delegateTool ? subagentsOfCall(p.args) : noSubagents;
+      return { ...envelope, type, toolId: text(p.tool_id), name, detail: text(p.preview) || text(p.context), input: toolInput(p.args, text(p.args_text)), subagents };
+    }
+    case "tool.complete": {
+      const { subagents, delegationId } = text(p.name) === delegateTool ? subagentsOfCall(p.args, p.result) : noSubagents;
       return {
         ...envelope,
         type,
@@ -101,7 +122,18 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         output: toolOutput(p.result, text(p.result_text)),
         failure: toolFailure(text(p.name), p.result),
         diff: diffLines(text(p.inline_diff)),
+        subagents,
+        delegationId,
       };
+    }
+    case "subagent.spawn_requested":
+    case "subagent.start":
+    case "subagent.thinking":
+    case "subagent.tool":
+    case "subagent.complete": {
+      const update = subagentUpdate(type, p);
+      return update ? { ...envelope, type: "subagent", update } : { ...envelope, type: "other", name: type };
+    }
     case "approval.request": {
       const offered = strings(p.choices).filter((c): c is ApprovalChoice => approvalChoices.includes(c as ApprovalChoice));
       return {

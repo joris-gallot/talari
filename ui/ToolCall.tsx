@@ -2,7 +2,7 @@ import { type JSX, Text, View } from "nsh";
 import { Button, Collapsible } from "nsh/base";
 import { Chevron } from "./Chevron";
 import { focusRing } from "./classes";
-import { Icon } from "./Icon";
+import { Icon, type IconName, type IconTone } from "./Icon";
 import { rowMotion } from "./motion";
 import { ShimmerText } from "./Shimmer";
 import { Spinner } from "./Spinner";
@@ -12,6 +12,25 @@ export interface ToolDiffLine {
   kind: "file" | "hunk" | "add" | "remove" | "context" | "note";
   text: string;
 }
+
+/** A subagent a delegate_task call runs (gateway/subagents.ts's `Subagent`), with its lines already written. */
+export interface ToolSubagent {
+  goal: string;
+  status: "queued" | "running" | "completed" | "failed" | "interrupted" | "waiting";
+  /** What it does, its reply, or why it waits. */
+  line: string;
+  /** How long it took, or how many tools it used so far. */
+  meta: string;
+}
+
+const subagentState: Record<ToolSubagent["status"], string> = {
+  queued: "waiting to start",
+  running: "working",
+  completed: "done",
+  failed: "failed",
+  interrupted: "stopped",
+  waiting: "working in the background",
+};
 
 const diffLine: Record<ToolDiffLine["kind"], string> = {
   file: "pt-1.5 font-medium text-foreground",
@@ -24,8 +43,9 @@ const diffLine: Record<ToolDiffLine["kind"], string> = {
 const diffSign: Record<ToolDiffLine["kind"], string> = { file: "", hunk: "", add: "+", remove: "-", context: " ", note: "" };
 
 /**
- * A tool call in a conversation: its state, name, what it acted on and how long it took; one with more to show opens
- * in place on a press, onto why it failed, the diff of the files it changed, its input and its output.
+ * A tool call in a conversation: its state, name, what it acted on and how long it took, and the subagents it runs,
+ * one line each; one with more to show opens in place on a press, onto why it failed, the diff of the files it
+ * changed, its input and its output, and its subagents' whole replies.
  */
 export function ToolCall(props: {
   name: string;
@@ -36,11 +56,12 @@ export function ToolCall(props: {
   diff?: readonly ToolDiffLine[];
   input?: string;
   output?: { text: string; hidden: number };
+  subagents?: readonly ToolSubagent[];
   open: boolean;
   onToggle: () => void;
   testID?: string;
 }) {
-  const more = () => !!(props.failure || props.diff?.length || props.input || props.output?.text);
+  const more = () => !!(props.failure || props.diff?.length || props.input || props.output?.text || props.subagents?.some((s) => s.line));
   // A function: each branch below makes its own.
   const header = () => (
     <View class="min-h-9 flex-row items-center gap-2 px-3 py-1.5">
@@ -111,7 +132,63 @@ export function ToolCall(props: {
           {header()}
         </Button>
       </If>
+      <If when={props.subagents?.length}>
+        <View class="border-t border-border py-1">
+          <Each of={props.subagents ?? []} key="index">
+            {(subagent) => <SubagentRow subagent={subagent} open={props.open} />}
+          </Each>
+        </View>
+      </If>
     </Collapsible>
+  );
+}
+
+/** A subagent: its state, its goal, how long it took, and under them what it does or replied (whole while `open`). */
+function SubagentRow(props: { subagent: () => ToolSubagent; open: boolean }) {
+  const s = () => props.subagent();
+  return (
+    <View class="flex-row gap-2 px-3 py-1" accessible accessibilityLabel={`${s().goal}, ${subagentState[s().status]}`}>
+      <View class="h-5 justify-center">
+        <SubagentIcon status={s().status} />
+      </View>
+      <View class="flex-1 gap-0.5">
+        <View class="flex-row items-center gap-2">
+          <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 1 }}>
+            {s().goal || "Subagent"}
+          </Text>
+          <If when={s().meta}>
+            <Text class="font-mono text-xs text-muted-foreground tabular-nums">{s().meta}</Text>
+          </If>
+        </View>
+        <If when={s().line}>
+          <View selectable>
+            <Text
+              class={`text-xs leading-5 ${s().status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+              style={{ numberOfLines: props.open ? 0 : s().status === "running" ? 1 : 2 }}
+            >
+              {s().line}
+            </Text>
+          </View>
+        </If>
+      </View>
+    </View>
+  );
+}
+
+const subagentIcon: Record<Exclude<ToolSubagent["status"], "running">, { name: IconName; tone: IconTone }> = {
+  queued: { name: "clock", tone: "muted" },
+  waiting: { name: "clock", tone: "muted" },
+  completed: { name: "check", tone: "success" },
+  failed: { name: "circle-x", tone: "destructive" },
+  interrupted: { name: "x", tone: "muted" },
+};
+
+function SubagentIcon(props: { status: ToolSubagent["status"] }) {
+  const settled = () => (props.status === "running" ? null : subagentIcon[props.status]);
+  return (
+    <If when={settled()} else={<Spinner size="sm" />}>
+      {(icon) => <Icon name={icon().name} size="sm" tone={icon().tone} />}
+    </If>
   );
 }
 

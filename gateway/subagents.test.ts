@@ -1,0 +1,91 @@
+import { expect, test } from "nsh/test";
+import { type Subagent, subagentLine, subagentsOfCall, subagentsProgress, subagentUpdate, settleSubagents, settledStatus, withSubagentUpdate } from "./subagents";
+
+const tasks = { tasks: [{ goal: "Audit host1" }, { goal: "Audit host2 " }] };
+
+test("a call's subagents start from its goals, waiting", () => {
+  expect(subagentsOfCall(tasks).subagents.map((s) => [s.goal, s.status])).toEqual([["Audit host1", "queued"], ["Audit host2", "queued"]]);
+  expect(subagentsOfCall({ goal: "One thing" }).subagents.map((s) => s.goal)).toEqual(["One thing"]);
+  expect(subagentsOfCall({}).subagents).toEqual([]);
+});
+
+test("a call's result settles each task, by its index", () => {
+  const result = JSON.stringify({
+    delegation_id: "d1",
+    results: [
+      { task_index: 1, status: "timeout", summary: null, error: "Timed out after 600s", duration_seconds: 600 },
+      { task_index: 0, status: "completed", summary: "All good.", model: "sonnet", duration_seconds: 42.5 },
+    ],
+  });
+  const { subagents, delegationId } = subagentsOfCall(tasks, result);
+  expect(delegationId).toBe("d1");
+  expect(subagents.map((s) => [s.status, s.summary, s.model, s.durationS])).toEqual([
+    ["completed", "All good.", "sonnet", 42.5],
+    ["failed", "Timed out after 600s", "", 600],
+  ]);
+});
+
+test("a background call leaves its tasks at work, and a refused one ran none", () => {
+  const dispatched = { status: "dispatched", delegation_id: "d2", goals: ["A", "B"], refused: [{ task_index: 1, error: "No backend" }] };
+  expect(subagentsOfCall({}, dispatched).subagents.map((s) => [s.goal, s.status, s.summary])).toEqual([["A", "waiting", ""], ["B", "failed", "No backend"]]);
+  expect(subagentsOfCall(tasks, { error: "Delegation is off" }).subagents.map((s) => [s.status, s.summary])).toEqual([
+    ["failed", "Delegation is off"],
+    ["failed", "Delegation is off"],
+  ]);
+});
+
+test("Hermes' status words read as a card's", () => {
+  expect(["ok", "completed", "cancelled", "interrupted", "error", "timeout", "waiting_to_resume"].map(settledStatus)).toEqual([
+    "completed",
+    "completed",
+    "interrupted",
+    "interrupted",
+    "failed",
+    "failed",
+    "waiting",
+  ]);
+});
+
+test("a subagent's events move its row: started, at work, done", () => {
+  const event = (type: string, payload: Record<string, unknown>) => subagentUpdate(type, { goal: "Audit host2", task_count: 2, task_index: 1, depth: 0, ...payload })!;
+  let list: Subagent[] = [];
+  list = withSubagentUpdate(list, event("subagent.spawn_requested", { status: "queued", model: "haiku" }));
+  expect(list.map((s) => [s.goal, s.status])).toEqual([["", "queued"], ["Audit host2", "queued"]]);
+  list = withSubagentUpdate(list, event("subagent.start", {}));
+  list = withSubagentUpdate(list, event("subagent.tool", { tool_name: "terminal", tool_preview: "ssh host2\n  df -h", tool_count: 3 }));
+  expect(list[1]).toMatchObject({ status: "running", activity: "terminal ssh host2 df -h", toolCount: 3, model: "haiku" });
+  list = withSubagentUpdate(list, event("subagent.thinking", { text: "Disk is fine." }));
+  expect(list[1].activity).toBe("Disk is fine.");
+  list = withSubagentUpdate(list, event("subagent.complete", { status: "completed", summary: "41% used.", duration_seconds: 12 }));
+  expect(list[1]).toMatchObject({ status: "completed", summary: "41% used.", durationS: 12, activity: "Disk is fine." });
+  // A late tool line does not wake a finished one.
+  list = withSubagentUpdate(list, event("subagent.tool", { tool_name: "terminal" }));
+  expect(list[1].status).toBe("completed");
+});
+
+test("a subagent's own children are not its card's", () => {
+  expect(subagentUpdate("subagent.start", { depth: 1 })?.nested).toBe(true);
+  expect(subagentUpdate("subagent.start", { parent_id: "sa-1" })?.nested).toBe(true);
+  expect(subagentUpdate("subagent.start", { depth: 0 })?.nested).toBe(false);
+  expect(subagentUpdate("subagent.progress", {})).toBeNull();
+});
+
+test("a result settles what the events said, but a background one leaves them at work", () => {
+  const running: Subagent = { index: 0, goal: "A", status: "running", activity: "terminal ls", toolCount: 2, summary: "", model: "haiku", durationS: null };
+  const [done] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { results: [{ task_index: 0, status: "completed", summary: "Done.", duration_seconds: 3 }] }).subagents);
+  expect(done).toMatchObject({ status: "completed", summary: "Done.", durationS: 3, model: "haiku", activity: "terminal ls" });
+  const [still] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { status: "dispatched", goals: ["A"] }).subagents);
+  expect(still.status).toBe("running");
+});
+
+test("a call's line counts its subagents, and each says what it does", () => {
+  const of = (status: Subagent["status"], extra: Partial<Subagent> = {}): Subagent => ({ index: 0, goal: "", status, activity: "", toolCount: 0, summary: "", model: "", durationS: null, ...extra });
+  expect(subagentsProgress([of("completed"), of("running"), of("queued")])).toBe("1 of 3 done");
+  expect(subagentsProgress([of("completed"), of("failed")])).toBe("2 subagents");
+  expect(subagentsProgress([of("running")])).toBe("1 subagent");
+  expect(subagentLine(of("queued"))).toBe("Waiting to start");
+  expect(subagentLine(of("running", { activity: "web_search rust" }))).toBe("web_search rust");
+  expect(subagentLine(of("waiting"))).toBe("Still at work in the background");
+  expect(subagentLine(of("completed", { summary: "Found 3." }))).toBe("Found 3.");
+  expect(subagentLine(of("interrupted"))).toBe("Stopped");
+});

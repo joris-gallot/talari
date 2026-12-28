@@ -22,6 +22,8 @@ test("fields of the wrong kind take their defaults", () => {
     output: "",
     failure: null,
     diff: [],
+    subagents: [],
+    delegationId: "",
   });
   expect(decodeEvent({ type: "message.start", payload: { user_text: "Look", user_attachment_refs: ["a.png", 3, null] } })).toMatchObject({ attachmentRefs: ["a.png"] });
 });
@@ -68,6 +70,7 @@ test("a plan, a title and usage are read or left null", () => {
 
 test("other types keep only their name", () => {
   expect(decodeEvent({ type: "subagent.spawned", session_id: "s1", payload: { id: "x" } })).toEqual({ sessionId: "s1", type: "other", name: "subagent.spawned" });
+  expect(decodeEvent({ type: "subagent.progress", payload: { goal: "x" } })).toEqual({ type: "other", name: "subagent.progress" });
   expect(decodeEvent({})).toEqual({ type: "other", name: "" });
 });
 
