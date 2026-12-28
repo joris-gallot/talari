@@ -236,7 +236,8 @@ while it plays, a square, Stop Reading. One reply reads at a time: another's Rea
 another conversation stops it too. A voice the agent does not have, or one that fails, shows in the error line above
 the composer, until the draft changes. Dictate, a microphone after the paperclip (only where the system can
 recognize speech, and on macOS in a packaged app: `nsh run`'s host has no Info.plist to ask with), writes what the user says into the draft as they speak, with the system's own recognition (macOS
-asks once for the microphone and for speech recognition): after what is already written, on its line after a space.
+asks once for the microphone and for speech recognition), in the language picked in Settings, Voice (the Mac's
+language until one is): after what is already written, on its line after a space.
 While it listens, the microphone sits on the selection fill and reads Stop Dictation; pressing it again stops and keeps
 what was heard. Typing meanwhile stops it, the typed text kept; sending, or opening another conversation, stops it.
 Dictate is also in the Conversation menu (⇧⌘D, Stop Dictation while it listens). A microphone the user did not allow,
@@ -436,7 +437,7 @@ reconnecting, token refused, a new token being checked, refused or not saved, sa
 A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 800 by 540 (three theme tiles to a line, filling it), centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(Appearance, Notifications, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
+(Appearance, Notifications, Voice, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
 it brings Agent Settings to the front on the agent it showed, Settings staying open, and its tooltip names the window
 and its shortcut (Agent Settings ⇧⌘A). It shows only while the gateway lists agents, as the Agent menu does; the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
@@ -477,6 +478,11 @@ first time.
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
   may notify (how they look is set in System Settings), it has not asked yet (with Allow Notifications), it was refused
   there, or this build cannot notify.
+- **Voice.** Dictation: Language, the language the user speaks when dictating, a select (as Agent Settings' voice) on
+  Automatic (the Mac's language, named after it) unless one was picked, its list with Automatic first, then the Mac's
+  preferred languages and all the others, each group under its header; while this build cannot dictate, the footnote
+  says so. Then, while the gateway lists agents, Reading Aloud: Voices, its detail saying each agent reads with its own
+  voice, picked in Agent Settings, and Agent Settings (`sm`), which opens that window on General.
 - **Gateway.** The address and the connection's state, as the workspace's header says it (Connecting, Connected,
   Reconnecting with Retry, Token refused), without Working; a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;

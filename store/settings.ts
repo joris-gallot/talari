@@ -24,9 +24,11 @@ export interface Preferences {
   needsYou: boolean;
   /** Chime and notify when a turn ends or fails. */
   replies: boolean;
+  /** The language dictation hears, a BCP 47 tag; `null` for the user's own. */
+  dictationLanguage: string | null;
 }
 
-export type SettingsPage = "appearance" | "notifications" | "gateway";
+export type SettingsPage = "appearance" | "notifications" | "voice" | "gateway";
 
 const storageKey = "talari.preferences";
 const defaults: Preferences = {
@@ -38,6 +40,7 @@ const defaults: Preferences = {
   sounds: true,
   needsYou: true,
   replies: true,
+  dictationLanguage: null,
 };
 export const settingsWindowId = "settings";
 

@@ -1,5 +1,5 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
-import { effect, Image, type JSX, keymap, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
+import { effect, Image, type JSX, keymap, locale, localeSettings, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { openAgents, showAgentSection, shownAgent } from "../store/agents";
@@ -20,6 +20,7 @@ import {
 } from "../store/backdrop";
 import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../store/skins";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
+import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../store/dictation";
 import { allowNotifications, notifyPermission } from "../store/notifications";
 import { profileList } from "../store/profiles";
 import {
@@ -49,6 +50,7 @@ import {
   SettingsNote,
   SettingsRow,
   Segmented,
+  Select,
   sidebarSurface,
   Slider,
   Switch,
@@ -60,10 +62,11 @@ import {
 const pages: { id: SettingsPage; label: string; icon: IconName }[] = [
   { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "voice", label: "Voice", icon: "mic" },
   { id: "gateway", label: "Gateway", icon: "server" },
 ];
 
-const pageLabel: Record<SettingsPage, string> = { appearance: "Appearance", notifications: "Notifications", gateway: "Gateway" };
+const pageLabel: Record<SettingsPage, string> = { appearance: "Appearance", notifications: "Notifications", voice: "Voice", gateway: "Gateway" };
 
 const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -160,7 +163,14 @@ export function SettingsWindow() {
           <If
             when={settingsPage() === "appearance"}
             else={
-              <If when={settingsPage() === "gateway"} else={<NotificationsPage focused={focused()} />}>
+              <If
+                when={settingsPage() === "gateway"}
+                else={
+                  <If when={settingsPage() === "voice"} else={<NotificationsPage focused={focused()} />}>
+                    <VoicePage />
+                  </If>
+                }
+              >
                 <GatewayPage />
               </If>
             }
@@ -206,6 +216,45 @@ function AppearancePage() {
       <BackdropGroup />
     </PageColumn>
   );
+}
+
+/** Voice: the language dictation hears, and where each agent's voice is picked. */
+function VoicePage() {
+  const choices = () => dictationLanguageChoices(locale(), localeSettings().languages);
+  const chosen = () => currentPreferences().dictationLanguage;
+  return (
+    <PageColumn>
+      <SettingsGroup
+        title="Dictation"
+        footnote={dictationAvailable() ? undefined : <SettingsNote>Dictation is not available in this build of Talari.</SettingsNote>}
+      >
+        <SettingsRow label="Language" detail="The language you speak when you dictate a message (⇧⌘D). Automatic is your Mac's.">
+          <Select
+            label="Dictation language"
+            value={chosen() ?? automaticLanguage}
+            valueTitle={chosen() ? dictationLanguageName(chosen()!) : undefined}
+            options={choices()}
+            onChange={(value) => setPreference("dictationLanguage", value === automaticLanguage ? null : value)}
+            testID="setting-dictation-language"
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <If when={connectionSettings() && profileList().length}>
+        <SettingsGroup title="Reading Aloud">
+          <SettingsRow label="Voices" detail="Each agent reads its replies with its own voice, picked in Agent Settings, General.">
+            <Button label="Agent Settings" size="sm" onPress={() => openAgentVoice()} />
+          </SettingsRow>
+        </SettingsGroup>
+      </If>
+    </PageColumn>
+  );
+}
+
+// Agent Settings, on the General section of the agent it shows, where its voice is picked.
+function openAgentVoice() {
+  const agent = shownAgent();
+  if (agent) showAgentSection(agent, "general");
+  openAgents();
 }
 
 // Agent Settings, on the Skills section of the agent it shows, where the talari-skins skill installs.
