@@ -188,7 +188,7 @@ function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose
     <Dialog
       open={!!props.entry}
       title="Edit Memory"
-      wide
+      large
       description="The agent reads it at the start of each new conversation."
       onClose={close}
       testID="memory-dialog"

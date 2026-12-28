@@ -37,7 +37,7 @@ export function Field(props: {
   onBlur?: () => void;
   /** Three lines high, wrapping: Return still submits, Shift-Return breaks a line. */
   multiline?: boolean;
-  /** With `multiline`: fourteen lines high, for a long text (a memory). */
+  /** With `multiline`: filling the room it is given (a large dialog), for a long text (a memory). */
   tall?: boolean;
   maxLength?: number;
   testID?: string;
@@ -46,7 +46,7 @@ export function Field(props: {
   const line = signal<ViewRef>();
   const message = () => props.error ?? props.help;
   return (
-    <View class="gap-1.5">
+    <View class={`gap-1.5 ${props.multiline && props.tall ? "flex-1" : ""}`}>
       <Text class="text-sm font-medium text-foreground">{props.label}</Text>
       <Input
         ref={props.ref}
@@ -68,7 +68,7 @@ export function Field(props: {
         keyboardType={props.keyboardType}
         returnKeyType={props.returnKeyType}
         selectTextOnFocus={props.selectOnFocus}
-        class={`${props.multiline ? `${props.tall ? "h-73" : "h-18"} py-1.5 leading-5` : "h-8"} rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 ${
+        class={`${props.multiline ? `${props.tall ? "min-h-18 flex-1" : "h-18"} py-1.5 leading-5` : "h-8"} rounded-md border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors duration-120 ${
           props.error ? "border-destructive" : "border-input focus:border-ring"
         }`}
       />
