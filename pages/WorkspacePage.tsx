@@ -42,7 +42,7 @@ export function WorkspacePage() {
     <View
       class={`flex-1 ${windowGlass() ? "" : "bg-background"}`}
       // The desktop behind the window, blurred, kept lively while the window is not in front as the chrome is.
-      macos={{ backdrop: glassMaterial() ? { material: "underWindowBackground", blending: "behindWindow", state: "active" } : undefined }}
+      macos={{ backdrop: glassMaterial() ? { material: "hudWindow", blending: "behindWindow", state: "active" } : undefined }}
     >
       <Backdrop />
       <SidebarSplit

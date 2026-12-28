@@ -19,8 +19,8 @@ from PIL import Image, ImageFilter
 HERE = Path(__file__).resolve().parent
 # A darker shadow in dark mode, where a light one would not show against the window.
 SHADOW = {"light": 80, "dark": 150}
-# The material's own tint over the blurred desktop, as macOS's under-window material lightens or darkens it.
-TINT = {"light": (246, 246, 246, 90), "dark": (28, 28, 30, 110)}
+# The HUD material's own tint over the blurred desktop, measured: light keeps 47% of the desktop, dark 56%.
+TINT = {"light": (224, 224, 224, 135), "dark": (59, 59, 59, 112)}
 BLUR = 40
 
 

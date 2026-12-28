@@ -27,7 +27,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
   day, the season and the open conversation's agent), covering the window under a veil of the `background` (the
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
-  ground is the desktop behind the window, blurred by the system, under that veil. Its chrome floats over it, blurred, with `background`
+  ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
+  light: the under-window one is almost flat gray there), under that veil. Its chrome floats over it, blurred, with `background`
   at 40% over the blur in light, 70% in dark, so the ground shows through it blurred; over the glass the bar and the
   sidebar are that wash alone, the system's blur under them (a blur of their own would draw them opaque), and the
   messages fade out as they pass under the bar. A shader draws at half the
