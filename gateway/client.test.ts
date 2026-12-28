@@ -26,15 +26,15 @@ test("an older gateway gets client.capabilities instead", async () => {
 
 test("requests resolve with their result and reject with the gateway's reason", async () => {
   const gateway = new ScriptedGateway((method) =>
-    method === "session.close"
-      ? { result: { closed: true } }
+    method === "session.detach"
+      ? { result: { detached: true } }
       : method === "session.interrupt"
         ? { error: { code: 4001, message: "stale", data: { reason: "stale_generation" } } }
         : { result: {} },
   );
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
-  expect(await client.request("session.close", { session_id: "s1" })).toEqual({ closed: true });
+  expect(await client.request("session.detach", { session_id: "s1", subscription_id: "sub-1" })).toEqual({ detached: true });
   const refused = await client.request("session.interrupt", { session_id: "s1", execution_generation: 1 }).catch((error: unknown) => error);
   expect(refused instanceof GatewayError).toBe(true);
   expect((refused as GatewayError).reason).toBe("stale_generation");

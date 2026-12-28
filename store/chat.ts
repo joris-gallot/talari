@@ -41,6 +41,8 @@ const noPolicy: ChatPolicy = { model: null, provider: null, effort: null };
 const items = signal<ChatItem[]>([]);
 const storedId = signal<string | null>(null);
 const liveId = signal<string | null>(null);
+// This connection's subscription to each live session, by live id: what `session.detach` names.
+const subscriptions = new Map<string, string>();
 const title = signal<string | null>(null);
 const running = signal(false);
 const load = signal<ChatLoad>("empty");
@@ -219,6 +221,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       const snapshot = await client.request("session.create", { request_id: crypto.randomUUID(), source: "gui" });
       if (mine !== opening) return false;
       live = snapshot.session_id;
+      if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
       batch(() => {
         liveId.set(snapshot.session_id);
         unlisted = created = id = snapshot.stored_session_id ?? snapshot.session_id;
@@ -573,6 +576,7 @@ function adoptInfo(info: SessionInfo | null | undefined) {
 }
 
 function adoptSnapshot(snapshot: SessionSnapshot) {
+  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   const id = storedId();
   if (id) follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
   adoptInfo(snapshot.info);
@@ -648,7 +652,10 @@ onSessionLeaving(async (id, reason) => {
   if (reason !== "delete" || !client || !live) return;
   // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
   if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
-  await client.request("session.close", { session_id: live }).catch(() => {});
+  // The window lets go of it before the delete: a plain detach, as an end reason would have the owner end its row.
+  const subscription = subscriptions.get(live);
+  subscriptions.delete(live);
+  if (subscription) await client.request("session.detach", { session_id: live, subscription_id: subscription }).catch(() => {});
 });
 
 // Unarchived while the window still shows the empty conversation its archive left: open it again.
@@ -662,10 +669,12 @@ onSessionRenamed((id, next) => {
 
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
+  subscriptions.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
 });
 onGatewayForgotten(() => {
+  subscriptions.clear();
   newConversation();
   unlisted = null;
   profileOf.clear();

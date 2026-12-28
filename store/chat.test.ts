@@ -4,6 +4,7 @@ import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { chatLoad, chatError, chatTitle, openConversation, sendMessage, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
+import { deleteSession } from "./sessions";
 
 type Reply = { result?: unknown; error?: unknown };
 
@@ -13,6 +14,7 @@ const holding = new Set<string>();
 const snapshots: Record<string, SessionSnapshot> = {
   s1: { session_id: "live-1", stored_session_id: "s1", running: true, info: { title: "The first one" } },
   s2: { session_id: "live-2", stored_session_id: "s2", running: false, info: { title: "The second one" } },
+  s3: { session_id: "live-3", stored_session_id: "s3", running: false, subscription_id: "sub-3", info: { title: "The third one" } },
 };
 
 const gateway = new ScriptedGateway((method, params) => {
@@ -82,4 +84,12 @@ test("a send that fails after the user left its conversation shows no error on t
   expect(chatError()).toBe(null);
   // The turn shown is the open conversation's, still running.
   expect(turnRunning()).toBe(true);
+});
+
+test("deleting the open conversation lets go of its subscription, as the gateway's socket refuses session.close", async () => {
+  await openConversation("s3");
+  // No REST route answers here: the delete itself fails, after the window let go of the conversation.
+  await deleteSession({ id: "s3", title: "The third one" });
+  expect(gateway.sent.some((m) => m.method === "session.close")).toBe(false);
+  expect(gateway.sent.filter((m) => m.method === "session.detach").map((m) => m.params)).toEqual([{ session_id: "live-3", subscription_id: "sub-3" }]);
 });

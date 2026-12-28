@@ -85,9 +85,11 @@ STRICT_PARAMS = {
                       "voice_turn", "voice_aside", "display_kind", "title_preview", "reply_to", "turn_author"},
     "session.steer": {"profile", "session_id", "execution_generation", "text", "voice_aside", "attachments"},
     "session.interrupt": {"profile", "session_id", "execution_generation", "hold_queue"},
+    "session.detach": {"profile", "session_id", "subscription_id", "end_reason", "reset_to_session_id"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
-REQUIRED_PARAMS = {"session.steer": {"session_id", "execution_generation", "text"},
+REQUIRED_PARAMS = {"session.detach": {"session_id", "subscription_id"},
+                   "session.steer": {"session_id", "execution_generation", "text"},
                    "session.interrupt": {"session_id", "execution_generation"}}
 NOW = time.time()
 
@@ -1138,7 +1140,8 @@ def handle(conn):
             result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
                       "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING,
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
-                      "revision": 1, "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), None), **info(conn)}}
+                      "revision": 1, "subscription_id": f"sub-{sid}",
+                      "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), None), **info(conn)}}
         elif method == "session.create":
             POLICY.pop(conn, None)
             own = next(p for p in PROFILES if p["name"] == (params.get("profile") or "default"))
@@ -1146,10 +1149,16 @@ def handle(conn):
             POLICY[conn].update({"model": own["model"], "provider": own["provider"]})
             HISTORY["s0"] = []
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
+                      "subscription_id": "sub-s0",
                       "info": {**info(conn), "usage": None}}
             POLICY[conn]["turns"] = 0
         elif method == "session.close":
-            result = {"closed": True}
+            # The gateway's socket refuses it (tests/hermes_cli/serve_handler_ledger.json): session.detach lets go.
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))
+            continue
+        elif method == "session.detach":
+            result = {"session_id": params["session_id"], "subscription_id": params["subscription_id"],
+                      "detached": params["subscription_id"].startswith("sub-")}
         elif method == "profiles.list":
             result = {"profiles": PROFILES, "bot_mode_protocol": True, "install_id": "mock"}
         elif method == "profiles.get_asset":

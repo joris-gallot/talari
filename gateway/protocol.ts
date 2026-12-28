@@ -220,6 +220,8 @@ export interface SessionSnapshot {
   info?: SessionInfo;
   /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
   prompts?: PendingPrompt[];
+  /** This connection's subscription to the session (canonical gateways), which `session.detach` drops. */
+  subscription_id?: string;
   /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
   todo_state?: unknown;
 }
@@ -457,7 +459,7 @@ export interface RpcMethods {
   "gateway.ping": { params: Record<string, never>; result: unknown };
   "session.create": { params: { request_id: string; source: "gui" }; result: SessionSnapshot };
   "session.resume": { params: { session_id: string }; result: SessionSnapshot };
-  "session.close": { params: { session_id: string }; result: unknown };
+  "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
   "session.interrupt": { params: SessionTurn; result: unknown };
   "session.steer": { params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] }; result: { status: string } };
   "session.mutate": {
