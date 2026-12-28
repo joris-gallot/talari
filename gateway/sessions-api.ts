@@ -1,5 +1,5 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, a profile's skills (read and written), usage, scheduled tasks and memory, and deleting a profile.
+// list, stored images, a profile's skills (read and written), usage, scheduled tasks and memory, its voice, and deleting a profile.
 import {
   cronJobsUrl,
   cronJobUrl,
@@ -22,6 +22,7 @@ import {
   sessionTokenHeader,
   sessionUrl,
   skillContentUrl,
+  speakUrl,
   skillsUrl,
   usageAnalyticsUrl,
   withProfile,
@@ -172,6 +173,11 @@ export class SessionsApi {
   /** Erases every memory entry of the profile, about the user and its notes. */
   resetMemory(): Promise<unknown> {
     return this.call("POST", memoryUrl(this.origin, "reset"), { target: "all" });
+  }
+
+  /** `text` read by the profile's voice (read with `spokenAudioOf`); Hermes refuses with a reason when it has none. */
+  speak(text: string): Promise<unknown> {
+    return this.call("POST", speakUrl(this.origin), { text });
   }
 
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */

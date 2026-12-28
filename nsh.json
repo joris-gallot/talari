@@ -12,6 +12,12 @@
     "github": "joris-gallot/talari",
     "publicKey": "wayB04oUd5BpAEfXe9j4XGZUrhR5wKQAFsQt76xwxyY="
   },
+  "macos": {
+    "infoPlist": {
+      "NSMicrophoneUsageDescription": "Talari listens while you dictate a message.",
+      "NSSpeechRecognitionUsageDescription": "Talari turns what you dictate into the text of your message, with the system's speech recognition."
+    }
+  },
   "appearance": "system",
   "theme": "theme.json",
   "window": {
@@ -52,6 +58,7 @@
     "application": true,
     "notifications": true,
     "audio": true,
+    "speech": true,
     "fs": {
       "read": [
         "${dataDir}"
@@ -64,6 +71,12 @@
   "dependencies": {
     "talari-native": {
       "path": "ext/talari-native"
+    },
+    "nsh-extra": {
+      "version": "^0.11.0",
+      "features": [
+        "speech"
+      ]
     }
   }
 }

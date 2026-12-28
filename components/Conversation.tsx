@@ -1,6 +1,6 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
-import { cleanup, computed, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, keymap, List, Scroll, signal, Text, untracked, View } from "nsh";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
@@ -36,6 +36,8 @@ import {
 } from "../store/composer";
 import { windowGlass } from "../store/backdrop";
 import { connectionState } from "../store/connection";
+import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
+import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { onConversationEvent } from "../store/following";
 import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
@@ -84,6 +86,7 @@ export function Conversation(props: { topInset: number }) {
 
   const send = async () => {
     if (!canSend()) return;
+    stopDictation();
     const draft = takeDraft();
     toEnd(true);
     if (!(await sendMessage(draft.text, draft.attachments))) {
@@ -106,6 +109,9 @@ export function Conversation(props: { topInset: number }) {
   effect(() => {
     const id = currentSessionId();
     untracked(() => {
+      stopDictation();
+      stopReading();
+      forgetReadingError();
       showDraftOf(id, createdHere(id));
       follow(true);
       dropQuoteOffer();
@@ -194,13 +200,17 @@ export function Conversation(props: { topInset: number }) {
           <If when={chatPlan().length}>
             <Plan />
           </If>
-          <If when={chatError() ?? attachmentError()}>
-            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatError() ?? attachmentError()}</Text>
+          <If when={chatError() ?? attachmentError() ?? dictationError() ?? readingError()}>
+            <Text class="self-start rounded-md bg-background px-2 py-0.5 text-xs text-destructive">{chatError() ?? attachmentError() ?? dictationError() ?? readingError()}</Text>
           </If>
           <PromptInput
             ref={(input) => (composer = input)}
             value={draftText()}
-            onChange={setDraftText}
+            onChange={(value) => {
+              setDraftText(value);
+              forgetDictationError();
+              forgetReadingError();
+            }}
             onSubmit={() => void send()}
             placeholder={
               !online() ? "Waiting for the gateway" : readOnly() ? "This scheduled task is still running: reply once it ends" : turnRunning() ? "Message Hermes while it works" : "Message Hermes"
@@ -239,6 +249,19 @@ export function Conversation(props: { topInset: number }) {
             actions={
               <>
                 <IconButton icon="paperclip" label="Attach files" tooltipPlacement="top" onPress={() => void pickAttachments()} />
+                <If when={dictationAvailable()}>
+                  <IconButton
+                    icon="mic"
+                    label={dictating() ? "Stop Dictation" : "Dictate"}
+                    shortcut={keymap.label("shift+mod+d")}
+                    selected={dictating()}
+                    tooltipPlacement="top"
+                    onPress={() => {
+                      toggleDictation();
+                      composer?.focus();
+                    }}
+                  />
+                </If>
                 <If when={profilesShown() && chatProfileOpen()}>
                   <ComposerProfilePicker />
                 </If>

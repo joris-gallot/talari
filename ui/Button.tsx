@@ -99,6 +99,8 @@ export function IconButton(props: {
   appear?: boolean;
   /** A dot at its corner: something new behind it. */
   badge?: boolean;
+  /** A spinner in place of its icon, still pressable (to cancel what it started). */
+  loading?: boolean;
   class?: string;
   children?: JSX.Element;
 }) {
@@ -120,6 +122,7 @@ export function IconButton(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       selected={props.selected}
+      busy={props.loading}
       accessibilityLabel={props.label}
       tooltip={
         props.tooltip === false ? undefined : (
@@ -129,7 +132,9 @@ export function IconButton(props: {
       class={`items-center justify-center ${square[size()]} ${variant() === "floating" ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focusRing} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
       {props.children ??
-        (props.swap ? (
+        (props.loading ? (
+          <Spinner size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
+        ) : props.swap ? (
           <IconSwap name={props.icon} among={props.swap} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
         ) : (
           <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />

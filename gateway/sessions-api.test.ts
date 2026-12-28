@@ -192,3 +192,10 @@ test("an agent's memory is read and changed on its own routes, the entry named i
   expect(gateway.sent[4].body).toEqual({ id: "memory:profile:3:abc" });
   expect(gateway.sent[5].body).toEqual({ target: "all" });
 });
+
+test("a text is read aloud by the agent's own voice", async () => {
+  const gateway = scripted(() => [200, { ok: true, data_url: "data:audio/mpeg;base64,AAAA" }]);
+  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).speak("Hello.");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["POST http://gw/api/audio/speak?profile=work"]);
+  expect(gateway.sent[0].body).toEqual({ text: "Hello." });
+});

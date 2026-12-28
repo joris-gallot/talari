@@ -420,3 +420,29 @@ test("closing the window hides it, and the Dock or a command brings it back as i
   await app.keyboard.press("mod+n");
   expect(app.window("main").state()?.visible).toBe(true);
 });
+
+test("dictation writes what is said after the draft, and stops when the user types", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  // A packaged app: `nsh run`'s bare macOS host has no version, and no dictation.
+  const packaged = { version: "1.0.0", build: 1, nshVersion: "0.0.0", packages: false };
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: { ...store.modules, "nsh/updater": { shellInfo: packaged } },
+  });
+  await app.waitFor("label:Dictate");
+  await app.type("label:Message", "Check the logs");
+  await app.press("label:Dictate");
+  await app.waitFor("label:Stop Dictation");
+  await app.fake("nsh-extra/speech", "hear", ["and the timer"]);
+  await app.waitUntil(() => app.value("label:Message") === "Check the logs and the timer");
+  await app.fake("nsh-extra/speech", "end");
+  await app.waitFor("label:Dictate");
+  expect(app.value("label:Message")).toBe("Check the logs and the timer");
+  // Typing while it listens: the typed text wins, and the dictation ends.
+  await app.press("label:Dictate");
+  await app.waitFor("label:Stop Dictation");
+  await app.type("label:Message", ".");
+  await app.fake("nsh-extra/speech", "hear", ["ignored"]);
+  await app.waitFor("label:Dictate");
+  expect(app.value("label:Message")).toBe("Check the logs and the timer.");
+});

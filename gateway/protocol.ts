@@ -416,6 +416,11 @@ export function memoryUrl(origin: string, verb?: "reset"): string {
   return `${origin}/api/memory${verb ? `/${verb}` : ""}`;
 }
 
+/** Text read aloud by the profile's voice (`hermes_cli/web_routers/audio.py`): the audio comes back as a `data:` URL. */
+export function speakUrl(origin: string): string {
+  return `${origin}/api/audio/speak`;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();

@@ -68,6 +68,9 @@ Each profile's memory (USER.md and MEMORY.md entries) is listed in /api/learning
 limit as over budget); /api/memory names work's provider (honcho) and /api/memory/reset erases it all. Research has a
 note past 1,200 characters, which the graph cuts.
 
+POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of about a second per 100 characters, after
+0.8 s; research has no voice and is refused, as a profile whose TTS provider fails.
+
 `--slow-loads` answers the conversation lists, resumes and profiles.describe after 2 s, to see the loading states.
 `--failing-loads` refuses them, and the model list, to see the failed ones: the conversation list only the first time, so
 that Try again brings it.
@@ -368,6 +371,22 @@ def memory_route(conn, method, path, query, body):
         return reply(conn, 400, {"detail": f"Replacement would put memory at {total:,}/{limit:,} chars. Shorten the new content."})
     entries[at] = content
     return reply(conn, 200, {"ok": True, "message": "updated memory"})
+
+
+def speak_route(conn, query, body):
+    """POST /api/audio/speak (hermes_cli/web_routers/audio.py): the text's audio as a data URL."""
+    text = (body.get("text") or "").strip()
+    if not text:
+        return reply(conn, 400, {"detail": "Text is required"})
+    if query.get("profile") == "research":
+        return reply(conn, 400, {"detail": "No TTS provider is configured for this profile."})
+    time.sleep(0.8)
+    rate, seconds = 16000, min(6.0, max(0.6, len(text) / 100))
+    frames = b"".join(struct.pack("<h", int(3000 * math.sin(2 * math.pi * 330 * i / rate) * min(1, i / 800, (rate * seconds - i) / 800)))
+                      for i in range(int(rate * seconds)))
+    wav = (b"RIFF" + struct.pack("<I", 36 + len(frames)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16)
+           + b"data" + struct.pack("<I", len(frames)) + frames)
+    return reply(conn, 200, {"ok": True, "data_url": "data:audio/wav;base64," + base64.b64encode(wav).decode(), "mime_type": "audio/wav", "provider": "mock"})
 
 
 def cron_route(conn, method, path, query, body):
@@ -1447,6 +1466,8 @@ def sessions_route(conn, method, url, body):
     path, query = urlparse(url).path, {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
     if method == "GET" and path == "/api/analytics/usage":
         return analytics_route(conn, query)
+    if method == "POST" and path == "/api/audio/speak":
+        return speak_route(conn, query, json.loads(body or b"{}"))
     if path.startswith(("/api/memory", "/api/learning/")):
         return memory_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/cron/"):
@@ -1542,7 +1563,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

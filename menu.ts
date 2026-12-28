@@ -5,6 +5,7 @@ import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./st
 import { profileLabel } from "./gateway/profiles";
 import type { ProfileRow } from "./gateway/protocol";
 import { connectionSettings } from "./store/connection";
+import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
 import { profileList } from "./store/profiles";
 import { profileFilter, setProfileFilter } from "./store/sessions";
@@ -27,7 +28,8 @@ export function setAppMenu(): void {
     const turn = chatLastTurn();
     const workspace = !!connectionSettings();
     const profiles = workspace ? profileList() : [];
-    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, profileMenu(profiles, profileFilter())));
+    const dictation = dictationAvailable() ? { on: dictating() } : null;
+    Menu.setApplicationMenu(items(workspace, sidebarShown(), { undo: !!turn, retry: !!turn?.resendable }, dictation, profileMenu(profiles, profileFilter())));
   });
 }
 
@@ -55,7 +57,7 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
   return [{ label: "Agent", submenu }];
 }
 
-function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }, profile: MenuItem[]): MenuItem[] {
+function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -91,6 +93,9 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
       submenu: [
         { label: "Retry Last Message", shortcut: "mod+r", disabled: !workspace || !last.retry, onSelect: inWindow(() => void retryLastTurn()) },
         { label: "Undo Last Message", disabled: !workspace || !last.undo, onSelect: inWindow(() => void undoLastTurn()) },
+        ...(dictation
+          ? [separator, { label: dictation.on ? "Stop Dictation" : "Dictate", shortcut: "shift+mod+d", disabled: !workspace, onSelect: inWindow(toggleDictation) }]
+          : []),
       ],
     },
     ...profile,

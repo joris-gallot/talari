@@ -228,6 +228,20 @@ new one, which the gateway titles after it ("Title #2"): it opens at once, its r
 original stays as it was. While a turn runs, its own answer cannot be branched from yet (the error says so); earlier
 answers can.
 
+Voice. Read Aloud, a speaker beside Copy under any answer, has the agent read it with its own voice (Hermes' text to
+speech, `/api/audio/speak`, as set up on the agent: Edge's free voices unless another is configured): its code blocks
+are left out, and it is read in pieces of whole paragraphs or sentences, about 600 characters each, the next asked for
+while one plays, so the reading starts after the first piece. While the first is being made the speaker is a spinner;
+while it plays, a square, Stop Reading. One reply reads at a time: another's Read Aloud stops the first. Opening
+another conversation stops it too. A voice the agent does not have, or one that fails, shows in the error line above
+the composer, until the draft changes. Dictate, a microphone after the paperclip (only where the system can
+recognize speech, and on macOS in a packaged app: `nsh run`'s host has no Info.plist to ask with), writes what the user says into the draft as they speak, with the system's own recognition (macOS
+asks once for the microphone and for speech recognition): after what is already written, on its line after a space.
+While it listens, the microphone sits on the selection fill and reads Stop Dictation; pressing it again stops and keeps
+what was heard. Typing meanwhile stops it, the typed text kept; sending, or opening another conversation, stops it.
+Dictate is also in the Conversation menu (⇧⌘D, Stop Dictation while it listens). A microphone the user did not allow,
+or a recognizer that fails, shows in the error line, the System Settings pane to visit named; silence says nothing.
+
 Attachments. A paperclip at the start of the composer's actions opens the system's file picker (several files at
 once); files dropped anywhere on the conversation, and images or files pasted in the composer, attach the same way.
 They wait in the composer's frame, above the field, in one row that scrolls sideways: an image as a 56pt rounded
@@ -328,6 +342,8 @@ reopened conversation.
 | View JSON pressed | The code opens under the card: `LayoutAnimation`, `base`; closed the same way |
 | Ask for a Fix pressed | The reason is in the composer at once, the caret at its end and the field focused |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
+| Read Aloud pressed | The speaker turns to a spinner at once while the first piece is made, then to the square, `fast` (shrinks out, grows in from 0.6), as the reading starts, and back to the speaker when it ends or stops |
+| Dictation started or stopped | The microphone takes or leaves the selection fill at once; the draft grows as words are heard, at once |
 | Branched from an answer | The new conversation opens as a picked one does, its row coming in on top of the sidebar and taking the selection; the button keeps its place, disabled, until it opens |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or a cross, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
@@ -380,7 +396,7 @@ reopened conversation.
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide
 Others, Show All, Quit), File (New Conversation ⌘N), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
-Conversation (Retry Last Message ⌘R, Undo Last Message), Agent (with more than one agent, the sidebar's filter: All
+Conversation (Retry Last Message ⌘R, Undo Last Message, then, where the system recognizes speech, Dictate ⇧⌘D), Agent (with more than one agent, the sidebar's filter: All
 Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice checked; then Agent Settings ⇧⌘A; only on a
 gateway that lists agents), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report

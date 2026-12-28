@@ -7,6 +7,7 @@ import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
+import { readingOf, toggleReading } from "../store/speech";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
 import { AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, layoutMove, Markdown, type TextSelection, ToolCall, type ToolSubagent } from "../ui";
@@ -243,6 +244,7 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
     copiedTimer = setTimeout(() => copied.set(null), 1500);
   };
   const done = () => copied() === props.item().id;
+  const reading = () => readingOf(props.item().id);
   const retryable = () => {
     const turn = chatLastTurn();
     return !!turn?.resendable && turn.answer === props.item().id;
@@ -255,6 +257,14 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
         label={done() ? "Copied" : "Copy reply"}
         size="sm"
         onPress={() => void copy()}
+      />
+      <IconButton
+        icon={reading() === "playing" ? "square" : "volume-2"}
+        swap={["volume-2", "square"]}
+        loading={reading() === "loading"}
+        label={reading() ? "Stop reading" : "Read aloud"}
+        size="sm"
+        onPress={() => toggleReading(chatProfile(), props.item().id, props.item().text)}
       />
       <If when={retryable()}>
         <IconButton icon="rotate-ccw" label="Retry" size="sm" onPress={() => void retryLastTurn()} />

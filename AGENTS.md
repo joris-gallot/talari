@@ -25,6 +25,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
+                 dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its
+                 agent's voice, piece by piece, from files in the app's data),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
                  settings (the preferences, kept between launches, and which Settings page shows),
@@ -56,6 +58,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
+                 speech.ts (what of a reply is read aloud, in which pieces, and the audio the gateway sends back),
                  schedules.ts (an agent's scheduled tasks, Hermes' cron jobs: their state, next run, and what an edit sends),
                  memory.ts (an agent's memory: USER.md and MEMORY.md entries from the learning graph, and Hermes' refusals),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
