@@ -7,7 +7,7 @@ import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type Re
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
-import { glassMaterial, windowGlass } from "../store/backdrop";
+import { chromePercent, glassMaterial, windowGlass } from "../store/backdrop";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "../store/sessions";
@@ -54,6 +54,7 @@ export function WorkspacePage() {
         maxWidth={sidebarWidths.max}
         onResize={resizeSidebar}
         clear={windowGlass()}
+        wash={chromePercent()}
         sidebar={<Sidebar commands={commands} />}
       >
         <Conversation topInset={barHeight()} />
@@ -61,6 +62,7 @@ export function WorkspacePage() {
       <View class="absolute left-0 right-0 top-0">
         <WindowBar
           surface={windowGlass() ? "clear" : "chrome"}
+          wash={chromePercent()}
           leading={
             <>
               <IconButton

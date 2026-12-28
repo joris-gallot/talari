@@ -1,14 +1,15 @@
 // The main window's ground (DESIGN.md, Foundations, Material): the picture the user picked, kept as a file in the
 // app's data, else the Talari skin's background, and the veil of the theme's background over either.
 import fs from "fs/promises";
-import { Picker, platform, signal, Storage } from "nsh";
+import { colorScheme, Picker, platform, signal, Storage } from "nsh";
 import process from "process";
 import type { SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
 import { currentPreferences, setPreference } from "./settings";
 
-// The veil while its slider is dragged, `null` once kept.
+// The veil and the chrome's wash while their sliders are dragged, `null` once kept.
 const draggedVeil = signal<number | null>(null);
+const draggedChrome = signal<number | null>(null);
 const unreadable = signal(false);
 // The skins whose background the GPU refused in this run.
 const refused = signal<ReadonlySet<string>>(new Set());
@@ -73,6 +74,20 @@ export const veilPercent = () => {
   const own = skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : windowGlass() ? 40 : 60;
   return draggedVeil() ?? currentPreferences().veil ?? own;
 };
+
+/**
+ * How much of the theme's background washes the sidebar and the window's bar over their blur, 0 to 90 (%), following
+ * its slider as it is dragged: the user's, else 70 in dark, and in light 75 over their own blur, 40 over the glass's
+ * (tracked where it is read). At 0 they show the ground as the conversation does, blurred.
+ */
+export const chromePercent = () => draggedChrome() ?? currentPreferences().chrome ?? (colorScheme() === "dark" ? 70 : windowGlass() ? 40 : 75);
+
+/** Moves the chrome's wash while its slider is dragged; `done` keeps it. */
+export function setChrome(percent: number, done: boolean) {
+  if (!done) return draggedChrome.set(percent);
+  draggedChrome.set(null);
+  setPreference("chrome", percent);
+}
 
 /** Whether the picture failed to show (tracked where it is read). */
 export const backdropUnreadable = () => unreadable();

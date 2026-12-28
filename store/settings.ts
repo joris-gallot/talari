@@ -16,6 +16,8 @@ export interface Preferences {
   backdrop: string | null;
   /** How much of the theme's background covers the picture, the skin's background or the glass, 0 to 90 (%); `null`: the skin's own, else 60. */
   veil: number | null;
+  /** How much of the theme's background washes the sidebar and the window's bar over their blur, 0 to 90 (%); `null`: 70 in dark, 75 in light (40 over the glass). */
+  chrome: number | null;
   /** The desktop shows through the main window, blurred, where nothing else covers its ground. */
   glass: boolean;
   /** The chimes. */
@@ -36,6 +38,7 @@ const defaults: Preferences = {
   theme: "talari",
   backdrop: null,
   veil: null,
+  chrome: null,
   glass: false,
   sounds: true,
   needsYou: true,

@@ -1,13 +1,14 @@
 import type { Bounds, JSX } from "nsh";
 import { signal, View } from "nsh";
 import { TitleBar } from "nsh/base";
-import { chromeSurface, clearChromeSurface } from "./surface";
+import { ChromeWash } from "./ChromeWash";
 
 // A sidebar's bar is see-through: the sidebar's ground is under it. A chrome one floats over content that scrolls under
 // it; a clear one too, over the desktop the system blurs, the content fading out under it.
 export type WindowBarSurface = "background" | "sidebar" | "chrome" | "clear";
 
-const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", chrome: chromeSurface, clear: clearChromeSurface };
+// A chrome or clear bar draws its ground in a `ChromeWash`.
+const surfaceClass: Record<WindowBarSurface, string> = { background: "bg-background", sidebar: "", chrome: "", clear: "" };
 
 // The row's gap, between the leading part and what follows it.
 const rowGap = 4;
@@ -23,6 +24,8 @@ export function WindowBar(props: {
   leading?: JSX.Element;
   leadingWidth?: number;
   bordered?: boolean;
+  /** How much of the theme's background washes a chrome or clear bar over its blur (%). */
+  wash?: number;
   onLayout?: (e: { bounds: Bounds }) => void;
   children?: JSX.Element;
 }) {
@@ -34,6 +37,9 @@ export function WindowBar(props: {
   const border = props.bordered ? "border-b border-border" : "";
   return (
     <TitleBar class={`h-11 ${surfaceClass[props.surface ?? "background"]} ${border}`} onLayout={props.onLayout}>
+      <If when={props.surface === "chrome" || props.surface === "clear"}>
+        <ChromeWash percent={props.wash ?? 0} clear={props.surface === "clear"} />
+      </If>
       <View class="flex-1 flex-row items-center gap-1 self-stretch px-2" onLayout={(e) => inset.set(e.bounds.origin.x)}>
         <If when={props.leading}>
           <View class="flex-row items-center gap-1" style={{ minWidth: leadingMin() }}>

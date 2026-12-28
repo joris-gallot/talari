@@ -29,8 +29,10 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. Its chrome floats over it, blurred, with `background`
-  at 40% over the blur in light, 70% in dark, so the ground shows through it blurred; over the glass the bar and the
-  sidebar are that wash alone, the system's blur under them (a blur of their own would draw them opaque), and the
+  at 40% over the blur in light, 70% in dark, so the ground shows through it blurred. The bar and the sidebar blur
+  the ground without the system material's tint (their blur is masked), under `background` at 75% in light, 70% in
+  dark (Settings' Sidebar and Bar); over the glass they are that wash alone (40% in light), the system's blur under
+  them (a blur of their own would draw them opaque), and the
   messages fade out as they pass under the bar. A shader draws at half the
   screen's pixels and 30 frames a second at most (a skin may ask up to 60), and stands still while Talari is not the
   active app and with Reduce Motion; one the GPU refuses leaves the skin's color. The window's bar, across its whole width, and the sidebar under it
@@ -504,7 +506,9 @@ first time.
   (disabled, its line saying why, while a picture or a skin's background covers the window); then, with a picture, a
   skin's background or the glass, Veil, a slider from 0 to 90% (by steps of 5) with its value after it: how much of the
   theme's background covers it, so text keeps reading on it, the skin's own (60% for a picture, 40% for the glass)
-  until it is moved. A picture that cannot be read, or a
+  until it is moved; then Sidebar and Bar, the same slider: how much of the theme's background washes the sidebar and
+  the window's bar over their blur, 75% in light (40% over the glass) and 70% in dark until it is moved, one value for both then; at 0 they
+  are the ground blurred, as the conversation shows it, apart only by the blur and their hairlines. A picture that cannot be read, or a
   skin's background the GPU refused, says so in the card's footnote.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
   is ready (a turn ends or fails), each its chime and its notification. The footnote says where macOS stands: Talari
@@ -542,6 +546,7 @@ refused says the same here as on the connect page.
 | Frosted Glass switched | The main window's ground becomes the blurred desktop under the veil at once, or the `background` again; Veil appears or leaves at once |
 | Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |
 | Veil dragged | The ground follows frame by frame; the value after the slider with it; kept when the drag ends |
+| Sidebar and Bar dragged | The sidebar's and the bar's wash follow frame by frame; the value after the slider with it; kept when the drag ends |
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |

@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway } from "../gateway/scripted";
 import { shownSkin, skinScheme, themeTokens } from "./appearance";
-import { setVeil, skinGround, veilPercent } from "./backdrop";
+import { chromePercent, setChrome, setVeil, skinGround, veilPercent } from "./backdrop";
 import { chatProfile, setChatProfile } from "./chat";
 import { adoptGateway, disconnect } from "./connection";
 import { profileList } from "./profiles";
@@ -74,4 +74,15 @@ test("disconnecting forgets the skins", async () => {
   await disconnect();
   expect(shownSkin()).toBe(null);
   setPreference("theme", "talari");
+});
+
+test("the sidebar and bar's wash follows its slider, kept once let go, the appearance's own until then", () => {
+  const own = chromePercent();
+  expect([40, 70, 75]).toContain(own);
+  setChrome(10, false);
+  expect(chromePercent()).toBe(10);
+  setChrome(0, true);
+  expect(chromePercent()).toBe(0);
+  setPreference("chrome", null);
+  expect(chromePercent()).toBe(own);
 });

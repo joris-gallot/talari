@@ -9,9 +9,11 @@ import {
   backdropSource,
   backdropUnreadable,
   chooseBackdrop,
+  chromePercent,
   glassAvailable,
   refuseSkinGround,
   removeBackdrop,
+  setChrome,
   setVeil,
   skinGround,
   skinGroundRefused,
@@ -384,7 +386,7 @@ function LinkDialog(props: { open: boolean; onClose: () => void; onAdded: () => 
   );
 }
 
-/** Appearance's Background card: the main window's picture, and the veil over it once there is one. */
+/** Appearance's Background card: the main window's picture, and the veil over it and the sidebar and bar's wash once there is one. */
 function BackdropGroup() {
   const choosing = signal(false);
   const error = signal<string | null>(null);
@@ -458,6 +460,19 @@ function BackdropGroup() {
             format={(value) => `${value}%`}
             onChange={setVeil}
             testID="setting-veil"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow label="Sidebar and Bar" detail="How much of the theme's background covers them: at 0% they match the conversation.">
+          <Slider
+            label="Sidebar and Bar"
+            value={chromePercent()}
+            min={0}
+            max={90}
+            step={5}
+            format={(value) => `${value}%`}
+            onChange={setChrome}
+            testID="setting-chrome"
           />
         </SettingsRow>
       </If>
