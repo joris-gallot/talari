@@ -77,10 +77,10 @@ export const veilPercent = () => {
 
 /**
  * How much of the theme's background washes the sidebar and the window's bar over their blur, 0 to 90 (%), following
- * its slider as it is dragged: the user's, else 30 (tracked where it is read). At 0 they show the ground as the
+ * its slider as it is dragged: the user's, else 20 (tracked where it is read). At 0 they show the ground as the
  * conversation does, blurred.
  */
-export const chromePercent = () => draggedChrome() ?? currentPreferences().chrome ?? 30;
+export const chromePercent = () => draggedChrome() ?? currentPreferences().chrome ?? 20;
 
 /** Moves the chrome's wash while its slider is dragged; `done` keeps it. */
 export function setChrome(percent: number, done: boolean) {

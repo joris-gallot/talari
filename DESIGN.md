@@ -30,7 +30,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. What floats over it (the composer, the plan) is blurred, with `background`
   at 40% over the blur in light, 70% in dark, so the ground shows through it blurred. The bar and the sidebar blur
-  the ground without the system material's tint (their blur is masked), under `background` at 30% (Settings' Sidebar and
+  the ground without the system material's tint (their blur is masked), under `background` at 20% (Settings' Sidebar and
   Bar), in light and dark; over the glass they are that wash alone, the system's blur under
   them (a blur of their own would draw them opaque), and the
   messages fade out as they pass under the bar. A shader draws at half the
@@ -507,7 +507,7 @@ first time.
   skin's background or the glass, Veil, a slider from 0 to 90% (by steps of 5) with its value after it: how much of the
   theme's background covers it, so text keeps reading on it, the skin's own (60% for a picture, 40% for the glass)
   until it is moved; then Sidebar and Bar, the same slider: how much of the theme's background washes the sidebar and
-  the window's bar over their blur, 30% until it is moved, in light and dark; at 0 they
+  the window's bar over their blur, 20% until it is moved, in light and dark; at 0 they
   are the ground blurred, as the conversation shows it, apart only by the blur and their hairlines. A picture that cannot be read, or a
   skin's background the GPU refused, says so in the card's footnote.
 - **Notifications.** Play sounds (the chimes); notify when Hermes needs you (an approval, a question) and when a reply
