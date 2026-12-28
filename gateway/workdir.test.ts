@@ -1,12 +1,21 @@
 import { expect, test } from "nsh/test";
 import { GatewayError } from "./errors";
-import { completionWord, folderName, foldersOf, parentFolder, resolveFolder, workdirFailure } from "./workdir";
+import { completionWord, folderName, folderPath, foldersOf, parentFolder, resolveFolder, workdirFailure } from "./workdir";
 
 test("a folder is named by its last part", () => {
   expect(folderName("/home/hermes/backup-scripts")).toBe("backup-scripts");
   expect(folderName("/home/hermes/web-app/")).toBe("web-app");
   expect(folderName("/")).toBe("/");
   expect(folderName("~")).toBe("~");
+});
+
+test("the agent's default folder, unresolved before a conversation starts, reads as such and takes paths as typed", () => {
+  expect(folderName(".")).toBe("Default folder");
+  expect(folderPath(".")).toBe("The agent's default folder");
+  expect(folderPath("/root")).toBe("/root");
+  expect(resolveFolder("projects/", ".")).toBe("projects");
+  expect(resolveFolder("./projects", ".")).toBe("./projects");
+  expect(completionWord("", ".")).toBe("./");
 });
 
 test("a typed folder resolves against the current one unless it starts at / or ~", () => {

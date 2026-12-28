@@ -19,6 +19,8 @@ export interface FolderMenuEntry {
 export function FolderMenu(props: {
   cwd: string;
   name: string;
+  /** The folder as its whole path reads, in the tooltip and to screen readers; `cwd` by default. */
+  path?: string;
   branch: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,7 +44,7 @@ export function FolderMenu(props: {
     ...(props.parent ? [{ id: `dir:${props.parent}`, label: "..", group: "Folders" }] : []),
     ...props.folders.map((folder) => ({ id: `dir:${folder.path}`, label: folder.name, group: "Folders" })),
   ];
-  const label = () => `Working folder: ${props.cwd}${props.branch ? `, on ${props.branch}` : ""}`;
+  const label = () => `Working folder: ${props.path ?? props.cwd}${props.branch ? `, on ${props.branch}` : ""}`;
   return (
     <Popover
       popupClass={`w-96 ${popupSurface} p-0`}
@@ -60,7 +62,7 @@ export function FolderMenu(props: {
           selected={props.open}
           disabled={!!props.disabledReason}
           accessibilityLabel={label()}
-          tooltip={props.open ? undefined : <TooltipLabel placement="top" text={props.disabledReason || props.cwd} />}
+          tooltip={props.open ? undefined : <TooltipLabel placement="top" text={props.disabledReason || (props.path ?? props.cwd)} />}
           testID={props.testID}
           class={`h-7 min-w-0 shrink flex-row items-center gap-1.5 rounded-md px-2 ${wash} selected:bg-foreground/10 ${focusRing} ${rowMotion}`}
         >

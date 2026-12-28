@@ -18,17 +18,31 @@ export interface PathCompletions {
   items?: { text: string; display?: string; meta?: string }[];
 }
 
+/**
+ * Whether `cwd` is the agent's own default, which the gateway gives as `.` for a new conversation on a terminal
+ * elsewhere (its `terminal.cwd` unresolved): the real folder is known once the conversation starts.
+ */
+export const isDefaultFolder = (cwd: string) => ["", ".", "./"].includes(cwd.trim());
+
 /** The folder's own name, its path's last part (`/` and `~` stay themselves). */
 export function folderName(cwd: string): string {
+  if (isDefaultFolder(cwd)) return "Default folder";
   const trimmed = cwd.replace(/\/+$/, "");
   return trimmed.split("/").pop() || cwd;
 }
 
-/** `input` as a path the gateway takes: relative to `base` unless it starts at `/` or `~`, without a trailing `/`; `null` when empty. */
+/** The folder as its whole path reads (a tooltip, an accessibility label). */
+export const folderPath = (cwd: string) => (isDefaultFolder(cwd) ? "The agent's default folder" : cwd);
+
+/**
+ * `input` as a path the gateway takes: relative to `base` unless it starts at `/` or `~` (or `base` is the agent's
+ * default, which the gateway resolves it against), without a trailing `/`; `null` when empty.
+ */
 export function resolveFolder(input: string, base: string | null): string | null {
   const typed = input.trim();
   if (!typed) return null;
-  const whole = typed.startsWith("/") || typed.startsWith("~") || !base ? typed : `${base.replace(/\/+$/, "")}/${typed}`;
+  const relative = !typed.startsWith("/") && !typed.startsWith("~") && base && !isDefaultFolder(base);
+  const whole = relative ? `${base.replace(/\/+$/, "")}/${typed}` : typed;
   return whole === "/" ? whole : whole.replace(/\/+$/, "") || "/";
 }
 
@@ -43,7 +57,7 @@ export function parentFolder(path: string): string | null {
 /** What `complete.path` is asked for the query `input`: the path it resolves to, its trailing `/` kept (a folder's insides). */
 export function completionWord(input: string, base: string | null): string {
   const typed = input.trim();
-  if (!typed) return base ? `${base.replace(/\/+$/, "")}/` : "~/";
+  if (!typed) return base ? (isDefaultFolder(base) ? "./" : `${base.replace(/\/+$/, "")}/`) : "~/";
   const resolved = resolveFolder(typed, base) ?? typed;
   return typed.endsWith("/") && resolved !== "/" ? `${resolved}/` : resolved;
 }

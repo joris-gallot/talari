@@ -1,7 +1,7 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
 import { computed, signal, Text, View } from "nsh";
 import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
-import { type FolderChoice, folderName, parentFolder, resolveFolder } from "../gateway/workdir";
+import { type FolderChoice, folderName, folderPath, isDefaultFolder, parentFolder, resolveFolder } from "../gateway/workdir";
 import { changeWorkdir, chatPolicy, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
 import {
   cancelModelSwitch,
@@ -178,11 +178,12 @@ export function Workdir() {
         <FolderMenu
           cwd={dir().cwd}
           name={folderName(dir().cwd)}
+          path={folderPath(dir().cwd)}
           branch={dir().branch}
           open={open()}
           onOpenChange={(next) => {
             if (next) {
-              const start = `${dir().cwd.replace(/\/+$/, "")}/`;
+              const start = isDefaultFolder(dir().cwd) ? "" : `${dir().cwd.replace(/\/+$/, "")}/`;
               query.set(start);
               folders.set([]);
               error.set(null);

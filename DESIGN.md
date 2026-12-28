@@ -194,7 +194,9 @@ Working directory: Hermes runs each conversation in a folder of the gateway's ma
 terminal's), on a git branch when it is a repository. The line names the folder by its last part, a folder icon
 before it, then the branch after a chevron, all muted; pointing at it shows the whole path. It shows once the gateway
 reports it: a stored conversation's own, a new one's its agent's default (`config.get` `project`), read again when
-its agent changes unless a folder was picked. Pressed, a popup above it (the model popup's motion, w-96) holds a path
+its agent changes unless a folder was picked. An agent whose terminal runs elsewhere gets its default unresolved
+(`.`) until its conversation starts: the line reads "Default folder", its path "The agent's default folder", and
+paths typed in the popup start empty and stay relative to it, the gateway resolving them. Pressed, a popup above it (the model popup's motion, w-96) holds a path
 field, monospaced, starting on the folder with a trailing `/`, over the folders the gateway lists under it
 (`complete.path`, files left out): first "Use" and the typed path (a check when it is the current folder), then
 "Folders": `..` (corner-left-up) and each folder with a chevron. Choosing a folder goes into it, choosing Use moves

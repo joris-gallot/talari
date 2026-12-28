@@ -630,7 +630,8 @@ CWDS = {}
 
 def folder_of(raw):
     """A folder path as the gateway resolves it, `None` when it is not there."""
-    path = HOME + raw[1:] if raw.startswith("~") else raw
+    # "~" and a path relative to "." (the agent's default folder, as an unresolved terminal.cwd) start at HOME.
+    path = HOME + raw[1:] if raw.startswith("~") else HOME if raw == "." else f"{HOME}/{raw[2:]}" if raw.startswith("./") else raw
     path = posixpath.normpath(path) if path else path
     known = path in FOLDERS or any(path == f"{parent.rstrip('/')}/{name}" for parent, names in FOLDERS.items() for name in names)
     return path if known else None
@@ -1780,8 +1781,12 @@ def handle(conn):
         elif method == "complete.path":
             result = {"items": complete_path(params.get("word", ""))}
         elif method == "config.get" and params.get("key") == "project":
-            cwd = folder_of(params.get("cwd") or "") or HOME
-            result = {"cwd": cwd, "branch": BRANCHES.get(cwd, "")}
+            # Scout's terminal runs elsewhere: Hermes gives its terminal.cwd unresolved, "." for the backend's own.
+            if not params.get("cwd") and params.get("profile") == "research":
+                result = {"cwd": ".", "branch": ""}
+            else:
+                cwd = folder_of(params.get("cwd") or "") or HOME
+                result = {"cwd": cwd, "branch": BRANCHES.get(cwd, "")}
         elif method == "session.close":
             # The gateway's socket refuses it (tests/hermes_cli/serve_handler_ledger.json): session.detach lets go.
             conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))
