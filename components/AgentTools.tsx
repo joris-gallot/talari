@@ -14,12 +14,15 @@ import {
   switchToolset,
 } from "../store/tools";
 import { profileRow } from "../store/profiles";
+import { type SkillsTab, showSkillsTab, shownSkillsTab } from "../store/agents";
+import { SkillsHub } from "./SkillsHub";
 import {
   Button,
   ConfirmDialog,
   type IconName,
   LoadFailed,
   SearchField,
+  Segmented,
   SettingsCell,
   SettingsDivider,
   SettingsGroup,
@@ -55,15 +58,30 @@ const toolsetIcons: Record<string, IconName> = {
   mobile_device: "smartphone",
 };
 
-/** The agent's Skills section: the talari-skins skill to install, then its installed skills, each switched on or off at once. */
+/** The agent's Skills section: Installed (the talari-skins skill, then its skills, each switched on or off at once) or Hermes' hub. */
 export function AgentSkills(props: { name: string }) {
   return (
     <>
-      <SkinSkillCard name={props.name} />
-      <InstalledSkills name={props.name} />
+      <View class="items-center">
+        <Segmented
+          label="Skills"
+          options={skillsTabs}
+          value={shownSkillsTab()}
+          onChange={showSkillsTab}
+          testID="skills-tabs"
+        />
+      </View>
+      <If when={shownSkillsTab() === "hub"} else={<><SkinSkillCard name={props.name} /><InstalledSkills name={props.name} /></>}>
+        <SkillsHub name={props.name} />
+      </If>
     </>
   );
 }
+
+const skillsTabs: readonly { value: SkillsTab; label: string }[] = [
+  { value: "installed", label: "Installed" },
+  { value: "hub", label: "Hub" },
+];
 
 /** The talari-skins skill the app ships: Install when the agent lacks it, Update when its copy is older. */
 function SkinSkillCard(props: { name: string }) {

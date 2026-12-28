@@ -1,5 +1,5 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, a profile's skills (read and written), usage, scheduled tasks and memory, its voice, and deleting a profile.
+// list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), usage, scheduled tasks and memory, its voice, and deleting a profile.
 import {
   cronJobsUrl,
   cronJobUrl,
@@ -22,6 +22,8 @@ import {
   sessionTokenHeader,
   sessionUrl,
   skillContentUrl,
+  skillsHubUrl,
+  actionStatusUrl,
   speakUrl,
   configUrl,
   skillsUrl,
@@ -111,6 +113,46 @@ export class SessionsApi {
     return this.call("PUT", skillContentUrl(this.origin), { name, content });
   }
 
+  /** The hub before a search: its sources, the Hermes Index's picks and the profile's hub skills (read with `hubShelfOf`). */
+  hubSources(): Promise<unknown> {
+    return this.call("GET", skillsHubUrl(this.origin, "sources"));
+  }
+
+  /** The whole official catalog, from the gateway's disk (read with `hubShelfOf`). */
+  hubOfficial(): Promise<unknown> {
+    return this.call("GET", skillsHubUrl(this.origin, "official"));
+  }
+
+  /** Searches every source of the hub, over the network: up to half a minute (read with `hubSearchOf`). */
+  hubSearch(query: string, limit = 30): Promise<unknown> {
+    return this.call("GET", skillsHubUrl(this.origin, "search", { q: query, limit: String(limit) }));
+  }
+
+  /** A hub skill's details and SKILL.md, without installing it (read with `hubPreviewOf`). */
+  hubPreview(identifier: string): Promise<unknown> {
+    return this.call("GET", skillsHubUrl(this.origin, "preview", { identifier }));
+  }
+
+  /** Hermes' security scan of a hub skill, without installing it (read with `hubScanOf`). */
+  hubScan(identifier: string): Promise<unknown> {
+    return this.call("GET", skillsHubUrl(this.origin, "scan", { identifier }));
+  }
+
+  /** Starts installing a hub skill in the background; the action's name follows it (`actionStatus`). */
+  hubInstall(identifier: string): Promise<string> {
+    return this.action(skillsHubUrl(this.origin, "install"), { identifier });
+  }
+
+  /** Starts removing a skill the profile took from the hub, by the name it was installed under. */
+  hubUninstall(name: string): Promise<string> {
+    return this.action(skillsHubUrl(this.origin, "uninstall"), { name });
+  }
+
+  /** A background action's state (read with `actionStatusOf`). */
+  actionStatus(name: string): Promise<unknown> {
+    return this.call("GET", actionStatusUrl(this.origin, name));
+  }
+
   /** The profile's usage over the last `days`, as the gateway sums it (read with `agentUsageOf`). */
   usage(days: number): Promise<unknown> {
     return this.call("GET", usageAnalyticsUrl(this.origin, days));
@@ -194,6 +236,12 @@ export class SessionsApi {
   /** Deletes a profile and all it holds; the gateway stops what runs for it first, which can take some seconds. */
   removeProfile(name: string): Promise<unknown> {
     return this.call("DELETE", profileUrl(this.origin, name), undefined, false);
+  }
+
+  private async action(url: string, body: Record<string, string>): Promise<string> {
+    const { name } = await this.call<{ name?: unknown }>("POST", url, body);
+    if (typeof name !== "string" || !name) throw new GatewayError("The gateway did not start it.", 200, null);
+    return name;
   }
 
   private async patch(id: string, change: Record<string, unknown>): Promise<unknown> {

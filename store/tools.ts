@@ -40,6 +40,11 @@ export async function loadTools(agent: string, again = false) {
   await read(agent);
 }
 
+/** Reads an agent's tools again over what shows (a skill came or went), when they were read. */
+export async function rereadTools(agent: string) {
+  if (all.get(agent)?.state === "ready") await read(agent);
+}
+
 /** Turns a toolset on or off; the last one on stays, as none would bring Hermes' defaults back. */
 export function switchToolset(agent: string, name: string, on: boolean) {
   const tools = all.get(agent);

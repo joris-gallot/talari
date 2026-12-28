@@ -392,6 +392,18 @@ export function skillContentUrl(origin: string, name?: string): string {
   return `${origin}/api/skills/content${name === undefined ? "" : `?name=${encodeURIComponent(name)}`}`;
 }
 
+/** A route of Hermes' skills hub (`hermes_cli/web_routers/skills.py`): `sources`, `official`, `search`, `preview` and
+ * `scan` read it, `install` and `uninstall` start a background action. */
+export function skillsHubUrl(origin: string, route: "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall", query: Record<string, string> = {}): string {
+  const params = Object.entries(query).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&");
+  return `${origin}/api/skills/hub/${route}${params ? `?${params}` : ""}`;
+}
+
+/** A background action's state and the end of its log (`hermes_cli/web_routers/actions.py`). */
+export function actionStatusUrl(origin: string, name: string, lines = 200): string {
+  return `${origin}/api/actions/${encodeURIComponent(name)}/status?lines=${lines}`;
+}
+
 /** A profile's tokens, costs, models and tools over the last `days` (`hermes_cli/web_routers/analytics.py`). */
 export function usageAnalyticsUrl(origin: string, days: number): string {
   return `${origin}/api/analytics/usage?days=${days}`;

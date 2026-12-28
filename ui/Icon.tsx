@@ -32,6 +32,7 @@ import globe from "./icons/globe.svg";
 import hand from "./icons/hand.svg";
 import history from "./icons/history.svg";
 import image from "./icons/image.svg";
+import info from "./icons/info.svg";
 import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
@@ -51,6 +52,7 @@ import rotateCcw from "./icons/rotate-ccw.svg";
 import search from "./icons/search.svg";
 import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
+import shieldCheck from "./icons/shield-check.svg";
 import smartphone from "./icons/smartphone.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
@@ -95,6 +97,7 @@ const icons = {
   "hand": hand,
   "history": history,
   "image": image,
+  "info": info,
   "layers": layers,
   "list-checks": listChecks,
   "loader-circle": loaderCircle,
@@ -114,6 +117,7 @@ const icons = {
   "search": search,
   "server": server,
   "settings": settings,
+  "shield-check": shieldCheck,
   "smartphone": smartphone,
   "sparkles": sparkles,
   "square": square,

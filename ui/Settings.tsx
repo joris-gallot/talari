@@ -185,14 +185,34 @@ export function savedFlash(ms = 2000) {
 }
 
 /** A row of a card: its label (and what it does) at the start, its value or control at the end. */
-export function SettingsRow(props: { label?: string; detail?: string; children?: JSX.Element }) {
+export function SettingsRow(props: {
+  label?: string;
+  detail?: string;
+  /** The most lines `detail` takes; all it needs by default. */
+  detailLines?: number;
+  /** A second muted line, after `detail` (where an item comes from). */
+  meta?: string | null;
+  /** Why the row's action failed, under the rest, in `destructive`. */
+  error?: string | null;
+  children?: JSX.Element;
+}) {
   return (
     <View class="min-h-10 flex-row items-center gap-3 px-3 py-2">
       <If when={props.label}>
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="text-sm text-card-foreground">{props.label}</Text>
           <If when={props.detail}>
-            <Text class="text-xs text-muted-foreground">{props.detail}</Text>
+            <Text class="text-xs text-muted-foreground" style={{ numberOfLines: props.detailLines ?? 0 }}>
+              {props.detail}
+            </Text>
+          </If>
+          <If when={props.meta}>
+            <Text class="text-xs text-muted-foreground">{props.meta}</Text>
+          </If>
+          <If when={props.error}>
+            <View selectable>
+              <Text class="text-xs text-destructive">{props.error}</Text>
+            </View>
           </If>
         </View>
       </If>

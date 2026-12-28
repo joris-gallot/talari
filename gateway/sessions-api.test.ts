@@ -142,6 +142,36 @@ test("a skill Hermes' scan refuses says why", async () => {
   expect((error as GatewayError).reason).toBe("Security scan blocked this skill (dangerous findings)");
 });
 
+test("the hub is read, searched and acted on under the agent, an action followed by its name", async () => {
+  const gateway = scripted((method, url) => {
+    if (method === "POST") return [200, { ok: true, pid: 4, name: url.includes("uninstall") ? "skills-uninstall-docker-1a" : "skills-install-docker-2b" }];
+    return [200, {}];
+  });
+  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  await api.hubSources();
+  await api.hubOfficial();
+  await api.hubSearch("pdf tools");
+  await api.hubPreview("official/devops/docker");
+  await api.hubScan("official/devops/docker");
+  expect(await api.hubInstall("official/devops/docker")).toBe("skills-install-docker-2b");
+  expect(await api.hubUninstall("docker")).toBe("skills-uninstall-docker-1a");
+  await api.actionStatus("skills-install-docker-2b");
+  expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
+    "GET http://gw/api/skills/hub/sources?profile=work",
+    "GET http://gw/api/skills/hub/official?profile=work",
+    "GET http://gw/api/skills/hub/search?q=pdf%20tools&limit=30&profile=work",
+    "GET http://gw/api/skills/hub/preview?identifier=official%2Fdevops%2Fdocker&profile=work",
+    "GET http://gw/api/skills/hub/scan?identifier=official%2Fdevops%2Fdocker&profile=work",
+    "POST http://gw/api/skills/hub/install?profile=work",
+    "POST http://gw/api/skills/hub/uninstall?profile=work",
+    "GET http://gw/api/actions/skills-install-docker-2b/status?lines=200&profile=work",
+  ]);
+  expect(gateway.sent[5].body).toEqual({ identifier: "official/devops/docker" });
+  expect(gateway.sent[6].body).toEqual({ name: "docker" });
+  const silent = scripted(() => [200, { ok: true }]);
+  await expect(new SessionsApi("http://gw", "tok", null, silent.fetch).hubInstall("x")).rejects.toMatchObject({ message: "The gateway did not start it." });
+});
+
 test("an agent's scheduled tasks are read and changed on its own routes", async () => {
   const gateway = scripted(() => [200, {}]);
   const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);

@@ -570,7 +570,9 @@ failed, a model asking to be confirmed, its personality loading, failed, unchang
 changed on the gateway meanwhile, its memory loading, failed or empty, an entry being changed, removed or refused,
 changed meanwhile or too long, all of it being forgotten, its tools loading or failed, on the defaults or its own, a switch being saved or
 refused, a reset asking to be confirmed, an agent asking to be deleted, being deleted or refused, no MCP servers, no skills, a search with no match, the Skills tool off,
-the Talari Skins skill being read, unread, missing, older, installed, being written or refused, its scheduled tasks loading,
+the Talari Skins skill being read, unread, missing, older, installed, being written or refused, the hub loading or failed, searched,
+its search running, failed or with no match, a source not answering in time, a hub skill's details loading or failed, its safety
+being checked, safe, cautioned or dangerous, a hub skill being installed, installed, blocked by the scan or refused, one being removed or refused, its scheduled tasks loading,
 failed or none, one running, paused, done or whose last run failed, one being made, changed, run now, removed or refused, its usage loading, failed,
 or empty for the period, its cost estimated or nothing billed.
 
@@ -666,7 +668,32 @@ is connected; disconnecting closes it.
   `hermes-agent` stays on (Hermes keeps it): its switch is disabled, its line says so. A search with no match says so
   in the card; no skill installed, the card says that instead, without the search line. Under the card: new conversations with the agent use
   these, the open ones keep theirs; with the agent's Skills tool off, the line says it cannot use them until that tool
-  is on. Switches save as the Tools section's do, a refusal shown under the card.
+  is on. Switches save as the Tools section's do, a refusal shown under the card. All of this is the Installed tab: a
+  segmented control above the column, centered, picks Installed or Hub. It is Installed each time the window opens and
+  stays as picked while another agent shows.
+- **Skills, Hub.** Hermes' skills hub, for the agent shown: the official catalog Nous Research keeps (Hermes' optional
+  skills, read at once) and the skills found on the hub's other sources (GitHub, LobeHub, the Hermes Index...),
+  searched over the network, which can take seconds. A search field ("Search the hub") and, under it, a muted line: Hermes
+  scans each skill before it installs it. With nothing typed: a card, Installed from the Hub, of the skills the agent took
+  from it (its name, its identifier in muted text, Remove, `ghost`, at its end, which asks first in the confirmation
+  dialog; gone while it has none); Featured, the Hermes Index's picks, when it has some; then the official catalog, a card
+  per category in Hermes' order, titled with the category. A row of the hub: the skill's name, its description (muted,
+  two lines at most), and for one not official, a muted line of its trust and source ("Community, GitHub"); at its end
+  Details (an info icon, `ghost`) and Install (`secondary`, small), or Installed in muted text. Typed: the official
+  skills whose name, description, category or tags hold the text show at once in one card, Official (gone with none);
+  after a pause of 600 ms, with two letters at least, the hub's other sources are searched, in a card, Other Sources: a
+  spinner row while it runs ("Searching the hub's sources"), then the skills found, by the hub's order, without the
+  official ones; none, the card says so; a failure says so with Try Again. Sources that did not answer in time are named
+  under the card. Install shows a spinner until Hermes is done (it installs in the background, read again every 1.2 s):
+  then Installed, the skill joins Installed from the Hub and the Installed tab. A refusal shows under its row, in
+  `destructive`: Hermes' reason, or, when its scan blocked the skill, that Hermes' security scan blocked it, Details
+  then showing why; Install stays disabled once the scan blocked it. Details opens the app's dialog, wide (560): the skill's name and description, a muted line of its
+  trust, source and identifier; Safety, a card of one row: Check Safety (a shield, `ghost`) runs Hermes' scan without
+  installing (a spinner meanwhile), then the verdict (No issue found, `success`; Caution, `warning`; Dangerous,
+  `destructive`, each with its icon), whether Hermes will install it and why not, and the findings, up to eight, each
+  its severity, its file and line, and what was found; then its SKILL.md as Markdown, muted (a spinner while it is read,
+  a line if it fails). Safety and the SKILL.md scroll together, 320 high, between hairlines across the dialog. Close (`ghost`) and Install (`primary`), or Installed. The
+  hub is read as the tab first shows the agent, a skeleton meanwhile, a line and Try Again if it fails.
 - **Tools.** The same column as General. As in Skills, a search field and, at its end, how many toolsets are on
   ("17 of 19 on"). Then a card, without a title, of the agent's toolsets as Hermes lists them for it: each row its
   icon (Lucide, by toolset; a wrench for one Talari does not know), its label (without the emoji Hermes puts before
@@ -748,6 +775,12 @@ is connected; disconnecting closes it.
 | Pointer over a day of the chart | Its slot's wash and the line above the chart change at once, and go back when it leaves the chart |
 | Tools, skills or MCP servers loading | After 400 ms, a skeleton fades in, `base`: the search field's place and a card of six rows (a name's bar, a switch's pill), pulsing; the cards replace it at once |
 | Skills, tools or MCP servers searched | The rows narrow down as the text changes, at once |
+| Skills tab picked | The segment's fill moves at once; the tab's content swaps at once |
+| Hub searched | The official cards narrow down as the text changes, at once; Other Sources' spinner row comes at once after the pause, and its rows replace it at once |
+| Hub skill installed | Install shows a spinner before its label until Hermes is done; then Installed at once, and its row joins Installed from the Hub at once; a refusal's line appears under the row, color only |
+| Hub skill removed | The confirmation dialog, as above; on Remove, its row shows a spinner in place of Remove until Hermes is done, then leaves at once (it stays with a refusal under the card) |
+| Hub skill's details | The app's dialog, as New Agent's; its SKILL.md takes the spinner's place at once |
+| Check Safety | A spinner in place of its label until the scan answers; the verdict and its findings replace the row at once |
 | Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |

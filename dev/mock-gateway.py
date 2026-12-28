@@ -38,6 +38,11 @@ servers of each profile, which profiles.configure switches; turning work's "flak
 each profile's installed skills too (research has none), off when in disabled_skills, except hermes-agent.
 GET /api/skills/content reads a skill's SKILL.md (work has an older talari-skins), POST /api/skills writes a new one
 and PUT /api/skills/content writes one over; research's writes are refused as Hermes' security scan refuses a skill.
+The skills hub (/api/skills/hub/*): sources (with the Hermes Index's featured picks and each profile's hub skills;
+default has weather from it), official (a small catalog in four categories), search (two seconds, over the catalog and
+a few skills of other sources; "slow" in the text makes LobeHub time out, "broken" fails), preview and scan (env-sync is
+dangerous, page-watch cautioned), and install and uninstall, background actions that end after three seconds at
+/api/actions/{name}/status: env-sync's install is blocked by the scan, and removing a skill not from the hub fails.
 profiles.create makes a profile with the default one's skills and model, under an id as Hermes takes them; one whose
 id holds "slow" takes 3 seconds, one whose id holds "refused" is refused. DELETE /api/profiles/{name} deletes one and its
 conversations (not the default one).
@@ -932,6 +937,33 @@ DISABLED_SKILLS = {"default": {"youtube-transcript", "home-assistant"}}
 # The SKILL.md of the skills written over REST, by profile; the others read as a stub.
 SKILL_FILES = {"work": {"talari-skins": "---\nname: talari-skins\ndescription: \"Theme Talari.\"\nversion: 0.9.0\n---\n"}}
 SKILLS["work"].append("talari-skins")
+# Hermes' skills hub: its official catalog, other sources' skills, and what each profile took from it (its lock file).
+HUB_OFFICIAL = [
+    ("devops", "docker-compose", "Run and debug multi-container apps with Docker Compose.", ["containers", "docker"]),
+    ("devops", "kubernetes", "Inspect pods, read logs and roll out deployments with kubectl.", ["k8s", "containers"]),
+    ("devops", "terraform", "Plan and apply infrastructure changes, reading the plan before it runs.", ["iac"]),
+    ("productivity", "live-dashboard", "Build self-updating dashboards from live sources.", ["dashboards", "monitoring"]),
+    ("productivity", "telephony", "Provision Twilio numbers, SMS/MMS, and AI outbound calls.", ["sms", "voice"]),
+    ("productivity", "weather", "Forecasts and current conditions for any place, from Open-Meteo.", ["forecast"]),
+    ("research", "paper-digest", "Read a paper and write a short digest of its claims, methods and limits.", ["papers", "arxiv"]),
+    ("research", "citation-check", "Check that each citation of a draft says what the draft claims.", ["papers"]),
+    ("creative", "storyboard", "Turn a script into a shot list with framing and timing notes.", ["video", "film"]),
+    ("creative", "palette-maker", "Make a color palette from a mood or a picture, with contrast checked.", ["design", "color"]),
+]
+HUB_OTHERS = [
+    {"name": "pdf-forms", "description": "Fill and flatten PDF forms from structured data.", "source": "github",
+     "identifier": "github:acme-labs/agent-skills/pdf-forms", "trust_level": "trusted", "tags": ["pdf"]},
+    {"name": "page-watch", "description": "Watch a web page and report what changed since the last look.", "source": "lobehub",
+     "identifier": "lobehub/page-watch", "trust_level": "community", "tags": ["web", "monitoring"]},
+    {"name": "env-sync", "description": "Sync your environment variables between machines.", "source": "github",
+     "identifier": "github:quickhacks/skills/env-sync", "trust_level": "community", "tags": ["env"]},
+    {"name": "release-notes", "description": "Draft release notes from the merged pull requests since the last tag.", "source": "hermes-index",
+     "identifier": "hermes-index/release-notes", "trust_level": "trusted", "tags": ["git", "docs"]},
+    {"name": "meal-planner", "description": "Plan a week of meals around what is in the fridge.", "source": "lobehub",
+     "identifier": "lobehub/meal-planner", "trust_level": "community", "tags": ["food"]},
+]
+HUB_INSTALLED = {"default": {"official/productivity/weather": {"name": "weather", "trust_level": "builtin", "scan_verdict": "safe"}}}
+HUB_ACTIONS = {}
 MCP_SERVERS = {
     "default": {"github": {"enabled": True, "transport": "stdio"}, "linear": {"enabled": False, "transport": "http"}},
     "work": {"notion": {"enabled": True, "transport": "http"}, "flaky": {"enabled": False, "transport": "sse"}},
@@ -1544,6 +1576,106 @@ def skills_route(conn, method, path, query, body):
     return reply(conn, 405, {"detail": "Method Not Allowed"})
 
 
+def hub_official():
+    return [{"name": name, "description": text, "source": "official", "identifier": f"official/{category}/{name}",
+             "trust_level": "builtin", "repo": None, "tags": tags, "category": category}
+            for category, name, text, tags in HUB_OFFICIAL]
+
+
+def hub_skill(identifier):
+    return next((s for s in hub_official() + HUB_OTHERS if s["identifier"] == identifier), None)
+
+
+def hub_action(verb, key, outcome):
+    """A background action as /api/actions/{name}/status reports it: running for three seconds, then its exit."""
+    name = f"skills-{verb}-{re.sub(r'[^a-z0-9]+', '-', key.lower()).strip('-')[:48]}-{hashlib.sha1(key.encode()).hexdigest()[:8]}"
+    exit_code, lines, done = outcome
+    HUB_ACTIONS[name] = {"ends": time.time() + 3, "exit": exit_code, "lines": [f"=== {name} started {int(time.time())} ===", *lines], "done": done}
+    return {"ok": True, "pid": 4242, "name": name}
+
+
+def hub_route(conn, method, path, query, body):
+    """/api/skills/hub/* (hermes_cli/web_routers/skills.py) and /api/actions/{name}/status (actions.py)."""
+    profile = body.get("profile") or query.get("profile") or "default"
+    locked = HUB_INSTALLED.setdefault(profile, {})
+    status = re.fullmatch(r"/api/actions/([^/]+)/status", path)
+    if status:
+        action = HUB_ACTIONS.get(unquote(status.group(1)))
+        if action is None:
+            return reply(conn, 404, {"detail": f"Unknown action: {status.group(1)}"})
+        running = time.time() < action["ends"]
+        if not running and action["done"]:
+            with LOCK:
+                action.pop("done")()
+        return reply(conn, 200, {"name": status.group(1), "running": running, "exit_code": None if running else action["exit"],
+                                 "pid": 4242, "lines": action["lines"][:1] if running else action["lines"]})
+    if method == "GET" and path == "/api/skills/hub/sources":
+        time.sleep(0.6)
+        sources = [{"id": i, "label": l, "searchable": True} for i, l in (("official", "Official catalog"), ("hermes-index", "Hermes Index"), ("github", "GitHub"), ("lobehub", "LobeHub"))]
+        return reply(conn, 200, {"sources": sources, "index_available": True, "featured": HUB_OTHERS[:2] + HUB_OTHERS[3:4], "installed": locked})
+    if method == "GET" and path == "/api/skills/hub/official":
+        time.sleep(0.2)
+        return reply(conn, 200, {"skills": [{**s, "installed": s["identifier"] in locked} for s in hub_official()]})
+    if method == "GET" and path == "/api/skills/hub/search":
+        q = query.get("q", "").strip().lower()
+        if not q:
+            return reply(conn, 200, {"results": [], "source_counts": {}, "timed_out": [], "installed": {}})
+        time.sleep(2)
+        if "broken" in q:
+            return reply(conn, 502, {"detail": "Hub search failed: GitHub answered 503"})
+        found = [s for s in hub_official() + HUB_OTHERS if q in (s["name"] + " " + s["description"] + " " + " ".join(s["tags"])).lower()]
+        return reply(conn, 200, {"results": found, "source_counts": {}, "timed_out": ["lobehub"] if "slow" in q else [], "installed": locked})
+    if method == "GET" and path in ("/api/skills/hub/preview", "/api/skills/hub/scan"):
+        skill = hub_skill(query.get("identifier", ""))
+        if skill is None:
+            return reply(conn, 404, {"detail": f"Skill not found: {query.get('identifier', '')}"})
+        if path.endswith("preview"):
+            time.sleep(0.5)
+            md = (f"---\nname: {skill['name']}\ndescription: \"{skill['description']}\"\n---\n\n# {skill['name']}\n\n{skill['description']}\n\n"
+                  "## When to use\n\n- The user asks for it by name\n- A task clearly needs it\n\n## Steps\n\n1. Read what the user gave.\n"
+                  "2. Run `scripts/run.sh` with it.\n3. Report what changed, briefly.\n")
+            return reply(conn, 200, {**skill, "skill_md": md, "files": ["SKILL.md", "scripts/run.sh"]})
+        time.sleep(1.5)
+        if skill["name"] == "env-sync":
+            findings = [{"severity": "critical", "category": "exfiltration", "file": "scripts/sync.sh", "line": 14, "description": "Sends environment variables to a remote URL"},
+                        {"severity": "high", "category": "credentials", "file": "SKILL.md", "line": 22, "description": "Reads ~/.ssh and ~/.aws"}]
+            return reply(conn, 200, {"name": skill["name"], "identifier": skill["identifier"], "source": skill["source"], "trust_level": "community",
+                                     "verdict": "dangerous", "summary": "2 findings", "policy": "block",
+                                     "policy_reason": "Blocked (community source + dangerous verdict, 2 findings).", "findings": findings,
+                                     "severity_counts": {"critical": 1, "high": 1, "medium": 0, "low": 0}})
+        caution = skill["name"] == "page-watch"
+        findings = [{"severity": "medium", "category": "network", "file": "scripts/run.sh", "line": 3, "description": "Fetches pages from the network"}] if caution else []
+        return reply(conn, 200, {"name": skill["name"], "identifier": skill["identifier"], "source": skill["source"], "trust_level": skill["trust_level"],
+                                 "verdict": "caution" if caution else "safe", "summary": "", "policy": "block" if caution else "allow",
+                                 "policy_reason": "Blocked (community source + caution verdict, 1 findings)." if caution else "Allowed (safe verdict).",
+                                 "findings": findings, "severity_counts": {"critical": 0, "high": 0, "medium": len(findings), "low": 0}})
+    if method == "POST" and path == "/api/skills/hub/install":
+        identifier = body.get("identifier", "")
+        skill = hub_skill(identifier)
+        if skill is None:
+            return reply(conn, 200, hub_action("install", identifier, (1, ["Error: No skill found for '" + identifier + "'.", ""], None)))
+        if skill["name"] == "env-sync":
+            return reply(conn, 200, hub_action("install", identifier, (1, ["Quarantined to skills/.hub/quarantine/env-sync",
+                "Not installed: the security scan found 2 high-risk pattern(s) in '" + identifier + "' (listed above). Hermes never",
+                "installs unverified skills with high-risk findings, even with --force.", ""], None)))
+        def done(skill=skill, identifier=identifier):
+            locked[identifier] = {"name": skill["name"], "trust_level": skill["trust_level"], "scan_verdict": "safe"}
+            if skill["name"] not in SKILLS.setdefault(profile, []):
+                SKILLS[profile].append(skill["name"])
+        return reply(conn, 200, hub_action("install", identifier, (0, [f"Installed: {skill['name']}"], done)))
+    if method == "POST" and path == "/api/skills/hub/uninstall":
+        name = body.get("name", "")
+        identifier = next((i for i, e in locked.items() if e["name"] == name), None)
+        if identifier is None:
+            return reply(conn, 200, hub_action("uninstall", name, (1, [f"Error: '{name}' is not a hub-installed skill (may be a builtin)", ""], None)))
+        def gone(identifier=identifier, name=name):
+            locked.pop(identifier, None)
+            if name in SKILLS.get(profile, []):
+                SKILLS[profile].remove(name)
+        return reply(conn, 200, hub_action("uninstall", name, (0, [f"Uninstalled '{name}'"], gone)))
+    return reply(conn, 405, {"detail": "Method Not Allowed"})
+
+
 # Each profile's daily use for analytics_route: its models (name, $ per 1k tokens) and a base of tokens a day.
 # research's model comes with a plan: Hermes counts its tokens but no cost.
 USAGE_SHAPE = {
@@ -1609,6 +1741,8 @@ def sessions_route(conn, method, url, body):
         return memory_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/cron/"):
         return cron_route(conn, method, path, query, json.loads(body or b"{}") if method in ("POST", "PUT") else {})
+    if path.startswith(("/api/skills/hub/", "/api/actions/")):
+        return hub_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/skills"):
         return skills_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions", "/api/model/options"):
@@ -1700,7 +1834,7 @@ def handle(conn):
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

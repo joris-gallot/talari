@@ -18,7 +18,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
-                 AgentMemory, AgentSchedules, AgentUsage
+                 SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -40,6 +40,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  agents (the Agent Settings window: whether it shows, its agent and section, its tree, the personalities being edited),
                  tools (what each agent can use: its skills, toolsets and MCP servers, switched one by one, and the
                  talari-skins skill the app ships, installed or updated on an agent through the gateway),
+                 hub (Hermes' skills hub for each agent: what it offers, a search of its sources, a skill's details and
+                 scan, and installs and removals followed until Hermes is done),
                  usage (each agent's usage over the period Agent Settings shows, read from the gateway),
                  schedules (each agent's scheduled tasks: read, paused, run now, made, changed and removed on the gateway),
                  memory (each agent's memory, about the user and its notes: read, each entry changed or removed, or all forgotten),
@@ -60,6 +62,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  inbox.ts (Hermes' inbox: the runs of its scheduled tasks, which ended since the last list),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
+                 hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
                  speech.ts (what of a reply is read aloud, in which pieces, and the audio the gateway sends back),
                  voice.ts (an agent's voice in its config: the provider, the Edge voices offered, and Listen's sentence),

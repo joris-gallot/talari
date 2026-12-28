@@ -2,7 +2,7 @@
 import { effect, Image, type JSX, keymap, locale, localeSettings, type NotificationPermission, Scroll, signal, Text, untracked, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
-import { openAgents, showAgentSection, shownAgent } from "../store/agents";
+import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../store/agents";
 import { SkinGround } from "../components/Backdrop";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../store/appearance";
 import {
@@ -264,6 +264,7 @@ function installSkill() {
   const agent = shownAgent();
   if (!agent) return;
   showAgentSection(agent, "skills");
+  showSkillsTab("installed");
   openAgents();
 }
 

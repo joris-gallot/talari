@@ -16,6 +16,9 @@ export const agentsWindowId = "agents";
 
 export type AgentSection = "general" | "personality" | "memory" | "skills" | "tools" | "mcp" | "schedules" | "usage";
 
+/** The Skills section's tabs: the agent's skills, or Hermes' hub. */
+export type SkillsTab = "installed" | "hub";
+
 /** An agent's SOUL.md in the editor: the gateway's text as last read (`base`), the edit over it, and where saving stands. */
 export interface SoulEdit {
   state: "loading" | "ready" | "failed";
@@ -30,6 +33,7 @@ export interface SoulEdit {
 const shown = signal(false);
 const picked = signal<string | null>(null);
 const section = signal<AgentSection>("general");
+const skillsTab = signal<SkillsTab>("installed");
 // Folded or unfolded in the tree, by agent, as the user left it; an agent never touched is unfolded while shown.
 const unfolded = signal<Record<string, boolean>>({});
 const souls = keyed<SoulEdit>();
@@ -43,6 +47,11 @@ export const shownAgent = () => (profileRow(picked()) ? picked() : defaultProfil
 /** The section the window shows (tracked where it is read). */
 export const agentSection = () => section();
 
+/** The Skills section's tab, Installed each time the window opens (tracked where it is read). */
+export const shownSkillsTab = () => skillsTab();
+
+export const showSkillsTab = (tab: SkillsTab) => skillsTab.set(tab);
+
 /** Whether an agent's sections show under it in the tree (tracked where it is read). */
 export const agentUnfolded = (agent: string) => unfolded()[agent] ?? agent === shownAgent();
 
@@ -50,7 +59,10 @@ export const agentUnfolded = (agent: string) => unfolded()[agent] ?? agent === s
 export function openAgents(agent?: string | null) {
   if (agent) picked.set(agent);
   if (shown()) Window.get(agentsWindowId)?.focus();
-  else shown.set(true);
+  else {
+    skillsTab.set("installed");
+    shown.set(true);
+  }
 }
 
 /** An agent's row pressed: another agent shows, on the same section, and unfolds; the one shown folds or unfolds. */
