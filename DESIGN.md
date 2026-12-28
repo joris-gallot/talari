@@ -458,6 +458,31 @@ full screen leaves it first. Quit (⌘Q) ends the app.
 | Window closed | The system hides it (its own animation); a full screen window first leaves full screen |
 | Window brought back | The system shows it, as it was left |
 
+### Menu bar icon and shortcut
+
+Task: reach Talari from any app, its window closed or behind others. Object: the app. States: the icon shown or not, a
+shortcut picked or off, the shortcut refused (another app holds it), disconnected, conversations waiting on the user,
+unread runs in the Inbox.
+
+While Show in menu bar is on (Settings, General; on by default), Talari's symbol (its three bars, drawn by the system in
+the menu bar's text color) sits in the menu bar, with the number of conversations waiting on the user beside it, as the
+Dock counts them; its tooltip says Talari. A click opens its menu: New Conversation (with the shortcut's keys), Inbox (with
+its unread count: "Inbox (2)"), then, under a separator and a disabled header "Waiting on You", the conversations
+waiting on the user by title (five at most), each opening it; then Show Talari, Settings, and Quit Talari after a
+separator. Disconnected (the connect page), only Show Talari and Quit Talari. Each item brings the window forward first.
+
+The keyboard shortcut (Settings, General; ⌥Space by default, or off) works from any app: it brings Talari forward on a
+new conversation, the composer focused, the draft of a new conversation already open kept. Pressed again while Talari
+is in front on that empty new conversation, it hides Talari, as Spotlight does. Disconnected, it brings the window
+forward. A shortcut another app holds is refused: Settings says so under its card, and the picker stays on it so that
+another can be picked.
+
+| Change | Motion |
+|---|---|
+| Menu bar menu opened | The system's menu |
+| Shortcut pressed | The system brings the window forward (its own animation); the composer takes the focus at once |
+| Shortcut pressed again | The system hides the app |
+
 ### Notifications
 
 While Talari is not the active app, a conversation the window opened notifies when the agent waits on the user and when
@@ -471,19 +496,26 @@ the run. Runs that ended before the app connected do not notify.
 ### Settings
 
 Task: choose how Talari looks and what it tells you, and look after the gateway it uses.
-Object: the app's preferences and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, notifications not
+Object: the app's preferences and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, the shortcut refused, opening at login unavailable or refused, notifications not
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
 reconnecting, token refused, a new token being checked, refused or not saved, saved.
 
 A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 800 by 540 (three theme tiles to a line, filling it), centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(Appearance, Notifications, Voice, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
+(General, Appearance, Notifications, Voice, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
 it brings Agent Settings to the front on the agent it showed, Settings staying open, and its tooltip names the window
 and its shortcut (Agent Settings ⇧⌘A). It shows only while the gateway lists agents, as the Agent menu does; the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
-under a card. Switches and choices take effect at once and are kept between launches. It opens on Appearance the
+under a card. Switches and choices take effect at once and are kept between launches. It opens on General the
 first time.
+
+- **General.** Quick Access: a card of two rows. Show in menu bar, a switch, its line saying what the icon offers;
+  Keyboard shortcut, its line saying what it does from any app, and at its end a picker: Off, ⌥Space (the default),
+  ⌃⌥Space, ⇧⌥Space, ⇧⌘Space. A shortcut another app holds shows under the card, in `destructive` ("Another app uses
+  ⌥Space: pick another one."). Startup: a card of one switch, Open at login, read from the system each time the page
+  shows (the user may change it in System Settings); where the app cannot open at login (a development build), the
+  switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
 
 - **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
   (Lake, Daylight and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a

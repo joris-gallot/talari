@@ -1,6 +1,7 @@
 // The open conversation: its messages, following the newest while the reader is at the bottom, and the composer.
 import type { InputRef, JSX, ListRef } from "nsh";
 import { cleanup, computed, effect, keymap, linkedSignal, List, Scroll, signal, Text, untracked, View } from "nsh";
+import { provideComposer } from "../store/workspace";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
 import { completesCommand, isLocalCommand, type LocalCommand, slashCommandOf } from "../gateway/slash";
@@ -81,6 +82,8 @@ export function Conversation(props: { topInset: number }) {
   const working = () => turnRunning() && !readOnly();
   // During a turn too: Hermes reads it in that turn.
   const canSend = () => online() && !readOnly() && (!!draftText().trim() || draftAttachments().length > 0);
+
+  cleanup(provideComposer(() => composer?.focus()));
 
   const toDraftEnd = () => {
     composer?.focus();

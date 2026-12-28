@@ -13,6 +13,12 @@ const states = signal<Record<string, Activity>>({});
 /** What the conversation is doing, `null` for nothing to show (tracked where it is read). */
 export const conversationActivity = (sessionId: string): Activity | null => states()[sessionId] ?? null;
 
+/** The conversations waiting on the user, in the order they started to (tracked where it is read). */
+export const waitingConversations = (): string[] =>
+  Object.entries(states())
+    .filter(([, activity]) => activity === "waiting")
+    .map(([id]) => id);
+
 function set(sessionId: string, activity: Activity | null) {
   states.update((now) => {
     if ((now[sessionId] ?? null) === activity) return now;

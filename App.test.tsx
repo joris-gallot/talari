@@ -114,10 +114,14 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
-  await app.waitFor("Appearance");
+  await app.waitFor("Show in menu bar");
   expect(app.windowIds()).toEqual(["main", "settings"]);
+  // General first: the menu bar icon on and ⌥Space by default.
+  expect(app.accessibility("id:setting-menu-bar")?.checked).toBe("true");
+  await app.press("id:setting-menu-bar");
   // Offline, the gateway has listed no agents, so there is no Agents row to open.
   expect(app.count("label:Agents")).toBe(0);
+  await app.press("label:Appearance");
   // The segmented control's track is the foreground at 5%: dark text on light, light text on dark.
   const track = () => app.viewStyle("id:setting-appearance")!.backgroundColor;
   const light = track();
@@ -133,7 +137,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, chrome: null, glass: false, sounds: false, needsYou: true, replies: false, dictationLanguage: null });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, chrome: null, glass: false, sounds: false, needsYou: true, replies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -153,7 +157,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   });
   await next.waitFor("Reconnecting");
   await next.keyboard.press("mod+,");
-  await next.waitFor("Appearance");
+  await next.press("label:Appearance");
   expect(next.viewStyle("id:setting-appearance")!.backgroundColor).not.toBe(light);
 });
 
@@ -178,6 +182,7 @@ test("a background picture shows behind the conversations under its veil, and go
   const picture = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
   app.onPick(() => [{ name: "dune.png", type: "image/png", data: picture }]);
   await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
   await app.waitFor("Picture");
   expect(app.count("label:Veil")).toBe(0);
   await app.press("role:button[Choose Image]");
@@ -204,6 +209,7 @@ test("Frosted Glass is kept between launches, brings the veil, and waits while a
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
   await app.waitFor("The picture or the skin's background covers the window.");
   await app.press("role:button[Remove]");
   await app.waitFor("The desktop shows through the window, blurred.");
@@ -270,6 +276,7 @@ test("a skin file picked in Appearance is kept with its picture and picked, and 
   const packed = new Uint8Array(gzipSync(JSON.stringify({ ...dunesSkin, assets: { "assets/dunes.png": pixel } })));
   app.onPick(() => [{ name: "dunes.talari-skin", data: packed }]);
   await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
   await app.press("role:button[Add Skin]");
   await app.waitFor("Dunes");
   expect(app.picks().at(-1)?.filters.map((filter) => filter.extensions)).toEqual([["talari-skin", "json"]]);
@@ -309,6 +316,7 @@ test("a skin is added from a file dropped on the Theme card, or from its link", 
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
   await app.dropFiles("id:setting-theme-group", ["file:///Users/me/Downloads/dunes.talari-skin"]);
   await app.waitFor("Dunes");
   const theme = () => (JSON.parse(app.storage()["talari.preferences"]!) as { theme: string }).theme;
@@ -342,6 +350,7 @@ test("the skins added before are read back at launch, a picked one shown", async
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
   await app.waitFor("Dunes");
   await app.waitFor("role:button[Remove]");
 });

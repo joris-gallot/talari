@@ -12,6 +12,7 @@ import { restoreCaptureMode, windowGlass } from "./store/backdrop";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchInbox } from "./store/inbox";
 import { watchAttention } from "./store/notifications";
+import { watchQuickAccess } from "./store/quickaccess";
 import { restorePreferences } from "./store/settings";
 import { restoreSkins, watchSkinClock } from "./store/skins";
 import { watchForUpdates } from "./store/updates";
@@ -44,6 +45,7 @@ void restoreConnection();
 void restoreSkins();
 void restoreCaptureMode();
 watchForUpdates();
+watchQuickAccess();
 Application.on("reopen", showMainWindow);
 
 mount(() => (

@@ -30,6 +30,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  voice (each agent's voice, read from its config, an Edge voice picked, and heard),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),
+                 quickaccess (Talari from any app: its menu bar icon and menu, the global shortcut, opening at login),
                  settings (the preferences, kept between launches, and which Settings page shows),
                  appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
                  skins (the Talari skins offered, shipped or added by the user and kept in the app's data, and the moment they

@@ -61,6 +61,14 @@ export function toggleInbox() {
   void Storage.setItem(openKey, next ? "open" : "closed").catch(() => {});
 }
 
+/** How many runs the user has not opened (tracked where it is read). */
+export const inboxUnread = () => inboxRuns().filter((run) => run.unread).length;
+
+/** Opens the Inbox section, when it is closed. */
+export function showInbox() {
+  if (!open()) toggleInbox();
+}
+
 /** Lists every run, past the newest few. */
 export function showAllInbox() {
   animateLayout();

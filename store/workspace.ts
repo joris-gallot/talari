@@ -16,6 +16,7 @@ const width = signal<number>(sidebarWidths.ideal);
 const sliding = signal(false);
 let slide = 0;
 let focusSearch: (() => void) | null = null;
+let focusComposer: (() => void) | null = null;
 let searchWanted = false;
 
 /**
@@ -146,4 +147,17 @@ export function provideSearchField(focus: () => void): () => void {
   return () => {
     if (focusSearch === focus) focusSearch = null;
   };
+}
+
+/** The composer, while the conversation shows: the shortcut and the menu bar's New Conversation focus it. */
+export function provideComposer(focus: () => void): () => void {
+  focusComposer = focus;
+  return () => {
+    if (focusComposer === focus) focusComposer = null;
+  };
+}
+
+/** Puts the focus in the composer, once the window it is in shows. */
+export function focusTheComposer() {
+  requestAnimationFrame(() => focusComposer?.());
 }

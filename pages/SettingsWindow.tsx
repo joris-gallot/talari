@@ -24,6 +24,7 @@ import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSki
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../store/dictation";
 import { allowNotifications, notifyPermission } from "../store/notifications";
+import { openAtLogin, readOpenAtLogin, setOpenAtLogin, shortcutChoices, shortcutLabel, shortcutRefused } from "../store/quickaccess";
 import { profileList } from "../store/profiles";
 import {
   type Appearance,
@@ -62,13 +63,14 @@ import {
 } from "../ui";
 
 const pages: { id: SettingsPage; label: string; icon: IconName }[] = [
+  { id: "general", label: "General", icon: "settings" },
   { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "voice", label: "Voice", icon: "mic" },
   { id: "gateway", label: "Gateway", icon: "server" },
 ];
 
-const pageLabel: Record<SettingsPage, string> = { appearance: "Appearance", notifications: "Notifications", voice: "Voice", gateway: "Gateway" };
+const pageLabel: Record<SettingsPage, string> = { general: "General", appearance: "Appearance", notifications: "Notifications", voice: "Voice", gateway: "Gateway" };
 
 const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -162,6 +164,7 @@ export function SettingsWindow() {
             </Text>
           </WindowBar>
           {/* Each page scrolls on its own, so a page picked opens at its top. */}
+          <If when={settingsPage() !== "general"} else={<GeneralPage focused={focused()} />}>
           <If
             when={settingsPage() === "appearance"}
             else={
@@ -178,6 +181,7 @@ export function SettingsWindow() {
             }
           >
             <AppearancePage />
+          </If>
           </If>
         </View>
       </View>
@@ -196,6 +200,78 @@ function PageColumn(props: { children?: JSX.Element }) {
 // The skin added by the user that Remove asks about, `null` while it asks about none.
 const removing = signal<string | null>(null);
 const askRemoval = (id: string) => removing.set(id);
+
+const shortcutOff = "off";
+
+/** General: Talari from any app (its menu bar icon and shortcut), and opening at login. */
+function GeneralPage(props: { focused: number }) {
+  // Read again as the window comes back, from System Settings for one.
+  effect(() => {
+    void props.focused;
+    untracked(() => void readOpenAtLogin());
+  });
+  const shortcut = () => currentPreferences().shortcut;
+  const choices = [
+    { value: shortcutOff, title: "Off" },
+    ...shortcutChoices.map((keys) => ({ value: keys, title: shortcutLabel(keys) })),
+  ];
+  const login = () => openAtLogin();
+  return (
+    <PageColumn>
+      <SettingsGroup
+        title="Quick Access"
+        footnote={
+          <If when={shortcutRefused()}>
+            {(keys) => <SettingsNote tone="destructive">{`Another app uses ${shortcutLabel(keys())}: pick another one.`}</SettingsNote>}
+          </If>
+        }
+        testID="setting-quick-access"
+      >
+        <SettingsCell>
+          <Switch
+            label="Show in menu bar"
+            detail="Start a conversation, open the Inbox or a conversation waiting on you, from Talari's icon."
+            checked={currentPreferences().menuBar}
+            onChange={(on) => setPreference("menuBar", on)}
+            testID="setting-menu-bar"
+          />
+        </SettingsCell>
+        <SettingsDivider />
+        <SettingsRow label="Keyboard shortcut" detail="Brings Talari forward on a new conversation, from any app. Press it again to hide Talari.">
+          <Select
+            label="Keyboard shortcut"
+            value={shortcut() ?? shortcutOff}
+            valueTitle={shortcut() && !(shortcutChoices as readonly string[]).includes(shortcut()!) ? shortcutLabel(shortcut()!) : undefined}
+            options={choices}
+            onChange={(value) => setPreference("shortcut", value === shortcutOff ? null : value)}
+            testID="setting-shortcut"
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup
+        title="Startup"
+        footnote={
+          login().error ? (
+            <SettingsNote tone="destructive">{login().error!}</SettingsNote>
+          ) : login().state === "unavailable" ? (
+            <SettingsNote>This build of Talari cannot open at login.</SettingsNote>
+          ) : undefined
+        }
+      >
+        <SettingsCell>
+          <Switch
+            label="Open at login"
+            detail="Talari opens when you log in to your Mac."
+            checked={login().on}
+            disabled={login().state !== "ready"}
+            onChange={(on) => void setOpenAtLogin(on)}
+            testID="setting-open-at-login"
+          />
+        </SettingsCell>
+      </SettingsGroup>
+    </PageColumn>
+  );
+}
 
 function AppearancePage() {
   return (

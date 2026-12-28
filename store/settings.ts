@@ -28,9 +28,13 @@ export interface Preferences {
   replies: boolean;
   /** The language dictation hears, a BCP 47 tag; `null` for the user's own. */
   dictationLanguage: string | null;
+  /** Talari's icon in the menu bar. */
+  menuBar: boolean;
+  /** The keystroke that brings Talari forward from any app (`"alt+space"`); `null` for none. */
+  shortcut: string | null;
 }
 
-export type SettingsPage = "appearance" | "notifications" | "voice" | "gateway";
+export type SettingsPage = "general" | "appearance" | "notifications" | "voice" | "gateway";
 
 const storageKey = "talari.preferences";
 const defaults: Preferences = {
@@ -44,12 +48,14 @@ const defaults: Preferences = {
   needsYou: true,
   replies: true,
   dictationLanguage: null,
+  menuBar: true,
+  shortcut: "alt+space",
 };
 export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
 const shown = signal(false);
-const page = signal<SettingsPage>("appearance");
+const page = signal<SettingsPage>("general");
 
 /** The preferences (tracked where they are read). */
 export const currentPreferences = () => preferences();
