@@ -255,6 +255,8 @@ export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
  * next one's epoch: what an await started for the one left finds the epoch moved, and leaves this one alone.
  */
 function switchConversation(next: { id: string; profile: string | null } | null): number {
+  // Opened again (a replay gap), it is resumed in place.
+  if (next?.id !== storedId()) detachLeft();
   const mine = ++opening;
   closedByArchive = created = reclaimed = null;
   awaited = null;
@@ -281,6 +283,22 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     resetPlan();
   });
   return mine;
+}
+
+/**
+ * Lets go of the open conversation's live session as the window leaves it, when nothing of it goes on: idle, nothing
+ * waiting on the user, no message on its way. The gateway can then retire it; opening it again resumes it.
+ */
+function detachLeft() {
+  const live = liveId();
+  const id = storedId();
+  const subscription = live ? subscriptions.get(live) : undefined;
+  const client = requests();
+  const waiting = items().some((item) => (item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open"));
+  if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn()) return;
+  subscriptions.delete(live);
+  unfollow(id);
+  void client.request("session.detach", { session_id: live, subscription_id: subscription }).catch(() => {});
 }
 
 /** Starts an empty conversation; the gateway creates it with the first message. */

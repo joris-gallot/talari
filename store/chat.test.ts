@@ -390,3 +390,15 @@ test("a compacting status line labels the turn's unseen work until the turn show
   gateway.event("message.delta", "live-1", { text: "Back" });
   await waitFor(() => !chatCompacting());
 });
+
+test("leaving an idle conversation lets go of its subscription; opening it again resumes it", async () => {
+  await openConversation("s3");
+  const before = gateway.sent.length;
+  await openConversation("s2");
+  expect(gateway.sent.slice(before).filter((m) => m.method === "session.detach").map((m) => m.params)).toEqual([{ session_id: "live-3", subscription_id: "sub-3" }]);
+  await openConversation("s3");
+  const replayed = gateway.sent.length;
+  gateway.event("session.replay_gap", "live-3");
+  await waitFor(() => gateway.sent.slice(replayed).some((m) => m.method === "session.resume"));
+  expect(gateway.sent.slice(replayed).some((m) => m.method === "session.detach")).toBe(false);
+});
