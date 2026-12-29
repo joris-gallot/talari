@@ -20,7 +20,7 @@ import {
   Button,
   ConfirmDialog,
   type IconName,
-  LoadFailed,
+  LoadState,
   SearchField,
   Segmented,
   SettingsCell,
@@ -29,7 +29,6 @@ import {
   SettingsNote,
   SettingsRow,
   Switch,
-  SwitchesSkeleton,
 } from "../ui";
 
 const count = new Intl.NumberFormat("en-US");
@@ -255,15 +254,11 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
   const shown = computed(() => props.match(props.items, query()));
   const on = () => props.items.filter((item) => item.enabled).length;
   return (
-    <If
-      when={state() === "ready"}
-      else={
-        <If when={state() === "failed"} else={<SwitchesSkeleton label={`Loading this agent's ${props.what}`} />}>
-          <View class="py-16">
-            <LoadFailed align="center" message={`This agent's ${props.what} did not load.`} onRetry={() => void loadTools(props.agent, true)} />
-          </View>
-        </If>
-      }
+    <LoadState
+      state={state()}
+      loading={`Loading this agent's ${props.what}`}
+      failed={`This agent's ${props.what} did not load.`}
+      onRetry={() => void loadTools(props.agent, true)}
     >
       <View class="gap-3">
         <If when={props.items.length > 0}>
@@ -307,6 +302,6 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
         </SettingsGroup>
       </View>
       {props.children}
-    </If>
+    </LoadState>
   );
 }

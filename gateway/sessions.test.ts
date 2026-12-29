@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "./protocol";
-import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, sessionTitle } from "./sessions";
+import type { InboxRun } from "./inbox";
+import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -101,4 +102,38 @@ test("a search hit keeps its snippet, without the gateway's marks, only when it 
 
 test("a hit's text loses the match markers", () => {
   expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
+});
+
+const sidebarNow = new Date(2026, 11, 24, 12).getTime();
+const listed = (id: string, hoursAgo: number) => ({ id, title: id, last_active: (sidebarNow - hoursAgo * 3_600_000) / 1000 }) as SessionSummary;
+const run = (sessionId: string, profile: string, unread = false): InboxRun =>
+  ({ sessionId, profile, jobId: "j", jobName: "Brief", deliveredAt: 0, preview: "", unread, running: false });
+const sidebar = (change: Partial<SidebarState> = {}): SidebarState => ({
+  sessions: [listed("a", 1), listed("b", 2), listed("c", 30)],
+  now: sidebarNow,
+  inbox: { runs: [], only: null, open: true, all: false },
+  archived: null,
+  ...change,
+});
+const rowIds = (state: SidebarState) => sidebarRows(state).map((row) => row.id);
+
+test("the sidebar groups its conversations by day, a header before each group", () => {
+  expect(rowIds(sidebar())).toEqual(["group:today", "a", "b", "group:yesterday", "c"]);
+});
+
+test("the Inbox shows the filter's runs, the newest five until all are asked for, its header counting the unread", () => {
+  const runs = ["r1", "r2", "r3", "r4", "r5", "r6"].map((id) => run(id, "work", id === "r2")).concat(run("x", "home", true));
+  const rows = sidebarRows(sidebar({ inbox: { runs, only: "work", open: true, all: false }, sessions: [] }));
+  expect(rows[0]).toEqual({ kind: "inbox", id: "section:inbox", count: 6, unread: 1 });
+  expect(rows.map((row) => row.id).slice(1)).toEqual(["run:r1", "run:r2", "run:r3", "run:r4", "run:r5", "section:inbox-more"]);
+  expect(rowIds(sidebar({ inbox: { runs, only: "work", open: true, all: true }, sessions: [] })).length).toBe(7);
+  expect(rowIds(sidebar({ inbox: { runs, only: null, open: false, all: false }, sessions: [] }))).toEqual(["section:inbox"]);
+  expect(rowIds(sidebar({ inbox: { runs, only: "travel", open: true, all: false }, sessions: [] }))).toEqual([]);
+});
+
+test("the Archived section comes last, its rows once read and without the listed ones", () => {
+  const archived = { open: true, state: "ready" as const, sessions: [listed("z", 50), listed("a", 1)] };
+  expect(rowIds(sidebar({ archived })).slice(-2)).toEqual(["section:archived", "z"]);
+  expect(rowIds(sidebar({ archived: { ...archived, open: false } })).at(-1)).toBe("section:archived");
+  expect(sidebarRows(sidebar({ archived: { ...archived, state: "failed" } })).at(-1)).toEqual({ kind: "archived-status", id: "section:archived-status", failed: true });
 });

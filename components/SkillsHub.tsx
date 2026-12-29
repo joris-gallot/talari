@@ -24,7 +24,7 @@ import {
   type IconName,
   IconButton,
   type IconTone,
-  LoadFailed,
+  LoadState,
   Markdown,
   SearchField,
   SettingsCell,
@@ -33,7 +33,6 @@ import {
   SettingsNote,
   SettingsRow,
   Spinner,
-  SwitchesSkeleton,
 } from "../ui";
 
 const verdicts: Record<HubScan["verdict"], { label: string; icon: IconName; tone: IconTone }> = {
@@ -78,20 +77,11 @@ export function SkillsHub(props: { name: string }) {
           <SettingsNote>Hermes scans each skill before it installs it.</SettingsNote>
         </View>
       </View>
-      <If
-        when={shelf()?.state === "ready"}
-        else={
-          <If when={shelf()?.state === "failed"} else={<SwitchesSkeleton label="Loading the hub" />}>
-            <View class="py-16">
-              <LoadFailed align="center" message="The hub did not load." onRetry={() => void loadHub(props.name, true)} />
-            </View>
-          </If>
-        }
-      >
+      <LoadState state={shelf()?.state} loading="Loading the hub" failed="The hub did not load." onRetry={() => void loadHub(props.name, true)}>
         <If when={searching()} else={<Shelf agent={props.name} onOpen={open} onRemove={(identifier) => removing.set(identifier)} />}>
           <Found agent={props.name} onOpen={open} />
         </If>
-      </If>
+      </LoadState>
       <SkillDetails agent={props.name} skill={shown()} onClose={() => shown.set(null)} />
       <ConfirmDialog
         open={removing() !== null}

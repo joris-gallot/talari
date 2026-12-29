@@ -8,7 +8,7 @@ import {
   ConfirmDialog,
   Dialog,
   Field,
-  LoadFailed,
+  LoadState,
   MenuButton,
   MenuItem,
   MenuSeparator,
@@ -17,7 +17,6 @@ import {
   SettingsGroup,
   SettingsNote,
   SettingsRow,
-  SwitchesSkeleton,
 } from "../ui";
 
 const intro = "What this agent remembers between conversations. It writes these itself: change or remove one that is wrong.";
@@ -37,15 +36,11 @@ export function AgentMemory(props: { name: string }) {
   // The agent writes its memory during its conversations: read it again each time it shows.
   void loadMemory(untracked(() => props.name), true);
   return (
-    <If
-      when={ready()}
-      else={
-        <If when={read()?.state === "failed"} else={<SwitchesSkeleton label="Loading this agent's memory" />}>
-          <View class="py-16">
-            <LoadFailed align="center" message="This agent's memory did not load." onRetry={() => void loadMemory(props.name, true)} />
-          </View>
-        </If>
-      }
+    <LoadState
+      state={read()?.state}
+      loading="Loading this agent's memory"
+      failed="This agent's memory did not load."
+      onRetry={() => void loadMemory(props.name, true)}
     >
       <View class="gap-6">
         <View class="gap-1">
@@ -94,7 +89,7 @@ export function AgentMemory(props: { name: string }) {
           testID="memory-erase-confirm"
         />
       </View>
-    </If>
+    </LoadState>
   );
 }
 

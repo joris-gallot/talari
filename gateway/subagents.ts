@@ -100,7 +100,7 @@ export function settledStatus(word: string): SubagentStatus {
 }
 
 /** The goals a call handed out, in task order: its `tasks`, else its one `goal`. */
-export function delegateGoals(args: unknown): string[] {
+function delegateGoals(args: unknown): string[] {
   const data = record(args);
   if (Array.isArray(data.tasks) && data.tasks.length) return data.tasks.map((task) => text(record(task).goal).trim());
   const goal = text(data.goal).trim();

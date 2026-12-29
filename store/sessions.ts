@@ -1,10 +1,10 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
-import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
+import { batch, LayoutAnimation, signal, Storage } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
 import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
 import { codeOf, refusalOf, refusalText } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
-import { duration, layoutMove } from "../ui/motion";
+import { animateLayout, duration } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 import { emitter } from "./emitter";
@@ -471,12 +471,7 @@ function dropUndo() {
 
 /** The undo notice comes and goes fading, and the list above it gives it room in the same motion. */
 function fadeNotice() {
-  if (!reduceMotion()) LayoutAnimation.configureNext(LayoutAnimation.create(duration.base, "easeInEaseOut", "opacity"));
-}
-
-/** Rows leaving or coming back: the rows around them glide into place. */
-function animateLayout() {
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  animateLayout(LayoutAnimation.create(duration.base, "easeInEaseOut", "opacity"));
 }
 
 // The Archived section opens as the user left it.

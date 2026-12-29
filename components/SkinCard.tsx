@@ -1,13 +1,13 @@
 // A Talari skin Hermes wrote in a reply, as a card in its place (DESIGN.md, Workspace): its window in miniature and
 // what keeping it does, or why it cannot be kept. Cards are in List cells: their state lives here, by card.
-import { computed, LayoutAnimation, reduceMotion, signal, Text, View } from "nsh";
+import { computed, signal, Text, View } from "nsh";
 import { readReplySkin } from "../gateway/skin-blocks";
 import type { TalariSkin } from "../gateway/skin-format";
 import { skinTokens, talariSkinNow } from "../store/appearance";
 import { writeIntoDraft } from "../store/composer";
 import { currentPreferences } from "../store/settings";
 import { addReplySkin, keptSkinJson } from "../store/skins";
-import { Button, Icon, layoutMove, Markdown, ShimmerText, ThemePreview, themeSwatch } from "../ui";
+import { animateLayout, Button, Icon, Markdown, ShimmerText, ThemePreview, themeSwatch } from "../ui";
 import { SkinGround } from "./Backdrop";
 
 /** Values by card (`reply id:part index`), read where they are used. */
@@ -86,7 +86,7 @@ function SkinFound(props: { card: string; code: string; reading: { skin: TalariS
     keeping.set(props.card, false);
   };
   const toggleJson = () => {
-    if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+    animateLayout();
     jsonShown.set(props.card, !jsonShown.of(props.card));
   };
   const ground = () => now().background;

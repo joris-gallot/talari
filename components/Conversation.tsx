@@ -4,7 +4,7 @@ import { cleanup, computed, effect, keymap, linkedSignal, List, Scroll, signal, 
 import { provideComposer } from "../store/workspace";
 import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { currentTask, planProgress } from "../gateway/tasks";
-import { completesCommand, isLocalCommand, type LocalCommand, slashCommandOf } from "../gateway/slash";
+import { completesCommand, slashCommandOf } from "../gateway/slash";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
   chatItems,
@@ -17,19 +17,11 @@ import {
   dismissChatSuggestion,
   onDraftReturned,
   openConversation,
-  branchConversation,
-  newConversation,
-  noteCommand,
-  retryLastTurn,
-  runCommand,
   sendMessage,
-  slashChoices,
   stopTurn,
   turnRunning,
   chatProfileOpen,
 } from "../store/chat";
-import { askModelPicker } from "../store/models";
-import { findSession, renameSession } from "../store/sessions";
 import {
   attachDropped,
   attachmentError,
@@ -45,6 +37,7 @@ import {
   takeDraft,
 } from "../store/composer";
 import { openAsks } from "../store/asks";
+import { runSlashLine, slashChoices } from "../store/commands";
 import { windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
@@ -54,12 +47,13 @@ import { onConversationEvent } from "../store/following";
 import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
+import { dropQuoteOffer, isOpen, quoteOffer, quoteOffered } from "../store/thread";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
-import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, dropQuoteOffer, isOpen, NoticeRow, quoteOffer, quoteOffered, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
 export function Conversation(props: { topInset: number }) {
@@ -125,21 +119,6 @@ export function Conversation(props: { topInset: number }) {
     return () => clearTimeout(timer);
   });
 
-  // The commands Talari runs itself; one that cannot run now says why under it.
-  const localRuns: Record<LocalCommand, (arg: string, line: string) => unknown> = {
-    new: () => newConversation(),
-    model: () => askModelPicker(),
-    stop: (_, line) => (working() ? stopTurn() : noteCommand(line, `${chatAgentName()} is not working.`, true)),
-    retry: async (_, line) => (await retryLastTurn()) || noteCommand(line, "There is no reply to ask again for.", true),
-    branch: async (_, line) => (await branchConversation(null)) || noteCommand(line, "Only a conversation with messages can be copied.", true),
-    title: (arg, line) => {
-      const session = findSession(currentSessionId() ?? "");
-      if (!session) return noteCommand(line, "Only a conversation with messages can be renamed.", true);
-      if (!arg) return noteCommand(line, "Write the title after /title.", true);
-      return renameSession(session, arg);
-    },
-  };
-
   const send = async () => {
     if (!canSend()) return;
     stopDictation();
@@ -148,8 +127,7 @@ export function Conversation(props: { topInset: number }) {
       const line = takeDraft().text.trim();
       found.set([]);
       toEnd(true);
-      if (isLocalCommand(command.name)) await localRuns[command.name](command.arg, line);
-      else await runCommand(line);
+      await runSlashLine(line);
       return;
     }
     const draft = takeDraft();

@@ -1,9 +1,9 @@
 // The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
-import { batch, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { batch, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
-import { layoutFold, layoutUnfold } from "../ui/motion";
+import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
 
@@ -63,7 +63,7 @@ export function openAgents(agent?: string | null) {
 /** An agent's row pressed: another agent shows, on the same section, and unfolds; the one shown folds or unfolds. */
 export function pressAgent(agent: string) {
   const next = agent === shownAgent() ? !agentUnfolded(agent) : true;
-  if (!reduceMotion()) LayoutAnimation.configureNext(next ? layoutUnfold : layoutFold);
+  animateLayout(next ? layoutUnfold : layoutFold);
   keepShownUnfolded();
   picked.set(agent);
   unfolded.update((all) => ({ ...all, [agent]: next }));

@@ -1,7 +1,7 @@
 // Hermes' plan for the open conversation's running turn, from its todo tool, and whether it shows folded.
-import { LayoutAnimation, reduceMotion, signal } from "nsh";
+import { signal } from "nsh";
 import { planActive, planStep, type Task, type TaskPlan } from "../gateway/tasks";
-import { layoutFade } from "../ui/motion";
+import { animateLayout, layoutFade } from "../ui/motion";
 
 // A finished plan stays this long for its last check.
 const finishedPlanMs = 4_000;
@@ -19,7 +19,7 @@ export const chatPlanOpen = () => planOpen();
 
 /** Folds or opens the plan, for the rest of the conversation. */
 export function setChatPlanOpen(open: boolean) {
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  animateLayout(layoutFade);
   planOpen.set(open);
 }
 
@@ -49,6 +49,6 @@ function show(tasks: Task[]) {
   if (timer) clearTimeout(timer);
   timer = null;
   const ids = (list: readonly Task[]) => list.map((task) => task.id).join("\n");
-  if (ids(tasks) !== ids(plan()) && !reduceMotion()) LayoutAnimation.configureNext(layoutFade);
+  if (ids(tasks) !== ids(plan())) animateLayout(layoutFade);
   plan.set(tasks);
 }

@@ -95,8 +95,6 @@ export type ChatItem =
 /** A question waiting, answered, skipped, or closed without an answer (timed out, or answered elsewhere). */
 export type ClarifyState = "open" | "answered" | "skipped" | "closed";
 
-export type ChatItemKind = ChatItem["kind"];
-
 /** The items of a stored transcript, in either shape the gateway answers (`TranscriptRow`). */
 export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
   const items: ChatItem[] = [];

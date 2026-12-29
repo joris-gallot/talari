@@ -1,14 +1,14 @@
 // The runs of Hermes' scheduled tasks, every agent's, for the sidebar's Inbox: read again as the gateway's
 // conversations move and as the window comes back to the front, and marked read as the user opens them.
-import { computed, effect, LayoutAnimation, lifecycle, reduceMotion, signal, Storage, untracked } from "nsh";
+import { computed, effect, lifecycle, signal, Storage, untracked } from "nsh";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
-import { layoutMove } from "../ui/motion";
 import { currentSessionId } from "./chat";
 import { gateway, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { emitter } from "./emitter";
 import { keyed } from "./keyed";
 import { onProfilesLoaded, profileList } from "./profiles";
+import { animateLayout } from "../ui/motion";
 
 // Each agent's runs, by profile ("" on a gateway without profiles).
 const runsOf = keyed<InboxRun[]>();
@@ -48,10 +48,6 @@ export const inboxShowingAll = () => showingAll();
 
 /** Hears of each run that ends once the Inbox was first read: new ones already done, and those that were running. */
 export const onInboxRunEnded = ended.on;
-
-function animateLayout() {
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
-}
 
 /** Opens or closes the Inbox section, kept for the next launch. */
 export function toggleInbox() {

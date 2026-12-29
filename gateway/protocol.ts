@@ -45,10 +45,6 @@ export interface ProfileRow {
   has_avatar?: boolean;
 }
 
-export interface ProfilesListResult {
-  profiles: ProfileRow[];
-}
-
 /** `profiles.create`: the profile made, under the id it was asked for. */
 export interface ProfileCreated {
   ok: boolean;

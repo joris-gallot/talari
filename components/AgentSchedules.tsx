@@ -8,7 +8,7 @@ import {
   ConfirmDialog,
   Dialog,
   Field,
-  LoadFailed,
+  LoadState,
   MenuButton,
   MenuItem,
   MenuSeparator,
@@ -17,7 +17,6 @@ import {
   SettingsGroup,
   SettingsNote,
   SettingsRow,
-  SwitchesSkeleton,
   Switch,
 } from "../ui";
 
@@ -40,15 +39,11 @@ export function AgentSchedules(props: { name: string }) {
   const note = () => schedulesNote(props.name);
   void loadSchedules(untracked(() => props.name));
   return (
-    <If
-      when={ready()}
-      else={
-        <If when={read()?.state === "failed"} else={<SwitchesSkeleton label="Loading this agent's schedules" />}>
-          <View class="py-16">
-            <LoadFailed align="center" message="This agent's schedules did not load." onRetry={() => void loadSchedules(props.name, true)} />
-          </View>
-        </If>
-      }
+    <LoadState
+      state={read()?.state}
+      loading="Loading this agent's schedules"
+      failed="This agent's schedules did not load."
+      onRetry={() => void loadSchedules(props.name, true)}
     >
       <View class="gap-3">
         <View class="flex-row items-center gap-3">
@@ -101,7 +96,7 @@ export function AgentSchedules(props: { name: string }) {
           testID="schedule-remove-confirm"
         />
       </View>
-    </If>
+    </LoadState>
   );
 }
 

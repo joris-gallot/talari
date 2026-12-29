@@ -1,6 +1,7 @@
 // The gateway's stored conversations as the sidebar lists them: titles, pages merged, search results, ages and date
 // groups. Pure functions.
 import { previewText } from "./attachments";
+import { type InboxRun, inboxShown } from "./inbox";
 import type { SessionSearchHit, SessionSummary } from "./protocol";
 
 
@@ -136,4 +137,68 @@ export function sessionGroup(session: SessionSummary, now: number): SessionGroup
 export function insertAt<T>(list: readonly T[], index: number, item: T): T[] {
   const at = Math.min(index, list.length);
   return [...list.slice(0, at), item, ...list.slice(at)];
+}
+
+/** A row of the sidebar's list. */
+export type SidebarRow =
+  | { kind: "inbox"; id: string; count: number; unread: number }
+  | { kind: "run"; id: string; run: InboxRun }
+  | { kind: "inbox-more"; id: string; count: number }
+  | { kind: "group"; id: string; group: SessionGroup }
+  | { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean }
+  | { kind: "archived"; id: string }
+  | { kind: "archived-status"; id: string; failed: boolean };
+
+/** What the sidebar lists outside a search. */
+export interface SidebarState {
+  /** The listed conversations, most recently active first. */
+  sessions: readonly SessionSummary[];
+  now: number;
+  /** The scheduled tasks' runs, newest first; `only` is the agent filter. */
+  inbox: { runs: readonly InboxRun[]; only: string | null; open: boolean; all: boolean };
+  /** The Archived section, `null` until every listed conversation is loaded and some are archived. */
+  archived: { open: boolean; state: "idle" | "loading" | "ready" | "failed"; sessions: readonly SessionSummary[] } | null;
+}
+
+/** The list's rows: the Inbox, a header before each date group, then its conversations, then the Archived section. */
+export function sidebarRows(state: SidebarState): SidebarRow[] {
+  const out = inboxRows(state.inbox);
+  let previous: SessionGroup | null = null;
+  for (const session of state.sessions) {
+    const group = sessionGroup(session, state.now);
+    if (group !== previous) out.push({ kind: "group", id: `group:${group}`, group });
+    previous = group;
+    out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
+  }
+  return [...out, ...archivedRows(state.archived, state.sessions)];
+}
+
+// The Inbox section, once the filter's agents have runs: its header, and while open, the newest runs or all of them.
+function inboxRows(inbox: SidebarState["inbox"]): SidebarRow[] {
+  const runs = inbox.runs.filter((run) => !inbox.only || run.profile === inbox.only);
+  if (!runs.length) return [];
+  const out: SidebarRow[] = [{ kind: "inbox", id: "section:inbox", count: runs.length, unread: runs.filter((run) => run.unread).length }];
+  if (!inbox.open) return out;
+  const shown = inbox.all ? runs : runs.slice(0, inboxShown);
+  for (const run of shown) out.push({ kind: "run", id: `run:${run.sessionId}`, run });
+  if (shown.length < runs.length) out.push({ kind: "inbox-more", id: "section:inbox-more", count: runs.length - shown.length });
+  return out;
+}
+
+// The Archived section: its header, and its rows while open, without those the listed ones already show.
+function archivedRows(archived: SidebarState["archived"], listed: readonly SessionSummary[]): SidebarRow[] {
+  if (!archived) return [];
+  const out: SidebarRow[] = [{ kind: "archived", id: "section:archived" }];
+  if (!archived.open) return out;
+  if (archived.state !== "ready") return [...out, { kind: "archived-status", id: "section:archived-status", failed: archived.state === "failed" }];
+  const ids = new Set(listed.map((s) => s.id));
+  for (const session of archived.sessions) {
+    if (!ids.has(session.id)) out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
+  }
+  return out;
+}
+
+/** Search results stay in their rank, with no date groups; archived ones say so. */
+export function resultRows(results: readonly SearchResult[]): SidebarRow[] {
+  return results.map((result) => ({ kind: "session", id: result.session.id, session: result.session, snippet: result.snippet, markArchived: !!result.session.archived }));
 }

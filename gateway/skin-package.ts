@@ -67,7 +67,7 @@ export function readSkinPackage(bytes: Uint8Array): PackageReading {
 }
 
 /** The `assets/` files a skin's background and variants show, each once. */
-export function shownAssets(skin: TalariSkin): string[] {
+function shownAssets(skin: TalariSkin): string[] {
   const sources = [skin.background?.src, ...skin.variants.map((variant) => variant.background?.src)];
   return [...new Set(sources.filter((src): src is string => !!src && src.startsWith("assets/")))];
 }

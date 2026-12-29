@@ -1,5 +1,5 @@
 // The open conversation: its items, its running turn, and the commands on it.
-import { batch, computed, effect, LayoutAnimation, reduceMotion, signal, untracked } from "nsh";
+import { batch, computed, effect, signal, untracked } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "../gateway/errors";
@@ -10,17 +10,17 @@ import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, Sess
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
-import { type SlashChoice, slashChoicesOf, type SlashOutcome, slashCommandOf, slashOutcomeOf, unavailableCommands } from "../gateway/slash";
+import { type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
+import { animateLayout } from "../ui/motion";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
 
@@ -360,24 +360,6 @@ async function createLive(client: ProfileRequests, mine: number, turn: boolean):
   return snapshot.session_id;
 }
 
-// The commands a window cannot run, by profile, from `commands.catalog`: read once per connection.
-const unavailableByProfile = new Map<string, Promise<Set<string>>>();
-
-/** The completions of the `/` line `line`, for the open conversation's agent: the ones a window cannot run left out. */
-export async function slashChoices(line: string): Promise<SlashChoice[]> {
-  const client = requests();
-  if (!client) return [];
-  const key = chatProfile() ?? "";
-  let unavailable = unavailableByProfile.get(key);
-  if (!unavailable) {
-    unavailable = client.request("commands.catalog", {}).then(unavailableCommands, () => new Set<string>());
-    unavailableByProfile.set(key, unavailable);
-  }
-  const live = liveId();
-  const [result, hidden] = await Promise.all([client.request("complete.slash", { text: line, ...(live ? { session_id: live } : {}) }), unavailable]);
-  return slashChoicesOf(result, line, hidden);
-}
-
 /** Shows a command the composer ran and what it printed, in the conversation only. */
 export function noteCommand(line: string, output: string, failed = false) {
   items.update((list) => [...list, { id: `command:${pendingIds++}`, kind: "command", command: line.trim(), output, state: failed ? "failed" : "done" }]);
@@ -581,7 +563,7 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
 }
 
 function settleQuestion(promptId: string, state: "open" | "answered" | "skipped" | "closed", shown = "") {
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  animateLayout();
   items.update((list) => withClarifyState(list, promptId, state, shown));
 }
 
@@ -738,7 +720,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
     if (!receipt?.rewound_count) return null;
     const after = await client.request("session.resume", { session_id: stored });
     if (storedId() !== stored) return null;
-    if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+    animateLayout();
     adoptSnapshot(after);
     return { content: receipt.target_message?.content };
   } catch (error) {
@@ -830,9 +812,9 @@ function onEvent(event: GatewayEvent) {
   }
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);
   // The turn's steps fold under its "Worked for" line as it ends.
-  if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  if (event.type === "message.complete" && running()) animateLayout();
   // A question answered elsewhere or timed out: its choices leave as they do on an answer.
-  if (event.type === "clarify.settled" && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  if (event.type === "clarify.settled") animateLayout();
   // Stopped, the turn drops the messages it had not read: their text goes back to the composer.
   const dropped =
     event.type === "message.complete" && event.status === "interrupted"
@@ -919,7 +901,6 @@ async function refollow(id: string) {
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
   subscriptions.clear();
-  unavailableByProfile.clear();
   const id = storedId();
   if (id && liveId()) void openConversation(id);
 });

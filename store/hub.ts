@@ -51,7 +51,7 @@ const pollMs = 1200;
 // About five minutes: a slow source still answers well within it.
 const pollLimit = 250;
 /** The pause after the last keystroke before the sources are searched. */
-export const searchPauseMs = 600;
+const searchPauseMs = 600;
 
 const shelves = keyed<HubState>();
 const queries = keyed<string>();

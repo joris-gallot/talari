@@ -1,0 +1,325 @@
+// Settings, Appearance: the theme (Talari's, the Hermes skin, or a Talari skin, added and removed here), light or dark,
+// and the main window's background with its veil.
+import { Image, signal, Text, View } from "nsh";
+import { SkinGround } from "../../components/Backdrop";
+import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../../store/agents";
+import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../../store/appearance";
+import {
+  backdropSource,
+  backdropUnreadable,
+  chooseBackdrop,
+  chromePercent,
+  glassAvailable,
+  refuseSkinGround,
+  removeBackdrop,
+  setChrome,
+  setVeil,
+  skinGround,
+  skinGroundRefused,
+  veilPercent,
+  windowGlass,
+} from "../../store/backdrop";
+import { type Appearance, currentPreferences, setPreference, type ThemeSource } from "../../store/settings";
+import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  type FileDrop,
+  MenuItem,
+  SettingsCell,
+  SettingsDivider,
+  SettingsGroup,
+  SettingsNote,
+  SettingsRow,
+  Segmented,
+  Slider,
+  Switch,
+  themeSwatch,
+  ThemeTiles,
+} from "../../ui";
+import { PageColumn } from "./PageColumn";
+
+const appearances: { value: Appearance; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+/** A theme's tile colors, from its tokens. */
+const themeOptions = () => [
+  { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: themeSwatch(themeTokens("talari")) },
+  { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: themeSwatch(themeTokens("hermes")) },
+  ...skinList().map((skin) => {
+    const value: ThemeSource = `skin:${skin.id}`;
+    const ground = talariSkinNow(skin).background;
+    return {
+      value,
+      label: skin.name,
+      detail: skin.description ?? `By ${skin.author ?? "its author"}`,
+      swatch: themeSwatch(themeTokens(value)),
+      ground: ground ? <SkinGround background={ground} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
+      veil: ground?.veil ?? undefined,
+      menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,
+    };
+  }),
+];
+
+/** What the Theme group's footnote says: whom Hermes Skin follows, and what was done to the skin shown. */
+function skinNote(): string {
+  const follows =
+    "Hermes Skin follows the skin of the open conversation's agent; on Hermes' stock skin, Talari shows its own colors. Talari's skins change with the time of day, the season and what the agent is doing.";
+  const moved = shownSkin()?.theme.adjusted.length ?? 0;
+  if (!moved) return follows;
+  return `${follows} ${moved === 1 ? "One of this skin's colors was" : `${moved} of this skin's colors were`} adjusted to stay readable.`;
+}
+
+// The skin added by the user that Remove asks about, `null` while it asks about none.
+const removing = signal<string | null>(null);
+const askRemoval = (id: string) => removing.set(id);
+
+export function AppearancePage() {
+  return (
+    <PageColumn>
+      <ThemeGroup />
+      <SettingsGroup>
+        <SettingsRow
+          label="Colors"
+          detail={skinScheme() ? `This skin has ${skinScheme()} colors only, so Talari shows it ${skinScheme()}.` : "System follows macOS as it changes, Auto included."}
+        >
+          <Segmented
+            label="Appearance"
+            options={appearances}
+            value={currentPreferences().appearance}
+            onChange={(value) => setPreference("appearance", value)}
+            testID="setting-appearance"
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <BackdropGroup />
+    </PageColumn>
+  );
+}
+
+// Agent Settings, on the Skills section of the agent it shows, where the talari-skins skill installs.
+function installSkill() {
+  const agent = shownAgent();
+  if (!agent) return;
+  showAgentSection(agent, "skills");
+  showSkillsTab("installed");
+  openAgents();
+}
+
+/** Appearance's Theme card: the tiles, then the skins the user adds (a file picked or dropped, a link) and removes. */
+function ThemeGroup() {
+  const adding = signal(false);
+  const error = signal<string | null>(null);
+  const linking = signal(false);
+  const add = async (reading: () => Promise<string | null>) => {
+    adding.set(true);
+    error.set(null);
+    try {
+      error.set(await reading());
+    } finally {
+      adding.set(false);
+    }
+  };
+  // The skin the user added that is picked, which its own row can remove.
+  const picked = () => {
+    const theme = currentPreferences().theme;
+    return theme.startsWith("skin:") && isAddedSkin(theme.slice(5)) ? findSkin(theme.slice(5)) : null;
+  };
+  return (
+    <>
+      <SettingsGroup
+        title="Theme"
+        footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : <SettingsNote>{skinNote()}</SettingsNote>}
+        onFileDrop={(drop: FileDrop) => void add(() => addSkinFromDrop(drop))}
+        testID="setting-theme-group"
+      >
+        <View class="p-3">
+          <ThemeTiles label="Theme" options={themeOptions()} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+        </View>
+        <If when={picked()}>
+          {(skin) => (
+            <>
+              <SettingsDivider />
+              <SettingsRow label={skin().name} detail={`${skin().author ? `By ${skin().author}, added` : "Added"} on this Mac.`}>
+                <Button label="Remove" size="sm" variant="ghost" disabled={adding()} onPress={() => askRemoval(skin().id)} />
+              </SettingsRow>
+            </>
+          )}
+        </If>
+        <SettingsDivider />
+        <SettingsRow label="Skins" detail="A .talari-skin file, picked, dropped here or linked.">
+          <View class="flex-row items-center gap-2">
+            <Button label="Add from Link" size="sm" variant="ghost" disabled={adding()} onPress={() => linking.set(true)} />
+            <Button label="Add Skin" size="sm" loading={adding()} onPress={() => void add(addSkinFromFile)} />
+          </View>
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow label="Skins by Hermes" detail="An agent with the Talari Skins skill writes skins when asked, in a reply to apply or save.">
+          <Button label="Install Skill…" size="sm" variant="ghost" disabled={!shownAgent()} onPress={installSkill} />
+        </SettingsRow>
+      </SettingsGroup>
+      <LinkDialog open={linking()} onClose={() => linking.set(false)} onAdded={() => error.set(null)} />
+      <ConfirmDialog
+        open={removing() !== null}
+        title={`Remove ${findSkin(removing() ?? "")?.name ?? "this skin"}?`}
+        description="Its file and pictures leave this Mac. Picked, Talari's colors come back."
+        confirmLabel="Remove"
+        onConfirm={() => removeSkin(removing()!)}
+        onClose={() => removing.set(null)}
+        testID="remove-skin"
+      />
+    </>
+  );
+}
+
+/** Asks for the https link of a skin and adds it: it stays while the skin downloads, says why one is refused, and closes once it is added. */
+function LinkDialog(props: { open: boolean; onClose: () => void; onAdded: () => void }) {
+  const link = signal("");
+  const busy = signal(false);
+  const error = signal<string | null>(null);
+  const close = () => {
+    error.set(null);
+    props.onClose();
+  };
+  const submit = async () => {
+    if (!link().trim() || busy()) return;
+    busy.set(true);
+    try {
+      error.set(await addSkinFromLink(link()));
+    } finally {
+      busy.set(false);
+    }
+    if (error()) return;
+    link.set("");
+    props.onAdded();
+    close();
+  };
+  return (
+    <Dialog
+      open={props.open}
+      title="Add a Skin from a Link"
+      description="The https link of a .talari-skin file."
+      onClose={close}
+      testID="skin-link"
+      actions={
+        <>
+          <Button label="Cancel" variant="ghost" onPress={close} />
+          <Button label="Add" loading={busy()} disabled={!link().trim()} onPress={() => void submit()} />
+        </>
+      }
+    >
+      <Field
+        label="Link"
+        value={link()}
+        onChange={(value) => {
+          link.set(value);
+          error.set(null);
+        }}
+        error={error()}
+        placeholder="https://"
+        keyboardType="url"
+        onSubmit={() => void submit()}
+        testID="skin-link-field"
+      />
+    </Dialog>
+  );
+}
+
+/** Appearance's Background card: the main window's picture, and the veil over it and the sidebar and bar's wash once there is one. */
+function BackdropGroup() {
+  const choosing = signal(false);
+  const error = signal<string | null>(null);
+  const choose = async () => {
+    choosing.set(true);
+    error.set(null);
+    try {
+      error.set(await chooseBackdrop());
+    } finally {
+      choosing.set(false);
+    }
+  };
+  const failure = () =>
+    error() ??
+    (backdropUnreadable()
+      ? "Talari could not read the picture: choose another one."
+      : skinGroundRefused()
+        ? "This skin cannot draw its background on this Mac: its color shows instead."
+        : null);
+  return (
+    <SettingsGroup title="Background" footnote={failure() ? <SettingsNote tone="destructive">{failure()}</SettingsNote> : undefined} testID="setting-backdrop">
+      <SettingsCell>
+        <View class="flex-row items-center gap-3 py-1">
+          <View class="h-10 w-16 overflow-hidden rounded-md border border-foreground/10 bg-background">
+            <If when={backdropSource()}>{(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} />}</If>
+          </View>
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-sm text-popover-foreground">Picture</Text>
+            <Text class="text-xs text-muted-foreground">
+              {!backdropSource() && skinGround() ? "The skin's background shows; a picture takes its place." : "Behind the conversations. It stays on this Mac."}
+            </Text>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <If when={!choosing() && backdropSource()}>
+              <Button
+                label="Remove"
+                size="sm"
+                variant="ghost"
+                onPress={() => {
+                  error.set(null);
+                  removeBackdrop();
+                }}
+              />
+            </If>
+            <Button label="Choose Image" size="sm" loading={choosing()} onPress={() => void choose()} />
+          </View>
+        </View>
+      </SettingsCell>
+      <If when={glassAvailable}>
+        <SettingsDivider />
+        <SettingsCell>
+          <Switch
+            label="Frosted Glass"
+            detail={backdropSource() || skinGround() ? "The picture or the skin's background covers the window." : "The desktop shows through the window, blurred."}
+            checked={currentPreferences().glass}
+            disabled={!!(backdropSource() || skinGround())}
+            onChange={(on) => setPreference("glass", on)}
+            testID="setting-glass"
+          />
+        </SettingsCell>
+      </If>
+      <If when={backdropSource() || skinGround() || windowGlass()}>
+        <SettingsDivider />
+        <SettingsRow label="Veil" detail="How much of the theme's background covers it.">
+          <Slider
+            label="Veil"
+            value={veilPercent()}
+            min={0}
+            max={90}
+            step={5}
+            format={(value) => `${value}%`}
+            onChange={setVeil}
+            testID="setting-veil"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow label="Sidebar and Bar" detail="How much of the theme's background covers them: at 0% they match the conversation.">
+          <Slider
+            label="Sidebar and Bar"
+            value={chromePercent()}
+            min={0}
+            max={90}
+            step={5}
+            format={(value) => `${value}%`}
+            onChange={setChrome}
+            testID="setting-chrome"
+          />
+        </SettingsRow>
+      </If>
+    </SettingsGroup>
+  );
+}

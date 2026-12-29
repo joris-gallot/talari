@@ -29,7 +29,7 @@ export interface ScheduleDraft {
 }
 
 /** Where a task made in Talari delivers its runs: the Inbox, which reads them back. */
-export const scheduleDelivery = "inbox";
+const scheduleDelivery = "inbox";
 
 function time(value: unknown): number | null {
   const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -127,7 +127,7 @@ export function momentLabel(at: number, now: number, timeOf: (date: Date) => str
 }
 
 /** When Hermes runs it, with a capital: "Every 30m", "0 9 * * *". */
-export const whenLabel = (schedule: Schedule) => (schedule.when ? schedule.when[0].toUpperCase() + schedule.when.slice(1) : "No schedule");
+const whenLabel = (schedule: Schedule) => (schedule.when ? schedule.when[0].toUpperCase() + schedule.when.slice(1) : "No schedule");
 
 /** The task's line under its name: when it runs, then what it is doing or when it runs next. */
 export function scheduleLine(schedule: Schedule, now: number, timeOf?: (date: Date) => string): string {

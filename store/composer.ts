@@ -1,10 +1,10 @@
 // What the composer holds for the next message: its text and the files attached, and each conversation's draft.
 import { readFile, stat } from "fs/promises";
-import { batch, LayoutAnimation, Picker, reduceMotion, signal } from "nsh";
+import { batch, Picker, signal } from "nsh";
 import { fileURLToPath } from "url";
 import { attachmentKind, attachmentMaxBytes, fileSize, type ShownAttachment } from "../gateway/attachments";
-import { layoutMove } from "../ui/motion";
 import { onGatewayForgotten } from "./connection";
+import { animateLayout } from "../ui/motion";
 
 /** A file waiting in the composer, its bytes read. */
 export interface DraftAttachment extends ShownAttachment {
@@ -121,7 +121,7 @@ export function refuseTooLarge(names: readonly string[]) {
 export function removeAttachment(id: string) {
   const gone = waiting().find((a) => a.id === id);
   if (!gone) return;
-  if (!reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  animateLayout();
   waiting.update((list) => list.filter((a) => a.id !== id));
   if (gone.preview) URL.revokeObjectURL(gone.preview);
 }
@@ -181,7 +181,7 @@ async function attach(offered: readonly Offered[]) {
     tooLarge.length ? `${list(tooLarge)} ${tooLarge.length > 1 ? "are" : "is"} over ${fileSize(attachmentMaxBytes)}.` : "",
     unread.length ? `${list(unread)} could not be read.` : "",
   ].filter(Boolean);
-  if (added.length && !waiting().length && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
+  if (added.length && !waiting().length) animateLayout();
   batch(() => {
     if (added.length) waiting.update((list) => [...list, ...added]);
     refused.set(reasons.length ? reasons.join(" ") : null);

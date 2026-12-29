@@ -8,12 +8,18 @@ import { gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./c
 
 const asks = signal<Ask[]>([]);
 const answers = new Map<string, (value: string) => void>();
+// What is typed in each ask's field, until it is sent, skipped or withdrawn.
+const typed = signal<Record<string, string>>({});
 
 /** What the open conversation's agent asks for now, oldest first (tracked where it is read). */
 export function openAsks(): Ask[] {
   const live = chatLiveId();
   return live ? asks().filter((ask) => ask.sessionId === live) : [];
 }
+
+/** What is typed for an ask (tracked where it is read). */
+export const askValue = (id: string) => typed()[id] ?? "";
+export const typeAskValue = (id: string, value: string) => typed.update((all) => ({ ...all, [id]: value }));
 
 /** Answers an ask; `""` skips it. */
 export function answerAsk(id: string, value: string) {
@@ -24,12 +30,14 @@ export function answerAsk(id: string, value: string) {
 function drop(id: string) {
   answers.delete(id);
   asks.update((list) => list.filter((ask) => ask.id !== id));
+  typed.update(({ [id]: _gone, ...rest }) => rest);
 }
 
 // Each socket's requests: a new one is asked again what is still open.
 onGatewayReady(() => {
   asks.set([]);
   answers.clear();
+  typed.set({});
   gateway()?.onServerRequest(({ id, method, params }) => {
     const ask = askOf(id, method, params);
     if (!ask) return null;
@@ -43,4 +51,5 @@ onGatewayEvent((event) => {
 onGatewayForgotten(() => {
   asks.set([]);
   answers.clear();
+  typed.set({});
 });

@@ -41,7 +41,7 @@ const mainShowing = () => {
  * The shortcut: Talari forward on a new conversation, the composer focused; pressed again while Talari shows that empty
  * new conversation, Talari hides.
  */
-export function quickAsk() {
+function quickAsk() {
   const connected = !!connectionSettings();
   const empty = currentSessionId() === null && !draftText().trim();
   if (connected && empty && mainShowing()) return Menu.perform("hide");

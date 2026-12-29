@@ -1,5 +1,5 @@
 // Motion tokens. DESIGN.md lists which state change uses which.
-import type { LayoutAnimationConfig } from "nsh";
+import { LayoutAnimation, type LayoutAnimationConfig, reduceMotion } from "nsh";
 
 /** Durations in milliseconds, for motions and animated values. */
 export const duration = {
@@ -49,3 +49,8 @@ export const iconControlMotion = `transition duration-180 ${settle} active:scale
 
 /** A row's hover wash, with no press scale (rows sit edge to edge). */
 export const rowMotion = `transition-colors duration-120 ease-out motion-reduce:transition-none`;
+
+/** Animates the next layout change with `config`, unless the user asked for reduced motion (then it happens at once). */
+export function animateLayout(config: LayoutAnimationConfig = layoutMove) {
+  if (!reduceMotion()) LayoutAnimation.configureNext(config);
+}

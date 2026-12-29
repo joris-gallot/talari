@@ -14,7 +14,7 @@ import base from "../theme.json";
 const tones = [1, 2, 3, 4, 5, 6].map((n) => parseOklch(base.cssVars.light[`profile-${n}` as keyof typeof base.cssVars.light])!);
 
 /** How many colors a profile can take. */
-export const profileToneCount = tones.length;
+const profileToneCount = tones.length;
 
 const roster = signal<ProfileRow[]>([]);
 const avatars = keyed<string>();

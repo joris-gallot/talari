@@ -143,7 +143,7 @@ export const dictationLanguages: DictationLanguage[] = [
 const languageOf = (tag: string) => tag.split("-")[0].toLowerCase();
 
 /** The listed language closest to `tag`: the same, else the first of its language, else none. */
-export function closestDictationLanguage(tag: string): DictationLanguage | null {
+function closestDictationLanguage(tag: string): DictationLanguage | null {
   const exact = dictationLanguages.find((language) => language.tag.toLowerCase() === tag.toLowerCase());
   return exact ?? dictationLanguages.find((language) => languageOf(language.tag) === languageOf(tag)) ?? null;
 }

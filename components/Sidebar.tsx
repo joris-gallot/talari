@@ -2,17 +2,8 @@
 // them, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
-import {
-  ageLabel,
-  lastActive,
-  type SearchResult,
-  type SessionGroup,
-  sessionGroup,
-  sessionGroupLabel,
-  sessionTitle,
-} from "../gateway/sessions";
+import { ageLabel, lastActive, resultRows, sessionGroupLabel, type SidebarRow, sessionTitle, sidebarRows } from "../gateway/sessions";
 import type { InboxRun } from "../gateway/inbox";
-import { inboxShown } from "../gateway/inbox";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
 import { inboxOpen, inboxRuns, inboxShowingAll, setInboxRead, showAllInbox, toggleInbox } from "../store/inbox";
@@ -61,82 +52,20 @@ import {
 import { type ConversationCommands, ConversationMenuItems } from "./ConversationActions";
 import { ProfileFilter, RowAvatar } from "./ProfilePickers";
 
-type SessionRowData = { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean };
-
 // The selection fill sweeps in from the previous row's side when it is this many rows away at most; else it fades in.
 const slideRows = 4;
-
-type Row =
-  | { kind: "inbox"; id: string; count: number; unread: number }
-  | { kind: "run"; id: string; run: InboxRun }
-  | { kind: "inbox-more"; id: string; count: number }
-  | { kind: "group"; id: string; group: SessionGroup }
-  | SessionRowData
-  | { kind: "archived"; id: string }
-  | { kind: "archived-status"; id: string; failed: boolean };
 
 /**
  * A cell's row as its kind: a reused cell gets its next row before it is rebuilt for that row's kind, so it keeps
  * showing the last row of its own kind meanwhile.
  */
-function keptOf<K extends Row["kind"]>(row: () => Row, want: K): () => Extract<Row, { kind: K }> {
-  let kept: Extract<Row, { kind: K }> | undefined;
+function keptOf<K extends SidebarRow["kind"]>(row: () => SidebarRow, want: K): () => Extract<SidebarRow, { kind: K }> {
+  let kept: Extract<SidebarRow, { kind: K }> | undefined;
   return () => {
     const now = row();
-    if (now.kind === want) kept = now as Extract<Row, { kind: K }>;
-    return kept ?? (now as Extract<Row, { kind: K }>);
+    if (now.kind === want) kept = now as Extract<SidebarRow, { kind: K }>;
+    return kept ?? (now as Extract<SidebarRow, { kind: K }>);
   };
-}
-
-/** The Inbox section, once the filter's agents have runs: its header, and while open, the newest runs or all of them. */
-function inboxRows(): Row[] {
-  const only = profileFilter();
-  const runs = inboxRuns().filter((run) => !only || run.profile === only);
-  if (!runs.length) return [];
-  const out: Row[] = [{ kind: "inbox", id: "section:inbox", count: runs.length, unread: runs.filter((run) => run.unread).length }];
-  if (!inboxOpen()) return out;
-  const shown = inboxShowingAll() ? runs : runs.slice(0, inboxShown);
-  for (const run of shown) out.push({ kind: "run", id: `run:${run.sessionId}`, run });
-  if (shown.length < runs.length) out.push({ kind: "inbox-more", id: "section:inbox-more", count: runs.length - shown.length });
-  return out;
-}
-
-/** The list's rows: the Inbox, a header before each date group, then its conversations, then the Archived section. */
-function groupedRows(sessions: readonly SessionSummary[], now: number): Row[] {
-  const out: Row[] = inboxRows();
-  let previous: SessionGroup | null = null;
-  for (const session of sessions) {
-    const group = sessionGroup(session, now);
-    if (group !== previous) out.push({ kind: "group", id: `group:${group}`, group });
-    previous = group;
-    out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
-  }
-  return [...out, ...archivedRows(sessions)];
-}
-
-/** The Archived section, once every listed conversation is loaded: its header, and its rows while open. */
-function archivedRows(listed: readonly SessionSummary[]): Row[] {
-  if (hasMoreSessions() || !archivedCount()) return [];
-  const out: Row[] = [{ kind: "archived", id: "section:archived" }];
-  if (!archivedSectionOpen()) return out;
-  const state = archivedListState();
-  if (state !== "ready") return [...out, { kind: "archived-status", id: "section:archived-status", failed: state === "failed" }];
-  const ids = new Set(listed.map((s) => s.id));
-  for (const session of archivedSessions()) {
-    if (!ids.has(session.id)) out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
-  }
-  return out;
-}
-
-/** Search results stay in their rank, with no date groups; archived ones say so. */
-function resultRows(results: readonly SearchResult[]): Row[] {
-  return results.map((result) => ({
-    kind: "session",
-    id: result.session.id,
-    session: result.session,
-    snippet: result.snippet,
-    markArchived: !!result.session.archived,
-  }));
 }
 
 export function Sidebar(props: { commands: ConversationCommands }) {
@@ -145,7 +74,16 @@ export function Sidebar(props: { commands: ConversationCommands }) {
   const tick = setInterval(() => now.set(Date.now()), 60_000);
   cleanup(() => clearInterval(tick));
   const searching = computed(() => !!searchQuery().trim());
-  const list = computed(() => (searching() ? resultRows(searchResults()) : groupedRows(allSessions(), now())));
+  const list = computed(() =>
+    searching()
+      ? resultRows(searchResults())
+      : sidebarRows({
+          sessions: allSessions(),
+          now: now(),
+          inbox: { runs: inboxRuns(), only: profileFilter(), open: inboxOpen(), all: inboxShowingAll() },
+          archived: hasMoreSessions() || !archivedCount() ? null : { open: archivedSectionOpen(), state: archivedListState(), sessions: archivedSessions() },
+        }),
+  );
   let releaseSearch: (() => void) | undefined;
   cleanup(() => releaseSearch?.());
   // The last change of the open conversation: the row it went to, and where that row's fill comes from.

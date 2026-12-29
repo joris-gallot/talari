@@ -30,7 +30,7 @@ export const agentSkin = computed((): { name: string; theme: SkinTheme } | null 
 });
 
 /** The Talari skin a theme source names, `null` for the others and for a skin Talari no longer has. */
-export const talariSkinOf = (source: ThemeSource): TalariSkin | null => (source.startsWith("skin:") ? findSkin(source.slice(5)) : null);
+const talariSkinOf = (source: ThemeSource): TalariSkin | null => (source.startsWith("skin:") ? findSkin(source.slice(5)) : null);
 
 /**
  * What a Talari skin shows now: its tokens and its background, whose picture or video is where the window reads it,

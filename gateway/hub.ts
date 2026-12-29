@@ -84,7 +84,7 @@ const sourceLabels: Record<string, string> = {
 };
 
 /** A source as named to the user: Hermes' label, else its id. */
-export const sourceLabel = (source: string): string => sourceLabels[source] ?? source;
+const sourceLabel = (source: string): string => sourceLabels[source] ?? source;
 
 /** A skill's trust and source, as a row's muted line ("Community, GitHub"); `null` for the official catalog's. */
 export function hubOrigin(skill: HubSkill): string | null {
@@ -109,7 +109,7 @@ function trustOf(value: unknown): HubTrust {
 }
 
 /** One skill of the hub's answers; `null` without an identifier or a name. */
-export function hubSkillOf(raw: unknown): HubSkill | null {
+function hubSkillOf(raw: unknown): HubSkill | null {
   const entry = record(raw);
   const identifier = trimmed(entry.identifier);
   const name = trimmed(entry.name);
@@ -129,7 +129,7 @@ export function hubSkillOf(raw: unknown): HubSkill | null {
 const skillsOf = (raw: unknown): HubSkill[] => (Array.isArray(raw) ? raw.map(hubSkillOf).filter((skill): skill is HubSkill => skill !== null) : []);
 
 /** The `installed` map of the hub's answers: identifier to the name it was installed under. */
-export function hubInstalledOf(raw: unknown): HubInstalled {
+function hubInstalledOf(raw: unknown): HubInstalled {
   const installed: Record<string, string> = {};
   for (const [identifier, entry] of Object.entries(record(raw))) {
     const name = trimmed(record(entry).name);

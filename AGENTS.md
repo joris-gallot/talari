@@ -14,13 +14,17 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 ```text
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
-pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
+pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each),
+                 AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+                 ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
-                 inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
+                 inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns),
+                 commands (a `/` line: its completions, run by Talari or the gateway),
+                 thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being written),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -66,7 +70,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
-                 sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups),
+                 sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups, the list's rows),
                  inbox.ts (Hermes' inbox: the runs of its scheduled tasks, which ended since the last list),
                  export.ts (a conversation as Markdown: its messages, replies and their tools, and the file's name),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),

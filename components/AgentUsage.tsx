@@ -4,7 +4,7 @@ import { signal, Text, untracked, View } from "nsh";
 import { dollars, modelName, tokens } from "../gateway/models";
 import { type AgentUsage, chartedMeasure, dayLabel, type UsageDay, type UsagePeriod, usagePeriods } from "../gateway/usage";
 import { agentUsage, loadUsage, showUsagePeriod, usagePeriod } from "../store/usage";
-import { LoadFailed, LoadingSpinner, Segmented, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow } from "../ui";
+import { LoadState, Segmented, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow } from "../ui";
 
 const count = new Intl.NumberFormat("en-US");
 const periodOptions = usagePeriods.map((days) => ({ value: String(days) as `${UsagePeriod}`, label: `${days} days` }));
@@ -12,6 +12,10 @@ const shownTools = 8;
 
 export function AgentUsageSection(props: { name: string }) {
   const read = () => agentUsage(props.name, usagePeriod());
+  const usageShown = () => {
+    const now = read();
+    return now?.state === "ready" ? now.usage : null;
+  };
   const load = () => void loadUsage(untracked(() => props.name), usagePeriod());
   load();
   return (
@@ -30,36 +34,29 @@ export function AgentUsageSection(props: { name: string }) {
         <View class="flex-1" />
         <SettingsNote>From the conversations stored on the gateway.</SettingsNote>
       </View>
-      <If
-        when={read()?.state === "ready" ? (read() as { usage: AgentUsage }).usage : null}
-        else={
-          <If when={read()?.state === "failed"} else={<View class="items-center py-16"><LoadingSpinner label="Loading this agent's usage" /></View>}>
-            <View class="py-16">
-              <LoadFailed align="center" message="This agent's usage did not load." onRetry={load} />
-            </View>
-          </If>
-        }
-      >
-        {(usage) => (
-          <If
-            when={usage().conversations > 0}
-            else={
-              <SettingsGroup>
-                <SettingsRow>
-                  <SettingsNote>{`This agent had no conversations in the last ${usagePeriod()} days.`}</SettingsNote>
-                </SettingsRow>
-              </SettingsGroup>
-            }
-          >
-            <Totals usage={usage()} />
-            <DailyChart usage={usage()} />
-            <Models usage={usage()} />
-            <If when={usage().tools.length}>
-              <Tools usage={usage()} />
+      <LoadState state={read()?.state} placeholder="spinner" loading="Loading this agent's usage" failed="This agent's usage did not load." onRetry={load}>
+        <If when={usageShown()}>
+          {(usage) => (
+            <If
+              when={usage().conversations > 0}
+              else={
+                <SettingsGroup>
+                  <SettingsRow>
+                    <SettingsNote>{`This agent had no conversations in the last ${usagePeriod()} days.`}</SettingsNote>
+                  </SettingsRow>
+                </SettingsGroup>
+              }
+            >
+              <Totals usage={usage()} />
+              <DailyChart usage={usage()} />
+              <Models usage={usage()} />
+              <If when={usage().tools.length}>
+                <Tools usage={usage()} />
+              </If>
             </If>
-          </If>
-        )}
-      </If>
+          )}
+        </If>
+      </LoadState>
     </View>
   );
 }

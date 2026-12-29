@@ -82,7 +82,7 @@ function oklchToRawRgb({ l: L, c, h }: Oklch): Rgb {
 const inGamut = (rgb: Rgb) => rgb.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
 /** The color with its chroma lowered until sRGB can show it, lightness and hue kept. */
-export function toGamut(color: Oklch): Oklch {
+function toGamut(color: Oklch): Oklch {
   let c = color.c;
   while (c > 0.001 && !inGamut(oklchToRawRgb({ ...color, c }))) c *= 0.95;
   return { ...color, c };
@@ -93,7 +93,7 @@ export function oklchToRgb(color: Oklch): Rgb {
 }
 
 /** WCAG relative luminance. */
-export function luminance(color: Oklch): number {
+function luminance(color: Oklch): number {
   const [r, g, b] = oklchToRgb(color).map(toLinear);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
