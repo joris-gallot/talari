@@ -22,7 +22,10 @@ agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with sno
 those dunes again, whose night variant's effect does not compile (the card's check refuses it); with "living", a
 lantern that follows the pointer, swells while the user types and the reply streams, and rings as it ends; with "sprite",
 the dunes with a fox walking across them, a bird floating and grass swaying (SPRITE_PNGS, keyed out of magenta).
-Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
+A message with "draw" in it writes a call first (tool.generating), runs image_generate through tool_call, pauses as a
+model thinking without sending its thoughts, then answers in two pieces 3 s apart.
+Each conversation keeps the turns run in it, read back by session.resume, a running one's reply so far as its
+inflight; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
 A turn's messages make its conversation the most recently active, as the gateway's session store does.
@@ -866,8 +869,11 @@ def record(session, type_, payload):
             ANSWERS[session] = ""
         elif type_ == "message.delta":
             ANSWERS[session] = ANSWERS.get(session, "") + payload.get("text", "")
-        elif type_ == "message.complete" and ANSWERS.get(session):
-            rows.append({"role": "assistant", "content": ANSWERS.pop(session), "row_id": row_id, "finish_reason": "stop", "timestamp": time.time()})
+        elif type_ == "message.complete" and ANSWERS.get(session) is not None:
+            answer = ANSWERS.pop(session)
+            if not answer:
+                return None
+            rows.append({"role": "assistant", "content": answer, "row_id": row_id, "finish_reason": "stop", "timestamp": time.time()})
             user = next((row["row_id"] for row in reversed(rows) if row["role"] == "user"), None)
             return {"row_ids": [r for r in (user, row_id) if r is not None], "complete": True,
                     "user_row_id": user, "final_assistant_row_id": row_id}
@@ -1506,7 +1512,11 @@ def draw_turn(conn, text, turn_id="t14"):
     time.sleep(2)
     event(conn, "tool.complete", {"tool_id": call, "name": "tool_call", "duration_s": 2.0, "args": args,
                                   "result": {"success": True, "image": "/root/.hermes/cache/images/cat.png"}})
-    event(conn, "message.delta", {"turn_id": turn_id, "text": "Here is the cat."})
+    # Thinking without sending its thoughts, then a reply in two pieces.
+    time.sleep(2.5)
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "Here is"})
+    time.sleep(3)
+    event(conn, "message.delta", {"turn_id": turn_id, "text": " the cat."})
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
 
@@ -2167,10 +2177,15 @@ def handle(conn):
                 continue
         if method == "session.resume":
             sid = params["session_id"]
+            # A conversation made here keeps its live id; its running turn comes back as the owner holds it (inflight).
+            live = "live1" if sid == "s0" else f"live-{sid}"
+            held_answer = ANSWERS.get(live)
             POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})["cwd"] = \
                 CWDS.get(sid, f"{HOME}/backup-scripts")
-            result = {"session_id": f"live-{sid}", "stored_session_id": sid, "messages": list(history(sid)),
-                      "execution_generation": 1, "running": sid == "s5" or f"live-{sid}" in PENDING or bool((inbox_run(sid) or {}).get("running")),
+            result = {"session_id": live, "stored_session_id": sid, "messages": list(history(sid)),
+                      "execution_generation": 1, "running": sid == "s5" or held_answer is not None or f"live-{sid}" in PENDING or bool((inbox_run(sid) or {}).get("running")),
+                      **({"inflight": {"user": next((r["content"] for r in reversed(history(sid)) if r["role"] == "user"), ""),
+                                       "assistant": held_answer, "streaming": True}} if held_answer is not None else {}),
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
                       "revision": 1, "subscription_id": f"sub-{sid}",
                       "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), (inbox_run(sid) or {}).get("job_name")), **info(conn)}}

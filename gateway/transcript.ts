@@ -4,7 +4,7 @@ import { type ShownAttachment, splitAttachments } from "./attachments";
 import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
-import type { ApprovalChoice, ApprovalJob, PendingPrompt, TranscriptRow } from "./protocol";
+import type { ApprovalChoice, ApprovalJob, PendingPrompt, SessionSnapshot, TranscriptRow } from "./protocol";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
 import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
@@ -310,6 +310,48 @@ export function withPendingPrompt(
 /** A message sent during a turn, shown at the end until Hermes reads it. */
 export function withSteer(items: readonly ChatItem[], id: string, prompt: string, at?: number, attachments: readonly ShownAttachment[] = []): ChatItem[] {
   return [...items, { id, kind: "user", text: prompt, pending: true, steer: true, steered: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}) }];
+}
+
+/**
+ * A resumed conversation's running turn as its owner holds it (`inflight`): its message when not stored yet, and the
+ * part of its reply after the stored rows, as a reply still streaming that the next deltas carry on. The stored rows
+ * are followed through the reply in order; one not found in it leaves the reply out rather than show it twice.
+ */
+export function withInflight(items: readonly ChatItem[], inflight: SessionSnapshot["inflight"]): ChatItem[] {
+  if (!inflight) return items as ChatItem[];
+  let next = items as ChatItem[];
+  const userAt = next.findLastIndex((item) => item.kind === "user");
+  const said = splitAttachments(text(inflight.user).trim(), "user:inflight");
+  const stored = userAt >= 0 && (next[userAt] as Extract<ChatItem, { kind: "user" }>).text === said.text;
+  if (said.text && !stored) next = [...next, { id: "user:inflight", kind: "user", text: said.text, pending: false, ...(said.attachments.length ? { attachments: said.attachments } : {}) }];
+  const reply = text(inflight.assistant);
+  let cut = 0;
+  for (const item of next.slice(stored ? userAt + 1 : next.length)) {
+    const line = item.kind === "assistant" ? item.text.trim() : "";
+    if (!line) continue;
+    const at = reply.indexOf(line, cut);
+    if (at < 0) return next;
+    cut = at + line.length;
+  }
+  const rest = reply.slice(cut).trimStart();
+  return rest ? [...next, { id: "reply:inflight", kind: "assistant", text: rest, reasoning: "", streaming: true, status: null }] : next;
+}
+
+// Whether each kind of item, last in a running turn, shows the turn moving or waiting on the user.
+const showsLife: { [K in ChatItem["kind"]]: (item: Extract<ChatItem, { kind: K }>) => boolean } = {
+  user: () => false,
+  assistant: (item) => item.streaming && !!(item.text || item.reasoning),
+  tool: (item) => item.state === "running",
+  approval: (item) => !item.settled,
+  clarify: (item) => item.state === "open",
+  notice: () => false,
+  command: (item) => item.state === "running",
+};
+
+/** Whether a running turn's end shows it moving (a reply or thought coming, a call running) or waiting on the user. */
+export function turnShowsLife(items: readonly ChatItem[]): boolean {
+  const last = items[tailStart(items) - 1];
+  return !!last && (showsLife[last.kind] as (item: ChatItem) => boolean)(last);
 }
 
 function lastStreaming(items: readonly ChatItem[]): number {

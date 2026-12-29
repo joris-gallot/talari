@@ -8,6 +8,7 @@ import { completesCommand, slashCommandOf } from "../gateway/slash";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
   chatDrafting,
+  chatWorksUnseen,
   chatItems,
   chatLoad,
   chatShowsMessages,
@@ -55,7 +56,7 @@ import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
-import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ToolRow, UserRow, WorkingRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
 export function Conversation(props: { topInset: number }) {
@@ -74,11 +75,12 @@ export function Conversation(props: { topInset: number }) {
   let dragging = false;
   let lastOffset = 0;
 
-  // The call the model is writing stands last, as a row of its own until it starts.
+  // The call the model is writing stands last, as a row of its own until it starts; else a turn working out of sight says so.
   const shown = computed((): Row[] => {
     const rows = foldTurns(chatItems(), turnRunning(), isOpen);
     const drafting = chatDrafting();
-    return drafting ? [...rows, { kind: "drafting", id: "drafting", name: drafting }] : rows;
+    if (drafting) return [...rows, { kind: "drafting", id: "drafting", name: drafting }];
+    return chatWorksUnseen() ? [...rows, { kind: "working", id: "working" }] : rows;
   });
   const online = () => connectionState().kind === "ready";
   // A scheduled task's run takes no message, and cannot be stopped from here, until it ends.
@@ -386,7 +388,7 @@ function Plan() {
 }
 
 /** A row of the conversation: an item, or the call the model is writing. */
-type Row = ShownItem | { kind: "drafting"; id: string; name: string };
+type Row = ShownItem | { kind: "drafting"; id: string; name: string } | { kind: "working"; id: string };
 
 function ChatRow(props: { item: () => Row }) {
   const kind = computed(() => props.item().kind);
@@ -407,6 +409,8 @@ function ChatRow(props: { item: () => Row }) {
         <WorkRow item={props.item as Of<"work">} />
       ) : kind() === "command" ? (
         <CommandRow item={props.item as Of<"command">} />
+      ) : kind() === "working" ? (
+        <WorkingRow />
       ) : kind() === "drafting" ? (
         <DraftingRow name={() => (props.item as Of<"drafting">)().name} />
       ) : (

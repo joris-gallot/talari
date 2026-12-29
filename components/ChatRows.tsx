@@ -11,7 +11,7 @@ import { answerApproval, answerClarify, approvalKeeps, toggleApprovalJob, branch
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
 import { changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen } from "../store/thread";
-import { animateLayout, AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, Spinner, ToolCall, type ToolSubagent } from "../ui";
+import { animateLayout, AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -292,6 +292,16 @@ export function DraftingRow(props: { name: () => string }) {
   return (
     <View class="py-1">
       <ToolCall name={props.name() === bridgeTool ? "tool" : props.name()} detail="Writing the call" state="running" durationS={null} open={false} onToggle={() => {}} />
+    </View>
+  );
+}
+
+/** A running turn with nothing of it showing: it works, out of sight (thinking without its thoughts sent, reopened). */
+export function WorkingRow() {
+  return (
+    <View testID="turn-working" class="flex-row items-center gap-1.5 self-start px-1 py-2.5">
+      <Spinner size="sm" />
+      <ShimmerText text="Working" live class="font-mono text-xs font-medium" />
     </View>
   );
 }

@@ -12,7 +12,7 @@ import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } f
 import { parseTaskPlan } from "../gateway/tasks";
 import { type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
-import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, withClarifyState, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
@@ -122,6 +122,21 @@ export const chatLastTurn = computed(() => (running() || rewinding() || load() !
 
 /** The open conversation's title (tracked where it is read). */
 export const chatTitle = () => title();
+
+// A running turn whose end has shown nothing moving for a moment (between a call and the next words, or reopened
+// while its thoughts, which no snapshot keeps, go on): the conversation says it works.
+const unseen = computed(() => running() && !drafting() && !turnShowsLife(items()));
+// The items that stayed as they are for that moment.
+const quietOn = signal<ChatItem[] | null>(null);
+effect(() => {
+  const list = items();
+  if (!unseen()) return;
+  const timer = setTimeout(() => quietOn.set(list), 600);
+  return () => clearTimeout(timer);
+});
+
+/** Whether the running turn works with nothing of it showing (tracked where it is read). */
+export const chatWorksUnseen = () => unseen() && quietOn() === items();
 
 /** The tool whose call the model is writing in the running turn, `null` when none is (tracked where it is read). */
 export const chatDrafting = () => (running() ? drafting() : null);
@@ -821,7 +836,8 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
-    items.set(withPrompts(fromRows(snapshot.messages ?? []), snapshot.prompts ?? [], snapshot.execution_generation));
+    const stored = fromRows(snapshot.messages ?? []);
+    items.set(withPrompts(snapshot.running ? withInflight(stored, snapshot.inflight) : stored, snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);
     running.set(!!snapshot.running);
     drafting.set(null);

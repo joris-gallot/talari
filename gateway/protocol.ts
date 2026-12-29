@@ -224,6 +224,9 @@ export interface SessionSnapshot {
   subscription_id?: string;
   /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
   todo_state?: unknown;
+  /** The running turn as its owner holds it: the message that started it and every word of its reply so far, stored
+   * or not (its thoughts are not kept). */
+  inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */

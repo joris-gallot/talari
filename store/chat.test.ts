@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, approvalKeeps, changeWorkdir, chatDrafting, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
+import { answerApproval, approvalKeeps, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -260,4 +260,15 @@ test("a call being written shows until it starts or the turn moves on", async ()
   gateway.event("message.complete", "live-1", { status: "complete" });
   await waitFor(() => !turnRunning());
   expect(chatDrafting()).toBeNull();
+});
+
+test("a running turn with nothing of it showing says it works, until its next words come", async () => {
+  await openConversation("s1");
+  await waitFor(() => chatWorksUnseen());
+  gateway.event("message.delta", "live-1", { text: "Here" });
+  await waitFor(() => !chatWorksUnseen());
+  gateway.event("message.complete", "live-1", { status: "complete" });
+  await waitFor(() => !turnRunning());
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(chatWorksUnseen()).toBe(false);
 });

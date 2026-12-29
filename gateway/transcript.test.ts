@@ -13,7 +13,9 @@ import {
   settlePrompt,
   type ShownItem,
   toolPreview,
+  turnShowsLife,
   withClarifyState,
+  withInflight,
   withPendingPrompt,
   withPrompts,
   withSteer,
@@ -589,4 +591,30 @@ test("a turn's end names its answer's stored row, past a message still waiting t
     event("message.complete", { turn_id: "t2", status: "complete" }),
   ]);
   expect((bare[1] as Extract<ChatItem, { kind: "assistant" }>).row).toBeUndefined();
+});
+
+test("a reopened running turn shows its message and the reply not stored yet, which its next words carry on", () => {
+  const stored = fromRows([
+    { role: "user", content: "Paint the cabin" },
+    { role: "assistant", content: "I start with the day." },
+    { role: "assistant", content: "", tool_calls: [{ id: "c1", function: { name: "image_generate", arguments: '{"prompt":"a cabin"}' } }] },
+    { role: "tool", tool_call_id: "c1", content: "{}" },
+  ]);
+  const resumed = withInflight(stored, { user: "Paint the cabin", assistant: "I start with the day.Now the night", streaming: true });
+  expect(resumed).toHaveLength(4);
+  expect(resumed[3]).toMatchObject({ kind: "assistant", text: "Now the night", streaming: true });
+  expect(applyEvent(resumed, event("message.delta", { text: " picture." })).at(-1)).toMatchObject({ text: "Now the night picture." });
+  // A stored row the reply does not hold leaves it out, rather than show it twice.
+  expect(withInflight(stored, { user: "Paint the cabin", assistant: "Something else" })).toHaveLength(3);
+  // Its message not stored yet comes first.
+  expect(withInflight([], { user: "Paint the lake", assistant: "" })).toMatchObject([{ kind: "user", text: "Paint the lake" }]);
+});
+
+test("a running turn shows life while a reply or a call moves, or a question waits", () => {
+  expect(turnShowsLife([])).toBe(false);
+  expect(turnShowsLife(fromRows([{ role: "user", content: "Hi" }]))).toBe(false);
+  expect(turnShowsLife(play([], [event("message.start", { user_text: "Hi" }), event("reasoning.delta", { text: "Hmm" })]))).toBe(true);
+  const called = play([], [event("tool.start", { tool_id: "c1", name: "terminal" })]);
+  expect(turnShowsLife(called)).toBe(true);
+  expect(turnShowsLife(applyEvent(called, event("tool.complete", { tool_id: "c1", name: "terminal" })))).toBe(false);
 });
