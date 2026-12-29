@@ -70,6 +70,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
+                 admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),

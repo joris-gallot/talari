@@ -1,5 +1,6 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, computed, effect, signal, untracked } from "nsh";
+import { type LostTurn, lostTurnOf } from "../gateway/admissions";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "../gateway/errors";
@@ -69,6 +70,8 @@ const branching = signal(false);
 const chosenProfile = signal<string | null>(null);
 // The profile of the conversation opened last, which a new one starts on when the sidebar is not filtered.
 const lastProfile = signal<string | null>(null);
+/** The message whose turn the gateway lost as it restarted, holding the later ones back. */
+const lostTurn = signal<LostTurn | null>(null);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -164,6 +167,9 @@ export const chatShowsMessages = () => load() !== "loading" && load() !== "faile
 
 /** Why the last action on the conversation failed (a send, a pick, a branch, a rewind), until the next one (tracked where it is read). */
 export const chatError = () => chatFailure();
+
+/** The open conversation's message lost as the gateway restarted, `null` when none (tracked where it is read). */
+export const chatLostTurn = () => lostTurn();
 
 /** The open conversation's model and effort, picks not yet applied included (tracked where it is read). */
 export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
@@ -264,6 +270,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     workdirPicked.set(false);
     load.set(next ? "loading" : "empty");
     chatFailure.set(null);
+    lostTurn.set(null);
     suggestion.set(noSuggestion);
     resetPlan();
   });
@@ -639,6 +646,29 @@ export async function stopTurn() {
   }
 }
 
+/** Lets the lost message go, so the ones behind it go on; whether the gateway took it. A refusal says so. */
+export async function discardLostTurn(): Promise<boolean> {
+  const client = requests();
+  const live = liveId();
+  const lost = lostTurn();
+  if (!client || !live || !lost) return false;
+  const mine = opening;
+  try {
+    await client.request("prompt.resolve_unknown", { session_id: live, admission_id: lost.admission, execution_generation: lost.generation });
+  } catch (error) {
+    if (mine === opening) chatFailure.set(`The lost message was not let go: ${refusalClause(error, "the gateway did not answer")}.`);
+    return false;
+  }
+  if (mine === opening && lostTurn()?.admission === lost.admission) lostTurn.set(null);
+  return mine === opening;
+}
+
+/** Lets the lost message go, then sends it again. */
+export async function retryLostTurn() {
+  const text = lostTurn()?.text;
+  if (text && (await discardLostTurn())) await sendMessage(text);
+}
+
 /** Answers an approval card; an allow of a schedule card names the tasks kept. A refusal says why under the conversation. */
 export async function answerApproval(promptId: string, choice: ApprovalChoice) {
   const client = requests();
@@ -897,6 +927,8 @@ function adoptInfo(info: SessionInfo | null | undefined) {
       return left;
     });
     if (info.usage) usage.set(info.usage);
+    const lost = lostTurnOf(info.pending);
+    if (lost !== undefined) lostTurn.set(lost);
     if (info.cwd) workdir.set({ cwd: info.cwd, branch: info.branch || null });
   });
 }
@@ -917,6 +949,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
+    lostTurn.set(lostTurnOf(snapshot.pending) ?? null);
     const stored = fromRows(snapshot.messages ?? []);
     items.set(withPrompts(snapshot.running ? withInflight(stored, snapshot.inflight) : stored, snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);

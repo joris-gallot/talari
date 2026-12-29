@@ -100,7 +100,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a secret or sudo password asked, question waiting (picked,
+empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -382,6 +382,11 @@ sudo commands), or a skill's setting ("Atlas needs GITHUB_TOKEN", its prompt mut
 and never shown to the model). The field is masked; Send answers, Skip lets the command go without it. The card goes
 once answered, and when Hermes stops waiting (two minutes) or another window answers.
 
+A message whose turn the gateway lost as it restarted holds every later one back until the user decides. A card
+above the composer (with the asks) says so: a `circle-alert` icon, "A message was lost as the gateway restarted",
+the message muted under it (three lines at most), then Retry (primary: sends it again) and Discard (outline: lets it
+go). Either one lets the messages behind it go on; the card goes once Hermes no longer lists the turn.
+
 A conversation whose events stopped (the connection came back, or the gateway dropped a backlog it could not send)
 is followed again without its history: the open one is read again; one running elsewhere loses its spinner and
 shows the check once its turn ended meanwhile.
@@ -450,6 +455,7 @@ shows the check once its turn ended meanwhile.
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
 | Scheduled task unchecked or checked | Its number badge empties or fills, `instant`; Allow disables once none is kept |
 | Secret or sudo password asked | Its card shows above the composer at once, and goes at once once answered, skipped or withdrawn |
+| Message lost as the gateway restarted | Its card shows above the composer at once, and goes at once once retried, discarded or no longer listed |
 | Question asked | The card appears in the flow, at once like an approval; the list follows to the bottom |
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |

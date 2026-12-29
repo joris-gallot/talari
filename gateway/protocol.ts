@@ -229,6 +229,8 @@ export interface SessionSnapshot {
   inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
   /** The gateway's requests to its windows still unanswered (a sudo password, a secret): the window delivers them again. */
   open_requests?: { id?: unknown; method?: unknown; params?: unknown }[] | null;
+  /** The messages admitted and not settled, as the session authority lists them (read by `lostTurnOf`). */
+  pending?: unknown;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */
@@ -245,6 +247,8 @@ export interface SessionInfo {
   branch?: string | null;
   /** Whether a turn runs: `false` is the edge a turn settles on. */
   running?: boolean;
+  /** The messages admitted and not settled, when the session authority publishes them (read by `lostTurnOf`). */
+  pending?: unknown;
 }
 
 /** A session's usage as the status bar reads it (`session.usage` event's `usage`). Counts are tokens. */
@@ -446,6 +450,8 @@ export interface RpcMethods {
   /** A side agent apart from the turn (`/background`, `/btw`): its answer comes as `background.complete` / `btw.complete`. */
   "prompt.background": { params: { session_id: string; text: string }; result: { task_id?: string } };
   "prompt.btw": { params: { session_id: string; text: string }; result: { task_id?: string } };
+  /** Lets a turn lost across a gateway restart go: the messages behind it go on. It never sends it again. */
+  "prompt.resolve_unknown": { params: { session_id: string; admission_id: string; execution_generation: number }; result: AdmissionStatus };
   "prompt.submit": {
     params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[]; goal_resume?: string };
     result: AdmissionStatus;

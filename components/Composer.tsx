@@ -6,7 +6,21 @@ import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
 import { completesCommand, slashCommandOf } from "../gateway/slash";
 import { currentTask, planProgress } from "../gateway/tasks";
 import { openAsks } from "../store/asks";
-import { chatError, chatProfileOpen, chatSuggestion, createdHere, currentSessionId, dismissChatSuggestion, onDraftReturned, sendMessage, stopTurn, turnRunning } from "../store/chat";
+import {
+  chatError,
+  chatLostTurn,
+  chatProfileOpen,
+  chatSuggestion,
+  createdHere,
+  currentSessionId,
+  discardLostTurn,
+  dismissChatSuggestion,
+  onDraftReturned,
+  retryLostTurn,
+  sendMessage,
+  stopTurn,
+  turnRunning,
+} from "../store/chat";
 import { runSlashLine, slashChoices } from "../store/commands";
 import {
   attachDropped,
@@ -33,7 +47,7 @@ import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { typed } from "../store/stir";
 import { dropQuoteOffer } from "../store/thread";
 import { provideComposer } from "../store/workspace";
-import { AttachmentTile, IconButton, type PromptCompletion, PromptInput, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, RequestCard, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
@@ -129,6 +143,21 @@ export function Composer(props: { onSend: () => void }) {
     <Each of={openAsks()} key={(ask) => ask.id}>
       {(ask) => <AskCard ask={ask} />}
     </Each>
+    <If when={chatLostTurn()}>
+      {(lost) => (
+        <RequestCard icon="circle-alert" title="A message was lost as the gateway restarted">
+          <If when={lost().text}>
+            <Text class="text-sm text-muted-foreground" style={{ numberOfLines: 3 }}>
+              {lost().text}
+            </Text>
+          </If>
+          <View class="flex-row gap-2">
+            <Button label="Retry" size="sm" variant="primary" onPress={() => void retryLostTurn()} />
+            <Button label="Discard" size="sm" variant="outline" onPress={() => void discardLostTurn()} />
+          </View>
+        </RequestCard>
+      )}
+    </If>
     <If when={chatPlan().length}>
       <Plan />
     </If>

@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
@@ -24,6 +24,17 @@ const snapshots: Record<string, SessionSnapshot> = {
     running: true,
     info: { title: "Asking" },
     open_requests: [{ id: "srq-1", method: "sudo", params: { session_id: "live-4", command: "apt install jq" } }],
+  },
+  s5: {
+    session_id: "live-5",
+    stored_session_id: "s5",
+    running: false,
+    info: { title: "Lost" },
+    pending: [
+      { admission_id: "held", status: "unknown", execution_generation: 2, text: "Still checked", detached_hold: { remaining_s: 30 } },
+      { admission_id: "adm-lost", status: "unknown", execution_generation: 3, text: "Deploy the site" },
+      { admission_id: "adm-next", status: "queued", text: "Then tell me" },
+    ],
   },
 };
 
@@ -351,4 +362,23 @@ test("/btw asks a side agent, and its answer fills the command's row", async () 
   gateway.event("btw.complete", "live-2", { task_id: "side-1", text: "Only the README.", question: "what changed?" });
   await waitFor(() => chatItems().some((item) => item.kind === "command" && item.state === "done" && item.output === "Only the README."));
   expect(turnRunning()).toBe(false);
+});
+
+test("a message lost as the gateway restarted is let go, or let go and sent again", async () => {
+  await openConversation("s5");
+  expect(chatLostTurn()).toEqual({ admission: "adm-lost", generation: 3, text: "Deploy the site" });
+  expect(await discardLostTurn()).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "prompt.resolve_unknown").slice(-1)[0]?.params).toMatchObject({ session_id: "live-5", admission_id: "adm-lost", execution_generation: 3 });
+  expect(chatLostTurn()).toBe(null);
+  await openConversation("s5");
+  const before = submitsTo("live-5");
+  await retryLostTurn();
+  expect(submitsTo("live-5")).toBe(before + 1);
+  // A session.info that publishes the list without it takes the card away; one without a list leaves it.
+  await openConversation("s5");
+  gateway.event("session.info", "live-5", { title: "Lost" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(chatLostTurn()).not.toBe(null);
+  gateway.event("session.info", "live-5", { pending: [] });
+  await waitFor(() => chatLostTurn() === null);
 });
