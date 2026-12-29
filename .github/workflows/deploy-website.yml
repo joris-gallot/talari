@@ -28,9 +28,38 @@ jobs:
   deploy:
     name: Build, push, and deploy website image
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The demo builds talari-native's web runtime from a cold cache.
+    timeout-minutes: 30
+    env:
+      NSH_VERSION: v0.11.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The live demo in the hero (website/scripts/demo.sh): the app packaged for the web into website/public/demo/,
+      # which the image's build copies with the rest of public/.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: llvm-tools
+
+      - name: Install nsh
+        run: |
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The wasm-bindgen CLI must be the version the web runtime's lockfile resolves, which exists only once nsh has
+      # built it: a first run builds it and stops there, the matching CLI is installed, a second run packages.
+      - name: Package the web demo
+        run: |
+          set -euo pipefail
+          export AR_wasm32_unknown_unknown="$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin/llvm-ar"
+          export CC_wasm32_unknown_unknown=clang
+          if website/scripts/demo.sh; then exit 0; fi
+          version=$(grep -A1 '^name = "wasm-bindgen"$' .nsh/rust-describe/Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          name="wasm-bindgen-$version-x86_64-unknown-linux-musl"
+          curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/$name:$PATH"
+          website/scripts/demo.sh
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 

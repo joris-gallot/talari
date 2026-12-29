@@ -156,9 +156,10 @@ nsh check && nsh build && nsh test
 A change to `website/` runs `pnpm lint && pnpm typecheck && pnpm build` there instead (`pnpm lint:fix` formats it), as
 CI's `website` job does; CI skips the app's `check` job when only the website changed. Its dev server runs under portcall
 (`portcall.json`): `portcall up website` serves it on :5196; never start it by hand. talari.dev is deployed by hand,
-from the `Deploy website` workflow (`.github/workflows/deploy-website.yml`): an nginx image built from the repository's
-root (`website/Dockerfile`, its context trimmed by `website/Dockerfile.dockerignore`), pushed to the registry, then
-deployed by Dokploy.
+from the `Deploy website` workflow (`.github/workflows/deploy-website.yml`): the web demo packaged first
+(`website/scripts/demo.sh`, with the wasm-bindgen CLI its fresh lockfile asks for), then an nginx image built from the
+repository's root (`website/Dockerfile`, its context trimmed by `website/Dockerfile.dockerignore`), pushed to the
+registry, and deployed by Dokploy.
 
 A change to `ext/talari-native` also runs its own tests: `cargo test --manifest-path ext/talari-native/Cargo.toml`.
 
