@@ -148,7 +148,7 @@ mod tests {
         }
     }
 
-    // The shaders of the skins Talari ships (their `/* wgsl */` literals), and Talari's own in skins/wgsl.ts.
+    // The shaders of the skins Talari ships (their `/* wgsl */` literals), Talari's own in skins/wgsl.ts, and the web demo's skin.
     #[test]
     fn the_shipped_skins_shaders_compile() {
         let literals = |ts: &str| -> Vec<String> {
@@ -158,6 +158,7 @@ mod tests {
             include_str!("../../../skins/wgsl.ts"),
             include_str!("../../../skins/plume/index.ts"),
             include_str!("../../../skins/rivage/index.ts"),
+            include_str!("../../../demo/horizon.ts"),
         ];
         let shaders: Vec<String> = modules.iter().flat_map(|ts| literals(ts)).collect();
         assert!(shaders.len() >= 4, "found {} shaders", shaders.len());

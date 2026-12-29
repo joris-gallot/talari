@@ -1,4 +1,4 @@
-// The app shell: one window, the connect page until a gateway accepted us, then the workspace.
+// The app shell: one window, the connect page until a gateway accepted us, then the workspace; on the web, the demo.
 import { mount, platform, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
@@ -42,13 +42,14 @@ function App() {
   );
 }
 
-// On the web, none of what only a Mac app does.
+// On the web, Talari is its own demo: a gateway played in the page, and none of what only a Mac app does.
 const web = platform.os === "web";
 
 setAppMenu();
 void restoreLayout();
 void restorePreferences();
-void restoreConnection();
+if (web) void import("./demo/start").then(({ startDemo }) => startDemo());
+else void restoreConnection();
 void restoreSkins();
 void restoreCaptureMode();
 if (!web) {
