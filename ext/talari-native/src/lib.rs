@@ -199,6 +199,12 @@ impl Secrets {
     }
 }
 
+// The web has no thread to block: the work runs in place.
+#[cfg(target_arch = "wasm32")]
+async fn blocking<R>(f: impl FnOnce() -> R) -> Result<R, ()> {
+    Ok(f())
+}
+
 // The store may block (a Keychain prompt, a D-Bus round trip): off the UI thread.
 async fn run<R: Send + 'static>(f: impl FnOnce() -> keyring::Result<R> + Send + 'static) -> Result<R, String> {
     match blocking(f).await {

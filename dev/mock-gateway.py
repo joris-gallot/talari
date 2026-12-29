@@ -1692,9 +1692,13 @@ def answered(conn, prompt_id, answer):
     ask_next(conn)
 
 
+# Any origin may call the REST routes: the app built for the web runs on a page of its own.
+CORS = b"Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE\r\n"
+
+
 def reply(conn, status, payload):
     body = json.dumps(payload).encode()
-    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (status, len(body)) + body)
+    conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n" % (status, len(body), CORS) + body)
     conn.close()
 
 
@@ -2117,6 +2121,9 @@ def handle(conn):
         req += conn.recv(4096)
     head, _, body = req.partition(b"\r\n\r\n")
     method, url = head.split(b" ")[0].decode(), head.split(b" ")[1].decode()
+    if method == "OPTIONS":
+        conn.sendall(b"HTTP/1.1 204 X\r\n%sContent-Length: 0\r\nConnection: close\r\n\r\n" % CORS)
+        return conn.close()
     if url.startswith(("/api/fs/read-data-url", "/api/media")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
