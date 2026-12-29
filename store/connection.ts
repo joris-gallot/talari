@@ -1,11 +1,23 @@
 // The gateway connection: its saved settings, its state, and reconnecting after a loss.
-import { appInfo, signal, Storage } from "nsh";
-import { Secrets } from "talari-native";
+import { appInfo, platform, signal, Storage } from "nsh";
+import { Secrets, type SecretsModule } from "talari-native";
 import { type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
 import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
+
+// A browser has no credential store: the web demo's gateway takes no token, and none is kept.
+const keychain: SecretsModule =
+  platform.os === "web"
+    ? {
+        get: async () => null,
+        set: async () => {
+          throw new Error("The web demo keeps no token.");
+        },
+        remove: async () => {},
+      }
+    : Secrets;
 
 export interface ConnectionSettings {
   /** The gateway's origin, as `parseAddress` gives it. */
@@ -125,7 +137,7 @@ export async function restoreConnection() {
   const origin = parsed?.origin;
   let token = parsed?.token ?? null;
   if (origin && token) await moveToken(origin, token);
-  else if (origin) token = await Secrets.get(secretService(), origin).catch(() => null);
+  else if (origin) token = await keychain.get(secretService(), origin).catch(() => null);
   if (!origin || !token) {
     state.set({ kind: "setup" });
     return;
@@ -139,7 +151,7 @@ export async function restoreConnection() {
 export async function connectWith(next: ConnectionSettings): Promise<void> {
   const client = await attempt(next, 0);
   try {
-    await Secrets.set(secretService(), next.origin, next.token);
+    await keychain.set(secretService(), next.origin, next.token);
   } catch (error) {
     generation++;
     void client.close();
@@ -165,7 +177,7 @@ export async function replaceToken(token: string): Promise<void> {
   const next = { origin: saved.origin, token };
   const client = await GatewayClient.connect(next.origin, next.token);
   try {
-    await Secrets.set(secretService(), next.origin, next.token);
+    await keychain.set(secretService(), next.origin, next.token);
   } catch (error) {
     void client.close();
     throw new TokenNotSaved(messageOf(error, String(error)));
@@ -181,7 +193,7 @@ export async function replaceToken(token: string): Promise<void> {
 
 async function moveToken(origin: string, token: string) {
   try {
-    await Secrets.set(secretService(), origin, token);
+    await keychain.set(secretService(), origin, token);
     await save(origin);
   } catch {
     // The store did not answer: the token stays where it was until the next start.
@@ -196,7 +208,7 @@ export async function disconnect() {
   current.set(null);
   await client?.close();
   const origin = settings()?.origin;
-  if (origin) await Secrets.remove(secretService(), origin).catch(() => {});
+  if (origin) await keychain.remove(secretService(), origin).catch(() => {});
   await Storage.removeItem(storageKey).catch(() => {});
   settings.set(null);
   state.set({ kind: "setup" });

@@ -1,5 +1,5 @@
 // Settings, Voice: the language dictation hears, and where each agent's voice is picked.
-import { locale, localeSettings } from "nsh";
+import { locale, localeSettings, platform } from "nsh";
 import { openAgents, showAgentSection, shownAgent } from "../../store/agents";
 import { connectionSettings } from "../../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../../store/dictation";
@@ -15,7 +15,7 @@ export function VoicePage() {
     <PageColumn>
       <SettingsGroup
         title="Dictation"
-        footnote={dictationAvailable() ? undefined : <SettingsNote>Dictation is not available in this build of Talari.</SettingsNote>}
+        footnote={dictationAvailable() ? undefined : <SettingsNote>{platform.os === "web" ? "Dictation is in the Mac app." : "Dictation is not available in this build of Talari."}</SettingsNote>}
       >
         <SettingsRow label="Language" detail="The language you speak when you dictate a message (⇧⌘D). Automatic is your Mac's.">
           <Select

@@ -40,3 +40,4 @@ export { Switch } from "./Switch";
 export { TaskCard, TaskRow, type TaskState } from "./Tasks";
 export { ToolCall, type ToolDiffLine, type ToolSubagent } from "./ToolCall";
 export { WindowBar, type WindowBarSurface } from "./WindowBar";
+export { WindowPanel } from "./WindowPanel";

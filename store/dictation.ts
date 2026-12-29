@@ -1,5 +1,5 @@
 // Dictation into the composer: the system's speech recognition writes what the user says after the draft, as they speak.
-import { signal } from "nsh";
+import { platform, signal } from "nsh";
 import { shellInfo } from "nsh/updater";
 import process from "process";
 import { Speech, type SpeechErrorCode, type SpeechSession } from "nsh-extra";
@@ -175,6 +175,8 @@ export const forgetDictationError = () => refused.set(null);
 const bareMacHost = process.platform === "macos" && shellInfo().version === null;
 const available = () => recognizes() && (!bareMacHost || captureMode());
 
-void Speech.available()
-  .then((yes) => recognizes.set(yes))
-  .catch(() => {});
+// The web demo does not ask a visitor for their microphone.
+if (platform.os !== "web")
+  void Speech.available()
+    .then((yes) => recognizes.set(yes))
+    .catch(() => {});

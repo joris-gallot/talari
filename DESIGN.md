@@ -625,6 +625,13 @@ first time.
   Disconnect, which asks first in the confirmation dialog (the token is lost with it), then forgets the gateway and
   its token, closes the window and goes back to the connect page.
 
+In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
+over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out
+(what it sets is the desktop's) and the panel opens on Appearance; Background keeps only its veil, over a skin's
+background (no picture is kept), and a skin added lasts the visit; Notifications says this build cannot notify, chimes
+still playing; Voice says dictation is in the Mac app; Gateway shows the address and the state only, its footnote
+saying the gateway is scripted in the browser.
+
 A refused token says so in the workspace's header with Update Token, which opens this page. A token or a connection
 refused says the same here as on the connect page.
 

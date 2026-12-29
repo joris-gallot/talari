@@ -1,5 +1,5 @@
 // The app shell: one window, the connect page until a gateway accepted us, then the workspace.
-import { mount, View } from "nsh";
+import { mount, platform, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { setAppMenu } from "./menu";
 import { AgentsWindow } from "./pages/AgentsWindow";
@@ -42,14 +42,19 @@ function App() {
   );
 }
 
+// On the web, none of what only a Mac app does.
+const web = platform.os === "web";
+
 setAppMenu();
 void restoreLayout();
 void restorePreferences();
 void restoreConnection();
 void restoreSkins();
 void restoreCaptureMode();
-watchForUpdates();
-watchQuickAccess();
+if (!web) {
+  watchForUpdates();
+  watchQuickAccess();
+}
 Application.on("reopen", showMainWindow);
 
 mount(() => (

@@ -2,7 +2,7 @@
 // data, its JSON and the pictures and videos it shows), and the moment they show (the time of day, the season, what the
 // open conversation's agent is doing, the appearance), with the values their shaders read.
 import fs from "fs/promises";
-import { colorScheme, computed, Picker, signal } from "nsh";
+import { colorScheme, computed, Picker, platform, signal } from "nsh";
 import process from "process";
 import { fileURLToPath } from "url";
 import {
@@ -49,10 +49,14 @@ const shipped: readonly TalariSkin[] = shippedSkins.map(({ skin: value, files })
   return reading.skin;
 });
 
-/** A skin the user added, the folder that keeps it, its JSON as kept there, and as it came (its pictures elsewhere). */
+/**
+ * A skin the user added, the folder that keeps it, its JSON as kept there, and as it came (its pictures elsewhere); on
+ * the web, which has no folder, its files as data URLs by path instead.
+ */
 interface Added {
   skin: TalariSkin;
-  folder: string;
+  folder: string | null;
+  files?: Readonly<Record<string, string>>;
   json: string;
   source: string;
 }
@@ -85,8 +89,9 @@ export function skinFile(id: string, src: string | null): string | null {
   }
   const bundled = shippedFiles.get(id)?.[src];
   if (bundled) return bundled;
-  const folder = added().find((entry) => entry.skin.id === id)?.folder;
-  return folder && src.startsWith("assets/") ? `${folder}/${src}` : null;
+  const entry = added().find((kept) => kept.skin.id === id);
+  if (entry?.files) return entry.files[src] ?? null;
+  return entry?.folder && src.startsWith("assets/") ? `${entry.folder}/${src}` : null;
 }
 
 const skinsFolder = () => (process.dataDir ? `${process.dataDir}/skins` : null);
@@ -244,6 +249,7 @@ async function keep(read: PackageReading, pick = true, source?: string): Promise
   if (refused) return refused;
   if (shipped.some((s) => s.id === skin.id)) return `Talari ships a skin with the id ${skin.id}: give this one another.`;
   const root = skinsFolder();
+  if (!root && platform.os === "web") return keepInMemory({ skin, json, assets }, pick, source);
   if (!root) return "Talari has no folder of its own to keep the skin in.";
   // A new folder each time, so the windows read the new pictures and not the ones they cached.
   const folder = `${root}/${skin.id}-${Date.now()}`;
@@ -259,7 +265,21 @@ async function keep(read: PackageReading, pick = true, source?: string): Promise
   const previous = added().find((entry) => entry.skin.id === skin.id);
   added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder, json, source: source ?? json }]);
   if (pick) setPreference("theme", `skin:${skin.id}`);
-  if (previous) void removeFolder(previous.folder);
+  if (previous?.folder) void removeFolder(previous.folder);
+  return null;
+}
+
+const mediaTypes: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime" };
+
+/** Keeps a skin until the page closes, as the web has no folder to keep it in. */
+function keepInMemory({ skin, json, assets }: { skin: TalariSkin; json: string; assets: readonly SkinAsset[] }, pick: boolean, source?: string): null {
+  const files: Record<string, string> = {};
+  for (const asset of assets) {
+    const type = mediaTypes[asset.path.slice(asset.path.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
+    files[asset.path] = `data:${type};base64,${Buffer.from(asset.bytes).toString("base64")}`;
+  }
+  added.update((list) => [...list.filter((entry) => entry.skin.id !== skin.id), { skin, folder: null, files, json, source: source ?? json }]);
+  if (pick) setPreference("theme", `skin:${skin.id}`);
   return null;
 }
 
@@ -332,7 +352,7 @@ export function removeSkin(id: string) {
   if (!entry) return;
   if (currentPreferences().theme === `skin:${id}`) setPreference("theme", "talari");
   added.update((list) => list.filter((kept) => kept !== entry));
-  void removeFolder(entry.folder);
+  if (entry.folder) void removeFolder(entry.folder);
 }
 
 // fs removes only empty folders: a skin's assets, then its other files, then the folders.

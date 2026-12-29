@@ -1,6 +1,6 @@
 // Settings, Appearance: the theme (Talari's, the Hermes skin, or a Talari skin, added and removed here), light or dark,
 // and the main window's background with its veil.
-import { Image, signal, Text, View } from "nsh";
+import { Image, platform, signal, Text, View } from "nsh";
 import { SkinGround } from "../../components/Backdrop";
 import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../../store/agents";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../../store/appearance";
@@ -40,6 +40,9 @@ import {
   ThemeTiles,
 } from "../../ui";
 import { PageColumn } from "./PageColumn";
+
+// The web keeps no files: a skin added lasts the visit, and no picture is kept.
+const web = platform.os === "web";
 
 const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
@@ -92,7 +95,7 @@ export function AppearancePage() {
       <SettingsGroup>
         <SettingsRow
           label="Colors"
-          detail={skinScheme() ? `This skin has ${skinScheme()} colors only, so Talari shows it ${skinScheme()}.` : "System follows macOS as it changes, Auto included."}
+          detail={skinScheme() ? `This skin has ${skinScheme()} colors only, so Talari shows it ${skinScheme()}.` : web ? "System follows your computer's setting as it changes." : "System follows macOS as it changes, Auto included."}
         >
           <Segmented
             label="Appearance"
@@ -113,7 +116,10 @@ export function AppearancePage() {
           />
         </SettingsRow>
       </SettingsGroup>
-      <BackdropGroup />
+      {/* On the web the card only holds the veil over a skin's background. */}
+      <If when={!web || skinGround()}>
+        <BackdropGroup />
+      </If>
     </PageColumn>
   );
 }
@@ -161,7 +167,7 @@ function ThemeGroup() {
           {(skin) => (
             <>
               <SettingsDivider />
-              <SettingsRow label={skin().name} detail={`${skin().author ? `By ${skin().author}, added` : "Added"} on this Mac.`}>
+              <SettingsRow label={skin().name} detail={`${skin().author ? `By ${skin().author}, added` : "Added"} ${web ? "for this visit" : "on this Mac"}.`}>
                 <Button label="Remove" size="sm" variant="ghost" disabled={adding()} onPress={() => askRemoval(skin().id)} />
               </SettingsRow>
             </>
@@ -183,7 +189,7 @@ function ThemeGroup() {
       <ConfirmDialog
         open={removing() !== null}
         title={`Remove ${findSkin(removing() ?? "")?.name ?? "this skin"}?`}
-        description="Its file and pictures leave this Mac. Picked, Talari's colors come back."
+        description={`${web ? "" : "Its file and pictures leave this Mac. "}Picked, Talari's colors come back.`}
         confirmLabel="Remove"
         onConfirm={() => removeSkin(removing()!)}
         onClose={() => removing.set(null)}
@@ -264,48 +270,50 @@ function BackdropGroup() {
     (backdropUnreadable()
       ? "Talari could not read the picture: choose another one."
       : skinGroundRefused()
-        ? "This skin cannot draw its background on this Mac: its color shows instead."
+        ? `This skin cannot draw its background ${web ? "in this browser" : "on this Mac"}: its color shows instead.`
         : null);
   return (
     <SettingsGroup title="Background" footnote={failure() ? <SettingsNote tone="destructive">{failure()}</SettingsNote> : undefined} testID="setting-backdrop">
-      <SettingsCell>
-        <View class="flex-row items-center gap-3 py-1">
-          <View class="h-10 w-16 overflow-hidden rounded-md border border-foreground/10 bg-background">
-            <If when={backdropSource()}>{(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} />}</If>
-          </View>
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="text-sm text-popover-foreground">Picture</Text>
-            <Text class="text-xs text-muted-foreground">
-              {!backdropSource() && skinGround() ? "The skin's background shows; a picture takes its place." : "Behind the conversations. It stays on this Mac."}
-            </Text>
-          </View>
-          <View class="flex-row items-center gap-2">
-            <If when={!choosing() && backdropSource()}>
-              <Button
-                label="Remove"
-                size="sm"
-                variant="ghost"
-                onPress={() => {
-                  error.set(null);
-                  removeBackdrop();
-                }}
-              />
-            </If>
-            <Button label="Choose Image" size="sm" loading={choosing()} onPress={() => void choose()} />
-          </View>
-        </View>
-      </SettingsCell>
-      <If when={backdropSource()}>
-        <SettingsDivider />
+      <If when={!web}>
         <SettingsCell>
-          <Switch
-            label="Dots"
-            detail="The picture drawn as dots, fading into the theme's background under the conversation."
-            checked={currentPreferences().backdropDots}
-            onChange={(on) => setPreference("backdropDots", on)}
-            testID="setting-backdrop-dots"
-          />
+          <View class="flex-row items-center gap-3 py-1">
+            <View class="h-10 w-16 overflow-hidden rounded-md border border-foreground/10 bg-background">
+              <If when={backdropSource()}>{(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} />}</If>
+            </View>
+            <View class="min-w-0 flex-1 gap-0.5">
+              <Text class="text-sm text-popover-foreground">Picture</Text>
+              <Text class="text-xs text-muted-foreground">
+                {!backdropSource() && skinGround() ? "The skin's background shows; a picture takes its place." : "Behind the conversations. It stays on this Mac."}
+              </Text>
+            </View>
+            <View class="flex-row items-center gap-2">
+              <If when={!choosing() && backdropSource()}>
+                <Button
+                  label="Remove"
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => {
+                    error.set(null);
+                    removeBackdrop();
+                  }}
+                />
+              </If>
+              <Button label="Choose Image" size="sm" loading={choosing()} onPress={() => void choose()} />
+            </View>
+          </View>
         </SettingsCell>
+        <If when={backdropSource()}>
+          <SettingsDivider />
+          <SettingsCell>
+            <Switch
+              label="Dots"
+              detail="The picture drawn as dots, fading into the theme's background under the conversation."
+              checked={currentPreferences().backdropDots}
+              onChange={(on) => setPreference("backdropDots", on)}
+              testID="setting-backdrop-dots"
+            />
+          </SettingsCell>
+        </If>
       </If>
       <If when={glassAvailable}>
         <SettingsDivider />
@@ -321,7 +329,9 @@ function BackdropGroup() {
         </SettingsCell>
       </If>
       <If when={backdropSource() || skinGround() || windowGlass()}>
-        <SettingsDivider />
+        <If when={!web}>
+          <SettingsDivider />
+        </If>
         <SettingsRow label="Veil" detail="How much of the theme's background covers it.">
           <Slider
             label="Veil"

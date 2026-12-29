@@ -1,5 +1,5 @@
 // The app's preferences, kept between launches, and the Settings window: whether it shows and which page.
-import { signal, Storage } from "nsh";
+import { platform, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 
 export type Appearance = "system" | "light" | "dark";
@@ -64,7 +64,10 @@ export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
 const shown = signal(false);
-const page = signal<SettingsPage>("general");
+// General's rows (the menu bar icon, the shortcut, opening at login) are the desktop's: the web leaves the page out.
+export const settingsPages: readonly SettingsPage[] =
+  platform.os === "web" ? ["appearance", "notifications", "voice", "gateway"] : ["general", "appearance", "notifications", "voice", "gateway"];
+const page = signal<SettingsPage>(settingsPages[0]);
 
 /** The preferences (tracked where they are read). */
 export const currentPreferences = () => preferences();
