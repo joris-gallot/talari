@@ -5,7 +5,7 @@
 # sidebar the Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by
 # day in light, at night in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look
 # with Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the captures on
-# scripts/hero/background.jpg, blurring it under Frosted Glass as macOS would.
+# a background it draws in Ciel's colors, blurring it under Frosted Glass as macOS would.
 #
 # The hour a skin shows comes from the app's time zone: each capture runs in a zone where it is that hour now.
 #

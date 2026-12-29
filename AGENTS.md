@@ -157,13 +157,13 @@ to read that item, even after "Always Allow". A macOS test stuck on the connecti
 usually waiting on that prompt: ask the user to answer it rather than debugging the app.
 
 The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
-`scripts/hero.sh` (needs uv and the mock's port free). The hero plays a scene against a fresh mock for each appearance,
-under Ciel with replies in bubbles, by day in light and at night in dark: a skin's hour comes from the time zone each
-capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and Plume. `compose.py`
-lays the captures on `scripts/hero/background.jpg`. Each capture sets `talari.capture` in the app's storage so the
-window draws no system material (`compose.py` blurs the background under Frosted Glass); that flag also shows the
-dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a shipped skin changes,
-and keep the scene's conversations and agents in the mock.
+`scripts/hero.sh` (needs uv and the mock's port free). The hero plays a scene against a fresh mock for each
+appearance, under Ciel with replies in bubbles, by day in light and at night in dark: a skin's hour comes from the
+time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and
+Plume. `compose.py` lays the captures on a background it draws in Ciel's colors. Each capture sets `talari.capture` in
+the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that
+flag also shows the dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a
+shipped skin changes, and keep the scene's conversations and agents in the mock.
 
 ## Debugging
 

@@ -86,4 +86,4 @@ python3 dev/mock-gateway.py # a fake gateway at http://127.0.0.1:19777, any toke
 
 ## License
 
-[MIT](LICENSE). The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`. The screenshot's background is a gradient by [Logan Voss](https://unsplash.com/photos/ADlIZa4mdHQ) on Unsplash.
+[MIT](LICENSE). The icons are [Lucide](https://lucide.dev) (ISC), see `ui/icons/LICENSE`.
