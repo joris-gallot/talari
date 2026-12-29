@@ -38,11 +38,20 @@ export const askModelPicker = () => pickerAsks.update((n) => n + 1);
 export const modelPickerAsks = () => pickerAsks();
 
 const keyOf = (profile: string | null) => profile ?? "";
+const queued = new Set<string>();
 
 /** A profile's catalog, loading it the first time it is asked for (tracked where it is read). */
 function catalogOf(profile: string | null): Catalog {
-  const known = catalogs.get(keyOf(profile));
-  if (!known) queueMicrotask(() => void loadFor(profile, true));
+  const key = keyOf(profile);
+  const known = catalogs.get(key);
+  // Queued once per key until it lands; with no gateway yet, the read comes back as one connects.
+  if (!known && gatewayApi(profile) && !queued.has(key)) {
+    queued.add(key);
+    queueMicrotask(() => {
+      queued.delete(key);
+      void loadFor(profile, true);
+    });
+  }
   return known ?? emptyCatalog;
 }
 

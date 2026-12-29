@@ -6,13 +6,17 @@ import { keyed, load, type Loaded } from "./keyed";
 export type StoredImage = Loaded<{ url: string }>;
 
 const images = keyed<StoredImage>();
+// The images whose read is queued for after the binding that asked: one each.
+const queued = new Set<string>();
 
 /** The image `profile` stored at `path`, reading it the first time it is asked for (tracked where it is read). */
 export function storedImage(profile: string | null, path: string): StoredImage {
   const key = `${profile ?? ""}\n${path}`;
   const known = images.get(key);
-  if (known) return known;
+  if (known || queued.has(key)) return known ?? { state: "loading" };
+  queued.add(key);
   queueMicrotask(() => {
+    queued.delete(key);
     if (images.get(key)) return;
     const api = gatewayApi(profile);
     if (!api) return images.put(key, { state: "failed" });
