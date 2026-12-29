@@ -32,7 +32,8 @@ export type GatewayEvent = {
   generation?: number;
 } & (
   | { type: "gateway.ready"; ready: ReadyPayload }
-  | { type: "message.start"; turnId: string; userText: string; attachmentRefs: string[] }
+  /** `submissionId`: the sender's id for its message; `automation`: a turn no one's message started (a card shows it). */
+  | { type: "message.start"; turnId: string; userText: string; attachmentRefs: string[]; submissionId: string; automation: boolean }
   | { type: "message.delta"; turnId: string; text: string }
   /** `thinking.delta` too: the same reasoning under its older name. */
   | { type: "reasoning.delta"; turnId: string; text: string }
@@ -155,7 +156,15 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "gateway.ready":
       return { ...envelope, type, ready: p as ReadyPayload };
     case "message.start":
-      return { ...envelope, type, turnId, userText: text(p.user_text), attachmentRefs: strings(p.user_attachment_refs) };
+      return {
+        ...envelope,
+        type,
+        turnId,
+        userText: text(p.user_text),
+        attachmentRefs: strings(p.user_attachment_refs),
+        submissionId: text(p.user_submission_id),
+        automation: !!text(p.display_kind),
+      };
     case "message.delta":
     case "reasoning.delta":
     case "reasoning.available":

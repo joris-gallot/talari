@@ -23,6 +23,8 @@ export type ChatItem =
       steerDue?: boolean;
       /** Read in the turn it was sent in: that turn goes on under it, still running. */
       steered?: boolean;
+      /** The id it was sent with, which its turn's `message.start` names. */
+      submission?: string;
     }
   | {
       id: string;
@@ -313,8 +315,9 @@ export function withPendingPrompt(
   prompt: string,
   at?: number,
   attachments: readonly ShownAttachment[] = [],
+  submission?: string,
 ): ChatItem[] {
-  return [...items, { id, kind: "user", text: prompt, pending: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}) }];
+  return [...items, { id, kind: "user", text: prompt, pending: true, at, ...(attachments.length ? { attachments: [...attachments] } : {}), ...(submission ? { submission } : {}) }];
 }
 
 /** A message sent during a turn, shown at the end until Hermes reads it. */
@@ -515,6 +518,11 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       const turn = event.turnId || "turn";
       const sent = event.userText;
       const said = splitAttachments(sent, `user:${turn}`, event.attachmentRefs);
+      // The turn of a message sent from here names it.
+      const named = event.submissionId ? items.findIndex((item) => item.kind === "user" && item.submission === event.submissionId) : -1;
+      if (named >= 0) return settlePrompt(items, items[named]!.id);
+      // A turn no one's message started (an automation) reads none of the messages waiting.
+      if (!sent && event.automation) return items as ChatItem[];
       // A message sent during the last turn that Hermes had not read starts this one (several come joined by lines).
       const waiting = items.filter((item): item is Extract<ChatItem, { kind: "user" }> => item.kind === "user" && !!item.steer);
       if (waiting.length && (!sent || waiting.map((item) => item.text).join("\n") === said.text || waiting.some((item) => item.text === said.text))) {

@@ -329,8 +329,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   if (running()) return false;
   const on = chatProfile();
   const pendingId = sentPromptId(pendingIds++);
+  const submission = crypto.randomUUID();
   batch(() => {
-    items.update((list) => withPendingPrompt(list, pendingId, bubble, Date.now() / 1000, shownOf(attachments)));
+    items.update((list) => withPendingPrompt(list, pendingId, bubble, Date.now() / 1000, shownOf(attachments), submission));
     running.set(true);
     chatFailure.set(null);
   });
@@ -348,7 +349,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       client.request("prompt.submit", {
         session_id: target,
         text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
-        submission_id: crypto.randomUUID(),
+        submission_id: submission,
         ...(named.length ? { attachments: named } : {}),
         ...(goalResume ? { goal_resume: goalResume } : {}),
       });

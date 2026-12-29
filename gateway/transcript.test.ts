@@ -290,6 +290,14 @@ test("a thought a provider sends whole shows as the reply's reasoning, from its 
   expect(ended.at(-1)).toMatchObject({ kind: "assistant", text: "Hello", reasoning: "Greet back." });
 });
 
+test("a turn's start finds the message sent from here by its submission id, and an automation's reads none", () => {
+  const sent = withPendingPrompt(withPendingPrompt([], "p1", "First"), "p2", "Second", undefined, [], "sub-2");
+  const started = applyEvent(sent, event("message.start", { turn_id: "t1", user_text: "Something else", user_submission_id: "sub-2" }));
+  expect(started.map((item) => (item.kind === "user" ? item.pending : null))).toEqual([true, false]);
+  const steered = withSteer([], "p3", "And the logs");
+  expect(applyEvent(steered, event("message.start", { turn_id: "t2", display_kind: "cron" }))).toBe(steered);
+});
+
 test("an approval card keeps only the choices it knows, and settles", () => {
   const asked = applyEvent([], event("approval.request", { prompt_id: "a1", command: "rm -rf build", choices: ["once", "deny", "maybe"] }));
   expect(asked[0]).toMatchObject({ kind: "approval", command: "rm -rf build", choices: ["once", "deny"], settled: false });
