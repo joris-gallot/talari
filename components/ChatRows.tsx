@@ -347,7 +347,7 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
   const nothingKept = () => !!props.item().jobs?.length && !approvalKeeps(props.item()).length;
   return (
     <View class="py-2">
-      <RequestCard icon="wrench" title={props.item().settled ? "Answered" : approvalAsk(props.item())}>
+      <RequestCard icon="wrench" title={props.item().settled ? (props.item().unanswered ? "No answer" : "Answered") : approvalAsk(props.item())}>
         <If when={props.item().description}>
           <Text class="text-sm text-muted-foreground">{props.item().description}</Text>
         </If>

@@ -62,6 +62,8 @@ export type GatewayEvent = {
       jobs: ApprovalJob[];
     }
   | { type: "approval.settled"; promptId: string }
+  /** Hermes dropped these approvals (the turn stopped, the session closed): their prompt ids. */
+  | { type: "approval.cancelled"; requestIds: string[] }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
   | { type: "clarify.settled"; promptId: string }
   | { type: "prompt.suggestion"; turnId: string; text: string }
@@ -206,6 +208,11 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "approval.settled":
     case "clarify.settled":
       return { ...envelope, type, promptId: text(p.prompt_id) };
+    case "approval.cancelled": {
+      // A broadcast: its session is named in the payload.
+      const sessionId = envelope.sessionId ?? text(p.session_id);
+      return { ...envelope, ...(sessionId ? { sessionId } : {}), type, requestIds: strings(p.request_ids) };
+    }
     case "prompt.suggestion":
       return { ...envelope, type, turnId, text: text(p.text) };
     case "session.title":

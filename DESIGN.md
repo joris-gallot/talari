@@ -370,6 +370,9 @@ An approval for scheduled tasks ("Atlas asks to schedule 2 tasks") lists them as
 name and, muted, when it runs; all are kept until unchecked, and Allow is disabled once none is. An answer the gateway
 refuses says so under the conversation ("The answer was not sent: ...") and leaves the card to answer again.
 
+An approval or a question still open when its turn ends, or an approval Hermes drops (the turn stopped, the session
+closed), is closed: an approval's title reads "No answer" and its buttons go, a question's line reads "No answer".
+
 When the agent needs a secret only the user holds, a card shows above the composer (over the plan): a sudo password
 ("Atlas needs your sudo password", the command boxed in monospace, the agent keeping it for the conversation's next
 sudo commands), or a skill's setting ("Atlas needs GITHUB_TOKEN", its prompt muted, saved in the agent's settings
@@ -448,6 +451,7 @@ shows the check once its turn ended meanwhile.
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |
 | Question closed elsewhere | Same `LayoutAnimation`; the line reads "No answer", muted |
+| Approval or question left open as its turn ends, or an approval dropped | Closed at once: an approval's title reads "No answer" and its buttons go; a question as when closed elsewhere |
 | Slash command panel shows or goes | At once, over the composer |
 | Draft wraps past one line, or comes back to one | The pill becomes the stacked card (field over its buttons) at once, and back at once; the caret stays |
 | Working folder popup opens | As the model popup |

@@ -47,6 +47,7 @@ export function watchActivity(): void {
         break;
       // Answered, here or elsewhere, or the turn moved on without it.
       case "approval.settled":
+      case "approval.cancelled":
       case "clarify.settled":
       case "message.delta":
       case "tool.start":

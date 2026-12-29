@@ -71,6 +71,8 @@ export type ChatItem =
       description: string;
       choices: ApprovalChoice[];
       settled: boolean;
+      /** Closed without an answer: its turn ended, or Hermes dropped it. */
+      unanswered?: boolean;
       /** What it asks, when not a command (`schedule`), and the tasks a schedule card lists, each kept or not. */
       approvalKind?: string | null;
       jobs?: ApprovalJob[];
@@ -443,6 +445,17 @@ export function withClarifyState(items: readonly ChatItem[], promptId: string, s
   return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "clarify" }>), state, answer });
 }
 
+/** The items with the open approvals and questions `which` picks closed, unanswered. */
+function closePrompts(items: readonly ChatItem[], which: (item: ChatItem) => boolean): ChatItem[] {
+  if (!items.some((item) => which(item) && ((item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open")))) return items as ChatItem[];
+  return items.map((item) => {
+    if (!which(item)) return item;
+    if (item.kind === "approval" && !item.settled) return { ...item, settled: true, unanswered: true };
+    if (item.kind === "clarify" && item.state === "open") return { ...item, state: "closed" as const };
+    return item;
+  });
+}
+
 /** The approvals and questions a snapshot says are still waiting, after its history. */
 export function withPrompts(items: readonly ChatItem[], prompts: readonly PendingPrompt[], generation?: number): ChatItem[] {
   return prompts.reduce<ChatItem[]>(
@@ -574,6 +587,8 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         answer: "",
       });
     }
+    case "approval.cancelled":
+      return closePrompts(items, (item) => item.kind === "approval" && event.requestIds.includes(item.promptId));
     case "clarify.settled": {
       const item = items.find((i) => i.kind === "clarify" && i.promptId === event.promptId);
       // Settled without this window's answer: it timed out, or was answered elsewhere.
@@ -595,6 +610,8 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       let next = !wrote && event.text ? appendToReply(items, `reply:${turn}`, "text", event.text, at) : (items as ChatItem[]);
       next = closeStreaming(next, status, at);
       next = withAnswerRow(next, event.answerRow);
+      // Nothing waits on a prompt once its turn is over.
+      next = closePrompts(next, () => true);
       // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
       next = status === "interrupted" ? next.filter((item) => !isWaitingSteer(item)) : readSteers(next, true);
       return status === "error" && event.error ? insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: event.error }) : next;

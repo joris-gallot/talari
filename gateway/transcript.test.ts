@@ -264,6 +264,21 @@ test("an approval card keeps only the choices it knows, and settles", () => {
   expect(settled[0]).toMatchObject({ settled: true });
 });
 
+test("a turn's end closes the prompts left open, and a dropped approval closes unanswered", () => {
+  const asked = play([], [
+    event("approval.request", { prompt_id: "a1", command: "ls" }),
+    event("approval.request", { prompt_id: "a2", command: "pwd" }),
+    event("clarify.request", { prompt_id: "q1", question: "Which?" }),
+  ]);
+  const dropped = applyEvent(asked, decodeEvent({ type: "approval.cancelled", payload: { session_id: "live", request_ids: ["a1"] } }));
+  expect(dropped[0]).toMatchObject({ settled: true, unanswered: true });
+  expect(dropped[1]).toMatchObject({ settled: false });
+  const ended = applyEvent(dropped, event("message.complete", { status: "interrupted" }));
+  expect(ended[1]).toMatchObject({ settled: true, unanswered: true });
+  expect(ended[2]).toMatchObject({ state: "closed" });
+  expect(decodeEvent({ type: "approval.cancelled", payload: { session_id: "s9", request_ids: [] } }).sessionId).toBe("s9");
+});
+
 test("events change nothing they do not concern, and unchanged items are reused", () => {
   const items = withPendingPrompt([], "p1", "Hi");
   expect(applyEvent(items, event("status.update", { text: "x" }))).toBe(items);
