@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.29
 # Built from the repository's root: the site reads the app's skins/ and theme.json at build time.
-FROM node:26.13.1-alpine AS build
+FROM node:26.15.1-alpine AS build
 
 WORKDIR /app/website
 
