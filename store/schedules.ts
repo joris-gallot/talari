@@ -2,9 +2,9 @@
 // removed there, and read again whenever Hermes' list of them moves.
 import { refusalText } from "../gateway/errors";
 import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
-import { gatewayApi, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { refreshInbox } from "./inbox";
-import { keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
+import { agentKey, keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
 export type SchedulesRead = Loaded<{ schedules: Schedule[] }>;
@@ -17,13 +17,12 @@ const reads = keyed<SchedulesRead>();
 const notes = keyed<Note>();
 // The tasks being run now from here, by agent and id, until the gateway answers.
 const starting = keyed<true>();
-const keyOf = (agent: string, id: string) => `${agent}\n${id}`;
 
 /** An agent's tasks, `null` before they were asked for (tracked where it is read). */
 export const agentSchedules = (agent: string) => reads.get(agent);
 
 /** Whether a task is being started from here (tracked where it is read). */
-export const scheduleStarting = (agent: string, id: string) => !!starting.get(keyOf(agent, id));
+export const scheduleStarting = (agent: string, id: string) => !!starting.get(agentKey(agent, id));
 
 /** The line under an agent's tasks, `null` for none (tracked where it is read). */
 export const schedulesNote = (agent: string) => notes.get(agent);
@@ -34,10 +33,6 @@ export function loadSchedules(agent: string, again = false) {
   return load(reads, agent, api && (async () => ({ schedules: schedulesOf(await api.schedules()) })), again);
 }
 
-function setNote(agent: string, note: Note | null) {
-  if (note) notes.put(agent, note);
-  else notes.remove(agent);
-}
 
 function change(agent: string, id: string, edit: (schedule: Schedule) => Schedule) {
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.map((s) => (s.id === id ? edit(s) : s)) } : now));
@@ -50,12 +45,12 @@ export async function setScheduleEnabled(agent: string, schedule: Schedule, on: 
   const api = gatewayApi(agent);
   if (!api) return;
   change(agent, schedule.id, (s) => ({ ...s, state: on ? "scheduled" : "paused" }));
-  setNote(agent, null);
+  notes.set(agent, null);
   try {
     await api.setScheduleEnabled(schedule.id, on);
   } catch (error) {
     change(agent, schedule.id, () => schedule);
-    setNote(agent, refused(error, on ? "The task did not resume." : "The task did not pause."));
+    notes.set(agent, refused(error, on ? "The task did not resume." : "The task did not pause."));
   }
   await loadSchedules(agent, true);
 }
@@ -63,16 +58,16 @@ export async function setScheduleEnabled(agent: string, schedule: Schedule, on: 
 /** Runs a task now, outside its schedule; its run lands in the Inbox. */
 export async function runScheduleNow(agent: string, schedule: Schedule) {
   const api = gatewayApi(agent);
-  const key = keyOf(agent, schedule.id);
+  const key = agentKey(agent, schedule.id);
   if (!api || starting.get(key)) return;
   starting.put(key, true);
-  setNote(agent, null);
+  notes.set(agent, null);
   try {
     await api.runSchedule(schedule.id);
-    setNote(agent, { text: `“${schedule.name}” ran: its run is in the Inbox.`, tone: "muted" });
+    notes.set(agent, { text: `“${schedule.name}” ran: its run is in the Inbox.`, tone: "muted" });
     refreshInbox([agent]);
   } catch (error) {
-    setNote(agent, refused(error, "The task did not start."));
+    notes.set(agent, refused(error, "The task did not start."));
   } finally {
     starting.remove(key);
   }
@@ -82,7 +77,7 @@ export async function runScheduleNow(agent: string, schedule: Schedule) {
 /** Makes a task (`before` `null`) or changes one. */
 export async function saveSchedule(agent: string, before: Schedule | null, draft: ScheduleDraft): Promise<ScheduleSave> {
   const api = gatewayApi(agent);
-  if (!api) return { kind: "failed", message: "Talari is not connected to the gateway.", field: null };
+  if (!api) return { kind: "failed", message: offlineLine, field: null };
   try {
     if (before) await api.updateSchedule(before.id, updateBody(before, draft));
     else await api.createSchedule(createBody(draft));
@@ -90,7 +85,7 @@ export async function saveSchedule(agent: string, before: Schedule | null, draft
     const message = refusalText(error, "The gateway did not save the task.");
     return { kind: "failed", message, field: refusesWhen(message) ? "when" : null };
   }
-  setNote(agent, null);
+  notes.set(agent, null);
   await loadSchedules(agent, true);
   return { kind: "saved" };
 }
@@ -100,12 +95,12 @@ export async function deleteSchedule(agent: string, schedule: Schedule) {
   const api = gatewayApi(agent);
   if (!api) return;
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.filter((s) => s.id !== schedule.id) } : now));
-  setNote(agent, null);
+  notes.set(agent, null);
   try {
     await api.removeSchedule(schedule.id);
   } catch (error) {
     await loadSchedules(agent, true);
-    setNote(agent, refused(error, "The task was not removed."));
+    notes.set(agent, refused(error, "The task was not removed."));
     return;
   }
   await loadSchedules(agent, true);

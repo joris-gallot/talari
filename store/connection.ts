@@ -81,6 +81,9 @@ const connectFailures: Record<CloseCause, { field: "address" | "token"; message:
   closed: unreachable,
 };
 
+/** What a command says when there is no gateway to send it to. */
+export const offlineLine = "Talari is not connected to the gateway.";
+
 export const missingToken = "Paste the gateway's session token.";
 
 // The origin is kept in the app's storage; the token in the system's credential store, under the origin.

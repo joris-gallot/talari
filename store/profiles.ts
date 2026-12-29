@@ -4,7 +4,7 @@ import { codeOf, messageOf, refusalText } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
 import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
-import { gateway, gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { objectUrlOf } from "./media";
 import { emitter } from "./emitter";
@@ -90,6 +90,11 @@ export async function loadProfiles() {
 /** How a change to an agent ended: written, refused with what to show, or a model to confirm first. */
 export type AgentChange = { kind: "saved" } | { kind: "failed"; message: string } | { kind: "confirm"; message: string };
 
+const notSaved = "The gateway did not save it.";
+
+/** Why a change did not land: its refusal, else the plain failure (a change left to confirm, where nothing asks). */
+export const changeError = (change: Exclude<AgentChange, { kind: "saved" }>) => (change.kind === "failed" ? change.message : notSaved);
+
 /** Gives an agent the name the Hermes app shows (empty: its display name comes back). */
 export function renameAgent(name: string, title: string): Promise<AgentChange> {
   return writeLook(name, (row) => titledMeta(row, title));
@@ -119,7 +124,7 @@ const createTimeoutMs = 300_000;
 /** Makes an agent under `id`, then gives it `title` (the name the Hermes app shows) when that is not its id. */
 export async function createAgent(id: string, title: string, description: string): Promise<AgentCreation> {
   const client = gateway();
-  if (!client) return { kind: "failed", message: offlineMessage };
+  if (!client) return { kind: "failed", message: offlineLine };
   try {
     await client.request("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);
   } catch (error) {
@@ -158,7 +163,7 @@ export function describeAgent(name: string, description: string): Promise<AgentC
 /** What the gateway has of an agent now (its personality, tools, MCP servers, skills); rejects when it cannot read it. */
 export async function readAgent(name: string): Promise<ProfileDescription> {
   const client = gateway();
-  if (!client) throw new Error("Not connected to the gateway.");
+  if (!client) throw new Error(offlineLine);
   return client.request("profiles.describe", { name });
 }
 
@@ -226,8 +231,7 @@ export async function chooseAgentAvatar(name: string): Promise<AgentChange | nul
 const avatarPixels = 512;
 const avatarTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-const offlineMessage = "Not connected to the gateway.";
-const offline: AgentChange = { kind: "failed", message: offlineMessage };
+const offline: AgentChange = { kind: "failed", message: offlineLine };
 
 // `profiles.set_asset`'s refusals (tui_gateway/methods_profiles.py).
 const avatarRefusal: Record<string, string> = {
@@ -247,9 +251,9 @@ async function configure(name: string, change: Record<string, unknown>, section:
       await loadProfiles();
       return { kind: "failed", message: "It changed elsewhere meanwhile: try again." };
     }
-    if (!result.applied[section]) return { kind: "failed", message: "The gateway did not save it." };
+    if (!result.applied[section]) return { kind: "failed", message: notSaved };
   } catch (error) {
-    return { kind: "failed", message: messageOf(error, "The gateway did not save it.") };
+    return { kind: "failed", message: messageOf(error, notSaved) };
   }
   await loadProfiles();
   return { kind: "saved" };

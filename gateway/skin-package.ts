@@ -6,6 +6,9 @@ import { agentPicturePattern, assetPattern, maxSkinBytes, parseSkin, skinFormat,
 
 /** The most a skin's file may weigh, and its pictures and videos once decoded. */
 export const maxPackageBytes = 20 * 1024 * 1024;
+
+/** Why a skin file is refused for its size. */
+export const skinTooLarge = `This skin is over ${maxPackageBytes / 1024 / 1024} MB.`;
 // Base64 weighs a third more than what it holds.
 const maxUnpackedBytes = Math.ceil(maxPackageBytes * 1.4) + maxSkinBytes;
 const maxAssets = 32;
@@ -26,7 +29,7 @@ const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
  * (`agentPictures`) may show pictures on the agent's machine.
  */
 export function readSkinPackage(bytes: Uint8Array, { agentPictures = false } = {}): PackageReading {
-  if (bytes.length > maxPackageBytes) return { error: "This skin is over 20 MB." };
+  if (bytes.length > maxPackageBytes) return { error: skinTooLarge };
   let text: string;
   try {
     const gzipped = bytes[0] === 0x1f && bytes[1] === 0x8b;

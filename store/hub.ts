@@ -15,10 +15,10 @@ import {
   type HubShelf,
   hubShelfOf,
 } from "../gateway/hub";
-import { GatewayError, refusalText } from "../gateway/errors";
+import { codeOf, refusalText } from "../gateway/errors";
 import type { GatewayRest } from "../gateway/rest";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed, keyOfAgent } from "./keyed";
+import { agentKey, keyed, keyOfAgent } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
 
@@ -60,7 +60,6 @@ const jobs = keyed<HubJob>();
 const details = keyed<HubDetail>();
 const searchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-const at = (agent: string, identifier: string) => `${agent}\n${identifier}`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What the hub offers an agent, `null` before it was asked for (tracked where it is read). */
@@ -73,10 +72,10 @@ export const hubQuery = (agent: string) => queries.get(agent) ?? "";
 export const hubSearch = (agent: string) => searches.get(agent);
 
 /** The install or removal of a skill on an agent, `null` when none ran or it went through (tracked where it is read). */
-export const hubJob = (agent: string, identifier: string) => jobs.get(at(agent, identifier));
+export const hubJob = (agent: string, identifier: string) => jobs.get(agentKey(agent, identifier));
 
 /** A skill's details and scan, `null` before they were asked for (tracked where it is read). */
-export const hubDetail = (agent: string, identifier: string) => details.get(at(agent, identifier));
+export const hubDetail = (agent: string, identifier: string) => details.get(agentKey(agent, identifier));
 
 /** Reads what the hub offers an agent, unless known; `again` reads it after a failure too. */
 export async function loadHub(agent: string, again = false) {
@@ -132,8 +131,8 @@ export async function searchHub(agent: string) {
 export async function installHubSkill(agent: string, identifier: string, name: string) {
   const api = gatewayApi(agent);
   if (!api || hubJob(agent, identifier)?.running) return;
-  jobs.put(at(agent, identifier), { kind: "install", running: true, error: null, blocked: false });
-  const latest = jobs.read(at(agent, identifier));
+  jobs.put(agentKey(agent, identifier), { kind: "install", running: true, error: null, blocked: false });
+  const latest = jobs.read(agentKey(agent, identifier));
   const ended = await run(agent, api, () => api.hubInstall(identifier), "Hermes did not install it.", (installed) => identifier in installed);
   if (!latest()) return;
   if (ended.ok) markInstalled(agent, { [identifier]: name });
@@ -145,8 +144,8 @@ export async function removeHubSkill(agent: string, identifier: string) {
   const api = gatewayApi(agent);
   const name = shelves.get(agent)?.installed[identifier];
   if (!api || !name || hubJob(agent, identifier)?.running) return;
-  jobs.put(at(agent, identifier), { kind: "remove", running: true, error: null, blocked: false });
-  const latest = jobs.read(at(agent, identifier));
+  jobs.put(agentKey(agent, identifier), { kind: "remove", running: true, error: null, blocked: false });
+  const latest = jobs.read(agentKey(agent, identifier));
   const ended = await run(agent, api, () => api.hubUninstall(name), "Hermes did not remove it.", (installed) => !(identifier in installed));
   if (!latest()) return;
   if (ended.ok) {
@@ -160,7 +159,7 @@ export async function removeHubSkill(agent: string, identifier: string) {
 
 /** Reads a hub skill's details and SKILL.md, unless known; `again` reads them after a failure too. */
 export async function loadHubDetail(agent: string, identifier: string, again = false) {
-  const key = at(agent, identifier);
+  const key = agentKey(agent, identifier);
   const known = details.get(key);
   if (known && (known.preview.state === "loading" || (known.preview.state === "ready" && !again))) return;
   const api = gatewayApi(agent);
@@ -179,7 +178,7 @@ export async function loadHubDetail(agent: string, identifier: string, again = f
 
 /** Runs Hermes' security scan of a hub skill, without installing it. */
 export async function scanHubSkill(agent: string, identifier: string) {
-  const key = at(agent, identifier);
+  const key = agentKey(agent, identifier);
   const api = gatewayApi(agent);
   if (!api || details.get(key)?.scan.state === "scanning") return;
   if (!details.get(key)) details.put(key, { preview: { state: "loading", value: null, error: null }, scan: { state: "idle", value: null, error: null } });
@@ -208,7 +207,7 @@ async function run(agent: string, api: GatewayRest, start: () => Promise<string>
   try {
     return actionOutcome(await followAction(api, name));
   } catch (error) {
-    if (!(error instanceof GatewayError && error.code === 404)) return { ok: false, message: refusalText(error, fallback), blocked: false };
+    if (!(codeOf(error) === 404)) return { ok: false, message: refusalText(error, fallback), blocked: false };
     const shelf = await readShelf(agent).catch(() => null);
     return shelf && done(shelf.installed) ? { ok: true } : { ok: false, message: `The gateway restarted meanwhile. ${fallback}`, blocked: false };
   }
@@ -225,14 +224,14 @@ export async function followAction(api: GatewayRest, name: string): Promise<Acti
       misses = 0;
     } catch (error) {
       // A gateway restarting misses a read or two; an action it no longer knows is lost.
-      if ((error instanceof GatewayError && error.code === 404) || ++misses >= 3) throw error;
+      if ((codeOf(error) === 404) || ++misses >= 3) throw error;
     }
   }
   throw new Error("Hermes did not finish in five minutes.");
 }
 
 async function settle(agent: string, identifier: string, kind: HubJob["kind"], ended: ReturnType<typeof actionOutcome>) {
-  const key = at(agent, identifier);
+  const key = agentKey(agent, identifier);
   if (ended.ok) jobs.remove(key);
   else jobs.put(key, { kind, running: false, error: ended.message, blocked: ended.blocked });
   if (!ended.ok) return;

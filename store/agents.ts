@@ -4,7 +4,7 @@ import { Window } from "nsh/desktop";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
-import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
+import { type AgentChange, type AgentCreation, changeError, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
 
 export const agentsWindowId = "agents";
@@ -168,7 +168,7 @@ export async function saveSoul(agent: string, replace = false): Promise<boolean>
   souls.update(agent, (now) =>
     change.kind === "saved"
       ? { ...now, saving: false, base: draft }
-      : { ...now, saving: false, error: change.kind === "failed" ? change.message : "The gateway did not save it." },
+      : { ...now, saving: false, error: changeError(change) },
   );
   return change.kind === "saved";
 }

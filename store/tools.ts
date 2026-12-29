@@ -22,8 +22,8 @@ import {
 } from "../gateway/tools";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { followAction } from "./hub";
-import { keyed, keyOfAgent, type Loaded, load } from "./keyed";
-import { type AgentChange, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
+import { agentKey, keyed, keyOfAgent, type Loaded, load } from "./keyed";
+import { type AgentChange, changeError, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
 export interface AgentTools extends AgentToolsList {
@@ -101,8 +101,7 @@ function write(agent: string, at: ToolsCard, send: (now: AgentTools) => Promise<
     const left = (pending.get(agent) ?? 1) - 1;
     pending.set(agent, left);
     if (change.kind !== "saved") {
-      const message = change.kind === "failed" ? change.message : "The gateway did not save it.";
-      all.update(agent, (tools) => ({ ...tools, error: { at, message } }));
+      all.update(agent, (tools) => ({ ...tools, error: { at, message: changeError(change) } }));
     }
     // Read back once the last switch is answered: what Hermes kept, a refused one put back.
     if (left === 0) await read(agent, true);
@@ -125,10 +124,9 @@ export interface ToolsetProviders {
 }
 
 const providers = keyed<Loaded<ToolsetProviders>>();
-const providersKey = (agent: string, toolset: string) => `${agent}\n${toolset}`;
 
 /** A toolset's providers, `null` before they were asked for (tracked where it is read). */
-export const toolsetProviders = (agent: string, toolset: string) => providers.get(providersKey(agent, toolset));
+export const toolsetProviders = (agent: string, toolset: string) => providers.get(agentKey(agent, toolset));
 
 async function readProviders(api: GatewayRest, toolset: string): Promise<ToolsetProviders> {
   const setup = toolsetSetupOf(await api.toolsetSetup(toolset));
@@ -139,17 +137,17 @@ async function readProviders(api: GatewayRest, toolset: string): Promise<Toolset
 /** Reads the providers of an agent's toolsets, each once; `again` reads them over what shows. */
 export function loadToolsetProviders(agent: string, toolsets: readonly string[], again = false) {
   const api = gatewayApi(agent);
-  for (const toolset of toolsets) void load(providers, providersKey(agent, toolset), api && (() => readProviders(api, toolset)), again);
+  for (const toolset of toolsets) void load(providers, agentKey(agent, toolset), api && (() => readProviders(api, toolset)), again);
 }
 
 function changeProviders(agent: string, toolset: string, change: (now: ToolsetProviders) => Partial<ToolsetProviders>) {
-  providers.update(providersKey(agent, toolset), (now) => (now.state === "ready" ? { ...now, ...change(now) } : now));
+  providers.update(agentKey(agent, toolset), (now) => (now.state === "ready" ? { ...now, ...change(now) } : now));
 }
 
 /** Reads a toolset's providers again after a change, keeping `error` (a refusal to show). */
 async function reread(agent: string, toolset: string, error: ToolsetProviders["error"] = null) {
   const api = gatewayApi(agent);
-  const key = providersKey(agent, toolset);
+  const key = agentKey(agent, toolset);
   const latest = providers.read(key);
   const value = api ? await readProviders(api, toolset).catch(() => null) : null;
   if (!latest()) return;

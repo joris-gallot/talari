@@ -13,7 +13,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
-import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -199,7 +199,7 @@ export async function workdirFolders(query: string): Promise<FolderChoice[]> {
  */
 export async function changeWorkdir(cwd: string): Promise<string | null> {
   const client = requests();
-  if (!client) return "Talari is not connected to the gateway.";
+  if (!client) return offlineLine;
   if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"), agentName(chatProfile()));
   const mine = opening;
   const live = liveId();

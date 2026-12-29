@@ -1,7 +1,7 @@
 // Each agent's voice, for Agent Settings: read from its config on the gateway, an Edge voice picked there, and heard.
 import { refusalText } from "../gateway/errors";
 import { type AgentVoice, agentVoiceOf, edgeVoiceChange, voiceSample } from "../gateway/voice";
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { gatewayApi, offlineLine, onGatewayForgotten } from "./connection";
 import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { toggleReading } from "./speech";
@@ -23,7 +23,7 @@ export function loadVoice(agent: string) {
 export async function setEdgeVoice(agent: string, voice: string): Promise<string | null> {
   const api = gatewayApi(agent);
   const known = reads.get(agent);
-  if (!api || known?.state !== "ready") return "Talari is not connected to the gateway.";
+  if (!api || known?.state !== "ready") return offlineLine;
   const before = known.voice;
   reads.put(agent, { state: "ready", voice: { ...before, edgeVoice: voice } });
   const latest = reads.read(agent);

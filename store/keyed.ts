@@ -8,6 +8,8 @@ export interface Keyed<T> {
   /** Every value, by key (tracked where it is read). */
   all(): Readonly<Record<string, T>>;
   put(key: string, value: T): void;
+  /** Puts `value`, or removes the key's value when it is `null`. */
+  set(key: string, value: T | null): void;
   /** Changes the value of `key`, when there is one. */
   update(key: string, change: (value: T) => T): void;
   /** Keeps only the values `keep` accepts; a read of a key it drops, started before, lands nowhere. */
@@ -45,6 +47,9 @@ export async function load<T extends object>(store: Keyed<Loaded<T>>, key: strin
   }
 }
 
+/** The key of one of `agent`'s things (a period of its usage, a schedule, a hub skill...). */
+export const agentKey = (agent: string, thing: string | number) => `${agent}\n${thing}`;
+
 /** Whether `key` is `agent`'s: the agent itself, or one of its things (`agent\n…`, as usage, schedules and the hub key them). */
 export const keyOfAgent = (agent: string) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
 
@@ -64,10 +69,18 @@ export function keyed<T>(): Keyed<T> {
     for (const key of dropped) bump(key);
     values.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !dropped.has(key))));
   };
+  const remove = (key: string) => {
+    bump(key);
+    if (key in values()) values.update(({ [key]: _gone, ...rest }) => rest);
+  };
   return {
     get: (key) => values()[key] ?? null,
     all: () => values(),
     put,
+    set(key, value) {
+      if (value === null) remove(key);
+      else put(key, value);
+    },
     update(key, change) {
       const value = values()[key];
       if (value !== undefined) put(key, change(value));
@@ -77,10 +90,7 @@ export function keyed<T>(): Keyed<T> {
       drop((key) => key in all && !keep(all[key]!, key));
     },
     drop,
-    remove(key) {
-      bump(key);
-      if (key in values()) values.update(({ [key]: _gone, ...rest }) => rest);
-    },
+    remove,
     clear() {
       epoch++;
       values.set({});

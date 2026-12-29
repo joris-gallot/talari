@@ -2,7 +2,7 @@
 // gateway, each entry changed or removed there, or all of it forgotten.
 import { refusalText } from "../gateway/errors";
 import { type AgentMemory, agentMemoryOf, type MemoryEntry, memoryProviderOf, memoryRefusal } from "../gateway/memory";
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { gatewayApi, offlineLine, onGatewayForgotten } from "./connection";
 import { keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
@@ -37,14 +37,10 @@ export function loadMemory(agent: string, again = false) {
   );
 }
 
-function setNote(agent: string, note: Note | null) {
-  if (note) notes.put(agent, note);
-  else notes.remove(agent);
-}
 
 function without(agent: string, drop: (entry: MemoryEntry) => boolean) {
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, memory: { user: now.memory.user.filter((e) => !drop(e)), notes: now.memory.notes.filter((e) => !drop(e)) } } : now));
-  setNote(agent, null);
+  notes.set(agent, null);
 }
 
 /** An entry's whole text, for its editor: the graph's own unless Hermes cut it there. */
@@ -61,17 +57,17 @@ export async function memoryText(agent: string, entry: MemoryEntry): Promise<str
 /** Rewrites an entry; when it changed meanwhile, the memory is read again and the line under it says so. */
 export async function saveMemory(agent: string, entry: MemoryEntry, text: string): Promise<MemorySave> {
   const api = gatewayApi(agent);
-  if (!api) return { kind: "failed", message: "Talari is not connected to the gateway." };
+  if (!api) return { kind: "failed", message: offlineLine };
   try {
     await api.writeMemory(entry.id, text.trim());
   } catch (error) {
     const refusal = memoryRefusal(refusalText(error, "The gateway did not save the memory."));
     if (!refusal.stale) return { kind: "failed", message: refusal.text };
     await loadMemory(agent, true);
-    setNote(agent, { text: refusal.text, tone: "muted" });
+    notes.set(agent, { text: refusal.text, tone: "muted" });
     return { kind: "stale" };
   }
-  setNote(agent, null);
+  notes.set(agent, null);
   await loadMemory(agent, true);
   return { kind: "saved" };
 }
@@ -86,7 +82,7 @@ export async function deleteMemory(agent: string, entry: MemoryEntry) {
   } catch (error) {
     await loadMemory(agent, true);
     const refusal = memoryRefusal(refusalText(error, "The memory was not removed."));
-    setNote(agent, { text: refusal.text, tone: refusal.stale ? "muted" : "destructive" });
+    notes.set(agent, { text: refusal.text, tone: refusal.stale ? "muted" : "destructive" });
     return;
   }
   await loadMemory(agent, true);
@@ -101,7 +97,7 @@ export async function eraseMemory(agent: string) {
     await api.resetMemory();
   } catch (error) {
     await loadMemory(agent, true);
-    setNote(agent, { text: memoryRefusal(refusalText(error, "The memory was not erased.")).text, tone: "destructive" });
+    notes.set(agent, { text: memoryRefusal(refusalText(error, "The memory was not erased.")).text, tone: "destructive" });
     return;
   }
   await loadMemory(agent, true);

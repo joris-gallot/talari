@@ -27,6 +27,7 @@ import {
   type PackageReading,
   readSkinPackage,
   type SkinAsset,
+  skinTooLarge,
   type SpriteKey,
   spriteKeys,
   withFetched,
@@ -130,14 +131,14 @@ export async function addSkinFromFile(): Promise<string | null> {
   }
   const file = picked[0];
   if (!file) return null;
-  if (file.status === "tooLarge" || !file.file) return "This skin is over 20 MB.";
+  if (file.status === "tooLarge" || !file.file) return skinTooLarge;
   return keep(readSkinPackage(new Uint8Array(await file.file.bytes())));
 }
 
 /** Adds the skin dropped (a file, or the link to one) and picks it; the refusal to show, `null` when added. */
 export async function addSkinFromDrop(drop: { uris: readonly string[]; files: readonly { file: File | null; size: number }[]; links: readonly string[] }) {
   const given = drop.files[0];
-  if (given) return given.file && given.size <= maxPackageBytes ? keep(readSkinPackage(new Uint8Array(await given.file.bytes()))) : "This skin is over 20 MB.";
+  if (given) return given.file && given.size <= maxPackageBytes ? keep(readSkinPackage(new Uint8Array(await given.file.bytes()))) : skinTooLarge;
   const uri = drop.uris[0];
   if (uri) {
     let path: string;
@@ -165,7 +166,7 @@ export async function addSkinFromLink(link: string): Promise<string | null> {
   try {
     const response = await fetch(url.href, { signal: AbortSignal.timeout(30_000) });
     if (!response.ok) return `The link answered ${response.status}.`;
-    if (Number(response.headers.get("content-length") ?? 0) > maxPackageBytes) return "This skin is over 20 MB.";
+    if (Number(response.headers.get("content-length") ?? 0) > maxPackageBytes) return skinTooLarge;
     bytes = new Uint8Array(await response.arrayBuffer());
   } catch {
     return "Talari could not download this skin.";
