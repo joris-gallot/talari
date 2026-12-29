@@ -29,8 +29,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   user typing, the agent's reply coming in and its end, and a clock that runs only while that agent works; up to 12
   sprites, pictures the skin places on it, stand over it; a skin may draw all of it as a screen of dots, `halftone`,
   over a pale wash of itself on the palette's `background`, each dot kept within a lightness of that background so the
-  text over it stays readable, and `fade` it into that background toward the window's bottom; in a browser a shader
-  shows without its dots and fade, under a veil of 60% at least), covering the window under a veil of the `background` (the
+  text over it stays readable, and `fade` it into that background toward the window's bottom; in a browser a shader,
+  or a picture's effect, shows without its dots and fade, under a veil of 60% at least), covering the window under a veil of the `background` (the
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. What floats over it (the composer, the plan) is blurred, with `background`
@@ -641,9 +641,9 @@ first time.
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out
 (what it sets is the desktop's) and the panel opens on Appearance; Background keeps only its veil, over a skin's
-background (no picture is kept), and a skin added lasts the visit; Notifications says this build cannot notify, chimes
-still playing; Voice says dictation is in the Mac app; Gateway shows the address and the state only, its footnote
-saying the gateway is scripted in the browser.
+background (no picture is kept), and a skin added lasts the visit; Notifications keeps only its sounds (a browser
+tab does not notify); Voice says dictation is in the Mac app; Gateway shows where it is connected, In your browser,
+and the state only, its footnote saying the gateway is scripted in the browser.
 
 A refused token says so in the workspace's header with Update Token, which opens this page. A token or a connection
 refused says the same here as on the connect page.

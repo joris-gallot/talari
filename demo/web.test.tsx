@@ -40,8 +40,13 @@ test("on the web Settings leaves out what only the Mac app does", async () => {
   await app.press("Settings");
   await app.waitFor("Appearance");
   expect(app.shows("Show in menu bar")).toBe(false);
+  await app.press("Notifications");
+  await app.waitFor("Play sounds");
+  expect(app.shows("When an agent needs you")).toBe(false);
   await app.press("Gateway");
   await app.waitFor("text:This demo talks to a scripted gateway running in your browser. The Mac app connects to your own Hermes gateway.");
+  expect(app.shows("text:In your browser")).toBe(true);
+  expect(app.shows("text:https://demo.talari.invalid")).toBe(false);
   expect(app.shows("Disconnect")).toBe(false);
   expect(app.shows("Save Token")).toBe(false);
 });

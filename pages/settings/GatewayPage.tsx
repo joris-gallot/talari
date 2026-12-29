@@ -37,9 +37,11 @@ export function GatewayPage() {
         footnote={web ? <SettingsNote>This demo talks to a scripted gateway running in your browser. The Mac app connects to your own Hermes gateway.</SettingsNote> : undefined}
       >
         <SettingsRow label="Address">
-          <Text class="font-mono text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
-            {connectionSettings()?.origin ?? ""}
-          </Text>
+          <If when={!web} else={<Text class="text-sm text-muted-foreground">In your browser</Text>}>
+            <Text class="font-mono text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {connectionSettings()?.origin ?? ""}
+            </Text>
+          </If>
         </SettingsRow>
         <SettingsDivider />
         <SettingsRow label="Status">
