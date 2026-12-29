@@ -105,7 +105,7 @@ ext/             talari-native, the app's Rust (an nshm): Secrets, the system's 
                  background made clear as its skin is kept
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
-scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero, captured against the mock
+scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 ```
 
@@ -156,12 +156,14 @@ The dev app is signed ad hoc, so its signature changes with each build and macOS
 to read that item, even after "Always Allow". A macOS test stuck on the connecting spinner, with nothing on screen, is
 usually waiting on that prompt: ask the user to answer it rather than debugging the app.
 
-The README's hero (`.github/assets/readme-hero-*.png`) is redrawn by `scripts/hero.sh` (needs uv and the mock's port
-free): it plays a scene against a fresh mock for each appearance and lays the captures on `scripts/hero/background.jpg`.
-It shows Frosted Glass: the scene sets `talari.capture` in the app's storage so the window draws no system material,
-and `compose.py` blurs the background under it; that flag also shows the dictation microphone, which `nsh run`'s
-host hides. Redraw it when the workspace's look changes, and keep the scene's
-conversations and agents in the mock.
+The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
+`scripts/hero.sh` (needs uv and the mock's port free). The hero plays a scene against a fresh mock for each appearance,
+under Ciel with replies in bubbles, by day in light and at night in dark: a skin's hour comes from the time zone each
+capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and Plume. `compose.py`
+lays the captures on `scripts/hero/background.jpg`. Each capture sets `talari.capture` in the app's storage so the
+window draws no system material (`compose.py` blurs the background under Frosted Glass); that flag also shows the
+dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a shipped skin changes,
+and keep the scene's conversations and agents in the mock.
 
 ## Debugging
 

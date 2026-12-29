@@ -26,7 +26,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-hero-light.png">
-    <img alt="Talari with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message. The sidebar lists the conversations of every agent, each with its avatar: one is working, one is done and one waits on an answer" src=".github/assets/readme-hero-light.png" width="900">
+    <img alt="Talari under its Ciel skin, a painted sky drawn in dots, with a conversation about a failing backup timer: Hermes planned the fix and checked off each task, and the composer offers the next message. The sidebar lists the conversations of every agent, each with its avatar: one is working, one is done and one waits on an answer" src=".github/assets/readme-hero-light.png" width="900">
   </picture>
 </p>
 
@@ -70,6 +70,10 @@ Settings > Appearance (⌘,) picks the theme:
 - **Talari**: Talari's own colors.
 - **Hermes Skin**: the skin of the open conversation's agent, as `hermes skin use` and `hermes skin set` change it, live.
 - **A Talari skin**: Ciel, Rivage and Plume ship with the app: a painted sky and a pixel art coast drawn in dots that follow the time of day, and a glow in the agent's color that moves with its work, Talari's wing in dots over an empty conversation. Add others from a `.talari-skin` file (Add Skin, a drop on the Theme card, or Add from Link); `skins/examples/` has one to try. Remove an added skin from its tile's menu.
+
+<p align="center">
+  <img alt="Three Talari windows side by side: Talari's own colors over a blurred desktop, Rivage's pixel art lighthouse drawn in dots behind replies in bubbles, and Plume in dark, Talari's symbol in dots over a new conversation" src=".github/assets/readme-skins.png" width="900">
+</p>
 
 Hermes can write you a skin: a Talari skin in its reply shows as a card with a live preview, and nothing changes until you press Apply (or Save, to keep it for later). To teach it the format, install the Talari Skins skill on the agent from Agent Settings (⇧⌘A), Skills, or Settings > Appearance > Install Skill…. Talari writes it through the gateway and offers Update when it comes with a newer version. Then ask the agent, say, for "a Talari skin with an autumn forest that moves while you work".
 
