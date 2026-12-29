@@ -1,6 +1,10 @@
-// An entry for components/SkinCard.test.tsx: a reply's skin cards, without a gateway, and the draft they write to.
+// An entry for components/SkinCard.test.tsx: a reply's skin cards, a scripted gateway serving the agent's picture, and
+// the draft they write to.
 import { mount, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
+import { GatewayClient } from "../gateway/client";
+import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
+import { adoptGateway } from "../store/connection";
 import { restoreSkins } from "../store/skins";
 import { draftText } from "../store/composer";
 import { currentPreferences } from "../store/settings";
@@ -15,6 +19,16 @@ const tide = {
   background: { kind: "color", color: "#0b1a24" },
 };
 const carrying = { ...tide, background: { kind: "image", src: "assets/tide.png" } };
+const painted = { ...tide, id: "painted", name: "Painted", background: { kind: "image", color: "#0b1a24", src: "/home/hermes/.hermes/cache/images/cabin.png" } };
+
+// A PNG of one pixel, the agent's picture.
+const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const rest = scriptedRest((_method, url) =>
+  url.includes("/api/fs/read-data-url") && url.includes("cabin.png") ? [200, { dataUrl: `data:image/png;base64,${pixel}` }] : [404, { detail: "File not found" }],
+);
+const gateway = new ScriptedGateway(() => ({ result: {} }));
+gateway.push(gatewayReady(false));
+adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch);
 
 void restoreSkins();
 
@@ -28,6 +42,9 @@ mount(() => (
         </View>
         <View testID="carrying">
           <SkinCard card="r1:2" code={JSON.stringify(carrying)} open={false} />
+        </View>
+        <View testID="painted">
+          <SkinCard card="r1:3" code={JSON.stringify(painted)} open={false} />
         </View>
         <Text testID="theme">{currentPreferences().theme}</Text>
         <Text testID="draft">{draftText()}</Text>

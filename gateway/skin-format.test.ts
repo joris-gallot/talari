@@ -61,11 +61,12 @@ test("a skin that is not one says why", () => {
     "Its background's source must be WGSL with fn shade(uv: vec2f) -> vec4f.",
   );
   expect(refusal({ ...minimal, background: { kind: "shader" } })).toBe("A shader background needs its source.");
-  expect(refusal({ ...minimal, background: { kind: "image", src: "http://example.com/a.jpg" } })).toBe(
-    "Its background's src must be an https URL or a picture or video under assets/.",
-  );
-  expect(refusal({ ...minimal, background: { kind: "image", src: "assets/../../etc/passwd" } })).toBe(
-    "Its background's src must be an https URL or a picture or video under assets/.",
+  const badSrc = "Its background's src must be an https URL, a picture or video under assets/, or a picture's absolute path on the agent's machine.";
+  for (const src of ["http://example.com/a.jpg", "assets/../../etc/passwd", "/home/hermes/.hermes/.env", "/tmp/../etc/a.png", "cache/images/a.png"])
+    expect(refusal({ ...minimal, background: { kind: "image", src } })).toBe(badSrc);
+  expect(refusal({ ...minimal, background: { kind: "image", src: "/root/.hermes/cache/images/cabin.webp" } })).toBe(null);
+  expect(refusal({ ...minimal, background: { kind: "video", src: "/root/.hermes/cache/images/cabin.png" } })).toBe(
+    "A video background's src must be an https URL or a video under assets/.",
   );
   expect(refusal({ ...minimal, background: { kind: "color", color: "#000", veil: 0.95 } })).toBe("Its background's veil must be from 0 to 0.9.");
   expect(refusal({ ...minimal, background: { kind: "shader", source: shader, frameRate: 120 } })).toBe(

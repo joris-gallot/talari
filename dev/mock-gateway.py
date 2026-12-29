@@ -17,7 +17,8 @@ same turn, after a message.interim that seals the answer, as the gateway runs a 
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
 A message with "theme" in it gets a reply with a Talari skin in a talari-skin block (Aurora, a shader); with "broken"
-too, the skin carries a file, which a reply's skin cannot.
+too, the skin carries a file, which a reply's skin cannot; with "picture", it shows a picture image_generate left on the
+agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it.
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
@@ -87,6 +88,7 @@ that Try again brings it.
 Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads] [--no-inbox]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
 import base64, datetime, hashlib, json, math, posixpath, re, socket, struct, sys, threading, time, zlib
+from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -1311,6 +1313,38 @@ AURORA = {
     "background": {"kind": "shader", "color": "#0b1a24", "source": AURORA_SHADER, "veil": 0.45, "frameRate": 30},
 }
 
+# A picture image_generate left in the agent's cache, as a skin shows it: Dunes' own.
+GENERATED_IMAGE = "/home/hermes/.hermes/cache/images/dunes_1a2b.png"
+GENERATED_PNG = (Path(__file__).parent.parent / "skins/examples/dunes/assets/dunes.png").read_bytes()
+SNOW_EFFECT = """struct Uniforms { activity: f32 }
+
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
+}
+
+fn shade(uv: vec2f) -> vec4f {
+  var color = sample_content(uv).rgb;
+  let aspect = nsh.size.x / max(nsh.size.y, 1.0);
+  let speed = 0.6 + 0.4 * clamp(uniforms.activity, 0.0, 1.0);
+  for (var layer = 0; layer < 3; layer++) {
+    let depth = 1.0 + f32(layer);
+    let scale = 24.0 * depth;
+    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - nsh.time * speed * scale * 0.05);
+    let cell = floor(flake_uv);
+    let flake = step(0.93, hash(cell + depth * 17.0)) * smoothstep(0.25, 0.05, distance(fract(flake_uv), vec2f(0.5)));
+    color = mix(color, vec3f(1.0), flake * (0.9 - 0.2 * depth / 3.0));
+  }
+  return vec4f(color, 1.0);
+}"""
+SNOWY_DUNES = {
+    "format": "talari-skin/1", "id": "snowy-dunes", "name": "Snowy Dunes", "author": "Hermes", "description": "The dunes I drew, under snow",
+    "palette": {
+        "light": {"background": "#f6efe4", "foreground": "#2b2118", "primary": "#b4592f", "muted-foreground": "#7a6a58"},
+        "dark": {"background": "#17130f", "foreground": "#f1e6d6", "primary": "#e8955f", "muted-foreground": "#a8957e"},
+    },
+    "background": {"kind": "image", "src": GENERATED_IMAGE, "color": "#d9b48a", "effect": SNOW_EFFECT, "veil": 0.45},
+}
+
 
 HOSTS = [("Audit the disks of host1", "claude-haiku-5-5"), ("Audit the disks of host2", "claude-haiku-5-5"),
          ("Audit the disks of host3", "claude-haiku-5-5")]
@@ -1381,7 +1415,9 @@ def index_turn(conn, text, turn_id="t13"):
 
 def theme_turn(conn, text, turn_id="t11"):
     """A reply with a skin's block, streamed so its card says Writing a Skin first; a broken one carries a file."""
-    skin = dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in text.lower() else AURORA
+    lowered = text.lower()
+    skin = (dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in lowered
+            else SNOWY_DUNES if "picture" in lowered else AURORA)
     reply = ("Here is a skin with a sky that moves:\n\n```talari-skin\n" + json.dumps(skin, indent=2) + "\n```\n\n"
              "Apply it from the card, or Save it for later.")
     event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
@@ -1881,7 +1917,7 @@ def handle(conn):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         path = parse_qs(urlparse(url).query).get("path", [""])[0]
-        data = STORED_PNG if path == STORED_IMAGE else UPLOADS.get(path)
+        data = STORED_PNG if path == STORED_IMAGE else GENERATED_PNG if path == GENERATED_IMAGE else UPLOADS.get(path)
         if data is None:
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)

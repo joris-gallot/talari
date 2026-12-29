@@ -24,11 +24,16 @@ test("a skin block still being written is open, and other code blocks stay in th
   expect(replyParts("~~~talari-skin\n{}\n~~~")).toEqual([{ kind: "skin", code: "{}", open: false }]);
 });
 
-test("a reply's skin reads with colors, shaders and https links, and carries no file", () => {
+test("a reply's skin reads with colors, shaders, https links and the agent's pictures, and carries no file", () => {
   const reading = readReplySkin(skin);
   if ("error" in reading) throw new Error(reading.error);
   expect(reading.skin.name).toBe("Harbor");
+  const generated = JSON.stringify({ ...JSON.parse(skin), background: { kind: "image", src: "/root/.hermes/cache/images/harbor.png" } });
+  const read = readReplySkin(generated);
+  expect("error" in read ? read.error : read.skin.background?.src).toBe("/root/.hermes/cache/images/harbor.png");
   const pictured = JSON.stringify({ ...JSON.parse(skin), background: { kind: "image", src: "assets/harbor.jpg" } });
-  expect(readReplySkin(pictured)).toEqual({ error: "A skin in a reply cannot carry files: its pictures and videos must be https links." });
+  expect(readReplySkin(pictured)).toEqual({
+    error: "A skin in a reply cannot carry files: its pictures and videos must be https links, or pictures on the agent's machine by their absolute path.",
+  });
   expect(readReplySkin("{")).toEqual({ error: "This skin is not valid JSON." });
 });

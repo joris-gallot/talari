@@ -51,9 +51,21 @@ test("a skin that carries a file is refused, and Ask for a Fix puts the reason i
   const data = dataFolder();
   const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
   await app.waitFor("id:carrying >> text:This skin cannot be used");
-  await app.waitFor("A skin in a reply cannot carry files: its pictures and videos must be https links.");
+  const why = "A skin in a reply cannot carry files: its pictures and videos must be https links, or pictures on the agent's machine by their absolute path.";
+  await app.waitFor(why);
   await app.press("id:carrying >> role:button[Ask for a Fix]");
-  expect(app.texts("id:draft")[0]).toBe(
-    "The talari-skin block in your reply was refused: A skin in a reply cannot carry files: its pictures and videos must be https links. Please fix it and send the whole block again.",
-  );
+  expect(app.texts("id:draft")[0]).toBe(`The talari-skin block in your reply was refused: ${why} Please fix it and send the whole block again.`);
+});
+
+test("a skin showing a picture on the agent's machine keeps a copy of it, and still reads as applied", async () => {
+  const data = dataFolder();
+  const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
+  await app.waitFor("id:painted >> text:Painted");
+  await app.press("id:painted >> role:button[Apply]");
+  await app.waitFor("id:painted >> role:button[Applied]");
+  expect(app.texts("id:theme")[0]).toBe("skin:painted");
+  const kept = [...data.files.keys()].map((path) => path.replace(/painted-\d+/, "painted")).sort();
+  expect(kept).toEqual(["/data/skins/painted/assets/file-1.png", "/data/skins/painted/skin.json", "/data/skins/painted/source.json"]);
+  const json = [...data.files.entries()].find(([path]) => path.endsWith("/skin.json"))![1];
+  expect(JSON.parse(json).background.src).toBe("assets/file-1.png");
 });

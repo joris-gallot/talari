@@ -1,12 +1,13 @@
 // A Talari skin Hermes wrote in a reply, as a card in its place (DESIGN.md, Workspace): its window in miniature and
 // what keeping it does, or why it cannot be kept. Cards are in List cells: their state lives here, by card.
-import { computed, signal, Text, View } from "nsh";
+import { computed, signal, Text, untracked, View } from "nsh";
 import { readReplySkin } from "../gateway/skin-blocks";
 import type { TalariSkin } from "../gateway/skin-format";
 import { skinTokens, talariSkinNow } from "../store/appearance";
+import { chatProfile } from "../store/chat";
 import { writeIntoDraft } from "../store/composer";
 import { currentPreferences } from "../store/settings";
-import { addReplySkin, keptSkinJson } from "../store/skins";
+import { addReplySkin, keptSkinSource } from "../store/skins";
 import { animateLayout, Button, Icon, Markdown, ShimmerText, ThemePreview, themeSwatch } from "../ui";
 import { SkinGround } from "./Backdrop";
 
@@ -16,11 +17,12 @@ function byCard<T>() {
   return { of: (card: string): T | undefined => all()[card], set: (card: string, value: T) => all.update((was) => ({ ...was, [card]: value })) };
 }
 
-// Its JSON shown, the GPU's refusal of its shader, why a keep failed, a keep under way.
+// Its JSON shown, the GPU's refusal of its shader, why a keep failed, a keep under way (Apply's or Save's, its pictures
+// fetched meanwhile).
 const jsonShown = byCard<boolean>();
 const refusals = byCard<string>();
 const failures = byCard<string | null>();
-const keeping = byCard<boolean>();
+const keeping = byCard<"apply" | "save" | null>();
 
 /** One skin's block of a reply: Writing a Skin while it is `open`, then the skin, or why it cannot be one. */
 export function SkinCard(props: { card: string; code: string; open: boolean }) {
@@ -70,7 +72,7 @@ function Refused(props: { why: string }) {
 
 function SkinFound(props: { card: string; code: string; reading: { skin: TalariSkin; json: string } }) {
   const now = () => talariSkinNow(props.reading.skin);
-  const kept = () => keptSkinJson(props.reading.skin.id) === props.reading.json;
+  const kept = () => keptSkinSource(props.reading.skin.id) === props.reading.json;
   const applied = () => kept() && currentPreferences().theme === `skin:${props.reading.skin.id}`;
   const detail = () => {
     const skin = props.reading.skin;
@@ -81,9 +83,9 @@ function SkinFound(props: { card: string; code: string; reading: { skin: TalariS
     return count ? `${count} ${count === 1 ? "color" : "colors"} moved to stay legible` : null;
   };
   const keep = async (pick: boolean) => {
-    keeping.set(props.card, true);
-    failures.set(props.card, await addReplySkin(props.code, pick));
-    keeping.set(props.card, false);
+    keeping.set(props.card, pick ? "apply" : "save");
+    failures.set(props.card, await addReplySkin(props.code, pick, untracked(chatProfile)));
+    keeping.set(props.card, null);
   };
   const toggleJson = () => {
     animateLayout();
@@ -114,10 +116,17 @@ function SkinFound(props: { card: string; code: string; reading: { skin: TalariS
                 label={applied() ? "Applied" : "Apply"}
                 variant="primary"
                 size="sm"
-                disabled={applied() || keeping.of(props.card)}
+                disabled={applied() || !!keeping.of(props.card)}
+                loading={keeping.of(props.card) === "apply"}
                 onPress={() => void keep(true)}
               />
-              <Button label={kept() ? "Saved" : "Save"} size="sm" disabled={kept() || keeping.of(props.card)} onPress={() => void keep(false)} />
+              <Button
+                label={kept() ? "Saved" : "Save"}
+                size="sm"
+                disabled={kept() || !!keeping.of(props.card)}
+                loading={keeping.of(props.card) === "save"}
+                onPress={() => void keep(false)}
+              />
               <Button label={jsonShown.of(props.card) ? "Hide JSON" : "View JSON"} variant="ghost" size="sm" icon="code" onPress={toggleJson} />
             </View>
             <If when={failures.of(props.card)}>{(failure) => <Text class="text-xs text-destructive">{failure()}</Text>}</If>

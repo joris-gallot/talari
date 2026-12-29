@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.0.0
+version: 1.1.0
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -19,8 +19,8 @@ The user may talk to you in Talari, a desktop app for Hermes. It can take its lo
   Hermes Skin). Colors only, and they also change the CLI and the other Hermes apps.
 - **Path B, a Talari skin**: a `talari-skin/1` JSON written in your reply. Talari shows it as a card with a live
   preview; nothing changes until the user presses Apply (or Save, to keep it for later). Palettes for light and dark, and
-  a background: a color, an https picture or video, or a WGSL shader that can follow the hour, the season and what you
-  are doing.
+  a background: a color, a picture you generate (or an https picture or video), or a WGSL shader, a picture and its
+  shader changing with the hour, the season and what you are doing.
 
 Pick path A when the user only wants other colors and is fine with Hermes changing everywhere. Pick path B as soon as
 there is a background, motion, a look for Talari alone, or the user asks for a "Talari skin".
@@ -99,7 +99,7 @@ the user applies the block, not a diff. One block per skin.
 | `palette.light`, `palette.dark` | Colors by name: `background`, `foreground`, `primary`, `muted-foreground`, `destructive`, `success`, `warning`. At least one `background`. Talari derives every other color and moves the ones that would be hard to read; the card says how many it moved. Give both appearances when you can. |
 | `background.kind` | `color`, `image`, `video` or `shader`. |
 | `background.color` | Drawn under the background, and in its place when it cannot draw. Always give one. |
-| `background.src` | An image's or a video's `https://` URL. A reply cannot carry files. |
+| `background.src` | An image's absolute path on your machine (what `image_generate` gives), or an image's or a video's `https://` URL. Talari copies them into the skin when the user applies or saves it. |
 | `background.source` | A shader's WGSL, as a JSON string (`\n` for line breaks), 64 KB at most. |
 | `background.effect` | WGSL drawn over an image (see below). |
 | `background.veil` | How much of the palette's background covers it, 0 to 0.9 (Talari's default 0.6). Keep 0.4 or more under text. |
@@ -107,6 +107,25 @@ the user applies the block, not a diff. One block per skin.
 | `variants` | Up to 32 `{ "when": {...}, "palette": {...}, "background": {...} }`, laid over the skin in order when every key of `when` matches: `day` (`night`, `morning`, `day`, `evening`), `season` (`spring`, `summer`, `autumn`, `winter`), `activity` (`idle`, `working`, `waiting`, `failed`), `appearance` (`light`, `dark`). They give only what changes. |
 
 The whole JSON stays under 256 KB.
+
+### Pictures
+
+A picture is what makes a skin feel like a place. When you have the `image_generate` tool, draw the background
+yourself rather than writing a shader alone:
+
+1. Generate it with `aspect_ratio: "landscape"`. Describe one scene in one style ("pixel art", "watercolor", "isometric
+   diorama"...), with a calm, even area in the middle where the conversation's text sits, and no text or logo in it.
+2. Put the `image` it returns (a path or an `https://` URL) as `background.src`, with `kind: "image"`, a `color` taken
+   from the picture, and a `veil` of 0.4 to 0.6.
+3. For a skin that changes with the hour or the season, generate one picture per moment, the same scene each time:
+   when the image model can edit, pass the first picture as `image_url` and ask for the same scene at night, in snow...
+   Each variant then gives only its `background.src` (and its colors). Four pictures at most: day, evening, night,
+   and a winter one are plenty.
+4. Bring it to life with an `effect` over it (see the last example under Shaders): falling snow or petals, fireflies,
+   water shimmering, windows glowing while you work.
+
+Pictures on your machine must stay where they are until the user applies the skin: Talari reads them then, through the
+gateway. Generated pictures are large: do not send more than the skin shows.
 
 ### Shaders
 
@@ -186,10 +205,35 @@ fn shade(uv: vec2f) -> vec4f {
 }
 ```
 
+Snow falling over a picture, a little faster while you work (change the color and the drift for petals or embers):
+
+```wgsl
+struct Uniforms { activity: f32 }
+
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
+}
+
+fn shade(uv: vec2f) -> vec4f {
+  var color = sample_content(uv).rgb;
+  let aspect = nsh.size.x / max(nsh.size.y, 1.0);
+  let speed = 0.6 + 0.4 * clamp(uniforms.activity, 0.0, 1.0);
+  for (var layer = 0; layer < 3; layer++) {
+    let depth = 1.0 + f32(layer);
+    let scale = 24.0 * depth;
+    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - nsh.time * speed * scale * 0.05);
+    let cell = floor(flake_uv);
+    let flake = step(0.93, hash(cell + depth * 17.0)) * smoothstep(0.25, 0.05, distance(fract(flake_uv), vec2f(0.5)));
+    color = mix(color, vec3f(1.0), flake * (0.9 - 0.2 * depth / 3.0));
+  }
+  return vec4f(color, 1.0);
+}
+```
+
 ## Limits
 
 - Talari never applies a skin by itself: say that the card's Apply does it, and Save keeps it for later.
-- No `assets/` paths in a reply: pictures and videos are https links. A skin with its own files is a `.talari-skin` file
-  the user adds in Settings, not something you can send.
+- No `assets/` paths in a reply: pictures are paths on your machine or https links, videos https links. A skin with its
+  own files is a `.talari-skin` file the user adds in Settings, not something you can send.
 - Keep text readable: a busy or bright background needs a higher veil, and the palette's background should match the
   background's mood.

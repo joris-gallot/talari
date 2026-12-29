@@ -53,11 +53,14 @@ export function replyParts(markdown: string): ReplyPart[] {
 /** Whether a reply has a skin's block, so it is cut into parts (the common reply stays one Markdown). */
 export const hasSkinBlock = (markdown: string) => /^ {0,3}(`{3,}|~{3,})\s*talari-skin\b/m.test(markdown);
 
-const carriesFiles = "A skin in a reply cannot carry files: its pictures and videos must be https links.";
+const carriesFiles = "A skin in a reply cannot carry files: its pictures and videos must be https links, or pictures on the agent's machine by their absolute path.";
 
-/** A skin's block read, as a `.talari-skin` file is, but with no file of its own: colors, shaders and https links only. */
+/**
+ * A skin's block read, as a `.talari-skin` file is, but with no file of its own: colors, shaders, https links and
+ * pictures on the agent's machine.
+ */
 export function readReplySkin(code: string): PackageReading {
-  const reading = readSkinPackage(new TextEncoder().encode(code));
+  const reading = readSkinPackage(new TextEncoder().encode(code), { agentPictures: true });
   if ("error" in reading) return reading.error.startsWith("It shows assets/") ? { error: carriesFiles } : reading;
   return reading.assets.length ? { error: carriesFiles } : reading;
 }

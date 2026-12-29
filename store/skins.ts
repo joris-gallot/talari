@@ -5,12 +5,25 @@ import fs from "fs/promises";
 import { colorScheme, computed, Picker, signal } from "nsh";
 import process from "process";
 import { fileURLToPath } from "url";
-import { parseSkin, readSkin, type SkinActivity, type SkinMoment, type TalariSkin, dayPhase, seasonOf, seasonPhase, southernRegion } from "../gateway/skin-format";
+import {
+  agentPicturePattern,
+  dayPhase,
+  parseSkin,
+  readSkin,
+  seasonOf,
+  seasonPhase,
+  type SkinActivity,
+  type SkinMoment,
+  southernRegion,
+  type TalariSkin,
+} from "../gateway/skin-format";
 import { readReplySkin } from "../gateway/skin-blocks";
-import { maxPackageBytes, type PackageReading, readSkinPackage } from "../gateway/skin-package";
+import { fetchedAssetPath, fetchedSources, maxPackageBytes, type PackageReading, readSkinPackage, type SkinAsset, withFetched } from "../gateway/skin-package";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
-import { currentSessionId, turnRunning } from "./chat";
+import { chatProfile, currentSessionId, turnRunning } from "./chat";
+import { gatewayApi } from "./connection";
+import { storedImage } from "./media";
 import { currentPreferences, setPreference } from "./settings";
 
 const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
@@ -20,11 +33,12 @@ const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
   return reading.skin;
 });
 
-/** A skin the user added, the folder that keeps it, and its JSON as kept there. */
+/** A skin the user added, the folder that keeps it, its JSON as kept there, and as it came (its pictures elsewhere). */
 interface Added {
   skin: TalariSkin;
   folder: string;
   json: string;
+  source: string;
 }
 
 const added = signal<readonly Added[]>([]);
@@ -38,13 +52,20 @@ export const findSkin = (id: string): TalariSkin | null => skinList().find((skin
 /** Whether the user added this skin, so it can be removed (tracked where it is read). */
 export const isAddedSkin = (id: string) => added().some((entry) => entry.skin.id === id);
 
-/** The JSON kept for the skin the user added with this id, `null` without one (tracked where it is read). */
-export const keptSkinJson = (id: string) => added().find((entry) => entry.skin.id === id)?.json ?? null;
+/** The JSON the skin the user added with this id came as, `null` without one (tracked where it is read). */
+export const keptSkinSource = (id: string) => added().find((entry) => entry.skin.id === id)?.source ?? null;
 
-/** Where a skin's picture or video is: an https URL as it is, an `assets/` file in the folder of a skin added; else `null`. */
+/**
+ * Where a skin's picture or video is: an https URL as it is, an `assets/` file in the folder of a skin added, a
+ * picture on the open conversation's agent's machine once read; else `null` (tracked where it is read).
+ */
 export function skinFile(id: string, src: string | null): string | null {
   if (!src) return null;
   if (src.startsWith("https://")) return src;
+  if (agentPicturePattern.test(src)) {
+    const image = storedImage(chatProfile(), src);
+    return image.state === "ready" ? image.url : null;
+  }
   const folder = added().find((entry) => entry.skin.id === id)?.folder;
   return folder && src.startsWith("assets/") ? `${folder}/${src}` : null;
 }
@@ -63,7 +84,10 @@ export async function restoreSkins() {
     const json = await fs.readFile(`${folder}/skin.json`, "utf8").catch(() => null);
     const reading = json === null ? null : readSkin(json);
     const skin = reading && "skin" in reading ? reading.skin : null;
-    if (json && skin && !shipped.some((s) => s.id === skin.id) && !kept.some((entry) => entry.skin.id === skin.id)) kept.push({ skin, folder, json });
+    if (json && skin && !shipped.some((s) => s.id === skin.id) && !kept.some((entry) => entry.skin.id === skin.id)) {
+      const source = (await fs.readFile(`${folder}/${sourceFile}`, "utf8").catch(() => null)) ?? json;
+      kept.push({ skin, folder, json, source });
+    }
     else void removeFolder(folder);
   }
   added.set(kept.reverse());
@@ -125,19 +149,75 @@ export async function addSkinFromLink(link: string): Promise<string | null> {
   return keep(readSkinPackage(bytes));
 }
 
-/** Adds the skin of a reply's block, and picks it with `pick`; the refusal to show, `null` when added. */
-export async function addReplySkin(code: string, pick: boolean): Promise<string | null> {
+/**
+ * Adds the skin of a reply's block of `profile`'s conversation, its pictures and videos fetched to keep with it, and
+ * picks it with `pick`; the refusal to show, `null` when added.
+ */
+export async function addReplySkin(code: string, pick: boolean, profile: string | null): Promise<string | null> {
   const reading = readReplySkin(code);
+  if ("error" in reading) return reading.error;
   // Kept as it is already: picking it is all that is left.
-  if (!("error" in reading) && keptSkinJson(reading.skin.id) === reading.json) {
+  if (keptSkinSource(reading.skin.id) === reading.json) {
     if (pick) setPreference("theme", `skin:${reading.skin.id}`);
     return null;
   }
-  return keep(reading, pick);
+  const fetched = await fetchAll(reading.skin, profile);
+  if (typeof fetched === "string") return fetched;
+  return keep(fetched.size ? withFetched(reading.json, fetched) : reading, pick, reading.json);
 }
 
-/** Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it with `pick`. */
-async function keep(reading: PackageReading, pick = true): Promise<string | null> {
+/**
+ * The files a reply's skin shows from elsewhere, by src: the pictures on the agent's machine, read through the gateway,
+ * and its https links, downloaded; a link that does not download stays a link. The refusal to show, when one is not read.
+ */
+async function fetchAll(skin: TalariSkin, profile: string | null): Promise<Map<string, SkinAsset> | string> {
+  const fetched = new Map<string, SkinAsset>();
+  let total = 0;
+  for (const [index, src] of fetchedSources(skin).entries()) {
+    const agents = agentPicturePattern.test(src);
+    const file = agents ? await agentPicture(src, profile) : await download(src);
+    const path = file && fetchedAssetPath(index, file.type, src);
+    if (file && path && total + file.bytes.length <= maxPackageBytes) {
+      total += file.bytes.length;
+      fetched.set(src, { path, bytes: file.bytes });
+    } else if (agents) {
+      const name = src.slice(src.lastIndexOf("/") + 1);
+      return file ? `${name} is too large to keep: a skin's pictures and videos stay under 20 MB.` : `Talari could not read ${name} on the agent's machine.`;
+    }
+  }
+  return fetched;
+}
+
+async function agentPicture(path: string, profile: string | null): Promise<{ type: string; bytes: Uint8Array } | null> {
+  const api = gatewayApi(profile);
+  if (!api) return null;
+  try {
+    const data = await api.media(path);
+    const type = data.slice(5, data.indexOf(";"));
+    return { type, bytes: new Uint8Array(Buffer.from(data.slice(data.indexOf(",") + 1), "base64")) };
+  } catch {
+    return null;
+  }
+}
+
+async function download(link: string): Promise<{ type: string | null; bytes: Uint8Array } | null> {
+  try {
+    const response = await fetch(link, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok || Number(response.headers.get("content-length") ?? 0) > maxPackageBytes) return null;
+    return { type: response.headers.get("content-type"), bytes: new Uint8Array(await response.arrayBuffer()) };
+  } catch {
+    return null;
+  }
+}
+
+// Kept beside skin.json when a skin came with its pictures elsewhere, so the reply's block still reads as kept.
+const sourceFile = "source.json";
+
+/**
+ * Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it with `pick`;
+ * `source` is the JSON it came as, when its pictures were fetched.
+ */
+async function keep(reading: PackageReading, pick = true, source?: string): Promise<string | null> {
   if ("error" in reading) return reading.error;
   const { skin, json, assets } = reading;
   if (shipped.some((s) => s.id === skin.id)) return `Talari ships a skin with the id ${skin.id}: give this one another.`;
@@ -148,13 +228,14 @@ async function keep(reading: PackageReading, pick = true): Promise<string | null
   try {
     await fs.mkdir(`${folder}/assets`, { recursive: true });
     for (const asset of assets) await fs.writeFile(`${folder}/${asset.path}`, asset.bytes);
+    if (source !== undefined && source !== json) await fs.writeFile(`${folder}/${sourceFile}`, source);
     await fs.writeFile(`${folder}/skin.json`, json);
   } catch {
     void removeFolder(folder);
     return "Talari could not keep this skin.";
   }
   const previous = added().find((entry) => entry.skin.id === skin.id);
-  added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder, json }]);
+  added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder, json, source: source ?? json }]);
   if (pick) setPreference("theme", `skin:${skin.id}`);
   if (previous) void removeFolder(previous.folder);
   return null;

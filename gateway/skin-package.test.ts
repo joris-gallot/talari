@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { gzipSync } from "zlib";
-import { readSkinPackage } from "./skin-package";
+import { fetchedAssetPath, fetchedSources, readSkinPackage, withFetched } from "./skin-package";
 
 // A PNG of one pixel.
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -56,4 +56,37 @@ test("a skin's file is weighed: the file, its JSON and what it unpacks to", () =
   const bomb = new Uint8Array(gzipSync(new Uint8Array(40 * 1024 * 1024)));
   expect(bomb.length < 1024 * 1024).toBe(true);
   expect(refusal(bomb)).toBe("This file is not a Talari skin, or it is damaged.");
+});
+
+test("only a reply's skin shows pictures on the agent's machine", () => {
+  const generated = { ...dunes, background: { kind: "image", src: "/root/.hermes/cache/images/dunes.png" }, variants: [] };
+  expect(refusal(plain(generated))).toBe("It shows /root/.hermes/cache/images/dunes.png, a picture on an agent's machine, which only a skin in a reply can show.");
+  expect("error" in readSkinPackage(plain(generated), { agentPictures: true })).toBe(false);
+});
+
+test("a reply's pictures and videos from elsewhere are kept under assets/, each src moved to its file", () => {
+  const linked = {
+    ...dunes,
+    background: { kind: "image", src: "/root/.hermes/cache/images/day.png" },
+    variants: [
+      { when: { day: "night" }, background: { src: "https://cdn.example.com/night?id=4" } },
+      { when: { season: "winter" }, background: { src: "/root/.hermes/cache/images/day.png" } },
+    ],
+  };
+  const reading = readSkinPackage(plain(linked), { agentPictures: true });
+  if ("error" in reading) throw new Error(reading.error);
+  expect(fetchedSources(reading.skin)).toEqual(["/root/.hermes/cache/images/day.png", "https://cdn.example.com/night?id=4"]);
+  expect(fetchedAssetPath(0, "image/png", "/root/day.png")).toBe("assets/file-1.png");
+  expect(fetchedAssetPath(1, "image/jpeg; charset=binary", "https://cdn.example.com/night")).toBe("assets/file-2.jpg");
+  expect(fetchedAssetPath(2, "application/octet-stream", "https://cdn.example.com/clip.mp4?v=2")).toBe("assets/file-3.mp4");
+  expect(fetchedAssetPath(3, null, "https://cdn.example.com/night")).toBe(null);
+
+  const bytes = new Uint8Array([1, 2, 3]);
+  // The night picture did not download: it stays a link.
+  const kept = withFetched(reading.json, new Map([["/root/.hermes/cache/images/day.png", { path: "assets/file-1.png", bytes }]]));
+  if ("error" in kept) throw new Error(kept.error);
+  expect(kept.skin.background?.src).toBe("assets/file-1.png");
+  expect(kept.skin.variants.map((variant) => variant.background?.src)).toEqual(["https://cdn.example.com/night?id=4", "assets/file-1.png"]);
+  expect(kept.assets).toEqual([{ path: "assets/file-1.png", bytes }]);
+  expect(JSON.parse(kept.json).variants[1].background.src).toBe("assets/file-1.png");
 });

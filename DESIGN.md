@@ -254,11 +254,15 @@ last while the app runs.
 A Talari skin Hermes writes in a reply (a code block of language `talari-skin`) shows as a card in its place, as wide
 as the text: the skin's window in miniature (as Appearance's tiles draw it, its background moving), its name, its
 author or line, how many of its colors are moved to stay legible, then Apply (adds it to the skins and picks it), Save
-(adds it, the theme kept) and View JSON (the block as code under the card; Hide JSON puts it away). Once kept, Apply reads
-Applied while it is the theme, Save reads Saved, both disabled. Talari never picks a skin without one of these presses.
-A block that is not a skin, one that carries files (a reply's skin has colors, shaders and https links only), or one
-whose shader the GPU refuses shows a card with the reason and Ask for a Fix, which puts the reason in the composer
-for the user to send. While the block is still being written, the card says Writing a Skin, its label shimmering.
+(adds it, the theme kept) and View JSON (the block as code under the card; Hide JSON puts it away). Its pictures are
+https links or pictures on the agent's machine (what Hermes' image generation leaves there, read through the gateway,
+the preview showing the skin's color until one is read); Apply and Save copy them, and its https videos, into the
+skin's folder, so the skin outlives them (a link that does not download stays a link; a picture of the agent's that
+cannot be read refuses the keep, saying so under the buttons). Once kept, Apply reads Applied while it is the theme,
+Save reads Saved, both disabled. Talari never picks a skin without one of these presses. A block that is not a skin,
+one that carries files (a reply's skin has colors, shaders, https links and the agent's pictures only), or one whose
+shader the GPU refuses shows a card with the reason and Ask for a Fix, which puts the reason in the composer for the
+user to send. While the block is still being written, the card says Writing a Skin, its label shimmering.
 
 A passage of a reply can be quoted: once text selected in a reply is let go, a small "Quote" button stands above it, and
 the right-click menu offers Quote too (the whole reply when nothing is selected). The passage joins the draft as a
@@ -405,7 +409,7 @@ shows the check once its turn ended meanwhile.
 | Retry | The answer and its steps leave the same way; the message comes back as a sent one does and the new answer streams under it |
 | A skin's block being written | Its card shows Writing a Skin, the same band sweeping across the label as Thinking's |
 | A skin's block ends | The card takes the skin's window, name and buttons at once; its background starts moving |
-| Apply or Save pressed | The button becomes Applied or Saved, disabled, at once; Apply: every window takes the skin's colors at the next frame |
+| Apply or Save pressed | The button shows its spinner while the skin's pictures are copied (at once without any), then becomes Applied or Saved, disabled; Apply: every window takes the skin's colors at the next frame |
 | View JSON pressed | The code opens under the card: `LayoutAnimation`, `base`; closed the same way |
 | Ask for a Fix pressed | The reason is in the composer at once, the caret at its end and the field focused |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |

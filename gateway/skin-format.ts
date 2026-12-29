@@ -31,7 +31,10 @@ export interface SkinBackground {
   kind: BackgroundKind;
   /** Drawn under it, and in its place when it cannot draw. */
   color: string | null;
-  /** A picture's or a video's: an https URL, or `assets/<path>` in the skin's folder. */
+  /**
+   * A picture's or a video's: an https URL, `assets/<path>` in the skin's folder, or a picture on the agent's machine
+   * (an absolute path), which only a reply's skin shows until it is kept.
+   */
   src: string | null;
   /** A shader's WGSL. */
   source: string | null;
@@ -162,10 +165,13 @@ const shaderText = (value: unknown, field: string): string | null => {
 /** A file a skin carries, beside its JSON: a picture or a video, straight under `assets/`. */
 export const assetPattern = /^assets\/[\w-][\w.-]*\.(?:jpe?g|png|webp|gif|mp4|m4v|mov)$/i;
 
+/** A picture on the agent's machine, as `image_generate` gives it: an absolute path, read through the gateway. */
+export const agentPicturePattern = /^\/(?!.*(?:^|\/)\.\.(?:\/|$))[^\0\n]*\.(?:jpe?g|png|webp|gif)$/i;
+
 const source = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
-  const ok = typeof value === "string" && (/^https:\/\/\S+$/.test(value) || assetPattern.test(value));
-  if (!ok) fail("Its background's src must be an https URL or a picture or video under assets/.");
+  const ok = typeof value === "string" && (/^https:\/\/\S+$/.test(value) || assetPattern.test(value) || agentPicturePattern.test(value));
+  if (!ok) fail("Its background's src must be an https URL, a picture or video under assets/, or a picture's absolute path on the agent's machine.");
   return value as string;
 };
 
@@ -201,6 +207,7 @@ function complete(fields: Partial<SkinBackground>): SkinBackground {
   const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, ...fields };
   if (result.kind === "color" && !result.color) fail("A color background needs its color.");
   if ((result.kind === "image" || result.kind === "video") && !result.src) fail(`An ${result.kind} background needs its src.`);
+  if (result.kind === "video" && agentPicturePattern.test(result.src!)) fail("A video background's src must be an https URL or a video under assets/.");
   if (result.kind === "shader" && !result.source) fail("A shader background needs its source.");
   return result;
 }
