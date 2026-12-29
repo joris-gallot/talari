@@ -45,13 +45,10 @@ function without(agent: string, drop: (entry: MemoryEntry) => boolean) {
 
 /** An entry's whole text, for its editor: the graph's own unless Hermes cut it there. */
 export async function memoryText(agent: string, entry: MemoryEntry): Promise<string> {
+  if (!entry.cut) return entry.text;
   const api = gatewayApi(agent);
-  if (!entry.cut || !api) return entry.text;
-  try {
-    return await api.memoryEntry(entry.id);
-  } catch {
-    return entry.text;
-  }
+  if (!api) throw new Error(offlineLine);
+  return api.memoryEntry(entry.id);
 }
 
 /** Rewrites an entry; when it changed meanwhile, the memory is read again and the line under it says so. */

@@ -122,7 +122,20 @@ function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose
   const tried = signal(false);
   const saving = signal(false);
   const refusal = signal<string | null>(null);
-  // The field takes the entry's text each time the dialog opens on one, the whole of it once read when Hermes cut it.
+  // Hermes sends a long entry cut: the field waits for the whole of it, as saving the cut text would drop the rest.
+  const whole = signal<"reading" | "read" | "failed">("read");
+  const readWhole = (entry: MemoryEntry) => {
+    whole.set("reading");
+    void memoryText(props.agent, entry).then(
+      (read) => {
+        if (props.entry !== entry) return;
+        text.set(read);
+        whole.set("read");
+      },
+      () => props.entry === entry && whole.set("failed"),
+    );
+  };
+  // The field takes the entry's text each time the dialog opens on one.
   effect(() => {
     const entry = props.entry;
     if (!entry) return;
@@ -130,12 +143,9 @@ function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose
       text.set(entry.text);
       tried.set(false);
       refusal.set(null);
+      whole.set("read");
+      if (entry.cut) readWhole(entry);
     });
-    if (entry.cut) {
-      void memoryText(props.agent, entry).then((whole) => {
-        if (props.entry === entry && untracked(text) === entry.text) text.set(whole);
-      });
-    }
   });
   const close = () => {
     if (!saving()) props.onClose();
@@ -143,7 +153,7 @@ function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose
   const save = async () => {
     const entry = props.entry;
     tried.set(true);
-    if (!entry || saving() || memoryProblem(text())) return;
+    if (!entry || saving() || whole() !== "read" || memoryProblem(text())) return;
     saving.set(true);
     refusal.set(null);
     const result = await saveMemory(props.agent, entry, text());
@@ -162,23 +172,31 @@ function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose
       actions={
         <>
           <Button label="Cancel" variant="ghost" onPress={close} />
-          <Button label="Save" variant="primary" loading={saving()} onPress={() => void save()} />
+          <Button label="Save" variant="primary" loading={saving()} disabled={whole() !== "read"} onPress={() => void save()} />
         </>
       }
     >
-      <Field
-        label="Memory"
-        value={text()}
-        onChange={(value) => {
-          text.set(value);
-          refusal.set(null);
-        }}
-        error={(tried() ? memoryProblem(text()) : null) ?? refusal()}
-        multiline
-        tall
-        onSubmit={() => void save()}
-        testID="memory-text"
-      />
+      <LoadState
+        state={whole() === "reading" ? "loading" : whole() === "failed" ? "failed" : "ready"}
+        loading="Reading the whole entry"
+        failed="Talari could not read the whole entry, so it cannot change it without cutting it."
+        onRetry={() => props.entry && readWhole(props.entry)}
+        placeholder="spinner"
+      >
+        <Field
+          label="Memory"
+          value={text()}
+          onChange={(value) => {
+            text.set(value);
+            refusal.set(null);
+          }}
+          error={(tried() ? memoryProblem(text()) : null) ?? refusal()}
+          multiline
+          tall
+          onSubmit={() => void save()}
+          testID="memory-text"
+        />
+      </LoadState>
     </Dialog>
   );
 }

@@ -759,7 +759,9 @@ is connected; disconnecting closes it.
   Remove (destructive), which asks first in the confirmation dialog. An empty card says so ("Nothing about you yet.",
   "No notes yet."). Under the cards, a muted line: new conversations start with these, the open ones keep what they
   started with; a refusal takes its place, in `destructive`. Edit opens the app's dialog, Edit Memory, large (as a hub skill's details), on one field
-  (Memory, taking the dialog's height, scrolling past it with the Personality editor's bar; Shift-Return breaks a line) holding the entry's whole text; Save (`primary`) checks it is
+  (Memory, taking the dialog's height, scrolling past it with the Personality editor's bar; Shift-Return breaks a line) holding the entry's whole text; an entry Hermes cut
+  for the graph shows a spinner in its place until the whole of it is read, and a line with Try again if that fails, Save
+  disabled meanwhile, as saving the cut text would drop the rest. Save (`primary`) checks it is
   not empty (it says to remove it instead), then shows a spinner while the gateway takes it. Hermes refuses an entry
   that would take its file past its limit (the line says how long it would be and its limit, under the field), and
   one that changed since it was read: the dialog closes, the entries are read again and the line says so. Last, while

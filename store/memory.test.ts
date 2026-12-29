@@ -2,16 +2,18 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { adoptGateway } from "./connection";
-import { agentMemory, deleteMemory, loadMemory, memoryNote, saveMemory } from "./memory";
+import { agentMemory, deleteMemory, loadMemory, memoryNote, memoryText, saveMemory } from "./memory";
 
 const card = (source: string, body: string, fingerprint: string) => ({ source, timestamp: 1, title: body, body, fingerprint });
 
 let memory = [card("memory", "Backups run at 3am.", "aa"), card("profile", "Prefers French.", "bb")];
 let graphDown = false;
+let nodeDown = false;
 let refusal: [number, string] | null = null;
 const rest = scriptedRest((method, url) => {
   if (url.includes("/api/learning/graph")) return graphDown ? [500, {}] : [200, { memory }];
   if (url.includes("/api/memory")) return [404, { detail: "Not Found" }];
+  if (method === "GET" && url.includes("/api/learning/node?")) return nodeDown ? [500, {}] : [200, { content: "The whole entry, longer than the graph's." }];
   if (refusal && method !== "GET") return [refusal[0], { detail: refusal[1] }];
   return [200, { ok: true }];
 });
@@ -63,4 +65,13 @@ test("an edit of an entry that changed meanwhile reads it again and says so; one
   if (fresh?.state !== "ready") throw new Error("not read");
   expect(await saveMemory("work", fresh.memory.notes[0]!, "Backups run at 5am.")).toEqual({ kind: "saved" });
   expect(memoryNote("work")).toBe(null);
+});
+
+test("a cut entry is read whole for its editor, and a failed read refuses rather than giving the cut text", async () => {
+  const entry = { id: "memory:memory:0:aa", shelf: "notes" as const, text: "The whole entry", cut: true };
+  expect(await memoryText("work", entry)).toBe("The whole entry, longer than the graph's.");
+  nodeDown = true;
+  expect(await memoryText("work", entry).catch(() => "refused")).toBe("refused");
+  nodeDown = false;
+  expect(await memoryText("work", { ...entry, cut: false })).toBe("The whole entry");
 });
