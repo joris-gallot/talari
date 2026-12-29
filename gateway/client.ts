@@ -13,7 +13,6 @@ export interface Transport {
   readonly closeCode?: number | null;
 }
 
-/** A refused request, with the gateway's code and, for authority refusals, its reason. */
 /** Why a connection ended, in the words the UI shows. */
 export type CloseCause = "unauthorized" | "refused" | "not-ready" | "lost" | "closed";
 

@@ -2,10 +2,9 @@
 import { computed, signal, Text, View } from "nsh";
 import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
 import { type FolderChoice, folderName, folderPath, isDefaultFolder, parentFolder, resolveFolder } from "../gateway/workdir";
-import { changeWorkdir, chatPolicy, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
+import { changeWorkdir, chatPolicy, setChatEffort, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
 import {
   cancelModelSwitch,
-  chooseEffort,
   chooseModel,
   confirmModelSwitch,
   currentCanTurnOff,
@@ -38,7 +37,7 @@ export function ModelPicker() {
   };
   const pickLevel = (id: string) => {
     lastLevel.set(id);
-    void chooseEffort(id);
+    void setChatEffort(id);
   };
   const label = () => {
     const model = currentModel().model;
@@ -75,7 +74,7 @@ export function ModelPicker() {
                 label="Thinking"
                 compact
                 checked={thinking()}
-                onChange={(on) => (on ? pickLevel(level() ?? defaultEffort) : void chooseEffort("none"))}
+                onChange={(on) => (on ? pickLevel(level() ?? defaultEffort) : void setChatEffort("none"))}
                 testID="thinking"
               />
             </If>

@@ -23,7 +23,7 @@ type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "instal
 type CallOptions = { body?: unknown; scoped?: boolean; long?: boolean };
 
 /** How long a route has to answer before the call gives up; a `long` one has four times as long. */
-export const restWait = 30_000;
+const restWait = 30_000;
 
 // The header the Webapp's REST routes read the session token from.
 const sessionTokenHeader = "X-Hermes-Session-Token";

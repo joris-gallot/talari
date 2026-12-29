@@ -550,7 +550,6 @@ export async function stopTurn() {
   }
 }
 
-/** Answers an approval card. */
 // The tasks each schedule card keeps, by prompt, once the user unticked one: absent, every one.
 const keptJobs = signal<Record<string, number[]>>({});
 

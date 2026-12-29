@@ -17,7 +17,7 @@ export { Markdown, type MarkdownTone, type TextSelection } from "./Markdown";
 export { type Level, LevelTrack } from "./LevelTrack";
 export { Meter } from "./Meter";
 export { Ring } from "./Ring";
-export { animateLayout, duration, layoutMove } from "./motion";
+export { animateLayout, duration } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
 export { RadioRow } from "./RadioRow";
 export { ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem, type ProfileMenuPlace } from "./ProfileMenu";

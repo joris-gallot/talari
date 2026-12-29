@@ -377,13 +377,6 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
 
 type Action = LeaveReason | "rename" | "unarchive";
 
-const actionVerb: Record<Action, string> = {
-  rename: "rename",
-  archive: "archive",
-  unarchive: "unarchive",
-  delete: "delete",
-};
-
 // The gateway's refusals a user can act on; anything else reads as the plain failure.
 const refusalReason: Record<string, string> = {
   session_busy: "it is running a turn",
@@ -396,7 +389,7 @@ const refusalReason: Record<string, string> = {
 function failure(action: Action, session: SessionSummary, error: unknown): string {
   const said = refusalText(error, "");
   const detail = refusalReason[refusalOf(error) ?? ""] ?? (/^[A-Z][a-z]/.test(said) ? said.charAt(0).toLowerCase() + said.slice(1) : said).replace(/\.$/, "");
-  return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
+  return `Could not ${action} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
 const api = (profile: string | null = null) => gatewayApi(profile ?? null);

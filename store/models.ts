@@ -1,7 +1,7 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
-import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
+import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatModel } from "./chat";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, keyOfAgent } from "./keyed";
 import { onAgentDeleted } from "./profiles";
@@ -129,11 +129,6 @@ export async function confirmModelSwitch() {
 
 export function cancelModelSwitch() {
   pendingSwitch.set(null);
-}
-
-/** Sets the open conversation's reasoning effort. */
-export async function chooseEffort(level: string) {
-  await setChatEffort(level);
 }
 
 onAgentDeleted((agent) => catalogs.drop(keyOfAgent(agent)));

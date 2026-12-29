@@ -369,7 +369,6 @@ export function Conversation(props: { topInset: number }) {
   );
 }
 
-/** Picks the row of an item's kind; a reused cell builds a new row only when the kind changes. */
 /** Hermes' plan for the running turn, above the composer. */
 function Plan() {
   const progress = computed(() => planProgress(chatPlan()));
@@ -391,6 +390,7 @@ function Plan() {
 /** A row of the conversation: an item, or the call the model is writing. */
 type Row = ShownItem | { kind: "drafting"; id: string; name: string } | { kind: "working"; id: string };
 
+/** Picks the row of an item's kind; a reused cell builds a new row only when the kind changes. */
 function ChatRow(props: { item: () => Row }) {
   const kind = computed(() => props.item().kind);
   type Of<K extends Row["kind"]> = () => Extract<Row, { kind: K }>;

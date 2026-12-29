@@ -14,7 +14,7 @@ export const duration = {
 } as const;
 
 /** `LayoutAnimation.configureNext` moving frames into place, `base`: a config needs its `update` phase, or nothing moves. */
-export const layoutMove: LayoutAnimationConfig = { duration: duration.base, update: { type: "easeInEaseOut" } };
+const layoutMove: LayoutAnimationConfig = { duration: duration.base, update: { type: "easeInEaseOut" } };
 
 /** The same, with what comes in fading in and what leaves fading out (a panel appearing above the composer). */
 export const layoutFade: LayoutAnimationConfig = {

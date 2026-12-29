@@ -2,7 +2,7 @@
 // answers when one runs (`slash.exec`, `command.dispatch`). The reference is hermes-agent's apps/shared/src/slash.ts.
 
 /** The commands Talari runs itself, with what they do: the gateway's own are not used for these. */
-export const localCommands = {
+const localCommands = {
   new: "Start a new conversation",
   model: "Pick the model",
   stop: "Stop the current turn",
