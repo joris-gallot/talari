@@ -317,7 +317,7 @@ function checkShader(source: string): Promise<string | null> {
 }
 
 // `19:24: message`, as nsh-core says it, placed in words for Hermes to find in its WGSL.
-function refusalOf(where: string, why: string): string {
+function shaderRefusalText(where: string, why: string): string {
   const at = /^(\d+):(\d+): ([\s\S]*)$/.exec(why.trim());
   const said = at ? `, at line ${at[1]}, column ${at[2]} of its WGSL: ${at[3]}` : `: ${why.trim()}`;
   return `${where[0].toUpperCase()}${where.slice(1)} does not compile${said.replace(/[^.]$/, "$&.")}`;
@@ -334,7 +334,7 @@ export function shaderRefusal(skin: TalariSkin): string | null | undefined {
     if (known === undefined) {
       pending = true;
       void checkShader(source);
-    } else if (known) return refusalOf(where, known);
+    } else if (known) return shaderRefusalText(where, known);
   }
   return pending ? undefined : null;
 }
@@ -342,7 +342,7 @@ export function shaderRefusal(skin: TalariSkin): string | null | undefined {
 async function refusedShader(skin: TalariSkin): Promise<string | null> {
   for (const { where, source } of skinShaders(skin)) {
     const why = await checkShader(source);
-    if (why) return refusalOf(where, why);
+    if (why) return shaderRefusalText(where, why);
   }
   return null;
 }
@@ -402,14 +402,13 @@ const activity = computed((): SkinActivity => {
 /** Whether the open conversation's agent is working (tracked where it is read). */
 export const agentWorking = () => activity() === "working";
 
-/** The moment skins show, which their variants follow; one string, so a new minute changes nothing until a phase does. */
-const momentKey = computed(() => [dayPhase(dayFraction() * 24), seasonOf(yearPhase()), activity(), colorScheme()].join(" "));
+const sameMoment = (a: SkinMoment, b: SkinMoment) => a.day === b.day && a.season === b.season && a.activity === b.activity && a.appearance === b.appearance;
 
-/** The moment skins show (tracked where it is read). */
-export const skinMoment = computed((): SkinMoment => {
-  const [day, season, doing, appearance] = momentKey().split(" ");
-  return { day, season, activity: doing, appearance } as SkinMoment;
-});
+/** The moment skins show, which their variants follow: a new minute changes nothing until a phase does (tracked). */
+export const skinMoment = computed(
+  (): SkinMoment => ({ day: dayPhase(dayFraction() * 24), season: seasonOf(yearPhase()), activity: activity(), appearance: colorScheme() }),
+  { equals: sameMoment },
+);
 
 /** The values a skin's shader reads, but `accent`, which the caller knows (tracked where they are read). */
 export const shaderClock = () => ({
