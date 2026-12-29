@@ -1,6 +1,7 @@
 // The subagents a delegate_task call runs, as its card lists them: from the call (its goals, and its result once in)
 // and from the subagent.* events relayed while they work. Shapes: hermes-agent's agent/subagents (batch.py's results,
 // child_run.py's entries, progress.py's relay) and tui_gateway/tool_progress.py's payload.
+import { finite, record, text } from "./decode";
 import { resultData } from "./tool-output";
 
 /** The tool that hands work to subagents. */
@@ -51,28 +52,24 @@ const phases: Record<string, SubagentUpdate["phase"]> = {
   "subagent.complete": "complete",
 };
 
-const text = (value: unknown) => (typeof value === "string" ? value : "");
-const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-
 /** The update a subagent.* event carries; `null` for one its card does not read (`subagent.progress`, `subagent.text`). */
 export function subagentUpdate(type: string, payload: Record<string, unknown>): SubagentUpdate | null {
   const phase = phases[type];
   if (!phase) return null;
   return {
     phase,
-    index: Math.max(0, Math.trunc(count(payload.task_index) ?? 0)),
-    count: Math.max(1, Math.trunc(count(payload.task_count) ?? 1)),
+    index: Math.max(0, Math.trunc(finite(payload.task_index) ?? 0)),
+    count: Math.max(1, Math.trunc(finite(payload.task_count) ?? 1)),
     goal: text(payload.goal).trim(),
-    nested: (count(payload.depth) ?? 0) > 0 || !!text(payload.parent_id),
+    nested: (finite(payload.depth) ?? 0) > 0 || !!text(payload.parent_id),
     delegationId: text(payload.delegation_id),
     model: text(payload.model),
     text: oneLine(text(payload.tool_preview) || text(payload.text)),
     toolName: text(payload.tool_name),
-    toolCount: count(payload.tool_count),
+    toolCount: finite(payload.tool_count),
     status: phase === "complete" ? settledStatus(text(payload.status)) : null,
     summary: text(payload.summary).trim(),
-    durationS: count(payload.duration_seconds),
+    durationS: finite(payload.duration_seconds),
   };
 }
 
@@ -122,13 +119,13 @@ export function subagentsOfCall(args: unknown, result?: unknown): { subagents: S
   const data = result === undefined ? null : resultData(result);
   const settled = Array.isArray(data?.results) ? data.results.map(record) : [];
   const dispatched = data?.status === "dispatched";
-  const refused = new Map((Array.isArray(data?.refused) ? data.refused.map(record) : []).map((entry) => [count(entry.task_index), entry]));
+  const refused = new Map((Array.isArray(data?.refused) ? data.refused.map(record) : []).map((entry) => [finite(entry.task_index), entry]));
   const handedOut = goals.length ? goals : dispatched && Array.isArray(data?.goals) ? data.goals.map(text) : settled.map(() => "");
   // A call refused whole (`{"error": …}`) ran no subagent.
   const callError = data && !dispatched && !Array.isArray(data.results) ? text(data.error) : "";
-  const indexed = settled.some((e) => count(e.task_index) !== null);
+  const indexed = settled.some((e) => finite(e.task_index) !== null);
   const subagents = handedOut.map((goal, index): Subagent => {
-    const entry = (indexed ? settled.find((e) => count(e.task_index) === index) : settled[index]) ?? refused.get(index);
+    const entry = (indexed ? settled.find((e) => finite(e.task_index) === index) : settled[index]) ?? refused.get(index);
     const row = blank(index, goal);
     if (callError || refused.has(index)) return { ...row, status: "failed", summary: callError || text(entry?.error) };
     if (!entry) return result === undefined ? row : { ...row, status: dispatched ? "waiting" : "failed" };
@@ -137,7 +134,7 @@ export function subagentsOfCall(args: unknown, result?: unknown): { subagents: S
       status: settledStatus(text(entry.status)),
       summary: (text(entry.summary) || text(entry.error)).trim(),
       model: text(entry.model),
-      durationS: count(entry.duration_seconds),
+      durationS: finite(entry.duration_seconds),
     };
   });
   return { subagents, delegationId: text(data?.delegation_id) };

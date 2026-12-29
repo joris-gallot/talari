@@ -1,5 +1,6 @@
 // An agent's voice, the one its replies are read aloud with: Hermes' `tts` settings in the profile's config.yaml, read
 // from `GET /api/config` and changed by `PUT /api/config` (merged over the file, so only the voice is sent).
+import { isRecord, trimmed } from "./decode";
 
 /** An agent's voice as its config names it: the speech provider and, for Edge, the voice. */
 export type AgentVoice = { provider: string; edgeVoice: string | null };
@@ -66,8 +67,8 @@ const providerNames: Record<string, string> = {
 /** A speech provider as the user reads it. */
 export const providerName = (provider: string) => providerNames[provider] ?? provider;
 
-const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
-const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : null);
+const text = (value: unknown) => trimmed(value) || null;
+const record = (value: unknown) => (isRecord(value) ? value : null);
 
 /** The voice in a `GET /api/config` answer; the rest of the config is not kept. */
 export function agentVoiceOf(config: unknown): AgentVoice {

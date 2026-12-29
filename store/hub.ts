@@ -16,7 +16,7 @@ import {
   hubShelfOf,
 } from "../gateway/hub";
 import { GatewayError, refusalText } from "../gateway/errors";
-import type { SessionsApi } from "../gateway/sessions-api";
+import type { GatewayRest } from "../gateway/rest";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, keyOfAgent } from "./keyed";
 import { onAgentDeleted } from "./profiles";
@@ -198,7 +198,7 @@ export async function scanHubSkill(agent: string, identifier: string) {
  * Starts an action, then reads its status until it ends; a refusal is its failure. An action the gateway lost (it
  * restarted: it keeps them in memory) is judged by what the agent has now, `done` saying whether that is the change.
  */
-async function run(agent: string, api: SessionsApi, start: () => Promise<string>, fallback: string, done: (installed: HubInstalled) => boolean): Promise<ActionOutcome> {
+async function run(agent: string, api: GatewayRest, start: () => Promise<string>, fallback: string, done: (installed: HubInstalled) => boolean): Promise<ActionOutcome> {
   let name: string;
   try {
     name = await start();
@@ -214,7 +214,7 @@ async function run(agent: string, api: SessionsApi, start: () => Promise<string>
   }
 }
 
-async function follow(api: SessionsApi, name: string): Promise<ActionStatus> {
+async function follow(api: GatewayRest, name: string): Promise<ActionStatus> {
   let misses = 0;
   for (let polls = 0; polls < pollLimit; polls++) {
     await sleep(pollMs);

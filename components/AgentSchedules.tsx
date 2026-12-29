@@ -2,7 +2,7 @@
 // with a switch, run now, changed or removed, and new ones made, delivering their runs to the Inbox.
 import { cleanup, effect, signal, untracked, View } from "nsh";
 import { draftProblems, type Schedule, scheduleLine } from "../gateway/schedules";
-import { agentSchedules, deleteSchedule, loadSchedules, runScheduleNow, saveSchedule, scheduleStarting, setScheduleEnabled } from "../store/schedules";
+import { agentSchedules, deleteSchedule, loadSchedules, runScheduleNow, saveSchedule, scheduleStarting, schedulesNote, setScheduleEnabled } from "../store/schedules";
 import {
   Button,
   ConfirmDialog,
@@ -37,7 +37,7 @@ export function AgentSchedules(props: { name: string }) {
     return now?.state === "ready" ? now : null;
   };
   const schedules = () => ready()?.schedules ?? [];
-  const note = () => ready()?.note ?? null;
+  const note = () => schedulesNote(props.name);
   void loadSchedules(untracked(() => props.name));
   return (
     <If

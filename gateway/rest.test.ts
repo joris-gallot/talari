@@ -1,32 +1,13 @@
 import { expect, test } from "nsh/test";
-import { plainSnippet } from "./protocol";
 import { GatewayError } from "./errors";
-import { type Fetch, SessionsApi } from "./sessions-api";
-
-interface Sent {
-  method: string;
-  url: string;
-  headers: Record<string, string>;
-  body: unknown;
-}
-
-/** The Webapp's routes, answered by `route` with a status and a JSON body. */
-function scripted(route: (method: string, url: string) => [number, unknown]): { fetch: Fetch; sent: Sent[] } {
-  const sent: Sent[] = [];
-  const fetch: Fetch = async (url, init) => {
-    const method = init?.method ?? "GET";
-    sent.push({ method, url, headers: init?.headers ?? {}, body: init?.body ? JSON.parse(init.body) : undefined });
-    const [status, payload] = route(method, url);
-    return { ok: status < 400, status, json: async () => payload };
-  };
-  return { fetch, sent };
-}
+import { GatewayRest } from "./rest";
+import { scriptedRest as scripted } from "./scripted";
 
 const snapshot = { session_id: "s1", exists: true, runtime_revision: 7, runtime_generation: 3, project_id: null };
 
 test("a rename reads the revision first and names it, with a fresh request id", async () => {
   const gateway = scripted((_method, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  await new SessionsApi("http://gw", "tok", null, gateway.fetch).rename("s1", "Release notes");
+  await new GatewayRest("http://gw", "tok", null, gateway.fetch).rename("s1", "Release notes");
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
     "GET http://gw/api/sessions/s1/mutation-snapshot",
     "PATCH http://gw/api/sessions/s1",
@@ -38,7 +19,7 @@ test("a rename reads the revision first and names it, with a fresh request id", 
 
 test("archiving unpins, unarchiving leaves the pin alone", async () => {
   const gateway = scripted((_, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
   await api.setArchived("s1", true);
   await api.setArchived("s1", false);
   expect(gateway.sent[1].body).toMatchObject({ archived: true, pinned: false });
@@ -47,7 +28,7 @@ test("archiving unpins, unarchiving leaves the pin alone", async () => {
 
 test("a delete carries its fence in the query, having no body", async () => {
   const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
-  await new SessionsApi("http://gw", "tok", null, gateway.fetch).remove("a b");
+  await new GatewayRest("http://gw", "tok", null, gateway.fetch).remove("a b");
   const [read, write] = gateway.sent;
   expect(read.url).toBe("http://gw/api/sessions/a%20b/mutation-snapshot");
   expect(write.method).toBe("DELETE");
@@ -57,18 +38,18 @@ test("a delete carries its fence in the query, having no body", async () => {
 
 test("a refusal surfaces the gateway's reason, and a missing session is not written to", async () => {
   const busy = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [409, { detail: "session_busy" }]));
-  const error = await new SessionsApi("http://gw", "tok", null, busy.fetch).remove("s1").catch((e: unknown) => e);
+  const error = await new GatewayRest("http://gw", "tok", null, busy.fetch).remove("s1").catch((e: unknown) => e);
   expect(error instanceof GatewayError && error.code === 409 && error.reason === "session_busy").toBe(true);
 
   const gone = scripted(() => [200, { ...snapshot, exists: false, runtime_generation: null }]);
-  const missing = await new SessionsApi("http://gw", "tok", null, gone.fetch).rename("s1", "x").catch((e: unknown) => e);
+  const missing = await new GatewayRest("http://gw", "tok", null, gone.fetch).rename("s1", "x").catch((e: unknown) => e);
   expect(missing instanceof GatewayError && missing.reason === "not_found").toBe(true);
   expect(gone.sent).toHaveLength(1);
 });
 
 test("pages and searches ask for the sidebar's conversations only", async () => {
   const gateway = scripted(() => [200, { sessions: [], total: 0, results: [] }]);
-  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
   await api.list(100);
   await api.search("deploy key");
   await api.list(0, "archived", 1);
@@ -81,7 +62,7 @@ test("pages and searches ask for the sidebar's conversations only", async () => 
 
 test("a profile's routes all name it, its fenced writes included", async () => {
   const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { sessions: [], total: 0 }]));
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   await api.list(0);
   await api.rename("s1", "x");
   expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/)?.[0])).toEqual(["profile=work", "profile=work", "profile=work"]);
@@ -90,30 +71,33 @@ test("a profile's routes all name it, its fenced writes included", async () => {
 
 test("an agent's usage asks for its period, scoped to it", async () => {
   const gateway = scripted(() => [200, { totals: {} }]);
-  await new SessionsApi("http://gw", "tok", "research", gateway.fetch).usage(90);
+  await new GatewayRest("http://gw", "tok", "research", gateway.fetch).usage(90);
   expect(gateway.sent.map((r) => [r.method, r.url])).toEqual([["GET", "http://gw/api/analytics/usage?days=90&profile=research"]]);
 });
 
 test("the list across profiles names its scope once, whatever profile the routes were made for", async () => {
   const gateway = scripted(() => [200, { sessions: [], total: 0 }]);
-  await new SessionsApi("http://gw", "tok", null, gateway.fetch).listAcross(0, "listed", null);
-  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).listAcross(0, "archived", "work");
+  await new GatewayRest("http://gw", "tok", null, gateway.fetch).listAcross(0, "listed", null);
+  await new GatewayRest("http://gw", "tok", "work", gateway.fetch).listAcross(0, "archived", "work");
   expect(gateway.sent[0].url).toMatch(/^http:\/\/gw\/api\/profiles\/sessions\?.*&profile=all$/);
   expect(gateway.sent[1].url.match(/profile=/g)).toHaveLength(1);
   expect(gateway.sent[1].url).toMatch(/archived=only.*&profile=work$/);
 });
 
-test("a hit's text loses the match markers", () => {
-  expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
+test("a profile's name is encoded where it scopes a route", async () => {
+  const gateway = scripted(() => [200, { sessions: [], total: 0 }]);
+  await new GatewayRest("http://gw", "tok", "my bot", gateway.fetch).list(0);
+  await new GatewayRest("http://gw", "tok", "my bot", gateway.fetch).listAcross(0, "listed", "my bot");
+  expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/g))).toEqual([["profile=my%20bot"], ["profile=my%20bot"]]);
 });
 
 test("deleting a profile goes to its own route, unscoped, with the session token", async () => {
   const gateway = scripted(() => [200, { ok: true, path: "/root/.hermes/profiles/travel" }]);
-  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).removeProfile("travel");
+  await new GatewayRest("http://gw", "tok", "work", gateway.fetch).removeProfile("travel");
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["DELETE http://gw/api/profiles/travel"]);
   expect(gateway.sent[0]!.headers["X-Hermes-Session-Token"]).toBe("tok");
   const refusing = scripted(() => [400, { detail: "Cannot delete the default profile" }]);
-  await expect(new SessionsApi("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ code: 400 });
+  await expect(new GatewayRest("http://gw", "tok", null, refusing.fetch).removeProfile("default")).rejects.toMatchObject({ code: 400 });
 });
 
 test("a profile's skill is read, written new or written over, under its profile", async () => {
@@ -121,7 +105,7 @@ test("a profile's skill is read, written new or written over, under its profile"
     if (method === "GET") return url.includes("name=talari-skins") ? [200, { name: "talari-skins", content: "---\nversion: 1.0.0\n---\n" }] : [404, { detail: "Skill 'x' not found." }];
     return [200, { success: true }];
   });
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   expect(await api.skillContent("talari-skins")).toBe("---\nversion: 1.0.0\n---\n");
   expect(await api.skillContent("x")).toBeNull();
   await api.createSkill("talari-skins", "new");
@@ -138,7 +122,7 @@ test("a profile's skill is read, written new or written over, under its profile"
 
 test("a skill Hermes' scan refuses says why", async () => {
   const gateway = scripted(() => [400, { detail: "Security scan blocked this skill (dangerous findings)" }]);
-  const error = await new SessionsApi("http://gw", "tok", "default", gateway.fetch).createSkill("talari-skins", "x").catch((e: unknown) => e);
+  const error = await new GatewayRest("http://gw", "tok", "default", gateway.fetch).createSkill("talari-skins", "x").catch((e: unknown) => e);
   expect(error instanceof GatewayError).toBe(true);
   expect((error as GatewayError).reason).toBe("Security scan blocked this skill (dangerous findings)");
 });
@@ -148,7 +132,7 @@ test("the hub is read, searched and acted on under the agent, an action followed
     if (method === "POST") return [200, { ok: true, pid: 4, name: url.includes("uninstall") ? "skills-uninstall-docker-1a" : "skills-install-docker-2b" }];
     return [200, {}];
   });
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   await api.hubSources();
   await api.hubOfficial();
   await api.hubSearch("pdf tools");
@@ -170,12 +154,12 @@ test("the hub is read, searched and acted on under the agent, an action followed
   expect(gateway.sent[5].body).toEqual({ identifier: "official/devops/docker" });
   expect(gateway.sent[6].body).toEqual({ name: "docker" });
   const silent = scripted(() => [200, { ok: true }]);
-  await expect(new SessionsApi("http://gw", "tok", null, silent.fetch).hubInstall("x")).rejects.toMatchObject({ message: "The gateway did not start it." });
+  await expect(new GatewayRest("http://gw", "tok", null, silent.fetch).hubInstall("x")).rejects.toMatchObject({ message: "The gateway did not start it." });
 });
 
 test("an agent's scheduled tasks are read and changed on its own routes", async () => {
   const gateway = scripted(() => [200, {}]);
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   await api.schedules();
   await api.createSchedule({ prompt: "Sum up the mail", schedule: "weekdays at 8am", deliver: "inbox" });
   await api.updateSchedule("digest 1", { updates: { name: "Digest" } });
@@ -197,14 +181,14 @@ test("an agent's scheduled tasks are read and changed on its own routes", async 
 
 test("a refused schedule keeps Hermes' reason", async () => {
   const gateway = scripted(() => [400, { detail: "Invalid schedule 'soon'. Use:\n  - Interval: '30m'" }]);
-  const refused = await new SessionsApi("http://gw", "tok", null, gateway.fetch).createSchedule({}).catch((error: unknown) => error);
+  const refused = await new GatewayRest("http://gw", "tok", null, gateway.fetch).createSchedule({}).catch((error: unknown) => error);
   expect(refused instanceof GatewayError).toBe(true);
   expect((refused as GatewayError).reason).toBe("Invalid schedule 'soon'. Use:\n  - Interval: '30m'");
 });
 
 test("an agent's memory is read and changed on its own routes, the entry named in the body", async () => {
   const gateway = scripted((method) => [200, method === "GET" ? { content: "Prefers short answers." } : {}]);
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   await api.learningGraph();
   await api.memoryStatus();
   expect(await api.memoryEntry("memory:profile:3:abc")).toBe("Prefers short answers.");
@@ -226,14 +210,14 @@ test("an agent's memory is read and changed on its own routes, the entry named i
 
 test("a text is read aloud by the agent's own voice", async () => {
   const gateway = scripted(() => [200, { ok: true, data_url: "data:audio/mpeg;base64,AAAA" }]);
-  await new SessionsApi("http://gw", "tok", "work", gateway.fetch).speak("Hello.");
+  await new GatewayRest("http://gw", "tok", "work", gateway.fetch).speak("Hello.");
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["POST http://gw/api/audio/speak?profile=work"]);
   expect(gateway.sent[0].body).toEqual({ text: "Hello." });
 });
 
 test("an agent's config is read and its voice merged over it", async () => {
   const gateway = scripted(() => [200, { ok: true }]);
-  const api = new SessionsApi("http://gw", "tok", "work", gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
   await api.config();
   await api.changeConfig({ config: { tts: { edge: { voice: "fr-FR-DeniseNeural" } } } });
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["GET http://gw/api/config?profile=work", "PUT http://gw/api/config?profile=work"]);
@@ -242,7 +226,7 @@ test("an agent's config is read and its voice merged over it", async () => {
 
 test("deleting a conversation already gone is done, with nothing sent after the snapshot", async () => {
   const gateway = scripted(() => [200, { ...snapshot, exists: false }]);
-  expect(await new SessionsApi("http://gw", "tok", null, gateway.fetch).remove("s1")).toEqual({ already_absent: true });
+  expect(await new GatewayRest("http://gw", "tok", null, gateway.fetch).remove("s1")).toEqual({ already_absent: true });
   expect(gateway.sent.map((r) => r.method)).toEqual(["GET"]);
 });
 
@@ -250,7 +234,7 @@ test("a page keeps its window: the pinned rows Hermes adds past it are left for 
   const row = (id: string, extra = {}) => ({ id, title: id, ...extra });
   const page = [row("a", { archived: false }), row("b", { archived: false }), row("old-pin", { pinned: true, archived: true })];
   const gateway = scripted(() => [200, { sessions: page, total: 40 }]);
-  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
+  const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
   expect((await api.listAcross(0, "listed", null, 2)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
   expect((await api.list(0, "listed", 2)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
   expect((await api.list(0, "listed", 5)).sessions.map((s) => s.id)).toEqual(["a", "b"]);

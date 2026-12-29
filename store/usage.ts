@@ -2,10 +2,10 @@
 import { signal } from "nsh";
 import { agentUsageOf, type AgentUsage, type UsagePeriod } from "../gateway/usage";
 import { gatewayApi, onGatewayForgotten } from "./connection";
-import { keyed, keyOfAgent } from "./keyed";
+import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
-export type UsageRead = { state: "loading" } | { state: "failed" } | { state: "ready"; usage: AgentUsage };
+export type UsageRead = Loaded<{ usage: AgentUsage }>;
 
 const reads = keyed<UsageRead>();
 const period = signal<UsagePeriod>(30);
@@ -20,21 +20,10 @@ onGatewayForgotten(() => reads.clear());
 /** An agent's usage over `period` days, `null` before it was asked for (tracked where it is read). */
 export const agentUsage = (agent: string, period: UsagePeriod) => reads.get(keyOf(agent, period));
 
-/** Reads an agent's usage over `period` days; a read already there or on its way is kept, unless `again`. */
-export async function loadUsage(agent: string, period: UsagePeriod, again = false) {
-  const key = keyOf(agent, period);
-  const known = reads.get(key);
-  if (known && (!again || known.state === "loading")) return;
+/** Reads an agent's usage over `period` days, unless it is known or on its way; a failed read is tried again. */
+export function loadUsage(agent: string, period: UsagePeriod) {
   const api = gatewayApi(agent);
-  if (!api) return;
-  reads.put(key, { state: "loading" });
-  const latest = reads.read(key);
-  try {
-    const usage = agentUsageOf(await api.usage(period), period);
-    if (latest()) reads.put(key, { state: "ready", usage });
-  } catch {
-    if (latest()) reads.put(key, { state: "failed" });
-  }
+  return load(reads, keyOf(agent, period), api && (async () => ({ usage: agentUsageOf(await api.usage(period), period) })));
 }
 
 /** Forgets what was read of an agent's usage (it was deleted: another may take its name). */

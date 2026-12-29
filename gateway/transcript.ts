@@ -1,6 +1,7 @@
 // A conversation as the UI shows it, built from a snapshot and then from the turn's events.
 // Pure functions: every change returns a new array, with unchanged items reused.
 import { type ShownAttachment, splitAttachments } from "./attachments";
+import { strings, text } from "./decode";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, TranscriptRow } from "./protocol";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
@@ -95,8 +96,6 @@ export type ChatItem =
 export type ClarifyState = "open" | "answered" | "skipped" | "closed";
 
 export type ChatItemKind = ChatItem["kind"];
-
-const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The items of a stored transcript, in either shape the gateway answers (`TranscriptRow`). */
 export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
@@ -195,7 +194,7 @@ function storedQuestions(id: string, body: string): ChatItem[] | null {
     const value = response.user_response;
     const answer = Array.isArray(value) ? value.map(String).join(", ") : text(value);
     const state: ClarifyState = response.status === "answered" && answer ? "answered" : response.status === "skipped" ? "skipped" : "closed";
-    const choices = Array.isArray(response.choices_offered) ? response.choices_offered.filter((c): c is string => typeof c === "string") : [];
+    const choices = strings(response.choices_offered);
     return [{ id: `${id}:${index}`, kind: "clarify", promptId: null, question, choices, multiSelect: Array.isArray(value), state, answer }];
   });
 }

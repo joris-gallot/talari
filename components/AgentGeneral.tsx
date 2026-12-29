@@ -239,7 +239,7 @@ function AgentVoice(props: { name: string }) {
           >
             <SettingsCell>
               <View class="py-1">
-                <LoadFailed message="The agent's voice could not be read." onRetry={() => void loadVoice(props.name, true)} />
+                <LoadFailed message="The agent's voice could not be read." onRetry={() => void loadVoice(props.name)} />
               </View>
             </SettingsCell>
           </If>

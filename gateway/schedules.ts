@@ -1,5 +1,6 @@
 // An agent's scheduled tasks (Hermes' cron jobs) as Agent Settings shows them, and what a new or edited one sends.
 // Shapes: hermes-agent's cron/jobs.py (`create_job`) and hermes_cli/web_routers/cron.py.
+import { record, trimmed } from "./decode";
 
 /** What a scheduled task is doing: waiting for its next run, running now, paused, or done (a one-off, or its runs used up). */
 export type ScheduleState = "scheduled" | "running" | "paused" | "done";
@@ -30,18 +31,15 @@ export interface ScheduleDraft {
 /** Where a task made in Talari delivers its runs: the Inbox, which reads them back. */
 export const scheduleDelivery = "inbox";
 
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-
 function time(value: unknown): number | null {
   const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
   return Number.isNaN(at) ? null : at;
 }
 
 function stateOf(job: Record<string, unknown>): ScheduleState {
-  const live = text(record(job.live_execution).status) || text(record(job.latest_execution).status);
+  const live = trimmed(record(job.live_execution).status) || trimmed(record(job.latest_execution).status);
   if (live === "running" || live === "claimed") return "running";
-  const state = text(job.state);
+  const state = trimmed(job.state);
   if (state === "completed") return "done";
   if (state === "paused" || job.enabled === false) return "paused";
   return "scheduled";
@@ -49,26 +47,26 @@ function stateOf(job: Record<string, unknown>): ScheduleState {
 
 function failureOf(job: Record<string, unknown>): string | null {
   const execution = record(job.latest_execution);
-  const failed = execution.status ? execution.status === "failed" : job.last_status === "error" || !!text(job.last_error);
+  const failed = execution.status ? execution.status === "failed" : job.last_status === "error" || !!trimmed(job.last_error);
   if (!failed) return null;
-  return (text(execution.error) || text(job.last_error)).split("\n")[0] || "It failed.";
+  return (trimmed(execution.error) || trimmed(job.last_error)).split("\n")[0] || "It failed.";
 }
 
 /** A job as Hermes stores it; `null` for one without an id. */
 export function scheduleOf(raw: unknown): Schedule | null {
   const job = record(raw);
-  const id = text(job.id);
+  const id = trimmed(job.id);
   if (!id) return null;
   const schedule = record(job.schedule);
-  const kind = text(schedule.kind);
-  const when = text(job.schedule_display) || text(schedule.display) || text(schedule.expr);
+  const kind = trimmed(schedule.kind);
+  const when = trimmed(job.schedule_display) || trimmed(schedule.display) || trimmed(schedule.expr);
   // Hermes displays what it was given, which parses again, except a one-off's "once at ...": its time does.
-  const whenText = kind === "once" ? text(schedule.run_at).slice(0, 16) : when;
+  const whenText = kind === "once" ? trimmed(schedule.run_at).slice(0, 16) : when;
   const state = stateOf(job);
-  const prompt = text(job.prompt);
+  const prompt = trimmed(job.prompt);
   return {
     id,
-    name: text(job.name) || prompt.split("\n")[0].slice(0, 60) || text(job.script) || id,
+    name: trimmed(job.name) || prompt.split("\n")[0].slice(0, 60) || trimmed(job.script) || id,
     prompt,
     when,
     whenText,

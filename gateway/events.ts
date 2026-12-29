@@ -1,5 +1,6 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
+import { integer, record, strings, text } from "./decode";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
@@ -85,11 +86,6 @@ export type GatewayEventType = GatewayEvent["type"];
 
 const approvalChoices: readonly ApprovalChoice[] = ["once", "session", "always", "deny"];
 const noSubagents = { subagents: [] as Subagent[], delegationId: "" };
-
-const text = (value: unknown) => (typeof value === "string" ? value : "");
-const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []);
-const integer = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 // Hermes computes it when the server sent a total (`tools/context.py`, `tool_progress_payload`); older ones send the total only.
 function percentOf(p: Record<string, unknown>): number | null {

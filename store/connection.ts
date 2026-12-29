@@ -4,7 +4,7 @@ import { Secrets } from "talari-native";
 import { type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent } from "../gateway/events";
-import { SessionsApi } from "../gateway/sessions-api";
+import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
 
 export interface ConnectionSettings {
@@ -86,6 +86,9 @@ const gatewayEvents = emitter<[event: GatewayEvent]>();
 const gatewayReady = emitter<[]>();
 const gatewayForgotten = emitter<[]>();
 
+// The `fetch` the REST routes go through: a test adopting a scripted gateway gives its own.
+let restFetch: Fetch | undefined;
+
 /** The saved settings, `null` before the first connection (tracked where it is read). */
 export const connectionSettings = () => settings();
 
@@ -96,9 +99,9 @@ export const connectionState = () => state();
 export const gateway = () => current();
 
 /** The gateway's REST routes for `profile`'s conversations (`null`: a gateway without profiles); `null` before the first connection. */
-export function gatewayApi(profile: string | null = null): SessionsApi | null {
+export function gatewayApi(profile: string | null = null): GatewayRest | null {
   const saved = settings();
-  return saved ? new SessionsApi(saved.origin, saved.token, profile) : null;
+  return saved ? new GatewayRest(saved.origin, saved.token, profile, restFetch) : null;
 }
 
 /** Hears every gateway event, across reconnections. */
@@ -196,8 +199,9 @@ export async function disconnect() {
   gatewayForgotten.emit();
 }
 
-/** Takes a client already connected to `origin` as the connection: tests give one over a scripted gateway. */
-export function adoptGateway(client: GatewayClient, origin: string) {
+/** Takes a client already connected to `origin` as the connection: tests give one over a scripted gateway, and `fetch` for its REST routes. */
+export function adoptGateway(client: GatewayClient, origin: string, fetch?: Fetch) {
+  if (fetch) restFetch = fetch;
   generation++;
   clearTimeout(retryTimer);
   settings.set({ origin, token: "" });

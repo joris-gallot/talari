@@ -1,5 +1,6 @@
 // An agent's usage over a period, as Agent Settings shows it: `GET /api/analytics/usage?days=` (hermes_cli/web_routers/
 // analytics.py), read into totals, one entry per day, and its models and tools by use.
+import { finite, record } from "./decode";
 
 /** The periods Agent Settings offers, in days (the Hermes desktop's presets). */
 export const usagePeriods = [7, 30, 90] as const;
@@ -29,8 +30,7 @@ export interface AgentUsage {
   tools: { name: string; count: number; share: number }[];
 }
 
-const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+const number = (value: unknown) => finite(value) ?? 0;
 const rows = (value: unknown) => (Array.isArray(value) ? value.map(record) : []);
 
 // What a provider billed wins over Hermes' estimate, as the Hermes desktop counts a conversation's cost.

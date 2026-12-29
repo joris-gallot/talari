@@ -2,6 +2,7 @@
 // moment (the time of day, the season, what the open conversation's agent is doing, the appearance). A skin is data:
 // colors, a background, and WGSL that only the GPU runs.
 import { parseColor } from "./color";
+import { isRecord } from "./decode";
 import { type Palette, paletteSeeds } from "./skin";
 
 export const skinFormat = "talari-skin/1";
@@ -80,7 +81,6 @@ class SkinError extends Error {}
 const fail = (message: string): never => {
   throw new SkinError(message);
 };
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A skin from its JSON text, weighed first. */
 export function readSkin(text: string): SkinReading {
@@ -97,7 +97,7 @@ export function readSkin(text: string): SkinReading {
 /** A skin from its parsed JSON, every field checked. */
 export function parseSkin(value: unknown): SkinReading {
   try {
-    if (!isObject(value) || value.format !== skinFormat) fail(`This is not a Talari skin (${skinFormat}).`);
+    if (!isRecord(value) || value.format !== skinFormat) fail(`This is not a Talari skin (${skinFormat}).`);
     const skin = value as Record<string, unknown>;
     const id = skin.id;
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) fail("Its id must be lowercase letters, digits and dashes.");
@@ -131,7 +131,7 @@ function text(value: unknown, field: string, max: number): string | null {
 
 function palettes(value: unknown, field: string): Partial<SkinPalettes> {
   if (value === undefined) return {};
-  if (!isObject(value)) fail(`Its ${field} must give light and dark colors.`);
+  if (!isRecord(value)) fail(`Its ${field} must give light and dark colors.`);
   const result: Partial<SkinPalettes> = {};
   for (const appearance of moments.appearance) {
     const colors = (value as Record<string, unknown>)[appearance];
@@ -140,7 +140,7 @@ function palettes(value: unknown, field: string): Partial<SkinPalettes> {
       result[appearance] = null;
       continue;
     }
-    if (!isObject(colors)) fail(`Its ${field}.${appearance} must be colors by name.`);
+    if (!isRecord(colors)) fail(`Its ${field}.${appearance} must be colors by name.`);
     const palette: Palette = {};
     for (const [seed, color] of Object.entries(colors as Record<string, unknown>)) {
       if (!(paletteSeeds as readonly string[]).includes(seed)) fail(`${field}.${appearance}.${seed} is not one of ${paletteSeeds.join(", ")}.`);
@@ -171,7 +171,7 @@ const source = (value: unknown): string | null => {
 
 /** A background's fields as given, each checked; a variant gives some of them. */
 function backgroundFields(value: unknown): Partial<SkinBackground> {
-  if (!isObject(value)) fail("Its background must be an object.");
+  if (!isRecord(value)) fail("Its background must be an object.");
   const given = value as Record<string, unknown>;
   const fields: Partial<SkinBackground> = {};
   if (given.kind !== undefined) {
@@ -208,9 +208,9 @@ function complete(fields: Partial<SkinBackground>): SkinBackground {
 const background = (value: unknown) => complete(backgroundFields(value));
 
 function variant(value: unknown, index: number): SkinVariant {
-  if (!isObject(value)) fail(`Variant ${index + 1} must be an object.`);
+  if (!isRecord(value)) fail(`Variant ${index + 1} must be an object.`);
   const given = value as Record<string, unknown>;
-  if (!isObject(given.when)) fail(`Variant ${index + 1} needs a when.`);
+  if (!isRecord(given.when)) fail(`Variant ${index + 1} needs a when.`);
   const when: Partial<SkinMoment> = {};
   for (const [key, wanted] of Object.entries(given.when as Record<string, unknown>)) {
     const values = moments[key as keyof SkinMoment] as readonly string[] | undefined;

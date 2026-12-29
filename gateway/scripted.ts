@@ -1,5 +1,6 @@
-// A gateway on the other end of a socket, for tests: it answers each request as the test scripts it.
+// A gateway on the other end of a socket, and its REST routes, for tests: each request answered as the test scripts it.
 import type { Transport } from "./client";
+import type { Fetch } from "./rest";
 
 type Reply = { result?: unknown; error?: unknown };
 
@@ -56,3 +57,22 @@ export const gatewayReady = (resumed: boolean) => ({
   method: "event",
   params: { type: "gateway.ready", payload: { heartbeat: false, resumed_handshake: resumed } },
 });
+
+export interface SentRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/** The Webapp's REST routes, for tests: each answered by `route` with a status and a JSON body, and kept in `sent`. */
+export function scriptedRest(route: (method: string, url: string) => [number, unknown] | Promise<[number, unknown]>): { fetch: Fetch; sent: SentRequest[] } {
+  const sent: SentRequest[] = [];
+  const fetch: Fetch = async (url, init) => {
+    const method = init?.method ?? "GET";
+    sent.push({ method, url, headers: init?.headers ?? {}, body: init?.body ? JSON.parse(init.body) : undefined });
+    const [status, payload] = await route(method, url);
+    return { ok: status < 400, status, json: async () => payload };
+  };
+  return { fetch, sent };
+}

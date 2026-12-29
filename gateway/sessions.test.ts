@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "./protocol";
-import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, searchResultOf, sessionGroup, sessionTitle } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, sessionTitle } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -99,3 +99,6 @@ test("a search hit keeps its snippet, without the gateway's marks, only when it 
   expect(searchResultOf({ ...hit, snippet: ">>>The timer fires<<<" }, null).snippet).toBe(null);
 });
 
+test("a hit's text loses the match markers", () => {
+  expect(plainSnippet("...we rotated the >>>deploy<<<\n key...")).toBe("...we rotated the deploy key...");
+});

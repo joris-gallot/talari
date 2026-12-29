@@ -1,5 +1,6 @@
 // Hermes' skills hub as Agent Settings shows it (`hermes_cli/web_routers/skills.py`, `/api/skills/hub/*`): its skills,
 // a search's answer, a skill's details and scan, and what a background install or removal ended with. Pure functions.
+import { record, strings, trimmed } from "./decode";
 
 /** How far Hermes trusts a skill's source: its own catalog (`builtin`), vetted repositories, or anyone's. */
 export type HubTrust = "builtin" | "trusted" | "community";
@@ -103,9 +104,6 @@ export function categoryTitle(category: string): string {
     .join(" ");
 }
 
-const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-
 function trustOf(value: unknown): HubTrust {
   return value === "builtin" || value === "trusted" ? value : "community";
 }
@@ -113,18 +111,18 @@ function trustOf(value: unknown): HubTrust {
 /** One skill of the hub's answers; `null` without an identifier or a name. */
 export function hubSkillOf(raw: unknown): HubSkill | null {
   const entry = record(raw);
-  const identifier = text(entry.identifier);
-  const name = text(entry.name);
+  const identifier = trimmed(entry.identifier);
+  const name = trimmed(entry.name);
   if (!identifier || !name) return null;
-  const tags = Array.isArray(entry.tags) ? entry.tags.filter((tag): tag is string => typeof tag === "string") : [];
+  const tags = strings(entry.tags);
   return {
     identifier,
     name,
-    description: text(entry.description),
-    source: text(entry.source) || "community",
+    description: trimmed(entry.description),
+    source: trimmed(entry.source) || "community",
     trust: trustOf(entry.trust_level),
     tags,
-    category: text(entry.category) || null,
+    category: trimmed(entry.category) || null,
   };
 }
 
@@ -134,7 +132,7 @@ const skillsOf = (raw: unknown): HubSkill[] => (Array.isArray(raw) ? raw.map(hub
 export function hubInstalledOf(raw: unknown): HubInstalled {
   const installed: Record<string, string> = {};
   for (const [identifier, entry] of Object.entries(record(raw))) {
-    const name = text(record(entry).name);
+    const name = trimmed(record(entry).name);
     if (identifier && name) installed[identifier] = name;
   }
   return installed;
@@ -152,7 +150,7 @@ export function hubShelfOf(sources: unknown, official: unknown): HubShelf {
 /** A search's answer (`GET search`): its skills without the official ones, shown apart. */
 export function hubSearchOf(raw: unknown): HubSearch {
   const answer = record(raw);
-  const timedOut = Array.isArray(answer.timed_out) ? answer.timed_out.filter((s): s is string => typeof s === "string").map(sourceLabel) : [];
+  const timedOut = strings(answer.timed_out).map(sourceLabel);
   return {
     results: skillsOf(answer.results).filter((skill) => skill.source !== "official"),
     timedOut,
@@ -183,7 +181,7 @@ export function byCategory(skills: readonly HubSkill[]): { category: string; ski
 export function hubPreviewOf(raw: unknown): HubPreview | null {
   const skill = hubSkillOf(raw);
   if (!skill) return null;
-  const markdown = text(record(raw).skill_md).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
+  const markdown = trimmed(record(raw).skill_md).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trim();
   return { skill, markdown };
 }
 
@@ -195,11 +193,11 @@ export function hubScanOf(raw: unknown): HubScan | null {
   const policy = answer.policy === "allow" || answer.policy === "ask" ? answer.policy : "block";
   const findings = (Array.isArray(answer.findings) ? answer.findings : []).map((raw): HubFinding => {
     const finding = record(raw);
-    const file = text(finding.file);
+    const file = trimmed(finding.file);
     const line = typeof finding.line === "number" && finding.line > 0 ? `:${finding.line}` : "";
-    return { severity: text(finding.severity) || "low", at: file ? `${file}${line}` : null, description: text(finding.description) };
+    return { severity: trimmed(finding.severity) || "low", at: file ? `${file}${line}` : null, description: trimmed(finding.description) };
   });
-  return { verdict, policy, reason: text(answer.policy_reason), findings };
+  return { verdict, policy, reason: trimmed(answer.policy_reason), findings };
 }
 
 /** A background action's status; one that names no state reads as still running. */
@@ -209,7 +207,7 @@ export function actionStatusOf(raw: unknown): ActionStatus {
   return {
     running: answer.running === true || (answer.running !== false && exitCode === null),
     exitCode,
-    lines: Array.isArray(answer.lines) ? answer.lines.filter((line): line is string => typeof line === "string") : [],
+    lines: strings(answer.lines),
   };
 }
 

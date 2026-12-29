@@ -1,5 +1,6 @@
 // What a tool call was given and gave back, as its card shows it opened: its arguments, its output, the diff of the
 // files it changed, and why it failed. Pure functions over the gateway's tool.start and tool.complete payloads.
+import { isRecord } from "./decode";
 
 /** A line of a tool's diff, by what it is. */
 export interface DiffLine {
@@ -72,8 +73,7 @@ function parsed(text: string): unknown {
 const untrusted = /^<untrusted_tool_result(?: source="[^"\n]*")?>\n?(?:[^\n]*\n\n)?([\s\S]*?)\n?<\/untrusted_tool_result>$/;
 const unwrapped = (text: string) => untrusted.exec(text.trim())?.[1] ?? text;
 
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+const record = (value: unknown) => (isRecord(value) ? value : null);
 
 /** A call's result as an object: as sent, or parsed from the text it was stored as; `null` when it is not one. */
 export function resultData(result: unknown): Record<string, unknown> | null {

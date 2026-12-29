@@ -1,7 +1,13 @@
 // The gateway's stored conversations as the sidebar lists them: titles, pages merged, search results, ages and date
 // groups. Pure functions.
 import { previewText } from "./attachments";
-import { plainSnippet, type SessionSearchHit, type SessionSummary } from "./protocol";
+import type { SessionSearchHit, SessionSummary } from "./protocol";
+
+
+/** A search hit's text without the gateway's match markers. */
+export function plainSnippet(snippet: string): string {
+  return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();
+}
 
 /** A row of search results: the conversation, and the text that matched when the gateway found it by content. */
 export interface SearchResult {

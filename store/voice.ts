@@ -2,31 +2,21 @@
 import { refusalText } from "../gateway/errors";
 import { type AgentVoice, agentVoiceOf, edgeVoiceChange, voiceSample } from "../gateway/voice";
 import { gatewayApi, onGatewayForgotten } from "./connection";
-import { keyed, keyOfAgent } from "./keyed";
+import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { toggleReading } from "./speech";
 
-export type VoiceRead = { state: "loading" } | { state: "failed" } | { state: "ready"; voice: AgentVoice };
+export type VoiceRead = Loaded<{ voice: AgentVoice }>;
 
 const reads = keyed<VoiceRead>();
 
 /** An agent's voice, `null` before it was asked for (tracked where it is read). */
 export const agentVoice = (agent: string) => reads.get(agent);
 
-/** Reads an agent's voice from its config, unless it is known or being read; `again` reads it after a failure too. */
-export async function loadVoice(agent: string, again = false) {
-  const known = reads.get(agent);
-  if (known && (known.state !== "failed" || !again)) return;
+/** Reads an agent's voice from its config, unless it is known or being read; a failed read is tried again. */
+export function loadVoice(agent: string) {
   const api = gatewayApi(agent);
-  if (!api) return;
-  reads.put(agent, { state: "loading" });
-  const latest = reads.read(agent);
-  try {
-    const voice = agentVoiceOf(await api.config());
-    if (latest()) reads.put(agent, { state: "ready", voice });
-  } catch {
-    if (latest()) reads.put(agent, { state: "failed" });
-  }
+  return load(reads, agent, api && (async () => ({ voice: agentVoiceOf(await api.config()) })));
 }
 
 /** Gives the agent an Edge voice: shown at once, back as it was with the refusal when the gateway keeps the old one. */

@@ -48,10 +48,13 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  usage (each agent's usage over the period Agent Settings shows, read from the gateway),
                  schedules (each agent's scheduled tasks: read, paused, run now, made, changed and removed on the gateway),
                  memory (each agent's memory, about the user and its notes: read, each entry changed or removed, or all forgotten),
-                 keyed (values by key and the reads that fill them, fenced: the stores above keep theirs in it),
+                 keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway: the stores
+                 above keep theirs in it),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
+                 rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
+                 decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, and `refusalText`, the line a user reads),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
@@ -78,7 +81,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background, variants by moment, read and checked),
                  skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped),
                  skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
-                 scripted.ts (a scripted gateway for tests: store tests adopt it with `adoptGateway`)
+                 scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), their WGSL in wgsl.ts; examples/ holds skins

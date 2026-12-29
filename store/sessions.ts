@@ -1,9 +1,9 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
-import { type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
+import type { SessionSummary } from "../gateway/protocol";
 import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
 import { codeOf, refusalOf, refusalText } from "../gateway/errors";
-import type { SessionsApi } from "../gateway/sessions-api";
+import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { duration, layoutMove } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
@@ -321,7 +321,7 @@ export function dismissSessionError() {
   actionError.set(null);
 }
 
-async function removeSession(session: SessionSummary, reason: LeaveReason, write: (client: SessionsApi) => Promise<unknown>) {
+async function removeSession(session: SessionSummary, reason: LeaveReason, write: (client: GatewayRest) => Promise<unknown>) {
   const client = api(session.profile);
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
@@ -391,7 +391,7 @@ function failure(action: Action, session: SessionSummary, error: unknown): strin
 const api = (profile: string | null = null) => gatewayApi(profile ?? null);
 
 /** A page of the sidebar's list: across profiles (or the filter's one) where the gateway lists them so. */
-async function listPage(client: SessionsApi, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
+async function listPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
   if (!acrossUnsupported) {
     try {
       return await client.listAcross(offset, shelf, filter(), limit);

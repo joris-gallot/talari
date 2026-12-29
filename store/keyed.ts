@@ -22,6 +22,29 @@ export interface Keyed<T> {
   read(key: string): () => boolean;
 }
 
+/** A value read from the gateway: on its way, failed, or there. */
+export type Loaded<T> = { state: "loading" } | { state: "failed" } | ({ state: "ready" } & T);
+
+/** A line under a section: what was just done (muted), or what was refused. */
+export type Note = { text: string; tone: "muted" | "destructive" };
+
+/**
+ * Reads `key` into `store` with `read` (`null`: no gateway), unless it is on its way or there; `again` reads it over
+ * what is shown. A value shown stays while it is read again, and when that read fails.
+ */
+export async function load<T extends object>(store: Keyed<Loaded<T>>, key: string, read: (() => Promise<T>) | null, again = false) {
+  const known = store.get(key);
+  if (!read || known?.state === "loading" || (known?.state === "ready" && !again)) return;
+  if (known?.state !== "ready") store.put(key, { state: "loading" });
+  const latest = store.read(key);
+  try {
+    const value = await read();
+    if (latest()) store.put(key, { ...value, state: "ready" } as Loaded<T>);
+  } catch {
+    if (latest() && store.get(key)?.state !== "ready") store.put(key, { state: "failed" });
+  }
+}
+
 /** Whether `key` is `agent`'s: the agent itself, or one of its things (`agent\n…`, as usage, schedules and the hub key them). */
 export const keyOfAgent = (agent: string) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
 

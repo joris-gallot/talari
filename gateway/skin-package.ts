@@ -1,6 +1,7 @@
 // A `.talari-skin` file (DESIGN.md, Settings, Appearance): one JSON, gzipped, the skin's fields with its pictures and
 // videos beside them in `assets`, each in base64 under its `assets/<name>` path. A plain JSON skin reads too.
 import { gunzipSync } from "zlib";
+import { isRecord } from "./decode";
 import { assetPattern, maxSkinBytes, parseSkin, skinFormat, type TalariSkin } from "./skin-format";
 
 /** The most a skin's file may weigh, and its pictures and videos once decoded. */
@@ -18,7 +19,6 @@ export interface SkinAsset {
 /** A skin's file read: the skin, its JSON to keep (without its assets) and the assets it shows; or why it is not one. */
 export type PackageReading = { skin: TalariSkin; json: string; assets: SkinAsset[] } | { error: string };
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const base64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /** A skin from a file's bytes: gzipped or plain JSON, every field and asset checked. */
@@ -37,7 +37,7 @@ export function readSkinPackage(bytes: Uint8Array): PackageReading {
   } catch {
     return { error: "This skin is not valid JSON." };
   }
-  if (!isObject(value)) return { error: `This is not a Talari skin (${skinFormat}).` };
+  if (!isRecord(value)) return { error: `This is not a Talari skin (${skinFormat}).` };
   const { assets: given, ...fields } = value;
   const json = JSON.stringify(fields, null, 2);
   if (new TextEncoder().encode(json).length > maxSkinBytes) return { error: "This skin is over 256 KB without its pictures and videos." };
@@ -46,7 +46,7 @@ export function readSkinPackage(bytes: Uint8Array): PackageReading {
 
   const carried = new Map<string, Uint8Array>();
   if (given !== undefined) {
-    if (!isObject(given)) return { error: "Its assets must be files by their assets/ path." };
+    if (!isRecord(given)) return { error: "Its assets must be files by their assets/ path." };
     const entries = Object.entries(given);
     if (entries.length > maxAssets) return { error: `It carries more than ${maxAssets} files.` };
     let total = 0;

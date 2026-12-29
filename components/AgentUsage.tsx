@@ -12,7 +12,7 @@ const shownTools = 8;
 
 export function AgentUsageSection(props: { name: string }) {
   const read = () => agentUsage(props.name, usagePeriod());
-  const load = (again = false) => void loadUsage(untracked(() => props.name), usagePeriod(), again);
+  const load = () => void loadUsage(untracked(() => props.name), usagePeriod());
   load();
   return (
     <View class="gap-6">
@@ -35,7 +35,7 @@ export function AgentUsageSection(props: { name: string }) {
         else={
           <If when={read()?.state === "failed"} else={<View class="items-center py-16"><LoadingSpinner label="Loading this agent's usage" /></View>}>
             <View class="py-16">
-              <LoadFailed align="center" message="This agent's usage did not load." onRetry={() => load(true)} />
+              <LoadFailed align="center" message="This agent's usage did not load." onRetry={load} />
             </View>
           </If>
         }

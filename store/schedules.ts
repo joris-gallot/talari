@@ -4,18 +4,17 @@ import { refusalText } from "../gateway/errors";
 import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { refreshInbox } from "./inbox";
-import { keyed, keyOfAgent } from "./keyed";
+import { keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
-/** A line under an agent's tasks: what was just done, or what was refused. */
-export type ScheduleNote = { text: string; tone: "muted" | "destructive" };
-
-export type SchedulesRead = { state: "loading" } | { state: "failed" } | { state: "ready"; schedules: Schedule[]; note: ScheduleNote | null };
+export type SchedulesRead = Loaded<{ schedules: Schedule[] }>;
 
 /** How a task being made or changed ended; a refusal names the field it is about when it is When. */
 export type ScheduleSave = { kind: "saved" } | { kind: "failed"; message: string; field: "when" | null };
 
 const reads = keyed<SchedulesRead>();
+// The line under an agent's tasks: what was just done, or what was refused.
+const notes = keyed<Note>();
 // The tasks being run now from here, by agent and id, until the gateway answers.
 const starting = keyed<true>();
 const keyOf = (agent: string, id: string) => `${agent}\n${id}`;
@@ -26,38 +25,25 @@ export const agentSchedules = (agent: string) => reads.get(agent);
 /** Whether a task is being started from here (tracked where it is read). */
 export const scheduleStarting = (agent: string, id: string) => !!starting.get(keyOf(agent, id));
 
+/** The line under an agent's tasks, `null` for none (tracked where it is read). */
+export const schedulesNote = (agent: string) => notes.get(agent);
+
 /** Reads an agent's tasks, unless they are known; `again` reads them over what is shown, without a spinner. */
-export async function loadSchedules(agent: string, again = false) {
-  const known = reads.get(agent);
-  if (known && (known.state === "loading" || (!again && known.state === "ready"))) return;
+export function loadSchedules(agent: string, again = false) {
   const api = gatewayApi(agent);
-  if (!api) return;
-  if (known?.state !== "ready") reads.put(agent, { state: "loading" });
-  const latest = reads.read(agent);
-  try {
-    const schedules = schedulesOf(await api.schedules());
-    if (!latest()) return;
-    const note = untrackedNote(agent);
-    reads.put(agent, { state: "ready", schedules, note });
-  } catch {
-    if (latest() && reads.get(agent)?.state !== "ready") reads.put(agent, { state: "failed" });
-  }
+  return load(reads, agent, api && (async () => ({ schedules: schedulesOf(await api.schedules()) })), again);
 }
 
-function untrackedNote(agent: string): ScheduleNote | null {
-  const now = reads.get(agent);
-  return now?.state === "ready" ? now.note : null;
-}
-
-function setNote(agent: string, note: ScheduleNote | null) {
-  reads.update(agent, (now) => (now.state === "ready" ? { ...now, note } : now));
+function setNote(agent: string, note: Note | null) {
+  if (note) notes.put(agent, note);
+  else notes.remove(agent);
 }
 
 function change(agent: string, id: string, edit: (schedule: Schedule) => Schedule) {
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.map((s) => (s.id === id ? edit(s) : s)) } : now));
 }
 
-const refused = (error: unknown, fallback: string): ScheduleNote => ({ text: refusalText(error, fallback), tone: "destructive" });
+const refused = (error: unknown, fallback: string): Note => ({ text: refusalText(error, fallback), tone: "destructive" });
 
 /** Pauses a task, or lets it run on its schedule again: at once here, then on the gateway. */
 export async function setScheduleEnabled(agent: string, schedule: Schedule, on: boolean) {
@@ -113,7 +99,8 @@ export async function saveSchedule(agent: string, before: Schedule | null, draft
 export async function deleteSchedule(agent: string, schedule: Schedule) {
   const api = gatewayApi(agent);
   if (!api) return;
-  reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.filter((s) => s.id !== schedule.id), note: null } : now));
+  reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.filter((s) => s.id !== schedule.id) } : now));
+  setNote(agent, null);
   try {
     await api.removeSchedule(schedule.id);
   } catch (error) {
@@ -127,6 +114,7 @@ export async function deleteSchedule(agent: string, schedule: Schedule) {
 /** Forgets what was read of an agent's tasks (it was deleted: another may take its name). */
 onAgentDeleted((agent) => {
   reads.drop(keyOfAgent(agent));
+  notes.drop(keyOfAgent(agent));
   starting.drop(keyOfAgent(agent));
 });
 
@@ -138,5 +126,6 @@ onGatewayEvent((event) => {
 
 onGatewayForgotten(() => {
   reads.clear();
+  notes.clear();
   starting.clear();
 });

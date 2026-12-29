@@ -2,7 +2,7 @@
 // entry changed or removed, or all of it forgotten.
 import { effect, type JSX, signal, Text, untracked, View } from "nsh";
 import { type AgentMemory as Memory, type MemoryEntry, memoryCount, memoryProblem } from "../gateway/memory";
-import { agentMemory, deleteMemory, eraseMemory, loadMemory, memoryText, saveMemory } from "../store/memory";
+import { agentMemory, deleteMemory, eraseMemory, loadMemory, memoryNote, memoryText, saveMemory } from "../store/memory";
 import {
   Button,
   ConfirmDialog,
@@ -33,7 +33,7 @@ export function AgentMemory(props: { name: string }) {
     return now?.state === "ready" ? now : null;
   };
   const memory = (): Memory => ready()?.memory ?? { user: [], notes: [] };
-  const note = () => ready()?.note ?? null;
+  const note = () => memoryNote(props.name);
   // The agent writes its memory during its conversations: read it again each time it shows.
   void loadMemory(untracked(() => props.name), true);
   return (
