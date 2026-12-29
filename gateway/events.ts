@@ -17,6 +17,12 @@ export interface RawEvent {
 
 export type TurnStatus = "complete" | "error" | "interrupted";
 
+/**
+ * What a turn's final text is to the reply shown: `new`, its words; `reused`, already delivered; `previewed`, shown
+ * as an interim, which it settles; `transformed`, rewritten after it streamed; `silent`, a wake the agent left unanswered.
+ */
+export type FinalReply = "new" | "reused" | "previewed" | "transformed" | "silent";
+
 export type GatewayEvent = {
   sessionId?: string;
   /** The envelope's execution generation, when it names one. */
@@ -28,7 +34,17 @@ export type GatewayEvent = {
   /** `thinking.delta` too: the same reasoning under its older name. */
   | { type: "reasoning.delta"; turnId: string; text: string }
   | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
-  | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
+  | {
+      type: "message.complete";
+      turnId: string;
+      status: TurnStatus;
+      text: string;
+      error: string;
+      answerRow: number | null;
+      final: FinalReply;
+      /** What went wrong besides the reply (`unsaved`: the store did not take it). */
+      warning: string;
+    }
   /** A queued message's admission settled before its turn started (`cancelled`...): it never ran. */
   | { type: "message.cancelled"; admissionId: string; outcome: string }
   /** `subagents`: a delegate_task call's, from its goals (none for another tool). */
@@ -102,6 +118,9 @@ function percentOf(p: Record<string, unknown>): number | null {
   return percent === null ? null : Math.max(0, Math.min(100, percent));
 }
 
+const finalOf = (p: Record<string, unknown>): FinalReply =>
+  p.silent === true ? "silent" : p.response_reused === true ? "reused" : p.response_transformed === true ? "transformed" : p.response_previewed === true ? "previewed" : "new";
+
 /** The event `raw` carries, with what its type does not hold dropped. */
 export function decodeEvent(raw: RawEvent): GatewayEvent {
   const p = record(raw.payload);
@@ -140,6 +159,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         text: text(p.text),
         error: text(p.error),
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
+        final: finalOf(p),
+        warning: text(p.warning),
       };
     case "tool.start": {
       const call = unbridged(text(p.name), record(p.args));

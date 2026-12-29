@@ -379,14 +379,34 @@ function closeStreaming(items: readonly ChatItem[], status: TurnStatus, at?: num
 
 /** The turn's final reply takes the stored row its `message.complete` names (`persisted_turn.final_assistant_row_id`). */
 function withAnswerRow(items: ChatItem[], row: number | null): ChatItem[] {
-  if (row === null) return items;
+  const index = row === null ? -1 : turnReply(items);
+  return index < 0 ? items : replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "assistant" }>), row: row! });
+}
+
+/** The turn's last reply, after its own message; -1 when it wrote none. */
+function turnReply(items: readonly ChatItem[]): number {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];
     // A message sent during the turn can still wait at the end: the turn's own message bounds it.
     if (item.kind === "user" && !item.steer) break;
-    if (item.kind === "assistant") return replaceAt(items, index, { ...item, row });
+    if (item.kind === "assistant") return index;
   }
-  return items;
+  return -1;
+}
+
+/** The reply as its turn's final text settles it, before it closes. */
+function settleReply(items: readonly ChatItem[], event: Extract<GatewayEvent, { type: "message.complete" }>, at?: number): ChatItem[] {
+  const { text: said, final } = event;
+  const streaming = lastStreaming(items);
+  if (final === "silent") return streaming < 0 ? (items as ChatItem[]) : items.filter((_, i) => i !== streaming);
+  if (!said || final === "reused") return items as ChatItem[];
+  const index = streaming >= 0 ? streaming : final === "new" ? -1 : turnReply(items);
+  // Providers that do not stream send the whole reply here only.
+  if (index < 0) return appendToReply(items, `reply:${event.turnId || "turn"}`, "text", said, at);
+  const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
+  // A reply followed from its middle (resumed while it streamed) or missing its last words ends up whole.
+  const partial = !!item.text && said !== item.text && (said.startsWith(item.text) || said.endsWith(item.text));
+  return final !== "new" || partial ? replaceAt(items, index, { ...item, text: said }) : (items as ChatItem[]);
 }
 
 /** Appends to the reply being written, opening one when the last item is something else. */
@@ -605,16 +625,15 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
     case "message.complete": {
       const turn = event.turnId || "turn";
       const { status } = event;
-      const wrote = lastStreaming(items) >= 0;
-      // Providers that do not stream send the whole reply here only.
-      let next = !wrote && event.text ? appendToReply(items, `reply:${turn}`, "text", event.text, at) : (items as ChatItem[]);
+      let next = settleReply(items, event, at);
       next = closeStreaming(next, status, at);
       next = withAnswerRow(next, event.answerRow);
       // Nothing waits on a prompt once its turn is over.
       next = closePrompts(next, () => true);
       // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
       next = status === "interrupted" ? next.filter((item) => !isWaitingSteer(item)) : readSteers(next, true);
-      return status === "error" && event.error ? insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: event.error }) : next;
+      if (status === "error" && event.error) next = insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: event.error });
+      return event.warning ? insertAtTail(next, { id: `notice:${turn}:warning`, kind: "notice", text: event.warning }) : next;
     }
     case "error":
       return event.message ? [...items, { id: `notice:${items.length}`, kind: "notice", text: event.message }] : (items as ChatItem[]);

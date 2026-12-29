@@ -24,7 +24,7 @@ export function attentionFor(event: GatewayEvent, items: readonly ChatItem[]): A
     }
     case "message.complete": {
       // Stopped by the user, who knows already.
-      if (event.status === "interrupted") return null;
+      if (event.status === "interrupted" || event.final === "silent") return null;
       if (event.status === "error") return { kind: "failed", body: shorten(event.error.trim()) || "The turn ended with an error." };
       return { kind: "reply", body: plainText(lastReply(items)) || "Replied." };
     }

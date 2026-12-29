@@ -257,6 +257,24 @@ test("a failed turn ends with its error as a notice", () => {
   expect(items[1]).toMatchObject({ text: "Provider timed out" });
 });
 
+test("a turn's final text settles its reply as its flags say", () => {
+  const streamed = [event("message.start", { turn_id: "t1", user_text: "Hi" }), event("message.delta", { text: "Hello" })];
+  const end = (payload: Record<string, unknown>) => play([], [...streamed, event("message.complete", { status: "complete", ...payload })]);
+  const replies = (items: ChatItem[]) => items.flatMap((item) => (item.kind === "assistant" ? [item.text] : []));
+  expect(replies(end({ text: "Hello" }))).toEqual(["Hello"]);
+  expect(replies(end({ text: "Hello there" }))).toEqual(["Hello there"]);
+  expect(replies(end({ text: "Oh, Hello" }))).toEqual(["Oh, Hello"]);
+  expect(replies(end({ text: "Something else" }))).toEqual(["Hello"]);
+  expect(replies(end({ text: "Hello, Alice", response_transformed: true }))).toEqual(["Hello, Alice"]);
+  expect(replies(end({ text: "Hello", response_reused: true }))).toEqual(["Hello"]);
+  expect(replies(end({ text: "", silent: true }))).toEqual([]);
+  // Shown as an interim, sealed, then settled by the final text in place of a second reply.
+  const interim = play([], [event("message.start", { turn_id: "t1", user_text: "Hi" }), event("message.interim", { text: "Draft" })]);
+  expect(replies(applyEvent(interim, event("message.complete", { status: "complete", text: "Final", response_previewed: true })))).toEqual(["Final"]);
+  const warned = end({ text: "Hello", warning: "The reply was not saved." });
+  expect(warned.at(-1)).toMatchObject({ kind: "notice", text: "The reply was not saved." });
+});
+
 test("an approval card keeps only the choices it knows, and settles", () => {
   const asked = applyEvent([], event("approval.request", { prompt_id: "a1", command: "rm -rf build", choices: ["once", "deny", "maybe"] }));
   expect(asked[0]).toMatchObject({ kind: "approval", command: "rm -rf build", choices: ["once", "deny"], settled: false });
