@@ -136,13 +136,15 @@ export function watchInbox(): void {
     if (inFront() && Date.now() - lastRefresh > frontGapMs) untracked(() => refreshInbox());
   });
   // A run shown in front is read: once when it opens, and again when it ends there. A run marked unread while shown stays so.
-  let seen: string | null = null;
-  effect(() => {
+  const shown = computed(() => {
     const id = currentSessionId();
     const run = id && inFront() ? inboxRun(id) : null;
-    const now = run ? `${run.sessionId}\n${run.running}` : null;
-    if (now === seen) return;
-    seen = now;
+    return run ? `${run.sessionId}\n${run.running}` : null;
+  });
+  // Follows only the run shown and whether it runs: the read it writes does not bring it back here.
+  effect(() => {
+    if (!shown()) return;
+    const run = untracked(() => inboxRun(currentSessionId()));
     if (run?.unread) void setInboxRead(run, true);
   });
 }
