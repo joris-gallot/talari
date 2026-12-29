@@ -1,5 +1,5 @@
 // Each agent's voice, for Agent Settings: read from its config on the gateway, an Edge voice picked there, and heard.
-import { refusalText } from "../gateway/errors";
+import { refusalClause } from "../gateway/errors";
 import { type AgentVoice, agentVoiceOf, edgeVoiceChange, voiceSample } from "../gateway/voice";
 import { gatewayApi, offlineLine, onGatewayForgotten } from "./connection";
 import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
@@ -32,7 +32,7 @@ export async function setEdgeVoice(agent: string, voice: string): Promise<string
     return null;
   } catch (error) {
     if (latest()) reads.put(agent, { state: "ready", voice: before });
-    return `The voice was not changed: ${refusalText(error, "the gateway did not answer.")}`;
+    return `The voice was not changed: ${refusalClause(error, "the gateway did not answer")}.`;
   }
 }
 

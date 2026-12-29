@@ -137,7 +137,7 @@ export async function createAgent(id: string, title: string, description: string
     // A failure that is not a refusal (5062) may come after the profile was made.
     await loadProfiles();
     if (!profileRow(id) || (codeOf(error) !== null && codeOf(error) !== 5062)) {
-      return { kind: "failed", message: messageOf(error, "The gateway did not make this agent.") };
+      return { kind: "failed", message: refusalText(error, "The gateway did not make this agent.") };
     }
   }
   await loadProfiles();
@@ -261,7 +261,7 @@ async function configure(name: string, change: Record<string, unknown>, section:
     }
     if (!result.applied[section]) return { kind: "failed", message: notSaved };
   } catch (error) {
-    return { kind: "failed", message: messageOf(error, notSaved) };
+    return { kind: "failed", message: refusalText(error, notSaved) };
   }
   await loadProfiles();
   return { kind: "saved" };

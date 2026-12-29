@@ -2,7 +2,7 @@
 import { batch, computed, effect, signal, untracked } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
-import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "../gateway/errors";
+import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "../gateway/errors";
 import { record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
@@ -382,7 +382,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
-      chatFailure.set(messageOf(error, "The message was not sent."));
+      chatFailure.set(refusalText(error, "The message was not sent."));
     });
     return false;
   }
@@ -448,14 +448,14 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
     try {
       live = await createLive(client, mine, false);
     } catch (error) {
-      return !!settle(messageOf(error, "The conversation could not start."), "failed");
+      return !!settle(refusalText(error, "The conversation could not start."), "failed");
     }
     if (!live) return true;
   } else {
     try {
       live = await revived(client, live);
     } catch (error) {
-      return !!settle(messageOf(error, "The conversation could not be resumed."), "failed");
+      return !!settle(refusalText(error, "The conversation could not be resumed."), "failed");
     }
   }
   const side = sideAgentOf[command.name];
@@ -480,7 +480,7 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
     execFailure = error;
   }
   // A command that timed out or lost the socket may still run: dispatching it again could run it twice.
-  if (typeof codeOf(execFailure) === "string") return !!settle(messageOf(execFailure, `/${command.name} failed.`), "failed");
+  if (typeof codeOf(execFailure) === "string") return !!settle(refusalText(execFailure, `/${command.name} failed.`), "failed");
   if (!outcome) {
     try {
       const params = { name: command.name, ...(command.arg ? { arg: command.arg } : {}), session_id: live };
@@ -488,7 +488,7 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
     } catch (error) {
       // "Not a quick/plugin/skill command" only says the fallback had nothing to add.
       const routing = /not a quick\/plugin\//i.test(messageOf(error, ""));
-      return !!settle(messageOf(routing && execFailure ? execFailure : error, `/${command.name} failed.`), "failed");
+      return !!settle(refusalText(routing && execFailure ? execFailure : error, `/${command.name} failed.`), "failed");
     }
   }
   if (mine !== opening) return true;
@@ -576,7 +576,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
     if (mine !== opening) return false;
     batch(() => {
       drop();
-      chatFailure.set(messageOf(error, "The message was not sent."));
+      chatFailure.set(refusalText(error, "The message was not sent."));
     });
     return false;
   }
@@ -635,8 +635,7 @@ export async function stopTurn() {
     await fenced(mine, (at) => client.request("session.interrupt", { session_id: live, execution_generation: at }));
   } catch (error) {
     if (mine !== opening) return;
-    const why = stopRefusal[refusalOf(error) ?? ""] ?? refusalText(error, "the gateway did not answer").replace(/\.$/, "");
-    chatFailure.set(`${agentName(chatProfile())} did not stop: ${why}.`);
+    chatFailure.set(`${agentName(chatProfile())} did not stop: ${refusalClause(error, "the gateway did not answer", stopRefusal)}.`);
   }
 }
 
@@ -657,7 +656,7 @@ export async function answerApproval(promptId: string, choice: ApprovalChoice) {
     );
     chatFailure.set(null);
   } catch (error) {
-    if (mine === opening) chatFailure.set(`The answer was not sent: ${refusalText(error, "the gateway did not take it").replace(/\.$/, "")}.`);
+    if (mine === opening) chatFailure.set(`The answer was not sent: ${refusalClause(error, "the gateway did not take it")}.`);
   }
 }
 
@@ -806,7 +805,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     return true;
   } catch (error) {
     const reason = branchRefusal[refusalOf(error) ?? ""]?.(agentName(chatProfile()));
-    chatFailure.set(reason ?? messageOf(error, "The conversation was not branched."));
+    chatFailure.set(reason ?? refusalText(error, "The conversation was not branched."));
     return false;
   } finally {
     branching.set(false);
@@ -845,7 +844,7 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
     adoptSnapshot(after);
     return { content: receipt.target_message?.content };
   } catch (error) {
-    chatFailure.set(messageOf(error, "The last turn was not taken back."));
+    chatFailure.set(refusalText(error, "The last turn was not taken back."));
     return null;
   } finally {
     rewinding.set(false);

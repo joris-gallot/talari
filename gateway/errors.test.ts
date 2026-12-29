@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "./errors";
+import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "./errors";
 
 test("a refusal's code and reason read the same over the socket and over HTTP, and nothing from other failures", () => {
   const rpc = new GatewayError("stale", 4009, "stale_generation", { revision: 3 });
@@ -24,4 +24,12 @@ test("a refusal reads as the gateway's sentence, never as a bare code", () => {
   expect(refusalText(new GatewayError("Invalid schedule 'soon'. Use:\n  - Interval: '30m'", 400, "Invalid schedule 'soon'. Use:\n  - Interval: '30m'"), "x")).toBe("Invalid schedule 'soon'.");
   expect(refusalText(new Error("offline"), "Not renamed.")).toBe("Not renamed.");
   expect(refusalText(undefined, "Not renamed.")).toBe("Not renamed.");
+});
+
+test("a refusal as the clause after a colon: its known reason, else the gateway's sentence lowered, else the fallback", () => {
+  const busy = new GatewayError("busy", 4009, "session_busy");
+  expect(refusalClause(busy, "it failed", { session_busy: "it is running a turn" })).toBe("it is running a turn");
+  expect(refusalClause(new GatewayError("The store is full.", 503), "it failed")).toBe("the store is full");
+  expect(refusalClause(new GatewayError("Hermes is updating.", 503), "it failed")).toBe("Hermes is updating");
+  expect(refusalClause(busy, "the gateway did not answer")).toBe("the gateway did not answer");
 });

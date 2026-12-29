@@ -13,7 +13,7 @@ import {
   sessionTitle,
   unreadProfiles,
 } from "../gateway/sessions";
-import { codeOf, refusalOf, refusalText } from "../gateway/errors";
+import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -388,8 +388,7 @@ const refusalReason: Record<string, string> = {
 };
 
 function failure(action: Action, session: SessionSummary, error: unknown): string {
-  const said = refusalText(error, "");
-  const detail = refusalReason[refusalOf(error) ?? ""] ?? (/^[A-Z][a-z]/.test(said) ? said.charAt(0).toLowerCase() + said.slice(1) : said).replace(/\.$/, "");
+  const detail = refusalClause(error, "", refusalReason);
   return `Could not ${action} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 

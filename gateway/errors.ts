@@ -37,5 +37,19 @@ export function refusalText(error: unknown, fallback: string): string {
   return said ? refusalLine(said) : fallback;
 }
 
+// Names keep their capital inside a sentence.
+const named = /^(Hermes|Talari)\b/;
+
+/**
+ * Why `error` happened, as the clause after a colon ("The voice was not changed: <clause>."): what `known` says of its
+ * reason, else the gateway's sentence, else `fallback`; lowercase first and without its final period.
+ */
+export function refusalClause(error: unknown, fallback: string, known: Partial<Record<string, string>> = {}): string {
+  const reason = refusalOf(error);
+  const said = (reason && known[reason]) || refusalText(error, fallback);
+  const lowered = /^[A-Z][a-z]/.test(said) && !named.test(said) ? said.charAt(0).toLowerCase() + said.slice(1) : said;
+  return lowered.replace(/\.$/, "");
+}
+
 /** The code of a gateway's refusal (`unauthorized`, 404, 5062...), `null` for any other failure. */
 export const codeOf = (error: unknown): number | string | null => (error instanceof GatewayError ? error.code : null);

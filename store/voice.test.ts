@@ -30,6 +30,6 @@ test("a voice picked shows at once and is merged into the agent's config", async
 
 test("a voice the gateway refuses goes back to the one it keeps, and says why", async () => {
   refusal = "Config is read-only.";
-  expect(await setEdgeVoice("work", "en-GB-SoniaNeural")).toBe("The voice was not changed: Config is read-only.");
+  expect(await setEdgeVoice("work", "en-GB-SoniaNeural")).toBe("The voice was not changed: config is read-only.");
   expect(edgeVoice()).toBe("de-DE-KatjaNeural");
 });

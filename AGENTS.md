@@ -66,7 +66,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
                  decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
-                 errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, and `refusalText`, the line a user reads),
+                 errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),

@@ -4,7 +4,7 @@ import fs from "fs/promises";
 import { AudioPlayer, signal } from "nsh";
 import process from "process";
 import { pathToFileURL } from "url";
-import { refusalText } from "../gateway/errors";
+import { refusalClause } from "../gateway/errors";
 import { spokenAudioOf, speechPieces, spokenText } from "../gateway/speech";
 import { gatewayApi, onGatewayForgotten } from "./connection";
 
@@ -93,7 +93,7 @@ async function read(profile: string | null, mine: number, pieces: string[], id: 
     }
     reading.set(null);
   } catch (error) {
-    refuse(`${failure ?? "This reply could not be read aloud"}: ${refusalText(error, "the agent's voice did not answer.")}`);
+    refuse(`${failure ?? "This reply could not be read aloud"}: ${refusalClause(error, "the agent's voice did not answer")}.`);
   } finally {
     for (const path of made) void fs.unlink(path).catch(() => {});
   }
