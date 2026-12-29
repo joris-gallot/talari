@@ -3,7 +3,7 @@
 import fs from "fs/promises";
 import { Picker, platform, signal, Storage } from "nsh";
 import process from "process";
-import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
+import { type BackgroundKind, declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
 import { currentPreferences, setPreference } from "./settings";
 
@@ -41,8 +41,11 @@ export function skinGround(): SkinBackground | null {
   return ground.color ? { ...ground, kind: "color" } : null;
 }
 
-/** Whether the window's ground is a picture, a video or a shader rather than a flat color (tracked where it is read). */
-export const groundBusy = () => !!currentPreferences().backdrop || (skinGround()?.kind ?? "color") !== "color";
+// A skin's shader draws its own ground, calm or not: only pictures and videos need text set apart from them.
+const pictured: Record<BackgroundKind, boolean> = { color: false, image: true, video: true, shader: false };
+
+/** Whether the window's ground is a picture or a video: the user's, or a skin's (tracked where it is read). */
+export const groundPictured = () => !!currentPreferences().backdrop || pictured[skinGround()?.kind ?? "color"];
 
 /** Whether the window's ground has a shader or an effect that declares the uniform `name` (tracked where it is read). */
 export function groundReads(name: string): boolean {

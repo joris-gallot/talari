@@ -41,7 +41,7 @@ import {
 import { openAsks } from "../store/asks";
 import { typed } from "../store/stir";
 import { runSlashLine, slashChoices } from "../store/commands";
-import { groundBusy, skinEmblem, windowGlass } from "../store/backdrop";
+import { groundPictured, skinEmblem, windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
@@ -440,7 +440,7 @@ function EmptyConversation() {
             </Each>
           )}
         </If>
-        <View class={`items-center gap-2 ${groundBusy() ? "rounded-(--radius-bubble) bg-background/85 px-6 py-5" : ""}`}>
+        <View class={`items-center gap-2 ${groundPictured() ? "rounded-(--radius-bubble) bg-background/85 px-6 py-5" : ""}`}>
           <Text role="header" class="text-lg font-semibold text-foreground">
             {`What should ${chatAgentName()} do?`}
           </Text>
