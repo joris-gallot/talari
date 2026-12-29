@@ -107,6 +107,10 @@ dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
+website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
+                 wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
+                 `treatment`); public/posters/ holds the window under each skin, light by day and dark at dusk, until
+                 the live app replaces them
 ```
 
 ## Rules
@@ -141,6 +145,9 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 ```sh
 nsh check && nsh build && nsh test
 ```
+
+A change to `website/` runs `pnpm typecheck && pnpm build` there instead. Its dev server runs under portcall
+(`portcall.json`): `portcall up website` serves it on :5196; never start it by hand.
 
 A change to `ext/talari-native` also runs its own tests: `cargo test --manifest-path ext/talari-native/Cargo.toml`.
 

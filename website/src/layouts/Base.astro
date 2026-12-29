@@ -1,0 +1,44 @@
+---
+import '../styles/global.css'
+import { defaultTheme, posterPhase, siteThemes } from '../lib/themes'
+
+interface Props {
+  title: string
+  description: string
+}
+
+const { title, description } = Astro.props
+// Only the colors, for the script that applies them before the first paint.
+const colors = Object.fromEntries(siteThemes.map(theme => [theme.id, Object.fromEntries(
+  (['light', 'dark'] as const).map(scheme => [scheme, { ...theme.looks[scheme][posterPhase[scheme]], ground: undefined }]),
+)]))
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`} type="image/svg+xml" />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <script is:inline define:vars={{ colors, fallback: defaultTheme }}>
+      const scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      const id = new URLSearchParams(location.search).get('skin') ?? localStorage.getItem('talari.site.skin') ?? fallback
+      const look = (colors[id] ?? colors[fallback])[scheme]
+      const style = document.documentElement.style
+      style.setProperty('--bg', look.background)
+      style.setProperty('--fg', look.foreground)
+      style.setProperty('--primary', look.primary)
+      style.setProperty('--on-primary', look.onPrimary)
+      style.setProperty('--muted', look.muted)
+      style.colorScheme = scheme
+    </script>
+  </head>
+  <body class="min-h-svh">
+    <slot />
+  </body>
+</html>

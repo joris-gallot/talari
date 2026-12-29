@@ -1,0 +1,134 @@
+---
+import { Download } from '@lucide/astro'
+import SkinPicker from '../components/SkinPicker.astro'
+import Symbol from '../components/Symbol.astro'
+import Base from '../layouts/Base.astro'
+import { defaultTheme, siteThemes } from '../lib/themes'
+
+const releases = 'https://github.com/joris-gallot/talari/releases/latest'
+const repository = 'https://github.com/joris-gallot/talari'
+
+const features = [
+  ['All your agents in one sidebar', 'Every Hermes profile and its conversations, searchable, each with its avatar.'],
+  ['Replies as they stream', 'Markdown, reasoning, tool calls and their diffs, subagents, and the plan as Hermes checks it off.'],
+  ['You stay in control', 'Approve commands, answer questions, steer or stop a turn, retry, edit or branch from any answer.'],
+  ['Scheduled tasks', 'What Hermes runs on its own lands in an inbox, with a notification when it ends.'],
+  ['Agent Settings', 'Each agent\'s model, personality, skills, tools, MCP servers, memory and usage.'],
+  ['Voice', 'Dictate a message, hear a reply in its agent\'s voice.'],
+]
+
+const steps = [
+  ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
+  ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 19120:127.0.0.1:9120 you@server'],
+  ['Paste the session token in Talari. It stays in your Keychain.', 'cat ~/.hermes/webapp/session-token'],
+]
+---
+
+<Base title="Talari, a Mac app for your Hermes agents" description="Talari connects to your Hermes Agent gateway and shows every agent, its conversations, tool calls and approvals in one native window.">
+  <section class="relative isolate">
+    <canvas data-ground class="absolute inset-0 -z-10 size-full" aria-hidden="true"></canvas>
+    <header class="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+      <a href="/" class="flex items-center gap-2 text-[19px] font-semibold tracking-[-0.02em]">
+        <Symbol class="size-7" />
+        Talari
+      </a>
+      <nav class="flex items-center gap-1 text-[15px]">
+        <a href={repository} class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">GitHub</a>
+        <a href={releases} class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">Releases</a>
+      </nav>
+    </header>
+
+    <div data-ground-copy class="mx-auto max-w-6xl px-6 pt-16 sm:pt-24">
+      <h1 class="max-w-[13ch] text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.98] font-medium tracking-[-0.04em] text-balance">
+        Your Hermes agents, on your Mac.
+      </h1>
+      <p class="mt-7 max-w-[44ch] text-[19px] leading-relaxed text-muted text-pretty">
+        Talari connects to your Hermes gateway and shows every agent, its conversations, tool calls and approvals in one native window.
+      </p>
+      <div class="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <a href={releases} class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
+          <Download class="size-4" aria-hidden="true" />
+          Download for macOS
+        </a>
+        <span class="text-[15px] text-muted">macOS 14 or later. Free and open source.</span>
+      </div>
+    </div>
+
+    <figure class="mx-auto mt-16 max-w-6xl px-6 sm:mt-20">
+      <img
+        data-poster
+        data-ground-stage
+        src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${defaultTheme}-light.webp`}
+        width="1920"
+        height="1360"
+        alt="Talari's window: the sidebar of every agent's conversations, and a conversation where Hermes found why a backup timer fails"
+        class="w-full rounded-window shadow-[0_30px_80px_-20px_rgb(0_0_0/0.35)] ring-1 ring-line"
+      />
+      <figcaption class="mt-10">
+        <SkinPicker />
+      </figcaption>
+    </figure>
+  </section>
+
+  <main class="mx-auto max-w-6xl px-6">
+    <section class="grid gap-10 py-28 md:grid-cols-[1fr_2fr]" aria-labelledby="what">
+      <h2 id="what" class="text-[32px] leading-tight font-medium tracking-[-0.03em]">What it does</h2>
+      <dl class="grid gap-x-12 gap-y-8 sm:grid-cols-2">
+        {features.map(([title, text]) => (
+          <div>
+            <dt class="font-medium">{title}</dt>
+            <dd class="mt-1 text-muted text-pretty">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+
+    <section class="grid gap-10 border-t border-line py-28 md:grid-cols-[1fr_2fr]" aria-labelledby="skins">
+      <h2 id="skins" class="text-[32px] leading-tight font-medium tracking-[-0.03em]">Ask your agent for a skin</h2>
+      <div class="max-w-[60ch]">
+        <p class="text-pretty">
+          Talari wears skins, and so does this page. Ciel, Rivage and Plume come with the app. Install the Talari Skins skill on an agent, then ask it for one of your own.
+        </p>
+        <p class="mt-8 ml-auto w-fit max-w-[36ch] rounded-[18px] rounded-br-md bg-fg px-4 py-2.5 text-[15px] text-bg">
+          Make me a Talari skin with an autumn forest that moves while you work.
+        </p>
+        <p class="mt-8 text-muted text-pretty">
+          The skin shows in the reply with a live preview. Nothing changes until you press Apply.
+        </p>
+      </div>
+    </section>
+
+    <section class="grid gap-10 border-t border-line py-28 md:grid-cols-[1fr_2fr]" aria-labelledby="connect">
+      <h2 id="connect" class="text-[32px] leading-tight font-medium tracking-[-0.03em]">Connect it to your gateway</h2>
+      <ol class="grid gap-8">
+        {steps.map(([text, command], index) => (
+          <li class="grid grid-cols-[2rem_1fr] gap-x-2">
+            <span class="font-medium text-muted tabular-nums">{index + 1}</span>
+            <div>
+              <p>{text}</p>
+              <code class="mt-3 block w-fit max-w-full overflow-x-auto rounded-lg bg-wash px-3.5 py-2 font-mono text-[14px]">{command}</code>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  </main>
+
+  <footer class="border-t border-line">
+    <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-10 text-[15px] text-muted sm:flex-row sm:items-center sm:justify-between">
+      <p>Talari is a third-party client. It is not made by or affiliated with Nous Research.</p>
+      <nav class="flex gap-5">
+        <a href={repository} class="hover:text-fg">GitHub</a>
+        <a href={releases} class="hover:text-fg">Download</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script type="application/json" id="site-themes" set:html={JSON.stringify(siteThemes)} />
+  <script>
+    import { startTheming } from '../lib/theming'
+    import { defaultTheme } from '../lib/themes'
+
+    startTheming(JSON.parse(document.getElementById('site-themes')!.textContent!), defaultTheme)
+  </script>
+</Base>

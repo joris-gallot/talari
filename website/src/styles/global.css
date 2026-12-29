@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+
+/* The page's colors follow the look it wears (src/lib/theming.ts); these are Talari's own, light, until it applies. */
+:root {
+  --bg: oklch(0.985 0.003 75);
+  --fg: oklch(0.24 0.012 60);
+  --primary: oklch(0.27 0.012 60);
+  --on-primary: oklch(0.985 0.003 75);
+  --muted: oklch(0.5 0.014 65);
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-muted: var(--muted);
+  --color-line: color-mix(in oklab, var(--fg) 12%, transparent);
+  --color-wash: color-mix(in oklab, var(--fg) 5%, transparent);
+  --radius-window: 12px;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 500ms ease, color 500ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition: none;
+  }
+}
+
+::selection {
+  background: color-mix(in oklab, var(--primary) 30%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}

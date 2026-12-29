@@ -1,0 +1,23 @@
+---
+import { siteThemes } from '../lib/themes'
+---
+
+<div class="flex flex-col items-center gap-3">
+  <div class="flex gap-0.5 rounded-full bg-bg p-1 ring-1 ring-line sm:gap-1" role="group" aria-label="Skin">
+    {siteThemes.map(theme => (
+      <button
+        type="button"
+        data-skin-option={theme.id}
+        aria-pressed="false"
+        class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[15px] text-muted transition-colors hover:text-fg aria-pressed:bg-fg/8 aria-pressed:text-fg sm:px-3.5"
+      >
+        <span
+          class="size-3 rounded-full ring-1 ring-line"
+          style={`background: linear-gradient(135deg, ${theme.looks.light.day.background} 50%, ${theme.looks.light.day.primary} 50%)`}
+        />
+        {theme.name}
+      </button>
+    ))}
+  </div>
+  <p class="text-center text-[15px] text-muted text-balance" data-skin-name aria-live="polite"></p>
+</div>
