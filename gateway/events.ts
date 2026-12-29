@@ -120,8 +120,11 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "message.interim":
       return { ...envelope, type, turnId, text: text(p.text), alreadyStreamed: !!p.already_streamed };
     case "message.complete":
-      // A queued message cancelled before its turn: no turn ended, the one running goes on.
-      if (!turnId && typeof p.admission_id === "string" && typeof p.outcome === "string") return { ...envelope, type: "other", name: "message.cancelled" };
+      // A queued message cancelled before its turn: no turn ended, the one running goes on. A turn's own end, also named
+      // by its admission when the session authority runs it, always says its status.
+      if (!turnId && p.status === undefined && typeof p.admission_id === "string" && typeof p.outcome === "string") {
+        return { ...envelope, type: "other", name: "message.cancelled" };
+      }
       return {
         ...envelope,
         type,

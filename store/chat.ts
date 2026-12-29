@@ -275,8 +275,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   if (running() && live) {
     const steered = await steer(client, live, prompt, attachments, bubble);
     if (steered !== "ended") return steered;
-    // The turn ended as it was sent: once its end has arrived here, the message starts the next one.
-    if (!(await settled()) || mine !== opening) return false;
+    // The turn ended as it was sent: once its end has arrived here, the message starts the next one. An end lost on the
+    // way is read back from the gateway.
+    if ((!(await settled()) && !(await caughtUp())) || mine !== opening) return false;
   }
   if (running()) return false;
   const on = chatProfile();
@@ -488,6 +489,22 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
 /** Resolves once the turn's end has arrived, `false` after a few seconds without it. */
 async function settled(): Promise<boolean> {
   for (let waited = 0; running() && waited < 3_000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  return !running();
+}
+
+/** Reads the open conversation back from the gateway, whose turn ended without its end arriving here; whether it is idle now. */
+async function caughtUp(): Promise<boolean> {
+  const id = storedId();
+  const client = gateway()?.forProfile(chatProfile());
+  const mine = opening;
+  if (!id || !client) return false;
+  try {
+    const snapshot = await client.request("session.resume", { session_id: id });
+    if (mine !== opening) return false;
+    adoptSnapshot(snapshot);
+  } catch {
+    return false;
+  }
   return !running();
 }
 

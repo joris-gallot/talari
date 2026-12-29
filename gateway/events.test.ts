@@ -106,6 +106,9 @@ test("a queued message cancelled before its turn ends no turn, and a replay gap 
     name: "message.cancelled",
   });
   expect(decodeEvent({ type: "message.complete", payload: { turn_id: "t1", status: "complete" } }).type).toBe("message.complete");
+  // A turn the session authority ran ends with its admission and outcome, and no turn id.
+  const ended = { text: "Which one?", admission_id: "a2", outcome: "completed", status: "complete" };
+  expect(decodeEvent({ type: "message.complete", session_id: "s1", payload: ended })).toMatchObject({ type: "message.complete", status: "complete", text: "Which one?" });
   expect(decodeEvent({ type: "session.replay_gap", session_id: "s1", payload: { latest_seq: 9 } })).toEqual({ sessionId: "s1", type: "session.replay_gap" });
 });
 

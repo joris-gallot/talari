@@ -173,6 +173,23 @@ test("a steer nothing live took goes as the next prompt", async () => {
   expect(submitsTo("live-1")).toBe(1);
 });
 
+test("a turn whose end never arrived is read back from the gateway, and the message goes as the next prompt", async () => {
+  await openConversation("s1");
+  const before = submitsTo("live-1");
+  hold("session.steer");
+  const sending = sendMessage("Option 3");
+  await waitFor(() => held.has("session.steer"));
+  // The gateway has no turn running any more, and its message.complete was lost on the way.
+  snapshots.s1 = { ...snapshots.s1, running: false };
+  await release("session.steer", { error: { code: 4009, message: "session idle", data: { reason: "execution_not_ready" } } });
+  try {
+    expect(await sending).toBe(true);
+    expect(submitsTo("live-1")).toBe(before + 1);
+  } finally {
+    snapshots.s1 = { ...snapshots.s1, running: true };
+  }
+});
+
 test("a Stop the gateway refuses says why under the conversation", async () => {
   await openConversation("s1");
   hold("session.interrupt");
