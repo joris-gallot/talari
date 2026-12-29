@@ -1,6 +1,6 @@
 import { computed } from "nsh";
 import { expect, test } from "nsh/test";
-import { keyed, keyOfAgent } from "./keyed";
+import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
 
 test("values are put, changed, kept and removed by key", () => {
   const tools = keyed<number>();
@@ -73,4 +73,23 @@ test("a put reruns the readers of its key only", () => {
   tools.remove("work");
   expect(readWork()).toBe(null);
   expect(research).toBe(1);
+});
+
+test("a stale value stays shown and the next load reads it again", async () => {
+  const store = keyed<Loaded<{ n: number }>>();
+  let reads = 0;
+  const read = async () => ({ n: ++reads });
+  await load(store, "a", read);
+  await load(store, "a", read);
+  expect(reads).toBe(1);
+  store.stale();
+  expect(store.isStale("a")).toBe(true);
+  let release: () => void = () => {};
+  const slow = () => new Promise<{ n: number }>((resolve) => (release = () => resolve({ n: ++reads })));
+  const again = load(store, "a", slow);
+  expect(store.get("a")).toMatchObject({ state: "ready", n: 1 });
+  release();
+  await again;
+  expect(store.get("a")).toMatchObject({ state: "ready", n: 2 });
+  expect(store.isStale("a")).toBe(false);
 });

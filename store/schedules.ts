@@ -2,10 +2,10 @@
 // removed there, and read again whenever Hermes' list of them moves.
 import { codeOf, refusalText } from "../gateway/errors";
 import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
-import { gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { agentScoped } from "./agent-scoped";
+import { gatewayApi, offlineLine, onGatewayEvent } from "./connection";
 import { refreshInbox } from "./inbox";
-import { agentKey, keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
-import { onAgentDeleted } from "./profiles";
+import { agentKey, keyed, load, type Loaded, type Note } from "./keyed";
 
 export type SchedulesRead = Loaded<{ schedules: Schedule[] }>;
 
@@ -108,11 +108,7 @@ export async function deleteSchedule(agent: string, schedule: Schedule) {
 }
 
 /** Forgets what was read of an agent's tasks (it was deleted: another may take its name). */
-onAgentDeleted((agent) => {
-  reads.drop(keyOfAgent(agent));
-  notes.drop(keyOfAgent(agent));
-  starting.drop(keyOfAgent(agent));
-});
+agentScoped([reads, notes, starting], [reads]);
 
 // Hermes' list moved (the agent made one in a conversation, a run ended): the agents shown read theirs again.
 onGatewayEvent((event) => {
@@ -120,8 +116,4 @@ onGatewayEvent((event) => {
   for (const [agent, read] of Object.entries(reads.all())) if (read.state === "ready") void loadSchedules(agent, true);
 });
 
-onGatewayForgotten(() => {
-  reads.clear();
-  notes.clear();
-  starting.clear();
-});
+

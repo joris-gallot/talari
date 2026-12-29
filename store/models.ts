@@ -1,10 +1,10 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
+import { agentScoped } from "./agent-scoped";
 import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatModel } from "./chat";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed, keyOfAgent, type LoadPhase } from "./keyed";
-import { onAgentDeleted } from "./profiles";
+import { keyed, type LoadPhase } from "./keyed";
 
 export type CatalogState = "idle" | LoadPhase;
 
@@ -140,15 +140,12 @@ export function cancelModelSwitch() {
   pendingSwitch.set(null);
 }
 
-onAgentDeleted((agent) => catalogs.drop(keyOfAgent(agent)));
+agentScoped([catalogs]);
 // Every profile's list may have changed while the connection was down: each loads again when next shown.
 onGatewayReady(() => {
   catalogs.clear();
 });
-onGatewayForgotten(() => {
-  catalogs.clear();
-  pendingSwitch.set(null);
-});
+onGatewayForgotten(() => pendingSwitch.set(null));
 // The first message went out on the previous model; confirming switches from the next turn.
 onEarlyPickToConfirm((model, provider, ask) => {
   const choice = findChoice(modelList(), model, provider);

@@ -17,8 +17,9 @@ import {
 } from "../gateway/hub";
 import { codeOf, refusalText } from "../gateway/errors";
 import type { GatewayRest } from "../gateway/rest";
+import { agentScoped } from "./agent-scoped";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { agentKey, keyed, keyOfAgent, load, type Loaded, type LoadPhase } from "./keyed";
+import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
 
@@ -247,23 +248,17 @@ function installedOn(agent: string, change: (installed: HubInstalled) => HubInst
   shelves.update(agent, (shelf) => (shelf.state === "ready" ? { ...shelf, installed: change(shelf.installed) } : shelf));
 }
 
+// A shelf is read again when next shown after a reconnection: another client may have installed or removed some.
+agentScoped([shelves, queries, searches, jobs, details], [shelves]);
 onAgentDeleted((agent) => {
   clearTimeout(searchTimers.get(agent));
   searchTimers.delete(agent);
-  for (const values of [shelves, queries, searches, jobs, details]) values.drop(keyOfAgent(agent));
 });
-// Read again when next shown after a reconnection: another client may have installed or removed some.
 onGatewayReady(() => {
-  shelves.clear();
   searches.clear();
   details.clear();
   jobs.keep((job) => job.running);
 });
 onGatewayForgotten(() => {
   for (const timer of searchTimers.values()) clearTimeout(timer);
-  shelves.clear();
-  queries.clear();
-  searches.clear();
-  details.clear();
-  jobs.clear();
 });

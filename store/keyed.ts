@@ -22,6 +22,10 @@ export interface Keyed<T> {
   clear(): void;
   /** Starts a read of `key`: the check it returns says whether it is still the latest, so its answer may be put. */
   read(key: string): () => boolean;
+  /** Marks every value as possibly out of date: still shown, and read again by the next `load` of its key. */
+  stale(): void;
+  /** Whether `key`'s value was marked out of date and not put since (not tracked). */
+  isStale(key: string): boolean;
 }
 
 /** A value read from the gateway: on its way, failed, or there. */
@@ -34,12 +38,12 @@ export type LoadPhase = Loaded<object>["state"];
 export type Note = { text: string; tone: "muted" | "destructive" };
 
 /**
- * Reads `key` into `store` with `read` (`null`: no gateway), unless it is on its way or there; `again` reads it over
- * what is shown. A value shown stays while it is read again, and when that read fails.
+ * Reads `key` into `store` with `read` (`null`: no gateway), unless it is on its way or there (and not stale); `again`
+ * reads it over what is shown. A value shown stays while it is read again, and when that read fails.
  */
 export async function load<T extends object>(store: Keyed<Loaded<T>>, key: string, read: (() => Promise<T>) | null, again = false) {
   const known = store.get(key);
-  if (!read || known?.state === "loading" || (known?.state === "ready" && !again)) return;
+  if (!read || known?.state === "loading" || (known?.state === "ready" && !again && !store.isStale(key))) return;
   if (known?.state !== "ready") store.put(key, { state: "loading" });
   const latest = store.read(key);
   try {
@@ -66,6 +70,7 @@ export function keyed<T>(): Keyed<T> {
       for (const [key, cell] of cells) cell.set(next[key] ?? null);
     });
   const reads = new Map<string, number>();
+  const outdated = new Set<string>();
   let epoch = 0;
   const bump = (key: string) => {
     const next = (reads.get(key) ?? 0) + 1;
@@ -73,15 +78,22 @@ export function keyed<T>(): Keyed<T> {
     return next;
   };
   const now = () => untracked(values);
-  const put = (key: string, value: T) => write({ ...now(), [key]: value });
+  const put = (key: string, value: T) => {
+    outdated.delete(key);
+    write({ ...now(), [key]: value });
+  };
   const drop = (match: (key: string) => boolean) => {
     const dropped = new Set([...Object.keys(now()), ...reads.keys()].filter(match));
     if (!dropped.size) return;
-    for (const key of dropped) bump(key);
+    for (const key of dropped) {
+      bump(key);
+      outdated.delete(key);
+    }
     write(Object.fromEntries(Object.entries(now()).filter(([key]) => !dropped.has(key))));
   };
   const remove = (key: string) => {
     bump(key);
+    outdated.delete(key);
     if (!(key in now())) return;
     const { [key]: _gone, ...rest } = now();
     write(rest);
@@ -110,6 +122,7 @@ export function keyed<T>(): Keyed<T> {
     remove,
     clear() {
       epoch++;
+      outdated.clear();
       write({});
     },
     read(key) {
@@ -117,5 +130,9 @@ export function keyed<T>(): Keyed<T> {
       const at = epoch;
       return () => reads.get(key) === mine && epoch === at;
     },
+    stale() {
+      for (const key of Object.keys(now())) outdated.add(key);
+    },
+    isStale: (key) => outdated.has(key),
   };
 }

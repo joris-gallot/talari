@@ -2,9 +2,9 @@
 // gateway, each entry changed or removed there, or all of it forgotten.
 import { refusalText } from "../gateway/errors";
 import { type AgentMemory, agentMemoryOf, type MemoryEntry, memoryProviderOf, memoryRefusal } from "../gateway/memory";
-import { gatewayApi, offlineLine, onGatewayForgotten } from "./connection";
-import { keyed, keyOfAgent, load, type Loaded, type Note } from "./keyed";
-import { onAgentDeleted } from "./profiles";
+import { agentScoped } from "./agent-scoped";
+import { gatewayApi, offlineLine } from "./connection";
+import { keyed, load, type Loaded, type Note } from "./keyed";
 
 export type MemoryRead = Loaded<{ memory: AgentMemory; provider: string | null }>;
 
@@ -100,13 +100,4 @@ export async function eraseMemory(agent: string) {
   await loadMemory(agent, true);
 }
 
-/** Forgets what was read of an agent's memory (it was deleted: another may take its name). */
-onAgentDeleted((agent) => {
-  reads.drop(keyOfAgent(agent));
-  notes.drop(keyOfAgent(agent));
-});
-
-onGatewayForgotten(() => {
-  reads.clear();
-  notes.clear();
-});
+agentScoped([reads, notes], [reads]);

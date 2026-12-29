@@ -1,9 +1,9 @@
 // Each agent's voice, for Agent Settings: read from its config on the gateway, an Edge voice picked there, and heard.
 import { refusalClause } from "../gateway/errors";
 import { type AgentVoice, agentVoiceOf, edgeVoiceChange, voiceSample } from "../gateway/voice";
-import { gatewayApi, offlineLine, onGatewayForgotten } from "./connection";
-import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
-import { onAgentDeleted } from "./profiles";
+import { agentScoped } from "./agent-scoped";
+import { gatewayApi, offlineLine } from "./connection";
+import { keyed, load, type Loaded } from "./keyed";
 import { toggleReading } from "./speech";
 
 export type VoiceRead = Loaded<{ voice: AgentVoice }>;
@@ -46,7 +46,4 @@ export function toggleVoiceSample(agent: string) {
   toggleReading(agent, voiceSampleId(agent), voiceSample(voice), "The voice could not be heard");
 }
 
-/** Forgets an agent's voice (it was deleted: another may take its name). */
-onAgentDeleted((agent) => reads.drop(keyOfAgent(agent)));
-
-onGatewayForgotten(() => reads.clear());
+agentScoped([reads], [reads]);

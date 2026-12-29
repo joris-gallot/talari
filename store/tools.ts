@@ -20,10 +20,11 @@ import {
   type ToolsetSetup,
   toolsetSetupOf,
 } from "../gateway/tools";
-import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentScoped } from "./agent-scoped";
+import { gatewayApi, onGatewayReady } from "./connection";
 import { followAction } from "./hub";
-import { agentKey, keyed, keyOfAgent, load, type Loaded, type LoadPhase } from "./keyed";
-import { type AgentChange, changeError, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
+import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
+import { type AgentChange, changeError, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
 export interface AgentTools extends AgentToolsList {
@@ -45,11 +46,6 @@ const pending = new Map<string, number>();
 export const agentTools = (agent: string) => all.get(agent);
 
 /** Forgets what was read of an agent's tools (it was deleted: another may take its name). */
-onAgentDeleted((agent) => {
-  all.drop(keyOfAgent(agent));
-  skinSkills.drop(keyOfAgent(agent));
-  providers.drop(keyOfAgent(agent));
-});
 
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
 export async function loadTools(agent: string, again = false) {
@@ -285,13 +281,10 @@ async function read(agent: string, keepError = false) {
 
 
 // Read again when next shown after a reconnection: another client may have changed them.
+agentScoped([all, skinSkills, providers]);
 onGatewayReady(() => {
   if ([...pending.values()].every((n) => n === 0)) all.clear();
   skinSkills.keep((skill) => skill.installing);
   providers.keep((value) => value.state === "ready" && (!!value.picking || !!value.busy));
 });
-onGatewayForgotten(() => {
-  all.clear();
-  skinSkills.clear();
-  providers.clear();
-});
+
