@@ -48,10 +48,13 @@ function located(id: string, background: SkinBackground | null): SkinBackground 
     const src = skinFile(id, sprite.src);
     return src ? [{ ...sprite, src }] : [];
   });
-  if (background.kind !== "image" && background.kind !== "video") return { ...background, sprites };
+  // Its emblem too, once its picture is.
+  const emblemSrc = background.emblem ? skinFile(id, background.emblem.src) : null;
+  const emblem = background.emblem && emblemSrc ? { ...background.emblem, src: emblemSrc } : null;
+  if (background.kind !== "image" && background.kind !== "video") return { ...background, sprites, emblem };
   const src = skinFile(id, background.src);
-  if (src) return { ...background, src, sprites };
-  return background.color ? { ...background, kind: "color", src: null, sprites } : null;
+  if (src) return { ...background, src, sprites, emblem };
+  return background.color ? { ...background, kind: "color", src: null, sprites, emblem } : null;
 }
 
 /** The Talari skin picked, and what it shows now; `null` under another theme (tracked where it is read). */

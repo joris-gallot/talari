@@ -71,10 +71,11 @@ export function readSkinPackage(bytes: Uint8Array, { agentPictures = false } = {
   return { skin: reading.skin, json, assets: shown.map((path) => ({ path, bytes: carried.get(path)! })) };
 }
 
-/** The pictures and videos a skin's background and variants show, their sprites' too, each once. */
+/** The pictures and videos a skin's background and variants show, their emblems' and sprites' too, each once. */
 function sourcesOf(skin: TalariSkin): string[] {
   const sources = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((background) => [
     background?.src,
+    background?.emblem?.src,
     ...(background?.sprites ?? []).map((sprite) => sprite.src),
   ]);
   return [...new Set(sources.filter((src): src is string => !!src))];
@@ -112,6 +113,7 @@ export function withFetched(json: string, fetched: ReadonlyMap<string, SkinAsset
   };
   const moved = (background: unknown) => {
     move(background);
+    if (isRecord(background)) move(background.emblem);
     if (isRecord(background) && Array.isArray(background.sprites)) background.sprites.forEach(move);
   };
   moved(value.background);

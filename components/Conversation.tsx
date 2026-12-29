@@ -41,7 +41,7 @@ import {
 import { openAsks } from "../store/asks";
 import { typed } from "../store/stir";
 import { runSlashLine, slashChoices } from "../store/commands";
-import { windowGlass } from "../store/backdrop";
+import { skinEmblem, windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
@@ -53,6 +53,7 @@ import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { dropQuoteOffer, isOpen, quoteOffer, quoteOffered } from "../store/thread";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
+import { SkinEmblem } from "./SkinEmblem";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
@@ -428,6 +429,17 @@ function EmptyConversation() {
   return (
     <Centered>
       <View class="max-w-sm items-center gap-2 px-6">
+        <If when={skinEmblem()}>
+          {(emblem) => (
+            <Each of={[emblem()]} key={(shown) => shown.src}>
+              {(shown) => (
+                <View class="pb-4">
+                  <SkinEmblem emblem={shown()} />
+                </View>
+              )}
+            </Each>
+          )}
+        </If>
         <Text role="header" class="text-lg font-semibold text-foreground">
           {`What should ${chatAgentName()} do?`}
         </Text>

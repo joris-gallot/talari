@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway } from "../gateway/scripted";
 import { shownSkin, skinScheme, themeTokens } from "./appearance";
-import { chromePercent, setChrome, setVeil, skinGround, veilPercent } from "./backdrop";
+import { chromePercent, setChrome, setVeil, skinEmblem, skinGround, veilPercent } from "./backdrop";
 import { chatProfile, setChatProfile } from "./chat";
 import { adoptGateway, disconnect } from "./connection";
 import { profileList } from "./profiles";
@@ -48,12 +48,13 @@ test("a skin change reaches the agent it names, and Hermes' stock skin shows Tal
 });
 
 test("a Talari skin shows its palette, and its background under the skin's veil while no picture is set", () => {
-  setPreference("theme", "skin:drift");
-  expect(shownSkin()?.name).toBe("Drift");
+  setPreference("theme", "skin:plume");
+  expect(shownSkin()?.name).toBe("Plume");
   expect(skinScheme()).toBe(null);
-  expect(themeTokens("skin:drift").background).not.toBe(themeTokens("talari").background);
+  expect(themeTokens("skin:plume").background).not.toBe(themeTokens("talari").background);
   expect(skinGround()?.kind).toBe("shader");
-  expect(veilPercent()).toBe(50);
+  expect(skinEmblem()?.src.startsWith("assets/")).toBe(false);
+  expect(veilPercent()).toBe(0);
   setVeil(30, true);
   expect(veilPercent()).toBe(30);
   setPreference("veil", null);

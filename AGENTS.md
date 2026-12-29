@@ -18,7 +18,8 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
-                 ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), and Agent Settings'
+                 ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
+                 skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
@@ -93,10 +94,10 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
-skins/           the Talari skins shipped with the app: Ciel and Rivage (a folder each, with their WebP pictures) and
-                 Drift; their shared WGSL in wgsl.ts, with `treatment`, the dots and fade Talari draws a background
-                 through; shipped.ts (a skin with its pictures, as the store reads it); examples/ holds skins to add by
-                 hand (Dunes), packed into .talari-skin files by examples/make.py
+skins/           the Talari skins shipped with the app: Ciel, Rivage and Plume, a folder each with its WebP pictures;
+                 wgsl.ts, Talari's own WGSL for skins (`treatment`, the dots and fade it draws a background through,
+                 and `emblemDots`); shipped.ts (a skin with its pictures, as the store reads it); examples/ holds skins
+                 to add by hand (Dunes), packed into .talari-skin files by examples/make.py
 skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's

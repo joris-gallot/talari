@@ -52,6 +52,14 @@ export interface SkinBackground {
   halftone: { cell: number } | null;
   /** All of it fading into the palette's background from `from` down to `to`, fractions of its height. */
   fade: { from: number; to: number } | null;
+  /** A picture an empty conversation shows above its question, drawn as dots. */
+  emblem: SkinEmblem | null;
+}
+
+/** A picture whose light shape (its lightness where it is opaque) an empty conversation draws as dots, `size` points wide and high (48 to 320). */
+export interface SkinEmblem {
+  src: string;
+  size: number;
 }
 
 /** A picture standing on a skin's background: still, or its frames side by side played in turn, moving or walking. */
@@ -232,8 +240,22 @@ function backgroundFields(value: unknown): Partial<SkinBackground> {
   if (given.sprites !== undefined) fields.sprites = given.sprites === null ? [] : sprites(given.sprites);
   if (given.halftone !== undefined) fields.halftone = halftone(given.halftone);
   if (given.fade !== undefined) fields.fade = fade(given.fade);
+  if (given.emblem !== undefined) fields.emblem = emblem(given.emblem);
   return fields;
 }
+
+function emblem(value: unknown): SkinEmblem | null {
+  if (value === null) return null;
+  const given = isRecord(value) ? value : {};
+  if (!isPicture(given.src)) fail("Its background's emblem's src must be a picture: an https URL, a file under assets/, or its absolute path on the agent's machine.");
+  const size = given.size ?? 160;
+  if (typeof size !== "number" || !(size >= 48 && size <= 320)) fail("Its background's emblem's size must be from 48 to 320.");
+  return { src: given.src as string, size: size as number };
+}
+
+/** A picture's src, as a sprite or an emblem takes it: an https URL, a file under assets/, or one on the agent's machine. */
+const isPicture = (src: unknown) =>
+  typeof src === "string" && /\.(?:jpe?g|png|webp|gif)$/i.test(src) && (/^https:\/\/\S+$/.test(src) || assetPattern.test(src) || agentPicturePattern.test(src));
 
 const defaultCell = 3.5;
 
@@ -272,8 +294,7 @@ function sprite(value: unknown, name: string): SkinSprite {
     return [(value as number[])[0], (value as number[])[1]];
   };
   const src = given.src;
-  const picture = typeof src === "string" && /\.(?:jpe?g|png|webp|gif)$/i.test(src) && (/^https:\/\/\S+$/.test(src) || assetPattern.test(src) || agentPicturePattern.test(src));
-  if (!picture) fail(`${name}'s src must be a picture: an https URL, a file under assets/, or its absolute path on the agent's machine.`);
+  if (!isPicture(src)) fail(`${name}'s src must be a picture: an https URL, a file under assets/, or its absolute path on the agent's machine.`);
   const motion = given.motion ?? "none";
   if (!spriteMotions.includes(motion as SpriteMotion)) fail(`${name}'s motion must be ${spriteMotions.join(", ")}.`);
   let walk: SkinSprite["walk"] = null;
@@ -300,7 +321,7 @@ function sprite(value: unknown, name: string): SkinSprite {
 
 /** A whole background: what its kind needs is there. */
 function complete(fields: Partial<SkinBackground>): SkinBackground {
-  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, sprites: [], halftone: null, fade: null, ...fields };
+  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, sprites: [], halftone: null, fade: null, emblem: null, ...fields };
   if (result.kind === "color" && !result.color) fail("A color background needs its color.");
   if ((result.kind === "image" || result.kind === "video") && !result.src) fail(`An ${result.kind} background needs its src.`);
   if (result.kind === "video" && agentPicturePattern.test(result.src!)) fail("A video background's src must be an https URL or a video under assets/.");

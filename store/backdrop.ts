@@ -26,6 +26,9 @@ export function backdropSource(): string | null {
   return file ? pathOf(file) : null;
 }
 
+/** The emblem of the skin's background an empty conversation shows, `null` without one (tracked where it is read). */
+export const skinEmblem = () => skinGround()?.emblem ?? null;
+
 /** Whether the picture shows as dots fading into the theme's background (tracked where it is read). */
 export const backdropDotted = () => !!backdropSource() && currentPreferences().backdropDots;
 

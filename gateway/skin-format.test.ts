@@ -19,11 +19,11 @@ const refusal = (value: unknown) => {
 
 test("the skins Talari ships read, each with a background, its pictures bundled, and both appearances", () => {
   const skins = shippedSkins.map(({ skin }) => read(skin));
-  expect(skins.map((skin) => skin.id)).toEqual(["ciel", "rivage", "drift"]);
+  expect(skins.map((skin) => skin.id)).toEqual(["ciel", "rivage", "plume"]);
   for (const [index, skin] of skins.entries()) {
     expect(skin.background).toBeTruthy();
     const { files } = shippedSkins[index];
-    const named = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((ground) => [ground?.src, ...(ground?.sprites ?? []).map((sprite) => sprite.src)]);
+    const named = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((ground) => [ground?.src, ground?.emblem?.src, ...(ground?.sprites ?? []).map((sprite) => sprite.src)]);
     for (const src of named.filter((src): src is string => !!src)) expect(files[src] ? src : `${skin.id} lacks ${src}`).toBe(src);
     expect(Object.keys(files).every((file) => named.includes(file))).toBe(true);
     expect(skin.palette.light && skin.palette.dark).toBeTruthy();
@@ -54,7 +54,20 @@ test("a skin with a palette and nothing else reads, its defaults filled in", () 
     sprites: [],
     halftone: null,
     fade: null,
+    emblem: null,
   });
+});
+
+test("a background's emblem reads at its size, and a variant takes it away", () => {
+  const skin = read({
+    ...minimal,
+    background: { kind: "color", color: "#101014", emblem: { src: "assets/wing.png" } },
+    variants: [{ when: { day: "night" }, background: { emblem: null } }],
+  });
+  expect(skin.background?.emblem).toEqual({ src: "assets/wing.png", size: 160 });
+  expect(skinAt(skin, { ...moment, day: "night" }).background?.emblem).toBe(null);
+  expect(refusal({ ...minimal, background: { kind: "color", color: "#101014", emblem: { src: "assets/wing.mp4" } } })).toContain("emblem's src");
+  expect(refusal({ ...minimal, background: { kind: "color", color: "#101014", emblem: { src: "assets/wing.png", size: 900 } } })).toContain("emblem's size");
 });
 
 test("a background drawn as dots and faded reads, and a variant turns them off", () => {

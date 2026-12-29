@@ -204,7 +204,9 @@ Once a turn ends, its answer has a Copy action under it (the reply's Markdown), 
 The composer is a card. On one line it is a pill (fully round): Attach (a plus on the `secondary` fill, round) at its
 start, the field, then the microphone and Send, round, at its end. The field's placeholder names whom it talks
 to, "Message Noa" ("while it works" during a turn), as the empty conversation asks "What should Noa do?": the
-conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Once the text wraps or holds a line break, or files
+conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Under a Talari skin with an
+emblem (Plume's is Talari's wing), the empty conversation shows it above that question, at the skin's size, drawn as
+dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Once the text wraps or holds a line break, or files
 wait above it, it takes `radius-bubble` and the field spans the card over a row of the same buttons, Attach on the
 left, the microphone and Send on the right, at once; it goes back to a pill once the text is shorter than when it
 wrapped, without a line break, and nothing is attached. The field keeps its focus and caret through both. Under the card, outside it, a line of quiet controls
@@ -566,7 +568,7 @@ first time.
   switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
 
 - **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
-  (Ciel, Rivage and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
+  (Ciel, Rivage and Plume ship with the app), each a small window in that theme's colors (its sidebar's rows, a
   message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
   its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,
@@ -640,6 +642,7 @@ refused says the same here as on the connect page.
 | The open conversation's reply comes in | `speaking` rises to 1 over 120 ms with each piece; 500 ms after the last one it falls back to 0 over 900 ms |
 | The open conversation's reply ends | `done` jumps to 1 and falls back to 0 over 1.8 s, easing out (not for an interrupted or failed turn) |
 | The open conversation's agent works | `busy_time` runs one second a second, linear, while Talari is the active app and the ground's shader reads it; it stops where it is when the agent stops, and goes on from there |
+| A skin's emblem | Its dots swell and shrink a little in a slow wave across it, about 6 s a turn; it stands still while Talari is not the active app and with Reduce Motion. It shows once its picture is read, at once |
 | A skin's sprites | Each plays its frames at its `fps`, linear, in steps; `bob` (1.4 s, 5% of its height), `float` (4.2 s, 10%), `sway` (3.2 s, 3° each way from its feet) and `breathe` (3.6 s, 3.5% taller) go there and back, easing in and out, from a random point; a walk goes there and back at an even pace, turning at each end. They stop where they are while Talari is not the active app, with Reduce Motion and in a tile's preview, and go on from there. A sprite shows once its picture is read, fading in over 240 ms |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
 | Dots switched | The picture becomes dots fading into the `background`, or the picture again, at once; Veil moves to its default at once unless the user moved it |

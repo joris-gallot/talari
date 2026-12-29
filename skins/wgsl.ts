@@ -1,37 +1,5 @@
-// The WGSL of Talari's skins: what a shipped skin's shader can share (the uniforms Talari gives, gateway/skin-format.ts, and value noise), and what Talari draws a background through.
+// Talari's own WGSL for skins: the dots and fade it draws a background through, and the dots of a skin's emblem.
 
-/** `day` 0 to 1 over the local day (0.5 noon), `season` 0 to 4 from spring, `activity` 0 idle to 3 failed, `dark` 0 or 1, `accent` the agent's color, `busy_time` seconds of the agent working. */
-export const uniforms = /* wgsl */ `
-struct Uniforms { day: f32, season: f32, activity: f32, dark: f32, accent: vec4f, busy_time: f32 }
-`;
-
-export const noise = /* wgsl */ `
-fn hash21(p: vec2f) -> f32 {
-  return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
-}
-
-fn noise2(p: vec2f) -> f32 {
-  let i = floor(p);
-  let f = fract(p);
-  let u = f * f * (3.0 - 2.0 * f);
-  let a = mix(hash21(i), hash21(i + vec2f(1.0, 0.0)), u.x);
-  let b = mix(hash21(i + vec2f(0.0, 1.0)), hash21(i + vec2f(1.0, 1.0)), u.x);
-  return mix(a, b, u.y);
-}
-
-fn fbm(p: vec2f) -> f32 {
-  var value = 0.0;
-  var amplitude = 0.5;
-  var q = p;
-  for (var i = 0; i < 4; i++) {
-    value += amplitude * noise2(q);
-    q = q * 2.03 + vec2f(1.7, 9.2);
-    amplitude *= 0.5;
-  }
-  return value;
-}
-
-`;
 /**
  * What Talari draws a skin's background through when it asks for a `halftone` or a `fade` (gateway/skin-format.ts):
  * `paper` the palette's background, `cell` the dots' spacing in points (0: no dots), `fade_from` and `fade_to` where
@@ -60,5 +28,25 @@ fn shade(uv: vec2f) -> vec4f {
   let d = length(fract(pt / cell) - vec2f(0.5)) * cell;
   let dot_mask = 1.0 - smoothstep(radius - 0.35, radius + 0.35, d);
   return vec4f(mix(wash, ink, dot_mask), 1.0);
+}
+`;
+
+/**
+ * A skin's emblem as dots (DESIGN.md, the empty conversation): the lighter and more opaque its picture under a dot,
+ * the larger and brighter the dot, in `ink`; a slow wave runs across them. `ready` changes once its picture loads.
+ */
+export const emblemDots = /* wgsl */ `struct Uniforms { ink: vec4f, cell: f32, ready: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let cell = uniforms.cell;
+  let pt = uv * nsh.size;
+  let id = floor(pt / cell);
+  let picked = sample_content((id + vec2f(0.5)) * cell / nsh.size);
+  let shape = picked.a * max(picked.r, max(picked.g, picked.b));
+  let wave = 0.84 + 0.16 * sin(nsh.time * 1.05 - id.x * 0.3 - id.y * 0.18);
+  let radius = 0.52 * cell * sqrt(shape) * wave;
+  let d = length(fract(pt / cell) - vec2f(0.5)) * cell;
+  let dot_mask = 1.0 - smoothstep(radius - 0.35, radius + 0.35, d);
+  return vec4f(uniforms.ink.rgb, dot_mask * mix(0.3, 0.8, shape));
 }
 `;

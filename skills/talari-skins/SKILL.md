@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.5.2
+version: 1.6.0
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -93,7 +93,7 @@ the user applies the block, not a diff. One block per skin.
 | Field | What it is |
 |---|---|
 | `format` | Always `"talari-skin/1"`. |
-| `id` | Lowercase letters, digits and dashes, 64 at most. The same id replaces the skin the user kept under it. Not `ciel`, `rivage` or `drift` (shipped). |
+| `id` | Lowercase letters, digits and dashes, 64 at most. The same id replaces the skin the user kept under it. Not `ciel`, `rivage` or `plume` (shipped). |
 | `name` | Shown on the card and in Appearance, 64 characters at most. |
 | `author`, `description` | Optional; the description is one short line (200 at most). |
 | `palette.light`, `palette.dark` | Colors by name: `background`, `foreground`, `primary`, `muted-foreground`, `destructive`, `success`, `warning`. At least one `background`. Talari derives every other color and moves the ones that would be hard to read; the card says how many it moved. Give both appearances when you can. |
@@ -106,6 +106,7 @@ the user applies the block, not a diff. One block per skin.
 | `background.frameRate` | 1 to 60 (30 by default). A slow drift needs 15 to 20. |
 | `background.sprites` | Up to 12 pictures standing on the background, over any kind (see Sprites). A variant's list replaces the skin's; `null` takes them away. |
 | `background.halftone` | `true`, or `{ "cell": n }` (2 to 12 points apart, 3.5 by default): Talari draws the whole background, effect and sprites included, as a screen of dots over a pale wash of it on the palette's background. It makes a generated picture read as one designed piece and keeps it behind the text. `null` in a variant turns it off. |
+| `background.emblem` | `{ "src": picture, "size": n }` (48 to 320 points, 160 by default): a picture an empty conversation shows above its question, drawn as dots in the palette's foreground, the lighter and more opaque the larger. Give a light shape on a clear or black ground: a symbol, a planet, an animal's head. `null` in a variant takes it away. |
 | `background.fade` | `[from, to]`, fractions of the window's height (0 at the top): the background fades into the palette's background from `from` down to `to`, so the composer and the latest messages sit on a calm ground. `[0.3, 0.88]` suits a picture with its sky on top. |
 | `variants` | Up to 32 `{ "when": {...}, "palette": {...}, "background": {...} }`, laid over the skin in order when every key of `when` matches: `day` (`night`, `morning`, `day`, `evening`), `season` (`spring`, `summer`, `autumn`, `winter`), `activity` (`idle`, `working`, `waiting`, `failed`), `appearance` (`light`, `dark`). They give only what changes. |
 
