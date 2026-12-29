@@ -41,6 +41,9 @@ export function skinGround(): SkinBackground | null {
   return ground.color ? { ...ground, kind: "color" } : null;
 }
 
+/** Whether the window's ground is a picture, a video or a shader rather than a flat color (tracked where it is read). */
+export const groundBusy = () => !!currentPreferences().backdrop || (skinGround()?.kind ?? "color") !== "color";
+
 /** Whether the window's ground has a shader or an effect that declares the uniform `name` (tracked where it is read). */
 export function groundReads(name: string): boolean {
   const ground = skinGround();

@@ -206,7 +206,8 @@ start, the field, then the microphone and Send, round, at its end. The field's p
 to, "Message Noa" ("while it works" during a turn), as the empty conversation asks "What should Noa do?": the
 conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Under a Talari skin with an
 emblem (Plume's is Talari's wing), the empty conversation shows it above that question, at the skin's size, drawn as
-dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Once the text wraps or holds a line break, or files
+dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Over a picture or a skin's background, the question and its line sit in a bubble of `background`
+at 85%, `radius-bubble`, as replies do in Bubble, so a busy ground stays behind them. Once the text wraps or holds a line break, or files
 wait above it, it takes `radius-bubble` and the field spans the card over a row of the same buttons, Attach on the
 left, the microphone and Send on the right, at once; it goes back to a pill once the text is shorter than when it
 wrapped, without a line break, and nothing is attached. The field keeps its focus and caret through both. Under the card, outside it, a line of quiet controls

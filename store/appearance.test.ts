@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway } from "../gateway/scripted";
 import { shownSkin, skinScheme, themeTokens } from "./appearance";
-import { chromePercent, setChrome, setVeil, skinEmblem, skinGround, veilPercent } from "./backdrop";
+import { chromePercent, groundBusy, setChrome, setVeil, skinEmblem, skinGround, veilPercent } from "./backdrop";
 import { chatProfile, setChatProfile } from "./chat";
 import { adoptGateway, disconnect } from "./connection";
 import { profileList } from "./profiles";
@@ -53,6 +53,7 @@ test("a Talari skin shows its palette, and its background under the skin's veil 
   expect(skinScheme()).toBe(null);
   expect(themeTokens("skin:plume").background).not.toBe(themeTokens("talari").background);
   expect(skinGround()?.kind).toBe("shader");
+  expect(groundBusy()).toBe(true);
   expect(skinEmblem()?.src.startsWith("assets/")).toBe(false);
   expect(veilPercent()).toBe(0);
   setVeil(30, true);
@@ -60,12 +61,14 @@ test("a Talari skin shows its palette, and its background under the skin's veil 
   setPreference("veil", null);
   setPreference("backdrop", "backdrop-1.jpg");
   expect(skinGround()).toBe(null);
+  expect(groundBusy()).toBe(true);
   expect(veilPercent()).toBe(60);
   setPreference("backdrop", null);
   // A skin Talari no longer has leaves its own theme.
   setPreference("theme", "skin:gone");
   expect(shownSkin()).toBe(null);
   expect(skinGround()).toBe(null);
+  expect(groundBusy()).toBe(false);
   setPreference("theme", "hermes");
 });
 

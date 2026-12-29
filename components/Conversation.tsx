@@ -41,7 +41,7 @@ import {
 import { openAsks } from "../store/asks";
 import { typed } from "../store/stir";
 import { runSlashLine, slashChoices } from "../store/commands";
-import { skinEmblem, windowGlass } from "../store/backdrop";
+import { groundBusy, skinEmblem, windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
@@ -440,12 +440,14 @@ function EmptyConversation() {
             </Each>
           )}
         </If>
-        <Text role="header" class="text-lg font-semibold text-foreground">
-          {`What should ${chatAgentName()} do?`}
-        </Text>
-        <Text class="text-center text-sm text-muted-foreground">
-          Write a message below. The conversation is saved on your gateway, like the ones you start from any other Hermes app.
-        </Text>
+        <View class={`items-center gap-2 ${groundBusy() ? "rounded-(--radius-bubble) bg-background/85 px-6 py-5" : ""}`}>
+          <Text role="header" class="text-lg font-semibold text-foreground">
+            {`What should ${chatAgentName()} do?`}
+          </Text>
+          <Text class="text-center text-sm text-muted-foreground">
+            Write a message below. The conversation is saved on your gateway, like the ones you start from any other Hermes app.
+          </Text>
+        </View>
       </View>
     </Centered>
   );
