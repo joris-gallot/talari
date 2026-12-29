@@ -21,7 +21,7 @@ SIZE = (2200, 1560)
 # The background in each appearance, from Ciel's palettes: the gradient's top and bottom, and the dots' ink and opacity.
 GROUND = {
     "light": ((222, 233, 246), (252, 226, 213), (58, 36, 48), 0.11),
-    "dark": ((27, 44, 74), (42, 31, 46), (230, 236, 247), 0.13),
+    "dark": ((51, 32, 42), (28, 20, 34), (251, 233, 216), 0.12),
 }
 CELL = 18
 # A darker shadow in dark mode, where a light one would not show against the window.

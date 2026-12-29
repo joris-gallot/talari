@@ -3,7 +3,7 @@
 #
 # The hero, for each appearance, plays a scene on a fresh dev/mock-gateway.py (one conversation planning a fix, and in the
 # sidebar the Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by
-# day in light, at night in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look
+# day in light, at dusk in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look
 # with Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the captures on
 # a background it draws in Ciel's colors, blurring it under Frosted Glass as macOS would.
 #
@@ -135,13 +135,13 @@ $(storage "$3")
 EOF
 }
 
-# Ciel by day in light, at night in dark.
+# Ciel by day in light, at dusk in dark.
 for scheme in light dark; do
   # The mock keeps what each run did: every appearance starts from a fresh one.
   start_mock "$scheme"
   scene "$scheme" >"$WORK/hero-$scheme.test.tsx"
   hour=14
-  [[ "$scheme" == dark ]] && hour=23
+  [[ "$scheme" == dark ]] && hour=19
   TZ=$(zone_at "$hour") nsh test "$WORK/hero-$scheme.test.tsx" --target macos
   stop_mock
 done

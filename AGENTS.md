@@ -158,7 +158,7 @@ usually waiting on that prompt: ask the user to answer it rather than debugging 
 
 The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
 `scripts/hero.sh` (needs uv and the mock's port free). The hero plays a scene against a fresh mock for each
-appearance, under Ciel with replies in bubbles, by day in light and at night in dark: a skin's hour comes from the
+appearance, under Ciel with replies in bubbles, by day in light and at dusk in dark: a skin's hour comes from the
 time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and
 Plume. `compose.py` lays the captures on a background it draws in Ciel's colors. Each capture sets `talari.capture` in
 the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that
