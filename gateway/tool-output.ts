@@ -1,6 +1,6 @@
 // What a tool call was given and gave back, as its card shows it opened: its arguments, its output, the diff of the
 // files it changed, and why it failed. Pure functions over the gateway's tool.start and tool.complete payloads.
-import { isRecord } from "./decode";
+import { recordOrNull } from "./decode";
 
 /** A line of a tool's diff, by what it is. */
 export interface DiffLine {
@@ -53,7 +53,7 @@ export function toolOutput(result: unknown, resultText = ""): string {
 // A command's result, `{ output, exit_code, error }`: its exit code and error already show as the card's failure.
 const commandKeys = new Set(["output", "exit_code", "error"]);
 function commandOutput(value: unknown): string | null {
-  const data = record(value);
+  const data = recordOrNull(value);
   if (!data || typeof data.output !== "string") return null;
   return Object.keys(data).every((key) => commandKeys.has(key)) ? data.output : null;
 }
@@ -73,11 +73,10 @@ function parsed(text: string): unknown {
 const untrusted = /^<untrusted_tool_result(?: source="[^"\n]*")?>\n?(?:[^\n]*\n\n)?([\s\S]*?)\n?<\/untrusted_tool_result>$/;
 const unwrapped = (text: string) => untrusted.exec(text.trim())?.[1] ?? text;
 
-const record = (value: unknown) => (isRecord(value) ? value : null);
 
 /** A call's result as an object: as sent, or parsed from the text it was stored as; `null` when it is not one. */
 export function resultData(result: unknown): Record<string, unknown> | null {
-  return record(typeof result === "string" ? parsed(unwrapped(result)) : result);
+  return recordOrNull(typeof result === "string" ? parsed(unwrapped(result)) : result);
 }
 
 /**

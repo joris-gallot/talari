@@ -2,8 +2,9 @@
 // list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, and deleting a profile.
+import { integer, records } from "./decode";
 import { GatewayError } from "./errors";
-import type { ModelOptions, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchResult } from "./protocol";
+import type { ModelOptions, ModelProvider, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
 /** The most rows `GET /api/sessions` returns at once. */
 export const sessionPageSize = 100;
@@ -55,6 +56,16 @@ const timedOut = () => new GatewayError("The gateway did not answer in time.", "
 // FastAPI's answer for a route it does not have, as opposed to a route's own 404 ("File not found").
 const missingRoute = (error: unknown) => error instanceof GatewayError && error.code === 404 && (error.reason === null || error.reason === "Not Found");
 
+// The rows of an answer that have the id they are known by; the rest of each row is read where it is shown.
+const rowsWith = <T>(value: unknown, id: string) => records(value).filter((row) => typeof row[id] === "string" && row[id]) as T[];
+
+function sessionList(payload: unknown): SessionListResult {
+  const result = payload as Partial<SessionListResult> | null;
+  if (!Array.isArray(result?.sessions)) throw malformed("The gateway did not list the conversations.");
+  const sessions = rowsWith<SessionSummary>(result.sessions, "id");
+  return { ...result, sessions, total: integer(result.total) ?? sessions.length };
+}
+
 /** A route scoped to `profile`: its sessions, models and files are that profile's. */
 function withProfile(url: string, profile: string | null): string {
   return profile ? `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(profile)}` : url;
@@ -66,7 +77,6 @@ function withProfile(url: string, profile: string | null): string {
  * their own page, on their own side of the archive.
  */
 function pageOf(result: SessionListResult, limit: number, shelf: SessionShelf): SessionListResult {
-  if (!Array.isArray(result?.sessions)) return result;
   const archived = shelf === "archived";
   const rows = result.sessions.filter((row) => typeof row.archived !== "boolean" || row.archived === archived).slice(0, limit);
   return rows.length === result.sessions.length ? result : { ...result, sessions: rows };
@@ -84,23 +94,25 @@ export class GatewayRest {
   ) {}
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
-    return pageOf(await this.call<SessionListResult>("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`), limit, shelf);
+    return pageOf(sessionList(await this.call<unknown>("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`)), limit, shelf);
   }
 
   /** A page across every profile (`profile` `null`) or of one, each row naming its profile; 404 on gateways without it. */
   async listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
     const path = `/api/profiles/sessions?${listQuery(offset, limit, shelf)}&profile=${encodeURIComponent(profile ?? "all")}`;
-    return pageOf(await this.call<SessionListResult>("GET", path, { scoped: false }), limit, shelf);
+    return pageOf(sessionList(await this.call<unknown>("GET", path, { scoped: false })), limit, shelf);
   }
 
   /** Searches every stored conversation (archived ones too) by id, title and message text. */
-  search(text: string, limit = 50): Promise<SessionSearchResult> {
-    return this.call<SessionSearchResult>("GET", `/api/sessions/search?${query({ q: text, limit })}&${backgroundSources}`);
+  async search(text: string, limit = 50): Promise<SessionSearchResult> {
+    const result = await this.call<{ results?: unknown } | null>("GET", `/api/sessions/search?${query({ q: text, limit })}&${backgroundSources}`);
+    return { results: rowsWith<SessionSearchHit>(result?.results, "session_id") };
   }
 
   /** The models the gateway can switch a conversation to, only from the providers set up on it. */
-  modelOptions(): Promise<ModelOptions> {
-    return this.call<ModelOptions>("GET", "/api/model/options?explicit_only=1");
+  async modelOptions(): Promise<ModelOptions> {
+    const options = await this.call<Partial<ModelOptions> | null>("GET", "/api/model/options?explicit_only=1");
+    return { ...options, providers: rowsWith<ModelProvider>(options?.providers, "slug") };
   }
 
   /**
@@ -333,6 +345,7 @@ export class GatewayRest {
   async identity(id: string): Promise<SessionMutationIdentity> {
     const snapshot = await this.call<SessionMutationSnapshot>("GET", `${sessionPath(id)}/mutation-snapshot`);
     if (!snapshot.exists) throw new GatewayError("The conversation no longer exists.", 404, "not_found");
+    if (integer(snapshot.runtime_revision) === null) throw malformed("The gateway did not say which revision the conversation is at.");
     return {
       request_id: crypto.randomUUID(),
       expected_revision: snapshot.runtime_revision,

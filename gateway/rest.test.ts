@@ -264,3 +264,18 @@ test("a route that does not answer in time fails, a long one given longer", asyn
   expect(error instanceof GatewayError && error.code === "timeout").toBe(true);
   expect(await api.hubSearch("deploy")).toEqual({ results: [] });
 });
+
+test("lists, searches and model options keep only the rows they can name, and a list without rows is refused", async () => {
+  const gateway = scripted((_, url) => {
+    if (url.includes("/api/sessions/search")) return [200, { results: [{ session_id: "s1" }, { title: "no id" }, "x"] }];
+    if (url.includes("/api/model/options")) return [200, { providers: [{ slug: "anthropic", name: "Anthropic" }, { name: "no slug" }] }];
+    if (url.includes("offset=50")) return [200, { error: "busy" }];
+    return [200, { sessions: [{ id: "a" }, { id: "" }, null] }];
+  });
+  const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
+  expect(await api.list(0)).toEqual({ sessions: [{ id: "a" }], total: 1 });
+  expect((await api.search("x")).results).toEqual([{ session_id: "s1" }]);
+  expect((await api.modelOptions()).providers.map((p) => p.slug)).toEqual(["anthropic"]);
+  const refused = await api.list(50).catch((e: unknown) => e);
+  expect(refused instanceof GatewayError && refused.reason === "malformed").toBe(true);
+});

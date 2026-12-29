@@ -6,6 +6,15 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** An object's fields, else none. */
 export const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
+/** An object's fields, else `null`. */
+export const recordOrNull = (value: unknown): Record<string, unknown> | null => (isRecord(value) ? value : null);
+
+/** The objects of a list, else none. */
+export const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
+
+/** A string without its outer spaces, else `null` when nothing is left. */
+export const nonEmpty = (value: unknown): string | null => trimmed(value) || null;
+
 /** A string as sent, else `""`. */
 export const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
