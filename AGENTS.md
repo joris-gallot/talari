@@ -92,7 +92,8 @@ skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), 
                  to add by hand (Dunes), packed into .talari-skin files by examples/make.py
 skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
-ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store
+ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, and Wgsl, nsh-core's
+                 compiler checking a skin's shaders (the views only log what it refuses)
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero, captured against the mock
@@ -131,6 +132,8 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 ```sh
 nsh check && nsh build && nsh test
 ```
+
+A change to `ext/talari-native` also runs its own tests: `cargo test --manifest-path ext/talari-native/Cargo.toml`.
 
 `nsh build` warnings are findings. CI (`.github/workflows/ci.yml`, its job `check`) runs the same three on macOS, with
 the `nsh` that `NSH_VERSION` pins there (bump it with the local one), for every push to `main` and every pull request;

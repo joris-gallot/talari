@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.1.0
+version: 1.1.1
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -141,8 +141,9 @@ the bottom right, straight sRGB. It reads:
   - `accent: vec4f`, the color of the agent whose conversation is open.
 
 It is drawn at half resolution and stops while Talari is not in front and under Reduce Motion: keep it calm, a background
-under text, not a show. No loops over more than a few dozen steps. If the GPU refuses the shader, the card says why and
-the user can ask you for a fix: send the whole block again.
+under text, not a show. No loops over more than a few dozen steps. Talari compiles every shader and effect of the skin,
+its variants' too, as the card shows: if one does not compile (or the GPU refuses it), the card says which, with the line
+and column in its WGSL and the compiler's message, and the user can ask you for a fix: send the whole block again.
 
 Northern lights, faster while you work:
 

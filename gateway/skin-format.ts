@@ -280,6 +280,26 @@ const southernRegions = new Set(["AR", "AU", "BO", "BR", "BW", "CL", "FJ", "LS",
 /** Whether a region (`FR`, `AU`) has its summer in January. */
 export const southernRegion = (region: string | null | undefined) => !!region && southernRegions.has(region.toUpperCase());
 
+/** A shader a skin carries, and where: `its background's effect`, `variant 2's source`, as a refusal names it. */
+export interface SkinShader {
+  where: string;
+  source: string;
+}
+
+/** Every distinct shader of a skin, its background's then each variant's, each named where it first shows. */
+export function skinShaders(skin: TalariSkin): SkinShader[] {
+  const found = new Map<string, string>();
+  const add = (background: Partial<SkinBackground> | null, owner: string) => {
+    for (const field of ["source", "effect"] as const) {
+      const wgsl = background?.[field];
+      if (wgsl && !found.has(wgsl)) found.set(wgsl, `${owner} ${field}`);
+    }
+  };
+  add(skin.background, "its background's");
+  skin.variants.forEach((variant, index) => add(variant.background, `variant ${index + 1}'s`));
+  return [...found].map(([source, where]) => ({ where, source }));
+}
+
 /** The members of a shader's `struct Uniforms`, so only those are given to it. */
 export function declaredUniforms(source: string): Set<string> {
   const body = /struct\s+Uniforms\s*\{([^}]*)\}/.exec(source)?.[1] ?? "";

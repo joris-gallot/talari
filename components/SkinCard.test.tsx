@@ -15,6 +15,13 @@ function dataFolder() {
         unlink: async (path: string) => void files.delete(path),
         rmdir: async () => {},
       },
+      // nsh-core's WGSL check, as it says an identifier is missing.
+      "talari-native": {
+        "Wgsl.check": (source: string) => {
+          const at = source.split("\n").findIndex((line) => line.includes("gust"));
+          return at < 0 ? null : `${at + 1}:${source.split("\n")[at].indexOf("gust") + 1}: no definition in scope for identifier: \`gust\``;
+        },
+      },
     },
   };
 }
@@ -68,4 +75,17 @@ test("a skin showing a picture on the agent's machine keeps a copy of it, and st
   expect(kept).toEqual(["/data/skins/painted/assets/file-1.png", "/data/skins/painted/skin.json", "/data/skins/painted/source.json"]);
   const json = [...data.files.entries()].find(([path]) => path.endsWith("/skin.json"))![1];
   expect(JSON.parse(json).background.src).toBe("assets/file-1.png");
+});
+
+test("a skin whose variant's shader does not compile is refused, saying where, before it can be kept", async () => {
+  const data = dataFolder();
+  const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
+  const why = "Variant 1's effect does not compile, at line 3, column 24 of its WGSL: no definition in scope for identifier: `gust`.";
+  await app.waitFor("id:stormy >> text:This skin cannot be used");
+  await app.waitFor(why);
+  expect(app.shows("id:stormy >> role:button[Apply]")).toBe(false);
+  await app.press("id:stormy >> role:button[Ask for a Fix]");
+  expect(app.texts("id:draft")[0]).toBe(`The talari-skin block in your reply was refused: ${why} Please fix it and send the whole block again.`);
+  // The skins without one keep their cards.
+  expect(app.shows("id:tide >> role:button[Apply]")).toBe(true);
 });

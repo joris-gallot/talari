@@ -18,7 +18,8 @@ With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
 A message with "theme" in it gets a reply with a Talari skin in a talari-skin block (Aurora, a shader); with "broken"
 too, the skin carries a file, which a reply's skin cannot; with "picture", it shows a picture image_generate left on the
-agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it.
+agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it; with "storm",
+those dunes again, whose night variant's effect does not compile (the card's GPU check refuses it).
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
@@ -1350,6 +1351,11 @@ SNOWY_DUNES = {
     "background": {"kind": "image", "src": GENERATED_IMAGE, "color": "#d9b48a", "effect": SNOW_EFFECT, "veil": 0.45},
 }
 
+# Its night variant's effect names a value it never defines: WGSL the GPU refuses.
+STORMY_DUNES = dict(SNOWY_DUNES, id="stormy-dunes", name="Stormy Dunes", description="The dunes under a storm at night", variants=[
+    {"when": {"day": "night"}, "background": {"effect": SNOW_EFFECT.replace("return vec4f(color, 1.0);", "return vec4f(color * gust, 1.0);")}},
+])
+
 
 HOSTS = [("Audit the disks of host1", "claude-haiku-5-5"), ("Audit the disks of host2", "claude-haiku-5-5"),
          ("Audit the disks of host3", "claude-haiku-5-5")]
@@ -1422,7 +1428,7 @@ def theme_turn(conn, text, turn_id="t11"):
     """A reply with a skin's block, streamed so its card says Writing a Skin first; a broken one carries a file."""
     lowered = text.lower()
     skin = (dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in lowered
-            else SNOWY_DUNES if "picture" in lowered else AURORA)
+            else STORMY_DUNES if "storm" in lowered else SNOWY_DUNES if "picture" in lowered else AURORA)
     reply = ("Here is a skin with a sky that moves:\n\n```talari-skin\n" + json.dumps(skin, indent=2) + "\n```\n\n"
              "Apply it from the card, or Save it for later.")
     event(conn, "message.start", {"turn_id": turn_id, "user_text": text})

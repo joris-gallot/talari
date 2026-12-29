@@ -13,12 +13,14 @@ import {
   seasonOf,
   seasonPhase,
   type SkinActivity,
+  skinShaders,
   type SkinMoment,
   southernRegion,
   type TalariSkin,
 } from "../gateway/skin-format";
 import { readReplySkin } from "../gateway/skin-blocks";
 import { fetchedAssetPath, fetchedSources, maxPackageBytes, type PackageReading, readSkinPackage, type SkinAsset, withFetched } from "../gateway/skin-package";
+import { Wgsl } from "talari-native";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
 import { chatProfile, currentSessionId, turnRunning } from "./chat";
@@ -220,6 +222,8 @@ const sourceFile = "source.json";
 async function keep(reading: PackageReading, pick = true, source?: string): Promise<string | null> {
   if ("error" in reading) return reading.error;
   const { skin, json, assets } = reading;
+  const refused = await refusedShader(skin);
+  if (refused) return refused;
   if (shipped.some((s) => s.id === skin.id)) return `Talari ships a skin with the id ${skin.id}: give this one another.`;
   const root = skinsFolder();
   if (!root) return "Talari has no folder of its own to keep the skin in.";
@@ -238,6 +242,54 @@ async function keep(reading: PackageReading, pick = true, source?: string): Prom
   added.update((list) => [...list.filter((entry) => entry !== previous), { skin, folder, json, source: source ?? json }]);
   if (pick) setPreference("theme", `skin:${skin.id}`);
   if (previous) void removeFolder(previous.folder);
+  return null;
+}
+
+// What nsh-core's compiler said of each shader source: a card in a List cell asks again as it comes back.
+const checks = signal<ReadonlyMap<string, string | null>>(new Map());
+const checking = new Map<string, Promise<string | null>>();
+
+function checkShader(source: string): Promise<string | null> {
+  let answer = checking.get(source);
+  if (!answer) {
+    // A check that cannot run refuses nothing: the views still draw what they can.
+    answer = Promise.resolve()
+      .then(() => Wgsl.check(source))
+      .catch(() => null);
+    checking.set(source, answer);
+    void answer.then((why) => checks.update((known) => new Map(known).set(source, why)));
+  }
+  return answer;
+}
+
+// `19:24: message`, as nsh-core says it, placed in words for Hermes to find in its WGSL.
+function refusalOf(where: string, why: string): string {
+  const at = /^(\d+):(\d+): ([\s\S]*)$/.exec(why.trim());
+  const said = at ? `, at line ${at[1]}, column ${at[2]} of its WGSL: ${at[3]}` : `: ${why.trim()}`;
+  return `${where[0].toUpperCase()}${where.slice(1)} does not compile${said.replace(/[^.]$/, "$&.")}`;
+}
+
+/**
+ * Why one of `skin`'s shaders does not compile, naming which (its background's, a variant's) and where in it; `null`
+ * when they all do, `undefined` while they are being checked (tracked where it is read).
+ */
+export function shaderRefusal(skin: TalariSkin): string | null | undefined {
+  let pending = false;
+  for (const { where, source } of skinShaders(skin)) {
+    const known = checks().get(source);
+    if (known === undefined) {
+      pending = true;
+      void checkShader(source);
+    } else if (known) return refusalOf(where, known);
+  }
+  return pending ? undefined : null;
+}
+
+async function refusedShader(skin: TalariSkin): Promise<string | null> {
+  for (const { where, source } of skinShaders(skin)) {
+    const why = await checkShader(source);
+    if (why) return refusalOf(where, why);
+  }
   return null;
 }
 

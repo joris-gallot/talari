@@ -260,8 +260,9 @@ the preview showing the skin's color until one is read); Apply and Save copy the
 skin's folder, so the skin outlives them (a link that does not download stays a link; a picture of the agent's that
 cannot be read refuses the keep, saying so under the buttons). Once kept, Apply reads Applied while it is the theme,
 Save reads Saved, both disabled. Talari never picks a skin without one of these presses. A block that is not a skin,
-one that carries files (a reply's skin has colors, shaders, https links and the agent's pictures only), or one whose
-shader the GPU refuses shows a card with the reason and Ask for a Fix, which puts the reason in the composer for the
+one that carries files (a reply's skin has colors, shaders, https links and the agent's pictures only), one with a
+shader that does not compile (each of its shaders, its variants' too, is compiled as the card shows; the reason names
+which, and its line and column), or one whose shader the GPU refuses shows a card with the reason and Ask for a Fix, which puts the reason in the composer for the
 user to send. While the block is still being written, the card says Writing a Skin, its label shimmering.
 
 A passage of a reply can be quoted: once text selected in a reply is let go, a small "Quote" button stands above it, and
@@ -567,8 +568,8 @@ first time.
   writes skins in its replies, and Install Skill… opens Agent Settings on the Skills section of the agent it shows
   (disabled while no agent is listed). A skin file dropped on the card adds it too, the card taking a
   `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
-  picked; one with the id of a skin added before replaces it; a file that cannot be read says why in the card's
-  footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
+  picked; one with the id of a skin added before replaces it; a file that cannot be read, or whose shader does not
+  compile, says why in the card's footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
   following macOS as it changes, Auto included), Light or Dark, a segmented control whose picked segment is `primary`.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image

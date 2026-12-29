@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # AGENTS.md's Verify: type check, bundle with no warnings, headless tests (and the native module's cargo build).
+  # AGENTS.md's Verify: type check, bundle with no warnings, headless tests, and the native module's own tests.
   check:
     runs-on: macos-latest
     # A cold cache builds nsh's headless runner with the native module: long, once.
@@ -52,3 +52,5 @@ jobs:
           if grep '^warn' build.log; then exit 1; fi
 
       - run: nsh test
+
+      - run: cargo test --manifest-path ext/talari-native/Cargo.toml

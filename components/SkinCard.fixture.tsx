@@ -19,6 +19,15 @@ const tide = {
   background: { kind: "color", color: "#0b1a24" },
 };
 const carrying = { ...tide, background: { kind: "image", src: "assets/tide.png" } };
+// Its night variant's snow names a value it never defines.
+const snow = (amount: string) => `fn shade(uv: vec2f) -> vec4f {\n  let c = sample_content(uv);\n  return vec4f(c.rgb * ${amount}, 1.0);\n}`;
+const stormy = {
+  ...tide,
+  id: "stormy",
+  name: "Stormy",
+  background: { kind: "image", color: "#0b1a24", src: "https://example.com/dunes.png", effect: snow("1.0") },
+  variants: [{ when: { day: "night" }, background: { effect: snow("gust") } }],
+};
 const painted = { ...tide, id: "painted", name: "Painted", background: { kind: "image", color: "#0b1a24", src: "/home/hermes/.hermes/cache/images/cabin.png" } };
 
 // A PNG of one pixel, the agent's picture.
@@ -42,6 +51,9 @@ mount(() => (
         </View>
         <View testID="carrying">
           <SkinCard card="r1:2" code={JSON.stringify(carrying)} open={false} />
+        </View>
+        <View testID="stormy">
+          <SkinCard card="r1:4" code={JSON.stringify(stormy)} open={false} />
         </View>
         <View testID="painted">
           <SkinCard card="r1:3" code={JSON.stringify(painted)} open={false} />

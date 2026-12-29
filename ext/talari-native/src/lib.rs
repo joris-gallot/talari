@@ -1,11 +1,45 @@
 //! Talari's own Rust, imported from `talari-native`: what the TSX layer cannot reach on its own.
 
 use keyring::{Entry, Error};
-use nsh_core::prelude::*;
+use nsh_core::{prelude::*, shader::Shader};
 
 #[native_module("talari-native")]
 fn native(registry: &mut Registry) {
     registry.module::<Secrets>();
+    registry.module::<Wgsl>();
+}
+
+/// WGSL checked as a `Shader`, `ShaderEffect` or `ScreenEffect` compiles it, without drawing it: a skin's shaders,
+/// whose mistakes the views only log.
+#[module]
+pub struct Wgsl;
+
+#[module]
+impl Wgsl {
+    /// Why `source` does not compile, with its line and column (`19:24: no definition in scope for identifier: ...`);
+    /// `null` when it does, or when it could not be checked.
+    pub async fn check(source: String) -> Option<String> {
+        // naga takes a while over a long shader: off the UI thread.
+        blocking(move || compile_error(&source)).await.ok().flatten()
+    }
+}
+
+fn compile_error(source: &str) -> Option<String> {
+    Shader::compile(source).err().map(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compile_error;
+
+    #[test]
+    fn an_effect_compiles_and_a_missing_name_is_placed() {
+        let effect = |amount: &str| format!("fn shade(uv: vec2f) -> vec4f {{\n  let c = sample_content(uv);\n  return vec4f(c.rgb * {amount}, 1.0);\n}}");
+        assert_eq!(compile_error(&effect("1.0")), None);
+        let refused = compile_error(&effect("gust")).expect("refused");
+        assert!(refused.starts_with("3:24: "), "{refused}");
+        assert!(refused.contains("gust"), "{refused}");
+    }
 }
 
 /// Secrets kept in the system's credential store (the macOS Keychain, the Windows Credential Manager, the Secret

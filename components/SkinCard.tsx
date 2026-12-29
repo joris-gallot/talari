@@ -7,7 +7,7 @@ import { skinTokens, talariSkinNow } from "../store/appearance";
 import { chatProfile } from "../store/chat";
 import { writeIntoDraft } from "../store/composer";
 import { currentPreferences } from "../store/settings";
-import { addReplySkin, keptSkinSource } from "../store/skins";
+import { addReplySkin, keptSkinSource, shaderRefusal } from "../store/skins";
 import { animateLayout, Button, Icon, Markdown, ShimmerText, ThemePreview, themeSwatch } from "../ui";
 import { SkinGround } from "./Backdrop";
 
@@ -26,7 +26,12 @@ const keeping = byCard<"apply" | "save" | null>();
 
 /** One skin's block of a reply: Writing a Skin while it is `open`, then the skin, or why it cannot be one. */
 export function SkinCard(props: { card: string; code: string; open: boolean }) {
-  const reading = computed(() => (props.open ? null : readReplySkin(props.code)));
+  // Its shaders are compiled as it is read, so a mistake the views would only log reaches Hermes through Ask for a Fix.
+  const reading = computed(() => {
+    const read = props.open ? null : readReplySkin(props.code);
+    const refused = read && !("error" in read) ? shaderRefusal(read.skin) : null;
+    return refused ? { error: refused } : read;
+  });
   const reason = () => {
     const read = reading();
     if (!read) return null;

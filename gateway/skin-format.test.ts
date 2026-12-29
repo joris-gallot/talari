@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { shippedSkins } from "../skins";
 import { themeFromPalettes } from "./skin";
-import { dayPhase, declaredUniforms, parseSkin, readSkin, type SkinMoment, seasonOf, seasonPhase, skinAt, southernRegion, type TalariSkin } from "./skin-format";
+import { dayPhase, declaredUniforms, parseSkin, readSkin, type SkinMoment, seasonOf, seasonPhase, skinAt, skinShaders, southernRegion, type TalariSkin } from "./skin-format";
 
 const shader = "struct Uniforms { day: f32, accent: vec4f }\nfn shade(uv: vec2f) -> vec4f { return vec4f(uv, uniforms.day, 1.0); }";
 const minimal = { format: "talari-skin/1", id: "pond", name: "Pond", palette: { dark: { background: "#0f1a2b", primary: "#9cc4ff" } } };
@@ -116,4 +116,26 @@ test("the day has four phases and the year four seasons, turned around in the so
 test("a shader is given only the uniforms its struct declares", () => {
   expect([...declaredUniforms(shader)]).toEqual(["day", "accent"]);
   expect(declaredUniforms("fn shade(uv: vec2f) -> vec4f { return vec4f(1.0); }").size).toBe(0);
+});
+
+test("a skin's shaders are listed once each, named where they first show", () => {
+  const shade = (n: number) => `fn shade(uv: vec2f) -> vec4f { return vec4f(${n}.0); }`;
+  const read = parseSkin({
+    format: "talari-skin/1",
+    id: "cabin",
+    name: "Cabin",
+    palette: { light: { background: "#eaf4fc" } },
+    background: { kind: "image", src: "https://example.com/a.png", effect: shade(1) },
+    variants: [
+      { when: { day: "night" }, background: { src: "https://example.com/b.png" } },
+      { when: { activity: "working" }, background: { effect: shade(2) } },
+      { when: { appearance: "dark" }, background: { kind: "shader", source: shade(3), effect: shade(1) } },
+    ],
+  });
+  if (!("skin" in read)) throw new Error(read.error);
+  expect(skinShaders(read.skin)).toEqual([
+    { where: "its background's effect", source: shade(1) },
+    { where: "variant 2's effect", source: shade(2) },
+    { where: "variant 3's source", source: shade(3) },
+  ]);
 });
