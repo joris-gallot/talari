@@ -29,7 +29,8 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   user typing, the agent's reply coming in and its end, and a clock that runs only while that agent works; up to 12
   sprites, pictures the skin places on it, stand over it; a skin may draw all of it as a screen of dots, `halftone`,
   over a pale wash of itself on the palette's `background`, each dot kept within a lightness of that background so the
-  text over it stays readable, and `fade` it into that background toward the window's bottom), covering the window under a veil of the `background` (the
+  text over it stays readable, and `fade` it into that background toward the window's bottom; in a browser a shader
+  shows without its dots and fade, under a veil of 60% at least), covering the window under a veil of the `background` (the
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. What floats over it (the composer, the plan) is blurred, with `background`
