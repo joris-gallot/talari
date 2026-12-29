@@ -7,5 +7,7 @@
     "noImplicitOverride": true,
     "noImplicitReturns": true
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx"],
+  // The website is its own TypeScript project, with its own shim of nsh's image type.
+  "exclude": ["website"]
 }
