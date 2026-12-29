@@ -29,6 +29,8 @@ export type GatewayEvent = {
   | { type: "reasoning.delta"; turnId: string; text: string }
   | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
   | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
+  /** A queued message's admission settled before its turn started (`cancelled`...): it never ran. */
+  | { type: "message.cancelled"; admissionId: string; outcome: string }
   /** `subagents`: a delegate_task call's, from its goals (none for another tool). */
   | { type: "tool.start"; toolId: string; name: string; detail: string; input: string; subagents: Subagent[] }
   /** The model is writing a call's arguments: only the tool's name is known (the bridge's, `tool_call`, for another). */
@@ -125,10 +127,10 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "message.interim":
       return { ...envelope, type, turnId, text: text(p.text), alreadyStreamed: !!p.already_streamed };
     case "message.complete":
-      // A queued message cancelled before its turn: no turn ended, the one running goes on. A turn's own end, also named
+      // A queued message settled before its turn: no turn ended, the one running goes on. A turn's own end, also named
       // by its admission when the session authority runs it, always says its status.
       if (!turnId && p.status === undefined && typeof p.admission_id === "string" && typeof p.outcome === "string") {
-        return { ...envelope, type: "other", name: "message.cancelled" };
+        return { ...envelope, type: "message.cancelled", admissionId: p.admission_id, outcome: p.outcome };
       }
       return {
         ...envelope,

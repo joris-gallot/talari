@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
@@ -41,6 +41,7 @@ const gateway = new ScriptedGateway((method, params) => {
   if (method === "command.dispatch" && name === "work") return { result: { type: "skill", name, message: "# The work skill", display: "/work fix it" } };
   if (method === "command.dispatch") return { error: { code: 4018, message: `not a quick/plugin/bundle/skill command: /${name}` } };
   if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
+  if (method === "prompt.submit") return { result: { admission_id: "adm-1", status: "queued" } };
   return { result: {} };
 });
 gateway.push(gatewayReady(true));
@@ -290,4 +291,29 @@ test("a sudo password still asked when the conversation is resumed is asked agai
   answerAsk("srq-1", "hunter2");
   await waitFor(() => gateway.sent.some((m) => m.id === "srq-1"));
   expect(gateway.sent.filter((m) => m.id === "srq-1")).toEqual([{ jsonrpc: "2.0", id: "srq-1", result: { value: "hunter2" } }]);
+});
+
+test("a message whose admission is cancelled before its turn ends the wait and goes back to the composer", async () => {
+  await openConversation("s2");
+  const returned: string[] = [];
+  const stop = onDraftReturned((text) => returned.push(text));
+  expect(await sendMessage("Run the backup")).toBe(true);
+  expect(turnRunning()).toBe(true);
+  gateway.event("message.complete", "live-2", { text: "", admission_id: "someone-else", outcome: "cancelled" });
+  gateway.event("message.complete", "live-2", { text: "", admission_id: "adm-1", outcome: "cancelled" });
+  await waitFor(() => !turnRunning());
+  stop();
+  expect(returned).toEqual(["Run the backup"]);
+  expect(chatItems().some((item) => item.kind === "user" && item.text === "Run the backup")).toBe(false);
+});
+
+test("a turn whose end was lost ends once session.info says idle, unless a turn starts right after", async () => {
+  await openConversation("s1");
+  expect(turnRunning()).toBe(true);
+  gateway.event("session.info", "live-1", { running: false });
+  gateway.event("message.start", "live-1", { turn_id: "t2", user_text: "" });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  expect(turnRunning()).toBe(true);
+  gateway.event("session.info", "live-1", { running: false });
+  await waitFor(() => !turnRunning());
 });

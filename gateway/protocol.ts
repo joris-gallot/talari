@@ -243,6 +243,8 @@ export interface SessionInfo {
   cwd?: string | null;
   /** Its git branch, when the folder is a repository. */
   branch?: string | null;
+  /** Whether a turn runs: `false` is the edge a turn settles on. */
+  running?: boolean;
 }
 
 /** A session's usage as the status bar reads it (`session.usage` event's `usage`). Counts are tokens. */

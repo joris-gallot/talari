@@ -102,8 +102,9 @@ test("a skin change names its profile when the gateway tags one", () => {
 test("a queued message cancelled before its turn ends no turn, and a replay gap is its own event", () => {
   expect(decodeEvent({ type: "message.complete", session_id: "s1", payload: { text: "", admission_id: "a1", outcome: "cancelled" } })).toEqual({
     sessionId: "s1",
-    type: "other",
-    name: "message.cancelled",
+    type: "message.cancelled",
+    admissionId: "a1",
+    outcome: "cancelled",
   });
   expect(decodeEvent({ type: "message.complete", payload: { turn_id: "t1", status: "complete" } }).type).toBe("message.complete");
   // A turn the session authority ran ends with its admission and outcome, and no turn id.

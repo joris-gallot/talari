@@ -78,6 +78,13 @@ let unlisted: string | null = null;
 let created: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
 let closedByArchive: string | null = null;
+/** The message sent from here whose turn has not started yet: its admission, and its bubble. */
+let awaited: { admission: string; item: string } | null = null;
+/** A submit is on its way: the gateway can say it is idle before it admits the message. */
+let submitting = false;
+let settling: ReturnType<typeof setTimeout> | null = null;
+// session.info says the turn is over just before a follow-up's message.start: that start keeps it running.
+const settleDelayMs = 300;
 // The profile of each conversation the window has seen, for one opened again by id (a notification, a reconnection).
 const profileOf = new Map<string, string | null>();
 
@@ -236,6 +243,7 @@ export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
 function switchConversation(next: { id: string; profile: string | null } | null): number {
   const mine = ++opening;
   closedByArchive = created = null;
+  awaited = null;
   generation = 0;
   batch(() => {
     chosenProfile.set(next?.profile ?? null);
@@ -328,10 +336,13 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
         ...(goalResume ? { goal_resume: goalResume } : {}),
       });
     // An older gateway refuses the key (4000) and takes the images it queued instead.
-    const admission = await submit(images).catch((error: unknown) => {
-      if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
-      throw error;
-    });
+    submitting = true;
+    const admission = await submit(images)
+      .catch((error: unknown) => {
+        if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
+        throw error;
+      })
+      .finally(() => (submitting = false));
     if (admission.status === "cancelled") {
       if (mine === opening)
         batch(() => {
@@ -350,6 +361,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     if (mine !== opening) return true;
     generation = Math.max(generation, admission.execution_generation ?? 0);
     items.update((list) => settlePrompt(list, pendingId));
+    if (admission.admission_id && running()) awaited = { admission: admission.admission_id, item: pendingId };
     return true;
   } catch (error) {
     if (mine !== opening) return false;
@@ -855,6 +867,8 @@ function onEvent(event: GatewayEvent) {
     return;
   }
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);
+  if (event.type === "message.cancelled") return dropAwaited(event.admissionId);
+  watchSettle(event);
   // The turn's steps fold under its "Worked for" line as it ends.
   if (event.type === "message.complete" && running()) animateLayout();
   // A question answered elsewhere or timed out: its choices leave as they do on an answer.
@@ -871,6 +885,7 @@ function onEvent(event: GatewayEvent) {
     else if (draftEnds.has(event.type)) drafting.set(null);
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
+    if (event.type === "message.start" || event.type === "message.complete") awaited = null;
     if (event.type === "session.title" && event.title !== null) title.set(event.title);
   });
   if (dropped.length) draftReturned.emit(dropped.join("\n"));
@@ -881,6 +896,39 @@ function onEvent(event: GatewayEvent) {
   if (event.type === "message.complete") endPlan();
   const id = storedId();
   if (id) emitOpenEvent(id, event, items());
+}
+
+/** The message sent from here never ran, its admission settled first: its turn ends and its text goes back to the composer. */
+function dropAwaited(admission: string) {
+  if (awaited?.admission !== admission) return;
+  const { item } = awaited;
+  awaited = null;
+  const bubble = items().find((each) => each.id === item);
+  const text = bubble?.kind === "user" ? bubble.text : "";
+  batch(() => {
+    running.set(false);
+    items.update((list) => list.filter((each) => each.id !== item));
+  });
+  endPlan();
+  if (text) draftReturned.emit(text);
+}
+
+/** A turn whose end never came here: once session.info says the conversation is idle, and nothing started after, it ends. */
+function watchSettle(event: GatewayEvent) {
+  const starts = event.type === "message.start" || (event.type === "session.info" && event.info.running === true);
+  if (starts || event.type === "message.complete") {
+    if (settling) clearTimeout(settling);
+    settling = null;
+    return;
+  }
+  if (event.type !== "session.info" || event.info.running !== false || settling || !running()) return;
+  const mine = opening;
+  settling = setTimeout(() => {
+    settling = null;
+    if (mine !== opening || !running() || submitting || awaited) return;
+    running.set(false);
+    endPlan();
+  }, settleDelayMs);
 }
 
 // What shows the model moved on from writing a call: a draft can be dropped without its call ever starting.
