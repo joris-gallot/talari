@@ -153,7 +153,9 @@ export async function deleteAgent(name: string): Promise<AgentChange> {
     await api.removeProfile(name);
   } catch (error) {
     if (codeOf(error) !== 404) {
-      return { kind: "failed", message: refusalText(error, "The gateway did not delete this agent.") };
+      // Hermes says "profile"; the user reads "agent".
+      const message = /default profile/i.test(messageOf(error, "")) ? "The default agent cannot be deleted." : refusalText(error, "The gateway did not delete this agent.");
+      return { kind: "failed", message };
     }
   }
   agentDeleted.emit(name);

@@ -41,6 +41,7 @@ test("a task's state: running wins, then done, then paused", () => {
   expect(scheduleOf(job({ latest_execution: { id: "x", status: "running" } }))?.state).toBe("running");
   expect(scheduleOf(job({ live_execution: { id: "x", status: "claimed" }, latest_execution: { id: "y", status: "refused" } }))?.state).toBe("running");
   expect(scheduleOf(job({ state: "completed", enabled: false }))?.state).toBe("done");
+  expect(scheduleOf(job({ state: "error", last_error: "bad cron expression" }))).toMatchObject({ state: "done", lastFailure: "bad cron expression" });
   expect(scheduleOf(job({ state: "paused", enabled: false }))?.state).toBe("paused");
   expect(scheduleOf(job({ state: "", enabled: false }))?.state).toBe("paused");
   expect(scheduleOf(job({ state: "paused", enabled: false }))?.nextRunAt).toBe(null);

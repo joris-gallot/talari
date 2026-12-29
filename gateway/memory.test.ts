@@ -38,5 +38,6 @@ test("Hermes' refusals read as a line: stale entries and files past their limit"
     text: "Too long: the file would hold 2,300 characters, and Hermes keeps 2,200 at most. Shorten it.",
     stale: false,
   });
+  expect(memoryRefusal("memory index 4 out of range").stale).toBe(true);
   expect(memoryRefusal("USER.md not found")).toEqual({ text: "USER.md not found", stale: false });
 });

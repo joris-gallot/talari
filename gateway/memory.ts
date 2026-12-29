@@ -53,7 +53,8 @@ export function memoryProblem(text: string): string | null {
 /** Why Hermes refused a change, as a line; `stale` when the entry changed since it was read. */
 export function memoryRefusal(message: string): { text: string; stale: boolean } {
   const line = refusalLine(message);
-  if (/stale/i.test(line)) return { text: "This memory changed meanwhile: here is what the agent has now.", stale: true };
+  // An index past the end: entries went away since it was read.
+  if (/stale|index \d+ out of range/i.test(line)) return { text: "This memory changed meanwhile: here is what the agent has now.", stale: true };
   const over = /at ([\d,]+)\/([\d,]+) chars/.exec(line);
   if (over) return { text: `Too long: the file would hold ${over[1]} characters, and Hermes keeps ${over[2]} at most. Shorten it.`, stale: false };
   return { text: line, stale: false };

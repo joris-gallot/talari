@@ -40,7 +40,8 @@ function stateOf(job: Record<string, unknown>): ScheduleState {
   const live = trimmed(record(job.live_execution).status) || trimmed(record(job.latest_execution).status);
   if (live === "running" || live === "claimed") return "running";
   const state = trimmed(job.state);
-  if (state === "completed") return "done";
+  // Both end it (`cron/jobs.py`, `is_terminal_job`): its last error shows as its failure.
+  if (state === "completed" || state === "error") return "done";
   if (state === "paused" || job.enabled === false) return "paused";
   return "scheduled";
 }
