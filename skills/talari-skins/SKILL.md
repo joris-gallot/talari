@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.1.1
+version: 1.2.0
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -138,7 +138,14 @@ the bottom right, straight sRGB. It reads:
   - `season: f32`, 0 to 4 from the start of spring (the hemisphere is taken care of);
   - `activity: f32`, 0 idle, 1 working, 2 waiting on the user, 3 failed, easing between them;
   - `dark: f32`, 1 in the dark appearance, else 0;
-  - `accent: vec4f`, the color of the agent whose conversation is open.
+  - `accent: vec4f`, the color of the agent whose conversation is open;
+  - `pointer: vec2f`, where the pointer is over the window, in `uv`'s terms (it eases after it, and stays where it left);
+  - `typing: f32`, 0 to 1: rises while the user types a message, falls back once they stop;
+  - `speaking: f32`, 0 to 1: rises while your reply comes in, falls back once it is done;
+  - `done: f32`, jumps to 1 as your reply ends, and falls back to 0 over about two seconds.
+
+  `pointer`, `typing`, `speaking` and `done` are for the window's background: previews read them at rest (the pointer in
+  the middle, the others 0). Use them as a nudge, never as a flash: the user reads over it.
 
 It is drawn at half resolution and stops while Talari is not in front and under Reduce Motion: keep it calm, a background
 under text, not a show. No loops over more than a few dozen steps. Talari compiles every shader and effect of the skin,
@@ -191,6 +198,28 @@ fn shade(uv: vec2f) -> vec4f {
   let light = exp(-dot(p, p) * (2.4 - 0.6 * pulse));
   let paper = mix(vec3f(0.97, 0.96, 0.95), vec3f(0.07, 0.07, 0.08), uniforms.dark);
   return vec4f(mix(paper, uniforms.accent.rgb, 0.65 * light), 1.0);
+}
+```
+
+A lantern following the pointer, waves while you reply, a ring opening as you finish:
+
+```wgsl
+struct Uniforms { pointer: vec2f, typing: f32, speaking: f32, done: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let aspect = nsh.size.x / max(nsh.size.y, 1.0);
+  let paper = mix(vec3f(0.96, 0.95, 0.93), vec3f(0.05, 0.06, 0.09), uniforms.dark);
+  let warm = vec3f(1.0, 0.68, 0.36);
+  // A lantern where the pointer is, brighter while the user types.
+  let d = (uv - uniforms.pointer) * vec2f(aspect, 1.0);
+  let lantern = exp(-dot(d, d) * 16.0) * (0.3 + 0.25 * uniforms.typing);
+  // Waves along the bottom, rising while the reply comes in.
+  let wave = 0.5 + 0.5 * sin(uv.x * 14.0 - nsh.time * 1.5);
+  let tide = smoothstep(0.6, 1.0, uv.y) * wave * (0.1 + 0.4 * uniforms.speaking);
+  // A ring opening from the middle as a reply ends.
+  let c = (uv - vec2f(0.5)) * vec2f(aspect, 1.0);
+  let ring = exp(-pow((length(c) - (1.0 - uniforms.done) * 0.8) * 12.0, 2.0)) * uniforms.done;
+  return vec4f(mix(paper, warm, clamp(lantern + tide + 0.5 * ring, 0.0, 0.8)), 1.0);
 }
 ```
 

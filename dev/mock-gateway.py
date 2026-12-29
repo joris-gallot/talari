@@ -19,7 +19,8 @@ A message with "think" in it thinks for 3 s before a call that runs 3 s, then an
 A message with "theme" in it gets a reply with a Talari skin in a talari-skin block (Aurora, a shader); with "broken"
 too, the skin carries a file, which a reply's skin cannot; with "picture", it shows a picture image_generate left on the
 agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it; with "storm",
-those dunes again, whose night variant's effect does not compile (the card's GPU check refuses it).
+those dunes again, whose night variant's effect does not compile (the card's check refuses it); with "living", a
+lantern that follows the pointer, swells while the user types and the reply streams, and rings as it ends.
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
@@ -1318,6 +1319,25 @@ AURORA = {
     },
     "background": {"kind": "shader", "color": "#0b1a24", "source": AURORA_SHADER, "veil": 0.45, "frameRate": 30},
 }
+LANTERN_SHADER = """struct Uniforms { pointer: vec2f, typing: f32, speaking: f32, done: f32, dark: f32 }
+
+fn shade(uv: vec2f) -> vec4f {
+  let aspect = nsh.size.x / max(nsh.size.y, 1.0);
+  let paper = mix(vec3f(0.96, 0.95, 0.93), vec3f(0.05, 0.06, 0.09), uniforms.dark);
+  let warm = vec3f(1.0, 0.68, 0.36);
+  // A lantern where the pointer is, brighter while the user types.
+  let d = (uv - uniforms.pointer) * vec2f(aspect, 1.0);
+  let lantern = exp(-dot(d, d) * 16.0) * (0.3 + 0.25 * uniforms.typing);
+  // Waves along the bottom, rising while the reply comes in.
+  let wave = 0.5 + 0.5 * sin(uv.x * 14.0 - nsh.time * 1.5);
+  let tide = smoothstep(0.6, 1.0, uv.y) * wave * (0.1 + 0.4 * uniforms.speaking);
+  // A ring opening from the middle as a reply ends.
+  let c = (uv - vec2f(0.5)) * vec2f(aspect, 1.0);
+  let ring = exp(-pow((length(c) - (1.0 - uniforms.done) * 0.8) * 12.0, 2.0)) * uniforms.done;
+  return vec4f(mix(paper, warm, clamp(lantern + tide + 0.5 * ring, 0.0, 0.8)), 1.0);
+}"""
+LANTERN = dict(AURORA, id="lantern", name="Lantern", description="A lantern that follows the pointer, waves while I reply",
+               background={"kind": "shader", "color": "#1b1712", "source": LANTERN_SHADER, "veil": 0.35, "frameRate": 60})
 
 # A picture image_generate left in the agent's cache, as a skin shows it: Dunes' own.
 GENERATED_IMAGE = "/home/hermes/.hermes/cache/images/dunes_1a2b.png"
@@ -1428,7 +1448,8 @@ def theme_turn(conn, text, turn_id="t11"):
     """A reply with a skin's block, streamed so its card says Writing a Skin first; a broken one carries a file."""
     lowered = text.lower()
     skin = (dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in lowered
-            else STORMY_DUNES if "storm" in lowered else SNOWY_DUNES if "picture" in lowered else AURORA)
+            else STORMY_DUNES if "storm" in lowered else SNOWY_DUNES if "picture" in lowered
+            else LANTERN if "living" in lowered else AURORA)
     reply = ("Here is a skin with a sky that moves:\n\n```talari-skin\n" + json.dumps(skin, indent=2) + "\n```\n\n"
              "Apply it from the card, or Save it for later.")
     event(conn, "message.start", {"turn_id": turn_id, "user_text": text})

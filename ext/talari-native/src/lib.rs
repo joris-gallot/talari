@@ -40,6 +40,17 @@ mod tests {
         assert!(refused.starts_with("3:24: "), "{refused}");
         assert!(refused.contains("gust"), "{refused}");
     }
+
+    // An example an agent copies must compile as it is.
+    #[test]
+    fn the_skin_skills_shaders_compile() {
+        let skill = include_str!("../../../skills/talari-skins/SKILL.md");
+        let blocks: Vec<&str> = skill.split("```wgsl\n").skip(1).map(|rest| rest.split("```").next().unwrap_or("")).collect();
+        assert!(blocks.len() >= 4, "found {} blocks", blocks.len());
+        for block in blocks {
+            assert_eq!(compile_error(block), None, "{block}");
+        }
+    }
 }
 
 /// Secrets kept in the system's credential store (the macOS Keychain, the Windows Credential Manager, the Secret

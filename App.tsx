@@ -15,6 +15,7 @@ import { watchAttention } from "./store/notifications";
 import { watchQuickAccess } from "./store/quickaccess";
 import { restorePreferences } from "./store/settings";
 import { restoreSkins, watchSkinClock } from "./store/skins";
+import { watchStir } from "./store/stir";
 import { watchForUpdates } from "./store/updates";
 import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
 import { LoadingSpinner } from "./ui";
@@ -22,6 +23,7 @@ import { LoadingSpinner } from "./ui";
 function App() {
   watchAppearance();
   watchSkinClock();
+  watchStir();
   watchActivity();
   watchAttention();
   watchInbox();

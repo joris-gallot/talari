@@ -37,6 +37,7 @@ import {
   takeDraft,
 } from "../store/composer";
 import { openAsks } from "../store/asks";
+import { typed } from "../store/stir";
 import { runSlashLine, slashChoices } from "../store/commands";
 import { windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
@@ -255,6 +256,7 @@ export function Conversation(props: { topInset: number }) {
             value={draftText()}
             onChange={(value) => {
               setDraftText(value);
+              typed();
               forgetDictationError();
               forgetReadingError();
             }}

@@ -9,6 +9,7 @@ import { backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPerce
 import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
+import { shaderStir } from "../store/stir";
 
 /** What covers the window behind everything: the user's picture or the skin's background, under the veil; nothing without either. */
 export function Backdrop() {
@@ -16,7 +17,7 @@ export function Backdrop() {
     <View class="absolute inset-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
       <If
         when={backdropSource()}
-        else={<If when={skinGround()}>{(ground) => <SkinGround background={ground()} onRefused={() => refuseSkin()} />}</If>}
+        else={<If when={skinGround()}>{(ground) => <SkinGround background={ground()} filling onRefused={() => refuseSkin()} />}</If>}
       >
         {(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} onError={backdropFailed} />}
       </If>
@@ -42,11 +43,15 @@ function accent(): string {
 // A skin's shader stands still while Talari is not the active app, and with Reduce Motion.
 const still = () => lifecycle() !== "active" || reduceMotion();
 
+// What a preview's shader reads in place of the window's pointer, typing and replies: the pointer in the middle, at rest.
+const restingStir: Record<string, ShaderUniform> = { pointer: [0.5, 0.5], typing: 0, speaking: 0, done: 0 };
+
 /**
  * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it; `still`
- * holds it as it is now (a tile's preview). `onRefused` hears the GPU refuse its shader, and why.
+ * holds it as it is now (a tile's preview). `filling`: it is the window's ground, which follows the pointer, typing and
+ * replies (a preview reads them at rest). `onRefused` hears the GPU refuse its shader, and why.
  */
-export function SkinGround(props: { background: SkinBackground; still?: boolean; onRefused?: (reason: string) => void }) {
+export function SkinGround(props: { background: SkinBackground; still?: boolean; filling?: boolean; onRefused?: (reason: string) => void }) {
   // The agent's activity eases between its values, so a shader does not jump.
   const activity = createAnimatedValue(untracked(() => shaderClock().activity));
   effect(() => {
@@ -57,7 +62,14 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   const uniforms = (source: string): Record<string, ShaderUniform> => {
     const declared = declaredUniforms(source);
     const clock = shaderClock();
-    const all: Record<string, ShaderUniform> = { day: clock.day, season: clock.season, activity, dark: clock.dark, accent: accent() };
+    const all: Record<string, ShaderUniform> = {
+      day: clock.day,
+      season: clock.season,
+      activity,
+      dark: clock.dark,
+      accent: accent(),
+      ...(props.filling ? shaderStir() : restingStir),
+    };
     return Object.fromEntries(Object.entries(all).filter(([name]) => declared.has(name)));
   };
   const paused = () => props.still || still();
