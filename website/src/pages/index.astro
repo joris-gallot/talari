@@ -87,7 +87,8 @@ const steps = [
         <p class="text-pretty">
           Talari wears skins, and so does this page. Ciel, Rivage and Plume come with the app. Install the Talari Skins skill on an agent, then ask it for one of your own.
         </p>
-        <p class="mt-8 ml-auto w-fit max-w-[36ch] rounded-[18px] rounded-br-md bg-fg px-4 py-2.5 text-[15px] text-bg">
+        {/* The app's own message bubble (components/ChatRows.tsx): its system font, size, padding and corners, a weight up to make up for the page's antialiased smoothing. */}
+        <p class="mt-8 ml-auto w-fit max-w-[48ch] rounded-[18px] rounded-br-md bg-fg px-3.5 py-2.5 font-[system-ui,-apple-system,sans-serif] text-[15px] leading-6 font-medium text-bg">
           {skinPrompt}
         </p>
         <button
