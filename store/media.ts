@@ -1,9 +1,9 @@
 // Images of stored messages, read back from the gateway once each and kept by profile and path for the app's run.
 import { gatewayApi, onGatewayForgotten } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, load, type Loaded } from "./keyed";
 
 /** A stored image: loading, a URL an `Image` shows, or failed. */
-export type StoredImage = { state: "loading" } | { state: "ready"; url: string } | { state: "failed" };
+export type StoredImage = Loaded<{ url: string }>;
 
 const images = keyed<StoredImage>();
 
@@ -12,23 +12,13 @@ export function storedImage(profile: string | null, path: string): StoredImage {
   const key = `${profile ?? ""}\n${path}`;
   const known = images.get(key);
   if (known) return known;
-  queueMicrotask(() => void load(key, profile, path));
+  queueMicrotask(() => {
+    if (images.get(key)) return;
+    const api = gatewayApi(profile);
+    if (!api) return images.put(key, { state: "failed" });
+    void load(images, key, async () => ({ url: objectUrlOf(await api.media(path)) }));
+  });
   return { state: "loading" };
-}
-
-async function load(key: string, profile: string | null, path: string) {
-  if (images.get(key)) return;
-  const api = gatewayApi(profile);
-  images.put(key, { state: "loading" });
-  if (!api) return images.put(key, { state: "failed" });
-  const latest = images.read(key);
-  try {
-    const data = await api.media(path);
-    // Read for a gateway since forgotten: not this one's.
-    if (latest()) images.put(key, { state: "ready", url: objectUrlOf(data) });
-  } catch {
-    if (latest()) images.put(key, { state: "failed" });
-  }
 }
 
 /** A base64 `data:` URL as an object URL an `Image` shows. */

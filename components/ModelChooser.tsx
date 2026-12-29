@@ -1,6 +1,7 @@
 // The gateway's models in a ModelMenu, and the dialog for a pick the gateway asks to confirm: the composer's and an agent's.
 import { computed, type JSX } from "nsh";
 import { type ModelChoice, modelName, tokens } from "../gateway/models";
+import type { CatalogState } from "../store/models";
 import { Button, Dialog, ModelMenu } from "../ui";
 
 /** A menu of `choices`, one tab per provider in the gateway's order; `onPick` hears the choice picked. */
@@ -11,7 +12,7 @@ export function ModelChooser(props: {
   /** The provider whose logo and tab show when no current choice says it. */
   provider?: string | null;
   onPick: (choice: ModelChoice) => void;
-  state: "idle" | "loading" | "ready" | "failed";
+  state: CatalogState;
   onRetry: () => void;
   suffix?: string | null;
   footer?: JSX.Element;

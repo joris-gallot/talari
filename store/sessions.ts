@@ -17,10 +17,11 @@ import { codeOf, refusalOf, refusalText } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import type { LoadPhase } from "./keyed";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 import { emitter } from "./emitter";
 
-export type ListState = "idle" | "loading" | "ready" | "failed";
+export type ListState = "idle" | LoadPhase;
 export type SearchState = "idle" | "searching" | "done" | "failed";
 
 const sessions = signal<SessionSummary[]>([]);

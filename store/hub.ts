@@ -18,14 +18,14 @@ import {
 import { codeOf, refusalText } from "../gateway/errors";
 import type { GatewayRest } from "../gateway/rest";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { agentKey, keyed, keyOfAgent } from "./keyed";
+import { agentKey, keyed, keyOfAgent, load, type Loaded, type LoadPhase } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
 
-/** The hub as an agent sees it before a search. */
-export interface HubState extends HubShelf {
-  state: "loading" | "ready" | "failed";
-}
+/** The hub as an agent sees it before a search: empty until it is read. */
+export type HubState = HubShelf & { state: LoadPhase };
+
+const emptyShelf: HubShelf = { featured: [], official: [], installed: {} };
 
 /** The search of the hub's sources for an agent: its text, and where it stands. */
 export interface HubSearchState extends Omit<HubSearch, "installed"> {
@@ -42,7 +42,7 @@ export interface HubJob {
 }
 
 export interface HubDetail {
-  preview: { state: "loading" | "ready" | "failed"; value: HubPreview | null; error: string | null };
+  preview: { state: LoadPhase; value: HubPreview | null; error: string | null };
   scan: { state: "idle" | "scanning" | "done" | "failed"; value: HubScan | null; error: string | null };
 }
 
@@ -53,7 +53,7 @@ const pollLimit = 250;
 /** The pause after the last keystroke before the sources are searched. */
 const searchPauseMs = 600;
 
-const shelves = keyed<HubState>();
+const shelves = keyed<Loaded<HubShelf>>();
 const queries = keyed<string>();
 const searches = keyed<HubSearchState>();
 const jobs = keyed<HubJob>();
@@ -63,7 +63,10 @@ const searchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What the hub offers an agent, `null` before it was asked for (tracked where it is read). */
-export const hubShelf = (agent: string) => shelves.get(agent);
+export function hubShelf(agent: string): HubState | null {
+  const shelf = shelves.get(agent);
+  return shelf && (shelf.state === "ready" ? shelf : { ...emptyShelf, state: shelf.state });
+}
 
 /** The text typed in the agent's hub search (tracked where it is read). */
 export const hubQuery = (agent: string) => queries.get(agent) ?? "";
@@ -78,13 +81,8 @@ export const hubJob = (agent: string, identifier: string) => jobs.get(agentKey(a
 export const hubDetail = (agent: string, identifier: string) => details.get(agentKey(agent, identifier));
 
 /** Reads what the hub offers an agent, unless known; `again` reads it after a failure too. */
-export async function loadHub(agent: string, again = false) {
-  const known = shelves.get(agent);
-  if (known && (known.state === "loading" || (known.state === "ready" && !again))) return;
-  shelves.put(agent, { featured: [], official: [], installed: {}, state: "loading" });
-  const latest = shelves.read(agent);
-  const shelf = await readShelf(agent);
-  if (latest()) shelves.put(agent, shelf ? { ...shelf, state: "ready" } : { featured: [], official: [], installed: {}, state: "failed" });
+export function loadHub(agent: string, again = false) {
+  return load(shelves, agent, gatewayApi(agent) && (async () => (await readShelf(agent)) ?? Promise.reject(new Error("The hub did not load."))), again);
 }
 
 // Sources does network work and can fail alone: the official catalog still shows, nothing marked installed.
@@ -142,16 +140,16 @@ export async function installHubSkill(agent: string, identifier: string, name: s
 /** Removes a skill the agent took from the hub, by the name it was installed under. */
 export async function removeHubSkill(agent: string, identifier: string) {
   const api = gatewayApi(agent);
-  const name = shelves.get(agent)?.installed[identifier];
+  const name = hubShelf(agent)?.installed[identifier];
   if (!api || !name || hubJob(agent, identifier)?.running) return;
   jobs.put(agentKey(agent, identifier), { kind: "remove", running: true, error: null, blocked: false });
   const latest = jobs.read(agentKey(agent, identifier));
   const ended = await run(agent, api, () => api.hubUninstall(name), "Hermes did not remove it.", (installed) => !(identifier in installed));
   if (!latest()) return;
   if (ended.ok) {
-    shelves.update(agent, (shelf) => {
-      const { [identifier]: _gone, ...installed } = shelf.installed;
-      return { ...shelf, installed };
+    installedOn(agent, (now) => {
+      const { [identifier]: _gone, ...installed } = now;
+      return installed;
     });
   }
   await settle(agent, identifier, "remove", ended);
@@ -237,11 +235,16 @@ async function settle(agent: string, identifier: string, kind: HubJob["kind"], e
   if (!ended.ok) return;
   await rereadTools(agent);
   const shelf = await readShelf(agent);
-  if (shelf && shelves.get(agent)?.state === "ready") shelves.update(agent, (now) => ({ ...now, installed: shelf.installed }));
+  if (shelf) installedOn(agent, () => shelf.installed);
 }
 
 function markInstalled(agent: string, installed: HubInstalled) {
-  shelves.update(agent, (shelf) => ({ ...shelf, installed: { ...shelf.installed, ...installed } }));
+  installedOn(agent, (now) => ({ ...now, ...installed }));
+}
+
+// Changes what a read hub says is installed; one not read yet learns it as it loads.
+function installedOn(agent: string, change: (installed: HubInstalled) => HubInstalled) {
+  shelves.update(agent, (shelf) => (shelf.state === "ready" ? { ...shelf, installed: change(shelf.installed) } : shelf));
 }
 
 onAgentDeleted((agent) => {

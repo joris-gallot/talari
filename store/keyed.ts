@@ -27,6 +27,9 @@ export interface Keyed<T> {
 /** A value read from the gateway: on its way, failed, or there. */
 export type Loaded<T> = { state: "loading" } | { state: "failed" } | ({ state: "ready" } & T);
 
+/** Where a read from the gateway stands. */
+export type LoadPhase = Loaded<object>["state"];
+
 /** A line under a section: what was just done (muted), or what was refused. */
 export type Note = { text: string; tone: "muted" | "destructive" };
 

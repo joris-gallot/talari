@@ -2,7 +2,7 @@
 import { batch, signal } from "nsh";
 import { Window } from "nsh/desktop";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, type LoadPhase } from "./keyed";
 import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, changeError, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
@@ -16,7 +16,7 @@ export type SkillsTab = "installed" | "hub";
 
 /** An agent's SOUL.md in the editor: the gateway's text as last read (`base`), the edit over it, and where saving stands. */
 export interface SoulEdit {
-  state: "loading" | "ready" | "failed";
+  state: LoadPhase;
   base: string;
   draft: string;
   saving: boolean;

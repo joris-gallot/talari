@@ -22,12 +22,12 @@ import {
 } from "../gateway/tools";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { followAction } from "./hub";
-import { agentKey, keyed, keyOfAgent, type Loaded, load } from "./keyed";
+import { agentKey, keyed, keyOfAgent, load, type Loaded, type LoadPhase } from "./keyed";
 import { type AgentChange, changeError, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
 export interface AgentTools extends AgentToolsList {
-  state: "loading" | "ready" | "failed";
+  state: LoadPhase;
   /** The last refusal, and the card it belongs under. */
   error: { at: ToolsCard; message: string } | null;
 }

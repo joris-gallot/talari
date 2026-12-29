@@ -3,10 +3,10 @@ import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatModel } from "./chat";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed, keyOfAgent } from "./keyed";
+import { keyed, keyOfAgent, type LoadPhase } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
-export type CatalogState = "idle" | "loading" | "ready" | "failed";
+export type CatalogState = "idle" | LoadPhase;
 
 /** A model switch the gateway asked to confirm: why, and the token that applies it. */
 export interface PendingSwitch {
