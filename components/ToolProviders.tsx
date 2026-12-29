@@ -159,7 +159,7 @@ function InUse(props: { agent: string; toolset: string; provider: ToolProvider }
         {(key) => (
           <View class="flex-row items-center gap-3">
             <Button label="Install" size="sm" loading={read()?.busy === "install"} onPress={() => void installProviderSetup(props.agent, props.toolset, key())} />
-            <SettingsNote tone={errorAt("install") ? "destructive" : "muted"}>{errorAt("install") ?? "Hermes installs what it needs on the gateway's machine."}</SettingsNote>
+            <SettingsNote error={errorAt("install")}>Hermes installs what it needs on the gateway's machine.</SettingsNote>
           </View>
         )}
       </If>

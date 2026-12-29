@@ -21,25 +21,7 @@ import {
 } from "../../store/backdrop";
 import { type Appearance, currentPreferences, type ReplyStyle, setPreference, type ThemeSource } from "../../store/settings";
 import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  Field,
-  type FileDrop,
-  MenuItem,
-  SettingsCell,
-  SettingsDivider,
-  SettingsGroup,
-  SettingsNote,
-  SettingsRow,
-  Segmented,
-  Slider,
-  Switch,
-  themeSwatch,
-  ThemeTiles,
-} from "../../ui";
-import { PageColumn } from "./PageColumn";
+import { Button, ConfirmDialog, Dialog, Field, type FileDrop, MenuItem, PageColumn, Segmented, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Slider, Switch, themeSwatch, ThemeTiles } from "../../ui";
 
 // The web keeps no files: a skin added lasts the visit, and no picture is kept.
 const web = platform.os === "web";
@@ -156,7 +138,7 @@ function ThemeGroup() {
     <>
       <SettingsGroup
         title="Theme"
-        footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : <SettingsNote>{skinNote()}</SettingsNote>}
+        footnote={<SettingsNote error={error()}>{skinNote()}</SettingsNote>}
         onFileDrop={(drop: FileDrop) => void add(() => addSkinFromDrop(drop))}
         testID="setting-theme-group"
       >

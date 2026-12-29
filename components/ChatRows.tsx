@@ -12,7 +12,7 @@ import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
 import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
-import { animateLayout, AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
+import { animateLayout, AttachmentTile, Button, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -345,20 +345,12 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
   const nothingKept = () => !!props.item().jobs?.length && !approvalKeeps(props.item()).length;
   return (
     <View class="py-2">
-      <View class="gap-3 rounded-lg border border-input bg-card p-3">
-        <View class="flex-row items-center gap-2">
-          <Icon name="wrench" size="sm" tone="primary" />
-          <Text role="header" class="text-sm font-medium text-card-foreground">
-            {props.item().settled ? "Answered" : approvalAsk(props.item())}
-          </Text>
-        </View>
+      <RequestCard icon="wrench" title={props.item().settled ? "Answered" : approvalAsk(props.item())}>
         <If when={props.item().description}>
           <Text class="text-sm text-muted-foreground">{props.item().description}</Text>
         </If>
         <If when={props.item().command}>
-          <View selectable class="rounded-md bg-foreground/5 px-2.5 py-2">
-            <Text class="font-mono text-(length:--text-code) leading-5 text-foreground">{props.item().command}</Text>
-          </View>
+          <CodeBlock text={props.item().command} />
         </If>
         <If when={props.item().jobs?.length}>
           <View class="gap-0.5">
@@ -392,7 +384,7 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
             </Each>
           </View>
         </If>
-      </View>
+      </RequestCard>
     </View>
   );
 }
@@ -416,18 +408,15 @@ export function ClarifyRow(props: { item: Of<"clarify"> }) {
   };
   return (
     <View class="py-2">
-      <View class="gap-3 rounded-lg border border-input bg-card p-3">
-        <View class="flex-row items-start gap-2">
-          <Icon name="message-circle-question-mark" size="sm" tone="primary" class="mt-0.5" />
-          <View selectable class="flex-1">
-            <Text role="header" class="text-sm font-medium leading-5 text-card-foreground">
-              {item().question}
-            </Text>
-          </View>
+      <RequestCard
+        icon="message-circle-question-mark"
+        title={item().question}
+        aside={
           <If when={open() && item().choices.length}>
             <Text class="text-xs leading-5 text-muted-foreground">{item().multiSelect ? "Pick any" : "Pick one"}</Text>
           </If>
-        </View>
+        }
+      >
         <If when={open()} else={<ClarifyOutcome item={item} />}>
           <View class="gap-3">
             <If when={item().choices.length}>
@@ -459,7 +448,7 @@ export function ClarifyRow(props: { item: Of<"clarify"> }) {
             </View>
           </View>
         </If>
-      </View>
+      </RequestCard>
     </View>
   );
 }
@@ -496,11 +485,7 @@ export function CommandRow(props: { item: Of<"command"> }) {
         </If>
       </View>
       <If when={props.item().output}>
-        <View selectable class={`rounded-md px-2.5 py-2 ${bubbled() ? backing : "bg-foreground/5"}`}>
-          <Text class={`font-mono text-(length:--text-code) leading-5 ${props.item().state === "failed" ? "text-destructive" : "text-foreground"}`}>
-            {props.item().output}
-          </Text>
-        </View>
+        <CodeBlock text={props.item().output} tone={props.item().state === "failed" ? "destructive" : "foreground"} fill={bubbled() ? "bubble" : "muted"} />
       </If>
     </View>
   );

@@ -187,9 +187,7 @@ export function AgentTools(props: { name: string }) {
       footnote={
         <View class="flex-row items-center gap-3">
           <View class="min-w-0 flex-1">
-            <SettingsNote tone={tools()?.error?.at === "toolsets" ? "destructive" : "muted"}>
-              {tools()?.error?.at === "toolsets" ? tools()!.error!.message : newConversationsNote}
-            </SettingsNote>
+            <SettingsNote error={tools()?.error?.at === "toolsets" ? tools()!.error!.message : null}>{newConversationsNote}</SettingsNote>
           </View>
           <If when={tools()?.pinned}>
             <View class="-my-1 -mr-2">
@@ -229,9 +227,7 @@ export function AgentMcp(props: { name: string }) {
       onSwitch={(server, on) => switchMcpServer(props.name, server.name, on)}
       empty="This agent has no MCP servers."
       footnote={
-        <SettingsNote tone={tools()?.error?.at === "mcp" ? "destructive" : "muted"}>
-          {tools()?.error?.at === "mcp" ? tools()!.error!.message : newConversationsNote}
-        </SettingsNote>
+        <SettingsNote error={tools()?.error?.at === "mcp" ? tools()!.error!.message : null}>{newConversationsNote}</SettingsNote>
       }
       testID="agent-mcp"
       rowID="mcp"

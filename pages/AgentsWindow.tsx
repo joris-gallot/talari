@@ -24,7 +24,7 @@ import {
 } from "../store/agents";
 import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
-import { Button, Icon, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
+import { Button, Icon, PageColumn, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
 
 // In the tree's order.
 const sectionLabel: Record<AgentSection, string> = {
@@ -125,31 +125,29 @@ export function AgentsWindow() {
             <Each of={[name()]} key={(agent) => agent}>
               {(agent) => (
                 <If when={agentSection() !== "personality"} else={<AgentPersonality name={agent()} />}>
-                  <Scroll ref={(ref) => (scroll = ref)} class="flex-1" contentClass="items-center px-6 pb-6 pt-2">
-                    <View class="w-full max-w-140 gap-6">
-                      <If when={agentSection() === "general"}>
-                        <AgentGeneral name={agent()} />
-                      </If>
-                      <If when={agentSection() === "memory"}>
-                        <AgentMemory name={agent()} />
-                      </If>
-                      <If when={agentSection() === "skills"}>
-                        <AgentSkills name={agent()} />
-                      </If>
-                      <If when={agentSection() === "tools"}>
-                        <AgentTools name={agent()} />
-                      </If>
-                      <If when={agentSection() === "mcp"}>
-                        <AgentMcp name={agent()} />
-                      </If>
-                      <If when={agentSection() === "schedules"}>
-                        <AgentSchedules name={agent()} />
-                      </If>
-                      <If when={agentSection() === "usage"}>
-                        <AgentUsageSection name={agent()} />
-                      </If>
-                    </View>
-                  </Scroll>
+                  <PageColumn ref={(ref) => (scroll = ref)}>
+                    <If when={agentSection() === "general"}>
+                      <AgentGeneral name={agent()} />
+                    </If>
+                    <If when={agentSection() === "memory"}>
+                      <AgentMemory name={agent()} />
+                    </If>
+                    <If when={agentSection() === "skills"}>
+                      <AgentSkills name={agent()} />
+                    </If>
+                    <If when={agentSection() === "tools"}>
+                      <AgentTools name={agent()} />
+                    </If>
+                    <If when={agentSection() === "mcp"}>
+                      <AgentMcp name={agent()} />
+                    </If>
+                    <If when={agentSection() === "schedules"}>
+                      <AgentSchedules name={agent()} />
+                    </If>
+                    <If when={agentSection() === "usage"}>
+                      <AgentUsageSection name={agent()} />
+                    </If>
+                  </PageColumn>
                 </If>
               )}
             </Each>

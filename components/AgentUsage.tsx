@@ -4,7 +4,7 @@ import { signal, Text, untracked, View } from "nsh";
 import { dollars, modelName, tokens } from "../gateway/models";
 import { type AgentUsage, chartedMeasure, dayLabel, type UsageDay, type UsagePeriod, usagePeriods } from "../gateway/usage";
 import { agentUsage, loadUsage, showUsagePeriod, usagePeriod } from "../store/usage";
-import { LoadState, Segmented, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow } from "../ui";
+import { LoadState, Segmented, SettingsGroup, SettingsList, SettingsNote, SettingsRow } from "../ui";
 
 const count = new Intl.NumberFormat("en-US");
 const periodOptions = usagePeriods.map((days) => ({ value: String(days) as `${UsagePeriod}`, label: `${days} days` }));
@@ -159,20 +159,15 @@ function Models(props: { usage: AgentUsage }) {
   const total = () => props.usage.models.reduce((sum, model) => sum + model.tokens, 0);
   return (
     <SettingsGroup title="Models" testID="usage-models">
-      <Each of={props.usage.models} key={(model) => model.model}>
-        {(model, index) => (
-          <>
-            <If when={index() > 0}>
-              <SettingsDivider />
-            </If>
-            <ShareRow
-              name={modelName(model().model)}
-              figures={`${tokens(model().tokens)} tokens${model().cost > 0 ? `, ${dollars(model().cost)}` : ""}`}
-              share={total() ? model().tokens / total() : 0}
-            />
-          </>
+      <SettingsList of={props.usage.models} key={(model) => model.model}>
+        {(model) => (
+          <ShareRow
+            name={modelName(model().model)}
+            figures={`${tokens(model().tokens)} tokens${model().cost > 0 ? `, ${dollars(model().cost)}` : ""}`}
+            share={total() ? model().tokens / total() : 0}
+          />
         )}
-      </Each>
+      </SettingsList>
     </SettingsGroup>
   );
 }
@@ -186,21 +181,16 @@ function Tools(props: { usage: AgentUsage }) {
       testID="usage-tools"
       footnote={rest() > 0 ? <SettingsNote>{`And ${count.format(rest())} more.`}</SettingsNote> : undefined}
     >
-      <Each of={top()} key={(tool) => tool.name}>
-        {(tool, index) => (
-          <>
-            <If when={index() > 0}>
-              <SettingsDivider />
-            </If>
-            <ShareRow
-              name={tool().name}
-              mono
-              figures={`${count.format(tool().count)} ${tool().count === 1 ? "call" : "calls"}, ${Math.round(tool().share * 100)}%`}
-              share={tool().share}
-            />
-          </>
+      <SettingsList of={top()} key={(tool) => tool.name}>
+        {(tool) => (
+        <ShareRow
+          name={tool().name}
+          mono
+          figures={`${count.format(tool().count)} ${tool().count === 1 ? "call" : "calls"}, ${Math.round(tool().share * 100)}%`}
+          share={tool().share}
+        />
         )}
-      </Each>
+      </SettingsList>
     </SettingsGroup>
   );
 }

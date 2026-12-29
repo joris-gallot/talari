@@ -3,21 +3,7 @@
 import { effect, type JSX, signal, Text, untracked, View } from "nsh";
 import { type AgentMemory as Memory, type MemoryEntry, memoryCount, memoryProblem } from "../gateway/memory";
 import { agentMemory, deleteMemory, eraseMemory, loadMemory, memoryNote, memoryText, saveMemory } from "../store/memory";
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  Field,
-  LoadState,
-  MenuButton,
-  MenuItem,
-  MenuSeparator,
-  SettingsCell,
-  SettingsDivider,
-  SettingsGroup,
-  SettingsNote,
-  SettingsRow,
-} from "../ui";
+import { Button, ConfirmDialog, Dialog, Field, LoadState, MenuButton, MenuItem, MenuSeparator, SettingsCell, SettingsGroup, SettingsList, SettingsNote, SettingsRow } from "../ui";
 
 const intro = "What this agent remembers between conversations. It writes these itself: change or remove one that is wrong.";
 const footnote = "New conversations start with these; the open ones keep what they started with.";
@@ -56,7 +42,7 @@ export function AgentMemory(props: { name: string }) {
           empty="No notes yet."
           onEdit={(e) => editing.set(e)}
           onRemove={(e) => removing.set(e)}
-          footnote={<SettingsNote tone={note()?.tone ?? "muted"}>{note()?.text ?? footnote}</SettingsNote>}
+          footnote={<SettingsNote note={note()}>{footnote}</SettingsNote>}
           testID="memory-notes"
         />
         <If when={memoryCount(memory()) > 0}>
@@ -104,36 +90,22 @@ function Shelf(props: {
 }) {
   return (
     <SettingsGroup title={props.title} footnote={props.footnote} testID={props.testID}>
-      <If
-        when={props.entries.length}
-        else={
-          <SettingsRow>
-            <SettingsNote>{props.empty}</SettingsNote>
-          </SettingsRow>
-        }
-      >
-        <Each of={props.entries} key={(entry) => entry.id}>
-          {(entry, index) => (
-            <>
-              <If when={index() > 0}>
-                <SettingsDivider />
-              </If>
-              <SettingsCell>
-                <View class="flex-row items-start gap-2">
-                  <View selectable class="min-w-0 flex-1 py-1">
-                    <Text class="line-clamp-6 text-sm text-card-foreground">{entry().cut ? `${entry().text}…` : entry().text}</Text>
-                  </View>
-                  <MenuButton icon="ellipsis" label={`More for “${opening(entry().text)}”`}>
-                    <MenuItem icon="pencil" label="Edit" onSelect={() => props.onEdit(entry())} testID="memory-edit" />
-                    <MenuSeparator />
-                    <MenuItem icon="trash-2" label="Remove" destructive onSelect={() => props.onRemove(entry())} testID="memory-remove" />
-                  </MenuButton>
-                </View>
-              </SettingsCell>
-            </>
-          )}
-        </Each>
-      </If>
+      <SettingsList of={props.entries} key={(entry) => entry.id} empty={props.empty}>
+        {(entry) => (
+          <SettingsCell>
+            <View class="flex-row items-start gap-2">
+              <View selectable class="min-w-0 flex-1 py-1">
+                <Text class="line-clamp-6 text-sm text-card-foreground">{entry().cut ? `${entry().text}…` : entry().text}</Text>
+              </View>
+              <MenuButton icon="ellipsis" label={`More for “${opening(entry().text)}”`}>
+                <MenuItem icon="pencil" label="Edit" onSelect={() => props.onEdit(entry())} testID="memory-edit" />
+                <MenuSeparator />
+                <MenuItem icon="trash-2" label="Remove" destructive onSelect={() => props.onRemove(entry())} testID="memory-remove" />
+              </MenuButton>
+            </View>
+          </SettingsCell>
+        )}
+      </SettingsList>
     </SettingsGroup>
   );
 }

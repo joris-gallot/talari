@@ -2,8 +2,7 @@
 import { effect, untracked } from "nsh";
 import { openAtLogin, readOpenAtLogin, setOpenAtLogin, shortcutChoices, shortcutLabel, shortcutRefused } from "../../store/quickaccess";
 import { currentPreferences, setPreference } from "../../store/settings";
-import { Select, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Switch } from "../../ui";
-import { PageColumn } from "./PageColumn";
+import { PageColumn, Select, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Switch } from "../../ui";
 
 const shortcutOff = "off";
 

@@ -3,8 +3,7 @@ import { platform, signal, Text, View } from "nsh";
 import { ConnectionStatus } from "../../components/ConnectionStatus";
 import { connectFailure, connectionSettings, disconnect, missingToken, replaceToken } from "../../store/connection";
 import { closeSettings } from "../../store/settings";
-import { Button, ConfirmDialog, Field, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow } from "../../ui";
-import { PageColumn } from "./PageColumn";
+import { Button, ConfirmDialog, Field, PageColumn, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow } from "../../ui";
 
 const web = platform.os === "web";
 

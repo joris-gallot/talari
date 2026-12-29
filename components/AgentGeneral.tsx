@@ -118,7 +118,7 @@ export function AgentGeneral(props: { name: string }) {
                 <Button label="Remove" size="sm" variant="ghost" onPress={() => void sendAvatar(() => setAgentAvatar(props.name, null))} />
               </If>
             </View>
-            <SettingsNote tone={avatarError() ? "destructive" : "muted"}>{avatarError() ?? "PNG, JPEG or WebP, shown in a circle."}</SettingsNote>
+            <SettingsNote error={avatarError()}>PNG, JPEG or WebP, shown in a circle.</SettingsNote>
           </View>
         </View>
       </SettingsCell>

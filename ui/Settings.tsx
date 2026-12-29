@@ -139,13 +139,23 @@ export function SettingsGroup(props: {
 export type FileDrop = Parameters<NonNullable<ViewProps["onFileDrop"]>>[0];
 
 /** A footnote's text, which can be selected: muted, under its card; with `saved`, the check and Saved in its place. */
-export function SettingsNote(props: { children?: JSX.Element; tone?: "muted" | "destructive"; saved?: boolean }) {
+/** A section's line: `error` in destructive when there is one, else `note` in its tone, else the children. */
+export function SettingsNote(props: {
+  children?: JSX.Element;
+  tone?: "muted" | "destructive";
+  saved?: boolean;
+  error?: string | null;
+  note?: { text: string; tone: "muted" | "destructive" } | null;
+}) {
+  const tone = () => (props.error ? "destructive" : (props.note?.tone ?? props.tone));
   return (
     <If
       when={props.saved}
       else={
         <View selectable>
-          <Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{props.children}</Text>
+          <Text class={`text-xs ${tone() === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>
+            {props.error || props.note?.text || props.children}
+          </Text>
         </View>
       }
     >
@@ -229,4 +239,36 @@ export function SettingsCell(props: { children?: JSX.Element }) {
 /** The inset hairline between two rows of a card. */
 export function SettingsDivider() {
   return <View class="ml-3 h-px bg-border" />;
+}
+
+/** A group's rows, one per item with a divider between them; `empty` says why there are none. */
+export function SettingsList<T>(props: {
+  of: readonly T[];
+  key: (item: T) => unknown;
+  empty?: string;
+  children: (item: () => T, index: () => number) => JSX.Element;
+}) {
+  return (
+    <If
+      when={props.of.length}
+      else={
+        <If when={props.empty}>
+          <SettingsRow>
+            <SettingsNote>{props.empty}</SettingsNote>
+          </SettingsRow>
+        </If>
+      }
+    >
+      <Each of={props.of} key={props.key}>
+        {(item, index) => (
+          <>
+            <If when={index() > 0}>
+              <SettingsDivider />
+            </If>
+            {props.children(item, index)}
+          </>
+        )}
+      </Each>
+    </If>
+  );
 }

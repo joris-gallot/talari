@@ -3,7 +3,7 @@
 import { Text, View } from "nsh";
 import type { Ask } from "../gateway/asks";
 import { answerAsk, askValue, typeAskValue } from "../store/asks";
-import { Button, Field, Icon } from "../ui";
+import { Button, CodeBlock, Field, RequestCard } from "../ui";
 import { chatAgentName } from "./ProfilePickers";
 
 export function AskCard(props: { ask: () => Ask }) {
@@ -11,18 +11,13 @@ export function AskCard(props: { ask: () => Ask }) {
   const send = () => value() && answerAsk(props.ask().id, value());
   const sudo = () => props.ask().kind === "sudo";
   return (
-    <View class="gap-3 rounded-lg border border-input bg-card p-3">
-      <View class="flex-row items-center gap-2">
-        <Icon name={sudo() ? "square-terminal" : "shield-check"} size="sm" tone="primary" />
-        <Text role="header" class="text-sm font-medium text-card-foreground">
-          {sudo() ? `${chatAgentName()} needs your sudo password` : `${chatAgentName()} needs ${props.ask().name}`}
-        </Text>
-      </View>
+    <RequestCard
+      icon={sudo() ? "square-terminal" : "shield-check"}
+      title={sudo() ? `${chatAgentName()} needs your sudo password` : `${chatAgentName()} needs ${props.ask().name}`}
+    >
       <If when={props.ask().detail}>
         <If when={sudo()} else={<Text class="text-sm text-muted-foreground">{props.ask().detail}</Text>}>
-          <View selectable class="rounded-md bg-foreground/5 px-2.5 py-2">
-            <Text class="font-mono text-(length:--text-code) leading-5 text-foreground">{props.ask().detail}</Text>
-          </View>
+          <CodeBlock text={props.ask().detail} />
         </If>
       </If>
       <Field
@@ -38,6 +33,6 @@ export function AskCard(props: { ask: () => Ask }) {
         <Button label="Send" size="sm" variant="primary" disabled={!value()} onPress={send} />
         <Button label="Skip" size="sm" variant="outline" onPress={() => answerAsk(props.ask().id, "")} />
       </View>
-    </View>
+    </RequestCard>
   );
 }

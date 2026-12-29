@@ -2,8 +2,7 @@
 import { effect, type NotificationPermission, signal, untracked, View } from "nsh";
 import { allowNotifications, notifyPermission } from "../../store/notifications";
 import { currentPreferences, setPreference } from "../../store/settings";
-import { Button, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, Switch } from "../../ui";
-import { PageColumn } from "./PageColumn";
+import { Button, PageColumn, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, Switch } from "../../ui";
 
 const permissionNote: Record<NotificationPermission, string> = {
   granted: "Notifications show while Talari is not the active app. How they look is set in System Settings, Notifications.",

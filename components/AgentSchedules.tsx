@@ -3,22 +3,7 @@
 import { cleanup, effect, signal, untracked, View } from "nsh";
 import { draftProblems, type Schedule, scheduleLine } from "../gateway/schedules";
 import { agentSchedules, deleteSchedule, loadSchedules, runScheduleNow, saveSchedule, scheduleStarting, schedulesNote, setScheduleEnabled } from "../store/schedules";
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  Field,
-  LoadState,
-  MenuButton,
-  MenuItem,
-  MenuSeparator,
-  SettingsCell,
-  SettingsDivider,
-  SettingsGroup,
-  SettingsNote,
-  SettingsRow,
-  Switch,
-} from "../ui";
+import { Button, ConfirmDialog, Dialog, Field, LoadState, MenuButton, MenuItem, MenuSeparator, SettingsCell, SettingsGroup, SettingsList, SettingsNote, Switch } from "../ui";
 
 const intro = "Tasks this agent runs on its own. Each run lands in the Inbox.";
 
@@ -53,34 +38,20 @@ export function AgentSchedules(props: { name: string }) {
           <Button label="New Schedule" icon="plus" size="sm" onPress={() => editing.set(null)} />
         </View>
         <SettingsGroup
-          footnote={<SettingsNote tone={note()?.tone ?? "muted"}>{note()?.text ?? "You can also ask the agent in a conversation: “every weekday at 8am, summarize my mail”."}</SettingsNote>}
+          footnote={<SettingsNote note={note()}>{"You can also ask the agent in a conversation: “every weekday at 8am, summarize my mail”."}</SettingsNote>}
           testID="agent-schedules"
         >
-          <If
-            when={schedules().length}
-            else={
-              <SettingsRow>
-                <SettingsNote>This agent has no scheduled tasks.</SettingsNote>
-              </SettingsRow>
-            }
-          >
-            <Each of={schedules()} key={(schedule) => schedule.id}>
-              {(schedule, index) => (
-                <>
-                  <If when={index() > 0}>
-                    <SettingsDivider />
-                  </If>
-                  <ScheduleRow
-                    agent={props.name}
-                    schedule={schedule}
-                    now={now}
-                    onEdit={() => editing.set(schedule())}
-                    onRemove={() => removing.set(schedule())}
-                  />
-                </>
-              )}
-            </Each>
-          </If>
+          <SettingsList of={schedules()} key={(schedule) => schedule.id} empty="This agent has no scheduled tasks.">
+            {(schedule) => (
+              <ScheduleRow
+                agent={props.name}
+                schedule={schedule}
+                now={now}
+                onEdit={() => editing.set(schedule())}
+                onRemove={() => removing.set(schedule())}
+              />
+            )}
+          </SettingsList>
         </SettingsGroup>
         <ScheduleDialog agent={props.name} editing={editing()} onClose={() => editing.set(undefined)} />
         <ConfirmDialog

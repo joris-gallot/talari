@@ -5,8 +5,7 @@ import { connectionSettings } from "../../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../../store/dictation";
 import { profileList } from "../../store/profiles";
 import { currentPreferences, setPreference } from "../../store/settings";
-import { Button, Select, SettingsGroup, SettingsNote, SettingsRow } from "../../ui";
-import { PageColumn } from "./PageColumn";
+import { Button, PageColumn, Select, SettingsGroup, SettingsNote, SettingsRow } from "../../ui";
 
 export function VoicePage() {
   const choices = () => dictationLanguageChoices(locale(), localeSettings().languages);
