@@ -25,7 +25,8 @@ components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a s
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns),
                  commands (a `/` line: its completions, run by Talari or the gateway),
-                 thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being written),
+                 thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being
+                 written, the tasks a schedule card keeps),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),

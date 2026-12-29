@@ -1,15 +1,33 @@
 // What the reader does in the open conversation's rows, kept by item id as List cells are reused: the disclosures and
 // "Worked for" lines opened, a reply's passage offered to quote, and a question's answer being written.
 import { type Bounds, signal } from "nsh";
+import type { ChatItem } from "../gateway/transcript";
 import type { TextSelection } from "../ui";
 import { quoteIntoDraft } from "./composer";
 import { onGatewayForgotten } from "./connection";
+import { keyed } from "./keyed";
 
-const opened = signal<Record<string, boolean>>({});
+const opened = keyed<boolean>();
 
 /** Whether the reader opened the disclosure or the "Worked for" line with this id (tracked where it is read). */
-export const isOpen = (id: string) => !!opened()[id];
-export const setOpen = (id: string, open: boolean) => opened.update((all) => ({ ...all, [id]: open }));
+export const isOpen = (id: string) => !!opened.get(id);
+export const setOpen = (id: string, open: boolean) => opened.put(id, open);
+
+// The tasks each schedule card keeps, by prompt, once the user unticked one: absent, every one.
+const keptJobs = keyed<number[]>();
+
+/** The tasks of a schedule card an allow keeps, in the card's order (tracked where it is read). */
+export function approvalKeeps(item: Extract<ChatItem, { kind: "approval" }>): number[] {
+  const all = (item.jobs ?? []).map((job) => job.index);
+  const kept = keptJobs.get(item.promptId);
+  return kept ? all.filter((index) => kept.includes(index)) : all;
+}
+
+/** Keeps or leaves out one task of a schedule card. */
+export function toggleApprovalJob(item: Extract<ChatItem, { kind: "approval" }>, index: number) {
+  const kept = approvalKeeps(item);
+  keptJobs.put(item.promptId, kept.includes(index) ? kept.filter((i) => i !== index) : [...kept, index]);
+}
 
 // What is selected in a reply, by the reply's id: one selection at a time in the window.
 let selected: { id: string; text: string; clear: () => void } | null = null;
@@ -50,17 +68,17 @@ export function quoteReply(item: { id: string; text: string }) {
 export type ClarifyDraft = { picked: string[]; typed: string };
 
 // Kept if a sent answer comes back.
-const drafts = signal<Record<string, ClarifyDraft>>({});
+const drafts = keyed<ClarifyDraft>();
 const noDraft: ClarifyDraft = { picked: [], typed: "" };
 
 /** The answer being written to the question with this item id (tracked where it is read). */
-export const clarifyDraft = (id: string) => drafts()[id] ?? noDraft;
-export const changeClarifyDraft = (id: string, change: Partial<ClarifyDraft>) =>
-  drafts.update((all) => ({ ...all, [id]: { ...(all[id] ?? noDraft), ...change } }));
+export const clarifyDraft = (id: string) => drafts.get(id) ?? noDraft;
+export const changeClarifyDraft = (id: string, change: Partial<ClarifyDraft>) => drafts.put(id, { ...(drafts.get(id) ?? noDraft), ...change });
 
 onGatewayForgotten(() => {
-  opened.set({});
-  drafts.set({});
+  opened.clear();
+  keptJobs.clear();
+  drafts.clear();
   selected = null;
   offer.set(null);
 });

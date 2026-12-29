@@ -17,6 +17,7 @@ import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, o
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
+import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
@@ -550,22 +551,6 @@ export async function stopTurn() {
   }
 }
 
-// The tasks each schedule card keeps, by prompt, once the user unticked one: absent, every one.
-const keptJobs = signal<Record<string, number[]>>({});
-
-/** The tasks of a schedule card an allow keeps, in the card's order (tracked where it is read). */
-export function approvalKeeps(item: Extract<ChatItem, { kind: "approval" }>): number[] {
-  const all = (item.jobs ?? []).map((job) => job.index);
-  const kept = keptJobs()[item.promptId];
-  return kept ? all.filter((index) => kept.includes(index)) : all;
-}
-
-/** Keeps or leaves out one task of a schedule card. */
-export function toggleApprovalJob(item: Extract<ChatItem, { kind: "approval" }>, index: number) {
-  const kept = approvalKeeps(item);
-  keptJobs.update((all) => ({ ...all, [item.promptId]: kept.includes(index) ? kept.filter((i) => i !== index) : [...kept, index] }));
-}
-
 /** Answers an approval card; an allow of a schedule card names the tasks kept. A refusal says why under the conversation. */
 export async function answerApproval(promptId: string, choice: ApprovalChoice) {
   const client = requests();
@@ -960,7 +945,6 @@ onGatewayReady(() => {
 });
 onGatewayForgotten(() => {
   subscriptions.clear();
-  keptJobs.set({});
   newConversation();
   unlisted = null;
   profileOf.clear();

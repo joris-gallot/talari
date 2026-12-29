@@ -7,11 +7,11 @@ import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks
 import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, approvalKeeps, toggleApprovalJob, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { currentPreferences } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
-import { changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen } from "../store/thread";
+import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
 import { animateLayout, AttachmentTile, Button, ChoiceRow, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";

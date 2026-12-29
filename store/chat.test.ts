@@ -3,7 +3,8 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, approvalKeeps, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
+import { answerApproval, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
