@@ -507,12 +507,14 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const { refs, images } = await stageAttachments(client, live, attachments);
-    const result = await client.request("session.steer", {
-      session_id: live,
-      execution_generation: generation,
-      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
-      ...(images.length ? { attachments: images } : {}),
-    });
+    const result = await fenced(mine, (at) =>
+      client.request("session.steer", {
+        session_id: live,
+        execution_generation: at,
+        text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
+        ...(images.length ? { attachments: images } : {}),
+      }),
+    );
     if (result.status === "queued" || result.status === "redirected") return true;
     drop();
     if (result.status === "rejected" && result.delivered !== false) {
@@ -532,6 +534,21 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       chatFailure.set(messageOf(error, "The message was not sent."));
     });
     return false;
+  }
+}
+
+/**
+ * Sends a control of the running turn fenced on its generation; refused as stale, once more on the generation the
+ * refusal names, the turn having moved on (a follow-up started) without that reaching here yet.
+ */
+async function fenced<T>(mine: number, send: (generation: number) => Promise<T>): Promise<T> {
+  try {
+    return await send(generation);
+  } catch (error) {
+    const fresh = refusalOf(error) === "stale_generation" && error instanceof GatewayError ? error.data?.execution_generation : undefined;
+    if (typeof fresh !== "number" || mine !== opening) throw error;
+    generation = Math.max(generation, fresh);
+    return send(fresh);
   }
 }
 
@@ -570,7 +587,7 @@ export async function stopTurn() {
   if (!client || !live || !running()) return;
   const mine = opening;
   try {
-    await client.request("session.interrupt", { session_id: live, execution_generation: generation });
+    await fenced(mine, (at) => client.request("session.interrupt", { session_id: live, execution_generation: at }));
   } catch (error) {
     if (mine !== opening) return;
     const why = stopRefusal[refusalOf(error) ?? ""] ?? refusalText(error, "the gateway did not answer").replace(/\.$/, "");

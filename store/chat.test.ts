@@ -210,6 +210,17 @@ test("a Stop the gateway refuses says why under the conversation", async () => {
   expect(chatError()).toMatch(/did not stop: the turn changed elsewhere/);
 });
 
+test("a Stop refused as stale goes once more on the generation the refusal names", async () => {
+  await openConversation("s1");
+  hold("session.interrupt");
+  const stopping = stopTurn();
+  await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation", execution_generation: 7 } } });
+  await stopping;
+  expect(chatError()).toBe(null);
+  const sent = gateway.sent.filter((m) => m.method === "session.interrupt").slice(-1)[0];
+  expect(sent?.params).toMatchObject({ execution_generation: 7 });
+});
+
 test("a conversation followed in the background is resumed without its messages once its events stop", async () => {
   await openConversation("s2");
   await openConversation("s1");
