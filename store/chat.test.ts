@@ -7,6 +7,7 @@ import { answerApproval, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
+import { answerAsk, openAsks } from "./asks";
 
 type Reply = { result?: unknown; error?: unknown };
 
@@ -17,6 +18,13 @@ const snapshots: Record<string, SessionSnapshot> = {
   s1: { session_id: "live-1", stored_session_id: "s1", running: true, info: { title: "The first one" } },
   s2: { session_id: "live-2", stored_session_id: "s2", running: false, info: { title: "The second one" } },
   s3: { session_id: "live-3", stored_session_id: "s3", running: false, subscription_id: "sub-3", info: { title: "The third one" } },
+  s4: {
+    session_id: "live-4",
+    stored_session_id: "s4",
+    running: true,
+    info: { title: "Asking" },
+    open_requests: [{ id: "srq-1", method: "sudo", params: { session_id: "live-4", command: "apt install jq" } }],
+  },
 };
 
 const gateway = new ScriptedGateway((method, params) => {
@@ -272,4 +280,14 @@ test("a running turn with nothing of it showing says it works, until its next wo
   await waitFor(() => !turnRunning());
   await new Promise((resolve) => setTimeout(resolve, 700));
   expect(chatWorksUnseen()).toBe(false);
+});
+
+test("a sudo password still asked when the conversation is resumed is asked again, and answered once", async () => {
+  await openConversation("s4");
+  await waitFor(() => openAsks().some((ask) => ask.id === "srq-1"));
+  await openConversation("s4");
+  expect(openAsks().filter((ask) => ask.id === "srq-1")).toHaveLength(1);
+  answerAsk("srq-1", "hunter2");
+  await waitFor(() => gateway.sent.some((m) => m.id === "srq-1"));
+  expect(gateway.sent.filter((m) => m.id === "srq-1")).toEqual([{ jsonrpc: "2.0", id: "srq-1", result: { value: "hunter2" } }]);
 });

@@ -33,7 +33,7 @@ function drop(id: string) {
   typed.update(({ [id]: _gone, ...rest }) => rest);
 }
 
-// Each socket's requests: a new one is asked again what is still open.
+// Each socket's requests: what is still open comes again with the resumes that follow (`open_requests`).
 onGatewayReady(() => {
   asks.set([]);
   answers.clear();

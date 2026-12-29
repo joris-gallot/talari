@@ -1,6 +1,7 @@
 // JSON-RPC 2.0 over one WebSocket to a Hermes gateway: requests, events, the handshake and the heartbeat.
 import { appInfo } from "nsh";
 import { connect } from "websocket";
+import { record } from "./decode";
 import { GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
 import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
@@ -66,6 +67,8 @@ export class GatewayClient {
   private served: string | null = null;
   private readySkins: Record<string, HermesSkin> = {};
   private requestHandler: ServerRequestHandler | null = null;
+  // The gateway's requests being answered here: one asked again (a resume's `open_requests`) is not asked twice.
+  private answering = new Set<string>();
 
   private constructor(private readonly transport: Transport) {}
 
@@ -214,12 +217,7 @@ export class GatewayClient {
       return;
     }
     if (typeof message.method === "string" && typeof id === "string") {
-      const params = message.params && typeof message.params === "object" ? (message.params as Record<string, unknown>) : {};
-      const answer = this.requestHandler?.({ id, method: message.method, params }) ?? null;
-      // A decline (method not found) lets the gateway settle it once no window answers.
-      const decline = () => this.reply({ id, error: { code: -32601, message: "Not answered by this client." } });
-      if (!answer) decline();
-      else answer.then((result) => this.reply({ id, result }), decline);
+      this.deliverRequest({ id, method: message.method, params: record(message.params) });
       return;
     }
     if (typeof id !== "string") return;
@@ -230,6 +228,22 @@ export class GatewayClient {
     const error = message.error as { code: number; message: string; data?: { reason?: string } & Record<string, unknown> } | undefined;
     if (error) pending.reject(new GatewayError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
     else pending.resolve(message.result);
+  }
+
+  /** Hands a request of the gateway to the handler, as it came or as a resume lists it still open; answered once. */
+  deliverRequest(request: ServerRequest) {
+    const { id } = request;
+    if (this.answering.has(id)) return;
+    this.answering.add(id);
+    const answer = this.requestHandler?.(request) ?? null;
+    const reply = (frame: Record<string, unknown>) => {
+      this.answering.delete(id);
+      this.reply({ id, ...frame });
+    };
+    // A decline (method not found) lets the gateway settle it once no window answers.
+    const decline = () => reply({ error: { code: -32601, message: "Not answered by this client." } });
+    if (!answer) decline();
+    else answer.then((result) => reply({ result }), decline);
   }
 
   private reply(frame: Record<string, unknown>) {

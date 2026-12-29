@@ -3,6 +3,7 @@ import { batch, computed, effect, signal, untracked } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "../gateway/errors";
+import { record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
@@ -813,8 +814,17 @@ function adoptInfo(info: SessionInfo | null | undefined) {
   });
 }
 
+/** Asks again what the gateway still waits on from its windows (a sudo password, a secret), lost with a socket. */
+function deliverOpenRequests(snapshot: SessionSnapshot) {
+  const client = gateway();
+  for (const open of snapshot.open_requests ?? []) {
+    if (typeof open.id === "string" && typeof open.method === "string") client?.deliverRequest({ id: open.id, method: open.method, params: record(open.params) });
+  }
+}
+
 function adoptSnapshot(snapshot: SessionSnapshot) {
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+  deliverOpenRequests(snapshot);
   const id = storedId();
   if (id) follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
   adoptInfo(snapshot.info);
@@ -931,6 +941,7 @@ async function refollow(id: string) {
     const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
     if (storedId() === id) return;
     if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+    deliverOpenRequests(snapshot);
     follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
   } catch {
     // Gone meanwhile (deleted elsewhere): it is no longer followed, as before it was opened.

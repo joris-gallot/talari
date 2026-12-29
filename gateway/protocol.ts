@@ -227,6 +227,8 @@ export interface SessionSnapshot {
   /** The running turn as its owner holds it: the message that started it and every word of its reply so far, stored
    * or not (its thoughts are not kept). */
   inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
+  /** The gateway's requests to its windows still unanswered (a sudo password, a secret): the window delivers them again. */
+  open_requests?: { id?: unknown; method?: unknown; params?: unknown }[] | null;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */
