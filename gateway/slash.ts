@@ -1,5 +1,6 @@
 // Slash commands typed in the composer: how a line reads as one, what the gateway completes and refuses, and what it
 // answers when one runs (`slash.exec`, `command.dispatch`). The reference is hermes-agent's apps/shared/src/slash.ts.
+import type { SideAgent } from "./events";
 
 /** The commands Talari runs itself, with what they do: the gateway's own are not used for these. */
 const localCommands = {
@@ -25,6 +26,13 @@ export function slashCommandOf(text: string): { name: string; arg: string } | nu
   const match = /^(\S+)([\s\S]*)$/.exec(text.replace(/^\/+/, ""));
   return match ? { name: match[1]!.toLowerCase(), arg: match[2]!.trim() } : null;
 }
+
+/** The commands that start a side agent, by name (`/bg` is `/background`'s), and what a bare one answers. */
+export const sideAgentOf: Partial<Record<string, SideAgent>> = { background: "background", bg: "background", btw: "btw" };
+export const sideAgentUsage: Record<SideAgent, string> = {
+  background: "Usage: /background <task>, run by another agent apart from this conversation.",
+  btw: "Usage: /btw <question>, answered from this conversation without stopping it.",
+};
 
 /** Whether `name` is one Talari runs itself. */
 export const isLocalCommand = (name: string): name is LocalCommand => Object.hasOwn(localCommands, name);

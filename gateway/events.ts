@@ -21,6 +21,9 @@ export type TurnStatus = "complete" | "error" | "interrupted";
  * What a turn's final text is to the reply shown: `new`, its words; `reused`, already delivered; `previewed`, shown
  * as an interim, which it settles; `transformed`, rewritten after it streamed; `silent`, a wake the agent left unanswered.
  */
+/** The side agents a slash command starts, apart from the turn. */
+export type SideAgent = "background" | "btw";
+
 export type FinalReply = "new" | "reused" | "previewed" | "transformed" | "silent";
 
 export type GatewayEvent = {
@@ -82,6 +85,8 @@ export type GatewayEvent = {
   | { type: "approval.settled"; promptId: string }
   /** Hermes dropped these approvals (the turn stopped, the session closed): their prompt ids. */
   | { type: "approval.cancelled"; requestIds: string[] }
+  /** A side agent's answer (`/background`, `/btw`), for the row its `taskId` started. */
+  | { type: "side.complete"; side: SideAgent; taskId: string; text: string; question: string }
   /** Hermes let the live session go (idle, evicted): its conversation is resumed to go on. */
   | { type: "session.reclaimed" }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
@@ -240,6 +245,9 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...broadcast, type, requestIds: strings(p.request_ids) };
     case "session.reclaimed":
       return { ...broadcast, type };
+    case "background.complete":
+    case "btw.complete":
+      return { ...envelope, type: "side.complete", side: type === "btw.complete" ? "btw" : "background", taskId: text(p.task_id), text: text(p.text), question: text(p.question) };
     case "prompt.suggestion":
       return { ...envelope, type, turnId, text: text(p.text) };
     case "session.title":

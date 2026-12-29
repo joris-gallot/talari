@@ -93,7 +93,15 @@ export type ChatItem =
     }
   | { id: string; kind: "notice"; text: string }
   /** A slash command run from the composer, and what it printed: Talari's alone, the gateway keeps no row of it. */
-  | { id: string; kind: "command"; command: string; output: string; state: "running" | "done" | "failed" };
+  | {
+      id: string;
+      kind: "command";
+      command: string;
+      output: string;
+      state: "running" | "done" | "failed";
+      /** The side agent it started (`/background`, `/btw`), whose answer settles it. */
+      task?: string;
+    };
 
 /** A question waiting, answered, skipped, or closed without an answer (timed out, or answered elsewhere). */
 export type ClarifyState = "open" | "answered" | "skipped" | "closed";
@@ -606,6 +614,12 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         state: "open",
         answer: "",
       });
+    }
+    case "side.complete": {
+      const index = items.findIndex((item) => item.kind === "command" && !!item.task && item.task === event.taskId);
+      if (index >= 0) return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "command" }>), output: event.text, state: "done" });
+      const command = event.side === "btw" ? `/btw ${event.question}`.trim() : "/background";
+      return [...items, { id: `command:${event.side}:${event.taskId || items.length}`, kind: "command", command, output: event.text, state: "done", task: event.taskId }];
     }
     case "approval.cancelled":
       return closePrompts(items, (item) => item.kind === "approval" && event.requestIds.includes(item.promptId));

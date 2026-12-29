@@ -275,6 +275,11 @@ test("a turn's final text settles its reply as its flags say", () => {
   expect(warned.at(-1)).toMatchObject({ kind: "notice", text: "The reply was not saved." });
 });
 
+test("a side agent's answer this window did not ask for comes as a row of its own", () => {
+  const items = applyEvent([], event("background.complete", { task_id: "bg-1", text: "Done." }));
+  expect(items).toMatchObject([{ kind: "command", command: "/background", output: "Done.", state: "done" }]);
+});
+
 test("an approval card keeps only the choices it knows, and settles", () => {
   const asked = applyEvent([], event("approval.request", { prompt_id: "a1", command: "rm -rf build", choices: ["once", "deny", "maybe"] }));
   expect(asked[0]).toMatchObject({ kind: "approval", command: "rm -rf build", choices: ["once", "deny"], settled: false });

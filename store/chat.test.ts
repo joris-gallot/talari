@@ -42,6 +42,7 @@ const gateway = new ScriptedGateway((method, params) => {
   if (method === "command.dispatch") return { error: { code: 4018, message: `not a quick/plugin/bundle/skill command: /${name}` } };
   if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
   if (method === "prompt.submit") return { result: { admission_id: "adm-1", status: "queued" } };
+  if (method === "prompt.btw") return { result: { task_id: "side-1" } };
   return { result: {} };
 });
 gateway.push(gatewayReady(true));
@@ -339,4 +340,15 @@ test("a conversation whose live session Hermes reclaimed is resumed before its n
   expect(sent.indexOf("session.resume")).toBeGreaterThanOrEqual(0);
   expect(sent.indexOf("session.resume")).toBeLessThan(sent.indexOf("prompt.submit"));
   expect(gateway.sent.slice(before).find((m) => m.method === "session.resume")?.params).toMatchObject({ session_id: "s2", omit_messages: true });
+});
+
+test("/btw asks a side agent, and its answer fills the command's row", async () => {
+  await openConversation("s2");
+  expect(await runCommand("/btw what changed?")).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "prompt.btw").slice(-1)[0]?.params).toMatchObject({ session_id: "live-2", text: "what changed?" });
+  expect(gateway.sent.some((m) => m.method === "slash.exec" && (m.params as { command: string }).command.startsWith("btw"))).toBe(false);
+  await waitFor(() => chatItems().some((item) => item.kind === "command" && item.task === "side-1"));
+  gateway.event("btw.complete", "live-2", { task_id: "side-1", text: "Only the README.", question: "what changed?" });
+  await waitFor(() => chatItems().some((item) => item.kind === "command" && item.state === "done" && item.output === "Only the README."));
+  expect(turnRunning()).toBe(false);
 });

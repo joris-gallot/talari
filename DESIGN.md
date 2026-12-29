@@ -237,7 +237,10 @@ highlight (the row's wash, the panel scrolling to keep it in view), Tab takes it
 panel until the line stops being a command. Talari runs `/new`, `/model` (the model popup opens), `/stop`, `/retry`,
 `/branch` and `/title <title>` itself; the others go to the gateway (`slash.exec`, else `command.dispatch`) and show
 in the conversation as a row: a terminal icon and the line, muted monospace, a spinner while it runs, then what it
-printed in a code block (destructive text when it failed). A skill sends its message, the bubble reading the
+printed in a code block (destructive text when it failed). `/background <task>` (`/bg`) and `/btw <question>` go to
+side agents (`prompt.background`, `prompt.btw`) without touching the turn: their row spins until the answer arrives
+(`background.complete`, `btw.complete`), which fills its code block; an answer to a row this window did not start
+comes as a row of its own. A skill sends its message, the bubble reading the
 command; a draft it gives back (`/undo`) returns to the composer. On a new conversation the command first creates its
 session, as a first message would (the sidebar lists it once a message is sent). Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a

@@ -11,7 +11,7 @@ import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, Sess
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
-import { type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
+import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -456,6 +456,19 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
       live = await revived(client, live);
     } catch (error) {
       return !!settle(messageOf(error, "The conversation could not be resumed."), "failed");
+    }
+  }
+  const side = sideAgentOf[command.name];
+  if (side) {
+    if (!command.arg) return !!settle(sideAgentUsage[side], "failed");
+    try {
+      const { task_id: task } = await client.request(`prompt.${side}`, { session_id: live, text: command.arg });
+      if (!task) settle("Started: its answer comes as a row of its own.", "done");
+      else if (mine === opening) items.update((list) => list.map((item) => (item.id === id && item.kind === "command" ? { ...item, task } : item)));
+      return true;
+    } catch (error) {
+      // An older gateway runs it as a slash command.
+      if (codeOf(error) !== -32601) return !!settle(refusalText(error, `/${command.name} failed.`), "failed");
     }
   }
   let outcome: SlashOutcome | null = null;

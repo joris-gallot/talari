@@ -443,6 +443,9 @@ export interface RpcMethods {
     };
     result: MutationReceipt;
   };
+  /** A side agent apart from the turn (`/background`, `/btw`): its answer comes as `background.complete` / `btw.complete`. */
+  "prompt.background": { params: { session_id: string; text: string }; result: { task_id?: string } };
+  "prompt.btw": { params: { session_id: string; text: string }; result: { task_id?: string } };
   "prompt.submit": {
     params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[]; goal_resume?: string };
     result: AdmissionStatus;
