@@ -67,8 +67,8 @@
     top: 96px;
     left: 600px;
     width: 780px;
-    border-radius: 12px;
-    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(58 36 48 / 0.12);
+    /* The capture carries the window's own corners and edge: its shadow follows them. */
+    filter: drop-shadow(0 24px 36px rgb(0 0 0 / 0.28));
   }
 </style>
 </head>

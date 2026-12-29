@@ -20,7 +20,6 @@
   --color-muted: var(--muted);
   --color-line: color-mix(in oklab, var(--fg) 12%, transparent);
   --color-wash: color-mix(in oklab, var(--fg) 5%, transparent);
-  --radius-window: 12px;
 }
 
 html {

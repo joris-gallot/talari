@@ -46,6 +46,7 @@ const steps = [
     </div>
 
     <figure class="mx-auto mt-16 max-w-6xl px-6 sm:mt-20">
+      {/* The capture carries the window's own corners and edge: no clip, a shadow that follows them. */}
       <img
         data-poster
         data-ground-stage
@@ -53,7 +54,7 @@ const steps = [
         width="1920"
         height="1360"
         alt="Talari's window: the sidebar of every agent's conversations, and a conversation where Hermes found why a backup timer fails"
-        class="w-full rounded-window shadow-[0_30px_80px_-20px_rgb(0_0_0/0.35)] ring-1 ring-line"
+        class="w-full drop-shadow-[0_24px_36px_rgb(0_0_0/0.28)]"
       />
       <figcaption class="mt-10">
         <SkinPicker />
