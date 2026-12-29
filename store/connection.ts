@@ -1,7 +1,7 @@
 // The gateway connection: its saved settings, its state, and reconnecting after a loss.
 import { appInfo, platform, signal, Storage } from "nsh";
 import { Secrets, type SecretsModule } from "talari-native";
-import { type CloseCause, GatewayClient } from "../gateway/client";
+import { causeOf, type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
 import { type Fetch, GatewayRest } from "../gateway/rest";
@@ -67,19 +67,19 @@ export function connectionStatus(): ConnectionStatus {
 export function connectFailure(error: unknown): { field: "address" | "token"; message: string } {
   if (error instanceof TokenNotSaved)
     return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
-  switch (codeOf(error)) {
-    case "unauthorized":
-      return { field: "token", message: "The gateway refused this token. Copy it again from the server." };
-    case "refused":
-      return { field: "address", message: "The gateway refused the connection: chat may be disabled on it." };
-    case "not-ready":
-      return { field: "address", message: "The gateway is starting. Try again in a moment." };
-    case "timeout":
-      return { field: "address", message: "The gateway did not answer. Check the address and that it is running." };
-    default:
-      return { field: "address", message: "Could not reach the gateway. Check the address and your tunnel or network." };
-  }
+  return connectFailures[causeOf(codeOf(error))];
 }
+
+const unreachable = { field: "address", message: "Could not reach the gateway. Check the address and your tunnel or network." } as const;
+
+const connectFailures: Record<CloseCause, { field: "address" | "token"; message: string }> = {
+  unauthorized: { field: "token", message: "The gateway refused this token. Copy it again from the server." },
+  refused: { field: "address", message: "The gateway refused the connection: chat may be disabled on it." },
+  "not-ready": { field: "address", message: "The gateway is starting. Try again in a moment." },
+  timeout: { field: "address", message: "The gateway did not answer. Check the address and that it is running." },
+  lost: unreachable,
+  closed: unreachable,
+};
 
 export const missingToken = "Paste the gateway's session token.";
 
@@ -237,9 +237,7 @@ async function attempt(next: ConnectionSettings, tries: number): Promise<Gateway
   try {
     return await GatewayClient.connect(next.origin, next.token);
   } catch (error) {
-    const code = codeOf(error);
-    const cause: CloseCause = typeof code === "string" ? (code as CloseCause) : "lost";
-    state.set({ kind: "offline", cause, retryAt: null });
+    state.set({ kind: "offline", cause: causeOf(codeOf(error)), retryAt: null });
     throw error;
   }
 }

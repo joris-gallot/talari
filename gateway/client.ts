@@ -14,21 +14,19 @@ export interface Transport {
 }
 
 /** Why a connection ended, in the words the UI shows. */
-export type CloseCause = "unauthorized" | "refused" | "not-ready" | "lost" | "closed";
+export const closeCauses = ["unauthorized", "refused", "not-ready", "timeout", "lost", "closed"] as const;
+export type CloseCause = (typeof closeCauses)[number];
+
+// The close codes that say more than a lost connection.
+const causeOfCode: Record<number, CloseCause> = { 4401: "unauthorized", 4403: "refused", 1013: "not-ready", 1000: "closed" };
 
 export function closeCause(code: number | null | undefined): CloseCause {
-  switch (code) {
-    case 4401:
-      return "unauthorized";
-    case 4403:
-      return "refused";
-    case 1013:
-      return "not-ready";
-    case 1000:
-      return "closed";
-    default:
-      return "lost";
-  }
+  return (code != null && causeOfCode[code]) || "lost";
+}
+
+/** The cause a failed connection's error names, `lost` when it names none. */
+export function causeOf(code: unknown): CloseCause {
+  return closeCauses.includes(code as CloseCause) ? (code as CloseCause) : "lost";
 }
 
 interface Pending {
