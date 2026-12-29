@@ -24,8 +24,7 @@ fn shade(uv: vec2f) -> vec4f {
   let star = step(0.996, hash21(cell)) * (0.6 + 0.4 * sin(nsh.time * 1.5 + hash21(cell + 3.0) * 6.28));
   sky += vec3f(star) * (1.0 - smoothstep(-0.25, 0.05, h)) * (1.0 - uv.y);
   // Clouds drifting, quicker while the agent works.
-  let working = clamp(uniforms.activity, 0.0, 1.0) * (1.0 - clamp(uniforms.activity - 1.0, 0.0, 1.0));
-  let clouds = smoothstep(0.55, 0.8, fbm(vec2f(uv.x * aspect * 2.0 + nsh.time * (0.01 + 0.03 * working), uv.y * 4.0)));
+  let clouds = smoothstep(0.55, 0.8, fbm(vec2f(uv.x * aspect * 2.0 + nsh.time * 0.01 + uniforms.busy_time * 0.03, uv.y * 4.0)));
   sky = mix(sky, mix(vec3f(0.35, 0.36, 0.45), vec3f(1.0), light), 0.45 * clouds * (1.0 - uv.y * 0.5));
   return vec4f(sky * mix(1.0, 0.6, uniforms.dark), 1.0);
 }

@@ -345,6 +345,9 @@ const activity = computed((): SkinActivity => {
   return state === "failed" ? "failed" : "idle";
 });
 
+/** Whether the open conversation's agent is working (tracked where it is read). */
+export const agentWorking = () => activity() === "working";
+
 /** The moment skins show, which their variants follow; one string, so a new minute changes nothing until a phase does. */
 const momentKey = computed(() => [dayPhase(dayFraction() * 24), seasonOf(yearPhase()), activity(), colorScheme()].join(" "));
 

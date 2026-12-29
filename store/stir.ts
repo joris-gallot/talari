@@ -1,9 +1,11 @@
 // What stirs a skin's shader besides the clock (DESIGN.md, Foundations, Material): the pointer over the main window,
-// the user typing, the open conversation's reply coming in and its end. Animated values, so a shader follows them on
-// the UI thread without a render.
-import { type AnimatedValue, createAnimatedValue, Easing, reduceMotion, untracked } from "nsh";
+// the user typing, the open conversation's reply coming in and its end, and the time its agent has spent working.
+// Animated values, so a shader follows them on the UI thread without a render.
+import { type AnimatedValue, createAnimatedValue, Easing, effect, lifecycle, reduceMotion, untracked } from "nsh";
+import { groundReads } from "./backdrop";
 import { currentSessionId } from "./chat";
 import { onConversationEvent } from "./following";
+import { agentWorking } from "./skins";
 
 interface Stir {
   pointerX: AnimatedValue;
@@ -11,6 +13,7 @@ interface Stir {
   typing: AnimatedValue;
   speaking: AnimatedValue;
   done: AnimatedValue;
+  busy: AnimatedValue;
 }
 
 let made: Stir | null = null;
@@ -22,12 +25,13 @@ const stir = (): Stir =>
     typing: createAnimatedValue(0),
     speaking: createAnimatedValue(0),
     done: createAnimatedValue(0),
+    busy: createAnimatedValue(0),
   });
 
-/** The values a skin's shader reads as `pointer`, `typing`, `speaking` and `done`. */
+/** The values a skin's shader reads as `pointer`, `typing`, `speaking`, `done` and `busy_time`. */
 export function shaderStir() {
-  const { pointerX, pointerY, typing, speaking, done } = stir();
-  return { pointer: [pointerX, pointerY], typing, speaking, done };
+  const { pointerX, pointerY, typing, speaking, done, busy } = stir();
+  return { pointer: [pointerX, pointerY], typing, speaking, done, busy_time: busy };
 }
 
 const easeOut = Easing.out(Easing.ease);
@@ -67,12 +71,39 @@ function ended() {
   void done.timing(0, { duration: 1800, easing: easeOut });
 }
 
+// `busy_time` runs as a long linear timing, an hour at a time, and stops where it is: a shader adds it to `nsh.time`
+// to speed up while the agent works without a jump. Steps queue, so a restart starts from where the stop left it.
+const hour = 3600;
+let busyAt = 0;
+let busyOn = false;
+let busySteps = Promise.resolve();
+
+function busyFor(on: boolean) {
+  if (on === busyOn) return;
+  busyOn = on;
+  busySteps = busySteps.then(async () => {
+    const { busy } = stir();
+    if (on) advance(busy);
+    else busyAt = (await busy.stop()).value;
+  });
+}
+
+function advance(busy: AnimatedValue) {
+  void busy.timing(busyAt + hour, { duration: hour * 1000, easing: Easing.linear }).then(({ finished }) => {
+    if (!finished || !busyOn) return;
+    busyAt += hour;
+    advance(busy);
+  });
+}
+
 let watching = false;
 
-/** Follows the open conversation's replies for the skins. Call it once, from a component. */
+/** Follows the open conversation's agent and replies for the skins. Call it once, from a component. */
 export function watchStir() {
   if (watching) return;
   watching = true;
+  // Only while the window's ground reads it: a running timing keeps frames coming.
+  effect(() => busyFor(agentWorking() && lifecycle() === "active" && !reduceMotion() && groundReads("busy_time")));
   onConversationEvent(({ sessionId, event }) => {
     if (sessionId !== untracked(currentSessionId)) return;
     if (event.type === "message.delta") spoke();

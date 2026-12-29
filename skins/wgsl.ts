@@ -1,8 +1,8 @@
 // What the shipped skins' shaders share: the uniforms Talari gives (gateway/skin-format.ts) and value noise.
 
-/** `day` 0 to 1 over the local day (0.5 noon), `season` 0 to 4 from spring, `activity` 0 idle to 3 failed, `dark` 0 or 1, `accent` the agent's color. */
+/** `day` 0 to 1 over the local day (0.5 noon), `season` 0 to 4 from spring, `activity` 0 idle to 3 failed, `dark` 0 or 1, `accent` the agent's color, `busy_time` seconds of the agent working. */
 export const uniforms = /* wgsl */ `
-struct Uniforms { day: f32, season: f32, activity: f32, dark: f32, accent: vec4f }
+struct Uniforms { day: f32, season: f32, activity: f32, dark: f32, accent: vec4f, busy_time: f32 }
 `;
 
 export const noise = /* wgsl */ `

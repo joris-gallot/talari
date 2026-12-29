@@ -43,8 +43,8 @@ function accent(): string {
 // A skin's shader stands still while Talari is not the active app, and with Reduce Motion.
 const still = () => lifecycle() !== "active" || reduceMotion();
 
-// What a preview's shader reads in place of the window's pointer, typing and replies: the pointer in the middle, at rest.
-const restingStir: Record<string, ShaderUniform> = { pointer: [0.5, 0.5], typing: 0, speaking: 0, done: 0 };
+// What a preview's shader reads in place of the window's pointer, typing, replies and work: the pointer in the middle, at rest.
+const restingStir: Record<string, ShaderUniform> = { pointer: [0.5, 0.5], typing: 0, speaking: 0, done: 0, busy_time: 0 };
 
 /**
  * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it; `still`

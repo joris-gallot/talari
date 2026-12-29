@@ -3,7 +3,7 @@
 import fs from "fs/promises";
 import { Picker, platform, signal, Storage } from "nsh";
 import process from "process";
-import type { SkinBackground } from "../gateway/skin-format";
+import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "./appearance";
 import { currentPreferences, setPreference } from "./settings";
 
@@ -33,6 +33,12 @@ export function skinGround(): SkinBackground | null {
   const ground = shown?.background ?? null;
   if (!ground || !refused().has(shown!.skin.id)) return ground;
   return ground.color ? { ...ground, kind: "color" } : null;
+}
+
+/** Whether the window's ground has a shader or an effect that declares the uniform `name` (tracked where it is read). */
+export function groundReads(name: string): boolean {
+  const ground = skinGround();
+  return !!ground && [ground.source, ground.effect].some((wgsl) => !!wgsl && declaredUniforms(wgsl).has(name));
 }
 
 // scripts/hero.sh captures the window, which never holds the desktop: without the system's material its ground keeps

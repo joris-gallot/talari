@@ -26,7 +26,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Material.** The main window has one ground, the `background`, or a picture the user picked (Settings, Appearance),
   else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
   day, the season and the open conversation's agent, and, when it asks for them, with the pointer over the window, the
-  user typing, the agent's reply coming in and its end), covering the window under a veil of the `background` (the
+  user typing, the agent's reply coming in and its end, and a clock that runs only while that agent works), covering the window under a veil of the `background` (the
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. What floats over it (the composer, the plan) is blurred, with `background`
@@ -36,7 +36,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   them (a blur of their own would draw them opaque), and the
   messages fade out as they pass under the bar. A shader draws at half the
   screen's pixels and 30 frames a second at most (a skin may ask up to 60), and stands still while Talari is not the
-  active app and with Reduce Motion, which also holds the pointer, typing, reply and end signals at rest; one the GPU
+  active app and with Reduce Motion, which also holds the pointer, typing, reply and end signals at rest and the work clock where it is; one the GPU
   refuses leaves the skin's color. The window's bar, across its whole width, and the sidebar under it
   are a plain blur, the same whether the window is in front or not (Liquid Glass draws rims along a panel's edges,
   which read as stray lines, and goes flat in an inactive window). The composer and the plan, which float, are Liquid
@@ -622,6 +622,7 @@ refused says the same here as on the connect page.
 | The user types in the composer | `typing` rises to 1 over 160 ms; 700 ms after the last key it falls back to 0 over 1.2 s |
 | The open conversation's reply comes in | `speaking` rises to 1 over 120 ms with each piece; 500 ms after the last one it falls back to 0 over 900 ms |
 | The open conversation's reply ends | `done` jumps to 1 and falls back to 0 over 1.8 s, easing out (not for an interrupted or failed turn) |
+| The open conversation's agent works | `busy_time` runs one second a second, linear, while Talari is the active app and the ground's shader reads it; it stops where it is when the agent stops, and goes on from there |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
 | Frosted Glass switched | The main window's ground becomes the blurred desktop under the veil at once, or the `background` again; Veil appears or leaves at once |
 | Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |

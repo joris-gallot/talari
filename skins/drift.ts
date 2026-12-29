@@ -5,8 +5,7 @@ const shader = /* wgsl */ `${uniforms}${noise}
 fn shade(uv: vec2f) -> vec4f {
   let aspect = nsh.size.x / max(nsh.size.y, 1.0);
   let p = vec2f(uv.x * aspect, uv.y) * 1.3;
-  let working = clamp(uniforms.activity, 0.0, 1.0) * (1.0 - clamp(uniforms.activity - 1.0, 0.0, 1.0));
-  let t = nsh.time * (0.025 + 0.06 * working);
+  let t = nsh.time * 0.025 + uniforms.busy_time * 0.06;
   let a = uniforms.accent.rgb;
   let b = mix(a, a.brg, 0.55);
   let c = mix(a, a.gbr, 0.55);

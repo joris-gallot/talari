@@ -7,8 +7,7 @@ import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type Re
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
 import type { SessionSummary } from "../gateway/protocol";
-import { declaredUniforms } from "../gateway/skin-format";
-import { chromePercent, glassMaterial, skinGround, windowGlass } from "../store/backdrop";
+import { chromePercent, glassMaterial, groundReads, windowGlass } from "../store/backdrop";
 import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
 import { exportable, exportConversation } from "../store/export";
@@ -43,16 +42,12 @@ export function WorkspacePage() {
 
   // The pointer is followed only while the skin's background asks for it.
   const size = { width: 0, height: 0 };
-  const pointerRead = () => {
-    const ground = skinGround();
-    return !!ground && [ground.source, ground.effect].some((wgsl) => !!wgsl && declaredUniforms(wgsl).has("pointer"));
-  };
 
   return (
     <View
       class={`flex-1 ${windowGlass() ? "" : "bg-background"}`}
       onLayout={(e) => Object.assign(size, e.bounds.size)}
-      onMouseMove={pointerRead() ? (e) => movePointer(e.pagePosition.x, e.pagePosition.y, size.width, size.height) : undefined}
+      onMouseMove={groundReads("pointer") ? (e) => movePointer(e.pagePosition.x, e.pagePosition.y, size.width, size.height) : undefined}
       // The desktop behind the window, blurred, kept lively while the window is not in front as the chrome is.
       macos={{ backdrop: glassMaterial() ? { material: "hudWindow", blending: "behindWindow", state: "active" } : undefined }}
     >

@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.2.0
+version: 1.3.0
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -142,10 +142,15 @@ the bottom right, straight sRGB. It reads:
   - `pointer: vec2f`, where the pointer is over the window, in `uv`'s terms (it eases after it, and stays where it left);
   - `typing: f32`, 0 to 1: rises while the user types a message, falls back once they stop;
   - `speaking: f32`, 0 to 1: rises while your reply comes in, falls back once it is done;
-  - `done: f32`, jumps to 1 as your reply ends, and falls back to 0 over about two seconds.
+  - `done: f32`, jumps to 1 as your reply ends, and falls back to 0 over about two seconds;
+  - `busy_time: f32`, seconds, a clock that runs only while you work and stands still otherwise.
 
-  `pointer`, `typing`, `speaking` and `done` are for the window's background: previews read them at rest (the pointer in
-  the middle, the others 0). Use them as a nudge, never as a flash: the user reads over it.
+  `pointer`, `typing`, `speaking`, `done` and `busy_time` are for the window's background: previews read them at rest
+  (the pointer in the middle, the others 0). Use them as a nudge, never as a flash: the user reads over it.
+
+To move faster while you work, add `busy_time` to the time, never multiply `nsh.time` by a value that changes:
+`nsh.time * 0.04 + uniforms.busy_time * 0.08` speeds up and slows down smoothly, where `nsh.time * (0.04 + 0.08 * x)`
+jumps the whole picture each time `x` moves.
 
 It is drawn at half resolution and stops while Talari is not in front and under Reduce Motion: keep it calm, a background
 under text, not a show. No loops over more than a few dozen steps. Talari compiles every shader and effect of the skin,
@@ -155,10 +160,10 @@ and column in its WGSL and the compiler's message, and the user can ask you for 
 Northern lights, faster while you work:
 
 ```wgsl
-struct Uniforms { activity: f32, dark: f32 }
+struct Uniforms { busy_time: f32, dark: f32 }
 
 fn shade(uv: vec2f) -> vec4f {
-  let t = nsh.time * (0.04 + 0.08 * clamp(uniforms.activity, 0.0, 1.0));
+  let t = nsh.time * 0.04 + uniforms.busy_time * 0.08;
   var color = mix(vec3f(0.94, 0.96, 0.97), vec3f(0.03, 0.05, 0.09), uniforms.dark);
   for (var i = 0; i < 3; i++) {
     let f = f32(i);
@@ -188,13 +193,12 @@ fn shade(uv: vec2f) -> vec4f {
 A glow in the agent's color, breathing faster while it works:
 
 ```wgsl
-struct Uniforms { accent: vec4f, activity: f32, dark: f32 }
+struct Uniforms { accent: vec4f, busy_time: f32, dark: f32 }
 
 fn shade(uv: vec2f) -> vec4f {
   let aspect = nsh.size.x / max(nsh.size.y, 1.0);
   let p = (uv - vec2f(0.5, 1.0)) * vec2f(aspect, 1.0);
-  let working = clamp(uniforms.activity, 0.0, 1.0);
-  let pulse = 0.5 + 0.5 * sin(nsh.time * (0.5 + 1.5 * working));
+  let pulse = 0.5 + 0.5 * sin(nsh.time * 0.5 + uniforms.busy_time * 1.5);
   let light = exp(-dot(p, p) * (2.4 - 0.6 * pulse));
   let paper = mix(vec3f(0.97, 0.96, 0.95), vec3f(0.07, 0.07, 0.08), uniforms.dark);
   return vec4f(mix(paper, uniforms.accent.rgb, 0.65 * light), 1.0);
@@ -238,7 +242,7 @@ fn shade(uv: vec2f) -> vec4f {
 Snow falling over a picture, a little faster while you work (change the color and the drift for petals or embers):
 
 ```wgsl
-struct Uniforms { activity: f32 }
+struct Uniforms { busy_time: f32 }
 
 fn hash(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
@@ -247,11 +251,11 @@ fn hash(p: vec2f) -> f32 {
 fn shade(uv: vec2f) -> vec4f {
   var color = sample_content(uv).rgb;
   let aspect = nsh.size.x / max(nsh.size.y, 1.0);
-  let speed = 0.6 + 0.4 * clamp(uniforms.activity, 0.0, 1.0);
+  let fall = nsh.time * 0.6 + uniforms.busy_time * 0.4;
   for (var layer = 0; layer < 3; layer++) {
     let depth = 1.0 + f32(layer);
     let scale = 24.0 * depth;
-    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - nsh.time * speed * scale * 0.05);
+    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - fall * scale * 0.05);
     let cell = floor(flake_uv);
     let flake = step(0.93, hash(cell + depth * 17.0)) * smoothstep(0.25, 0.05, distance(fract(flake_uv), vec2f(0.5)));
     color = mix(color, vec3f(1.0), flake * (0.9 - 0.2 * depth / 3.0));

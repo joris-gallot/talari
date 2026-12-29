@@ -1298,10 +1298,10 @@ def plan_turn(conn, text, turn_id="t5"):
 
 
 # A Talari skin Hermes writes in a reply (skills/talari-skins/SKILL.md): a talari-skin block, read as a card.
-AURORA_SHADER = """struct Uniforms { activity: f32, dark: f32 }
+AURORA_SHADER = """struct Uniforms { busy_time: f32, dark: f32 }
 
 fn shade(uv: vec2f) -> vec4f {
-  let t = nsh.time * (0.04 + 0.08 * clamp(uniforms.activity, 0.0, 1.0));
+  let t = nsh.time * 0.04 + uniforms.busy_time * 0.08;
   var color = mix(vec3f(0.94, 0.96, 0.97), vec3f(0.03, 0.05, 0.09), uniforms.dark);
   for (var i = 0; i < 3; i++) {
     let f = f32(i);
@@ -1342,7 +1342,7 @@ LANTERN = dict(AURORA, id="lantern", name="Lantern", description="A lantern that
 # A picture image_generate left in the agent's cache, as a skin shows it: Dunes' own.
 GENERATED_IMAGE = "/home/hermes/.hermes/cache/images/dunes_1a2b.png"
 GENERATED_PNG = (Path(__file__).parent.parent / "skins/examples/dunes/assets/dunes.png").read_bytes()
-SNOW_EFFECT = """struct Uniforms { activity: f32 }
+SNOW_EFFECT = """struct Uniforms { busy_time: f32 }
 
 fn hash(p: vec2f) -> f32 {
   return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453);
@@ -1351,11 +1351,11 @@ fn hash(p: vec2f) -> f32 {
 fn shade(uv: vec2f) -> vec4f {
   var color = sample_content(uv).rgb;
   let aspect = nsh.size.x / max(nsh.size.y, 1.0);
-  let speed = 0.6 + 0.4 * clamp(uniforms.activity, 0.0, 1.0);
+  let fall = nsh.time * 0.6 + uniforms.busy_time * 0.4;
   for (var layer = 0; layer < 3; layer++) {
     let depth = 1.0 + f32(layer);
     let scale = 24.0 * depth;
-    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - nsh.time * speed * scale * 0.05);
+    let flake_uv = vec2f(uv.x * aspect * scale + sin(nsh.time * 0.4 + uv.y * 5.0 + depth) * 0.8, uv.y * scale - fall * scale * 0.05);
     let cell = floor(flake_uv);
     let flake = step(0.93, hash(cell + depth * 17.0)) * smoothstep(0.25, 0.05, distance(fract(flake_uv), vec2f(0.5)));
     color = mix(color, vec3f(1.0), flake * (0.9 - 0.2 * depth / 3.0));

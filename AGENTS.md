@@ -42,7 +42,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  skins (the Talari skins offered, shipped or added by the user and kept in the app's data, and the moment they
                  follow: hour, season, what the agent is doing),
                  stir (what a skin's shader hears besides the clock: the pointer over the main window, the user typing,
-                 the open conversation's reply coming in and its end, as animated values),
+                 the open conversation's reply coming in and its end, the time its agent spent working, as animated values),
                  backdrop (the main window's ground: a background picture, a file in the app's data, else the skin's, else the
                  desktop through Frosted Glass, and its veil),
                  profiles (the gateway's Hermes profiles: roster, pictures, colors, and the changes made to them),
