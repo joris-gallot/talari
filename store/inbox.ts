@@ -1,6 +1,6 @@
 // The runs of Hermes' scheduled tasks, every agent's, for the sidebar's Inbox: read again as the gateway's
 // conversations move and as the window comes back to the front, and marked read as the user opens them.
-import { computed, effect, lifecycle, signal, Storage, untracked } from "nsh";
+import { computed, effect, signal, Storage, untracked } from "nsh";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
@@ -9,6 +9,7 @@ import { emitter } from "./emitter";
 import { keyed } from "./keyed";
 import { onProfilesLoaded, profileList } from "./profiles";
 import { animateLayout } from "../ui/motion";
+import { inFront } from "./workspace";
 
 // Each agent's runs, by profile ("" on a gateway without profiles).
 const runsOf = keyed<InboxRun[]>();
@@ -132,13 +133,13 @@ export async function setInboxRead(run: InboxRun, read: boolean) {
 /** Reads the runs again as the window comes to the front, and marks read the run it shows. Call it once, from a component. */
 export function watchInbox(): void {
   effect(() => {
-    if (lifecycle() === "active" && Date.now() - lastRefresh > frontGapMs) untracked(() => refreshInbox());
+    if (inFront() && Date.now() - lastRefresh > frontGapMs) untracked(() => refreshInbox());
   });
   // A run shown in front is read: once when it opens, and again when it ends there. A run marked unread while shown stays so.
   let seen: string | null = null;
   effect(() => {
     const id = currentSessionId();
-    const run = id && lifecycle() === "active" ? inboxRun(id) : null;
+    const run = id && inFront() ? inboxRun(id) : null;
     const now = run ? `${run.sessionId}\n${run.running}` : null;
     if (now === seen) return;
     seen = now;

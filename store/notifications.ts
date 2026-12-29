@@ -2,7 +2,7 @@
 // notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
 // the window is back on that conversation. A scheduled task's run that ends tells the same way. The preferences choose
 // which of them chime and notify, and whether chimes play at all.
-import { effect, lifecycle, type NotificationPermission, Notifications, Sound, untracked } from "nsh";
+import { effect, type NotificationPermission, Notifications, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
@@ -16,7 +16,7 @@ import { sessionTitle } from "../gateway/sessions";
 import { findSession } from "./sessions";
 import { agentName } from "./profiles";
 import { currentPreferences, type Preferences } from "./settings";
-import { showMainWindow } from "./workspace";
+import { inFront, showMainWindow } from "./workspace";
 
 const prefix = "chat:";
 const volume = 0.6;
@@ -80,12 +80,12 @@ export function watchAttention(): void {
   onConversationEvent(({ sessionId, attention }) => {
     if (!attention) return;
     untracked(() => {
-      const inFront = lifecycle() === "active";
-      if (inFront && sessionId === currentSessionId()) return;
+      const front = inFront();
+      if (front && sessionId === currentSessionId()) return;
       const preferences = currentPreferences();
       if (!preferences[wantedBy[attention.kind]]) return;
       if (preferences.sounds) chime(chimes[attention.kind]);
-      if (inFront) return;
+      if (front) return;
       // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
       // above is the notification's sound, the same in front and behind.
       shown.add(sessionId);
@@ -95,13 +95,13 @@ export function watchAttention(): void {
 
   onInboxRunEnded((run) => {
     untracked(() => {
-      const inFront = lifecycle() === "active";
+      const front = inFront();
       // Followed here, its own turn's end already told.
-      if ((inFront && run.sessionId === currentSessionId()) || conversationActivity(run.sessionId)) return;
+      if ((front && run.sessionId === currentSessionId()) || conversationActivity(run.sessionId)) return;
       const preferences = currentPreferences();
       if (!preferences.replies) return;
       if (preferences.sounds) chime(doneSound);
-      if (inFront) return;
+      if (front) return;
       shown.add(run.sessionId);
       void Notifications.show({ id: notificationId(run.sessionId), title: run.jobName, body: run.preview || "Finished.", silent: true }).catch(() => {});
     });
@@ -110,7 +110,7 @@ export function watchAttention(): void {
   // Read once the window is in front on its conversation.
   effect(() => {
     const id = currentSessionId();
-    if (id && lifecycle() === "active") void Notifications.close(notificationId(id)).catch(() => {});
+    if (id && inFront()) void Notifications.close(notificationId(id)).catch(() => {});
   });
 
   Notifications.on("press", ({ id }) => {

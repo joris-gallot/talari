@@ -1,7 +1,7 @@
 // The main window's ground under the veil of the theme's background (DESIGN.md, Foundations, Material): the picture
 // the user picked, else the Talari skin's background, a color, a picture, a video or a shader, else with Frosted Glass
 // the desktop the system blurs behind the window.
-import { createAnimatedValue, Easing, effect, Image, type JSX, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, signal, token, untracked, Video, View } from "nsh";
+import { createAnimatedValue, Easing, effect, Image, type JSX, reduceMotion, Shader, ShaderEffect, type ShaderUniform, signal, token, untracked, Video, View } from "nsh";
 import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
@@ -10,6 +10,7 @@ import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
 import { shaderStir } from "../store/stir";
+import { inFront } from "../store/workspace";
 import { treatment } from "../skins/wgsl";
 import { SkinSprites } from "./SkinSprites";
 
@@ -103,7 +104,7 @@ function accent(): string {
 }
 
 // A skin's shader stands still while Talari is not the active app, and with Reduce Motion.
-const still = () => lifecycle() !== "active" || reduceMotion();
+const still = () => !inFront() || reduceMotion();
 
 // What a preview's shader reads in place of the window's pointer, typing, replies and work: the pointer in the middle, at rest.
 const restingStir: Record<string, ShaderUniform> = { pointer: [0.5, 0.5], typing: 0, speaking: 0, done: 0, busy_time: 0 };

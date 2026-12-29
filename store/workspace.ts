@@ -1,6 +1,6 @@
 // The workspace's layout: the sidebar's width and whether it shows, kept between launches, and the commands its
 // buttons, its shortcuts and the menu bar share.
-import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
+import { batch, LayoutAnimation, lifecycle, platform, reduceMotion, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 import { duration } from "../ui/motion";
 
@@ -18,6 +18,12 @@ let slide = 0;
 let focusSearch: (() => void) | null = null;
 let focusComposer: (() => void) | null = null;
 let searchWanted = false;
+
+/**
+ * Whether Talari is in front of the user (tracked where it is read): the active app on the desktops; on the web, a page
+ * in sight, focused or not, as a page embedding it keeps the focus.
+ */
+export const inFront = () => (platform.os === "web" ? lifecycle() !== "background" : lifecycle() === "active");
 
 /**
  * The user closed the main window: it hides as a Mac app's does, the app staying in the Dock and the conversations it

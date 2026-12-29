@@ -1,11 +1,12 @@
 // What stirs a skin's shader besides the clock (DESIGN.md, Foundations, Material): the pointer over the main window,
 // the user typing, the open conversation's reply coming in and its end, and the time its agent has spent working.
 // Animated values, so a shader follows them on the UI thread without a render.
-import { type AnimatedValue, createAnimatedValue, Easing, effect, lifecycle, reduceMotion, untracked } from "nsh";
+import { type AnimatedValue, createAnimatedValue, Easing, effect, reduceMotion, untracked } from "nsh";
 import { groundReads } from "./backdrop";
 import { currentSessionId } from "./chat";
 import { onConversationEvent } from "./following";
 import { agentWorking } from "./skins";
+import { inFront } from "./workspace";
 
 interface Stir {
   pointerX: AnimatedValue;
@@ -103,7 +104,7 @@ export function watchStir() {
   if (watching) return;
   watching = true;
   // Only while the window's ground reads it: a running timing keeps frames coming.
-  effect(() => busyFor(agentWorking() && lifecycle() === "active" && !reduceMotion() && groundReads("busy_time")));
+  effect(() => busyFor(agentWorking() && inFront() && !reduceMotion() && groundReads("busy_time")));
   onConversationEvent(({ sessionId, event }) => {
     if (sessionId !== untracked(currentSessionId)) return;
     if (event.type === "message.delta") spoke();

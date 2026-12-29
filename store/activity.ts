@@ -1,10 +1,11 @@
 // What each conversation the window follows is doing, for the sidebar: a turn running, the agent waiting on the user,
 // or a turn ended that the user has not seen (done or failed). The Dock counts the conversations waiting.
-import { batch, effect, lifecycle, Notifications, signal, untracked } from "nsh";
+import { batch, effect, Notifications, signal, untracked } from "nsh";
 import { currentSessionId } from "./chat";
 import { onConversationEvent, onConversationResumed, onFollowLost } from "./following";
 import { onGatewayForgotten } from "./connection";
 import { onSessionLeaving } from "./sessions";
+import { inFront } from "./workspace";
 
 export type Activity = "running" | "waiting" | "done" | "failed";
 
@@ -30,7 +31,7 @@ function set(sessionId: string, activity: Activity | null) {
 }
 
 /** Whether the user sees the conversation now: the window in front, on it. */
-const watching = (sessionId: string) => untracked(() => lifecycle() === "active" && currentSessionId() === sessionId);
+const watching = (sessionId: string) => untracked(() => inFront() && currentSessionId() === sessionId);
 
 /** Follows the conversations' events, and clears what the user has seen. Call it once, from a component. */
 export function watchActivity(): void {
@@ -70,7 +71,7 @@ export function watchActivity(): void {
   // Seen once the window is in front on it.
   effect(() => {
     const id = currentSessionId();
-    if (!id || lifecycle() !== "active") return;
+    if (!id || !inFront()) return;
     const now = untracked(() => states()[id]);
     if (now === "done" || now === "failed") set(id, null);
   });
