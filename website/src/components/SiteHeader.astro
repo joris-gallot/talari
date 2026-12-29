@@ -1,0 +1,15 @@
+---
+import { releases, repository } from '../lib/site'
+import Symbol from './Symbol.astro'
+---
+
+<header class="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
+  <a href="/" class="flex items-center gap-2 text-[19px] font-semibold tracking-[-0.02em]">
+    <Symbol class="size-7" />
+    Talari
+  </a>
+  <nav class="flex items-center gap-1 text-[15px]">
+    <a href={repository} data-umami-event="github-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">GitHub</a>
+    <a href={releases} data-umami-event="releases-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">Releases</a>
+  </nav>
+</header>

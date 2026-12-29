@@ -1,0 +1,23 @@
+---
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import Base from '../layouts/Base.astro'
+---
+
+<Base title="Page not found | Talari" description="There is no page at this address." robots="noindex,follow">
+  <div class="flex min-h-svh flex-col">
+    <SiteHeader />
+    <main class="mx-auto w-full max-w-6xl flex-1 px-6 pt-24 pb-32 sm:pt-32">
+      <h1 class="max-w-[16ch] text-[clamp(2.5rem,6vw,4rem)] leading-[1.02] font-medium tracking-[-0.04em] text-balance">
+        There is no page at this address.
+      </h1>
+      <p class="mt-6 max-w-[44ch] text-[19px] leading-relaxed text-muted text-pretty">
+        It may be mistyped, or the page has moved. Everything about Talari is on the home page.
+      </p>
+      <a href="/" class="mt-9 inline-flex items-center rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
+        Go to the home page
+      </a>
+    </main>
+    <SiteFooter />
+  </div>
+</Base>

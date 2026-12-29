@@ -110,7 +110,7 @@ brand/           the logo, the app icon (Talari.icon) and the DMG's background, 
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
                  `treatment`); public/posters/ holds the window under each skin, light by day and dark at dusk, until
-                 the live app replaces them
+                 the live app replaces them; public/og.png, the link preview, is drawn by scripts/og.sh
 ```
 
 ## Rules

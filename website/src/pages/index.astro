@@ -1,12 +1,12 @@
 ---
 import { Download } from '@lucide/astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
 import SkinPicker from '../components/SkinPicker.astro'
-import Symbol from '../components/Symbol.astro'
 import Base from '../layouts/Base.astro'
+import { releases } from '../lib/site'
 import { defaultTheme, siteThemes } from '../lib/themes'
 
-const releases = 'https://github.com/joris-gallot/talari/releases/latest'
-const repository = 'https://github.com/joris-gallot/talari'
 
 const features = [
   ['All your agents in one sidebar', 'Every Hermes profile and its conversations, searchable, each with its avatar.'],
@@ -27,16 +27,7 @@ const steps = [
 <Base title="Talari, a Mac app for your Hermes agents" description="Talari connects to your Hermes Agent gateway and shows every agent, its conversations, tool calls and approvals in one native window.">
   <section class="relative isolate">
     <canvas data-ground class="absolute inset-0 -z-10 size-full" aria-hidden="true"></canvas>
-    <header class="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-      <a href="/" class="flex items-center gap-2 text-[19px] font-semibold tracking-[-0.02em]">
-        <Symbol class="size-7" />
-        Talari
-      </a>
-      <nav class="flex items-center gap-1 text-[15px]">
-        <a href={repository} data-umami-event="github-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">GitHub</a>
-        <a href={releases} data-umami-event="releases-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">Releases</a>
-      </nav>
-    </header>
+    <SiteHeader />
 
     <div data-ground-copy class="mx-auto max-w-6xl px-6 pt-16 sm:pt-24">
       <h1 class="max-w-[13ch] text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.98] font-medium tracking-[-0.04em] text-balance">
@@ -114,15 +105,7 @@ const steps = [
     </section>
   </main>
 
-  <footer class="border-t border-line">
-    <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-10 text-[15px] text-muted sm:flex-row sm:items-center sm:justify-between">
-      <p>Talari is a third-party client. It is not made by or affiliated with Nous Research.</p>
-      <nav class="flex gap-5">
-        <a href={repository} data-umami-event="github-footer" class="hover:text-fg">GitHub</a>
-        <a href={releases} data-umami-event="download-footer" class="hover:text-fg">Download</a>
-      </nav>
-    </div>
-  </footer>
+  <SiteFooter />
 
   <script type="application/json" id="site-themes" set:html={JSON.stringify(siteThemes)} />
   <script>
