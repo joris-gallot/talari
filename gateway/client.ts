@@ -42,6 +42,16 @@ const requestTimeoutMs = 30_000;
 const readyTimeoutMs = 10_000;
 const pingIntervalMs = 15_000;
 
+/** A request the gateway sends the client (`sudo`, `secret`...), its params as they come. */
+export interface ServerRequest {
+  id: string;
+  method: string;
+  params: Record<string, unknown>;
+}
+
+/** Answers a server request: the result to send once known, or `null` to decline it (another window may answer). */
+export type ServerRequestHandler = (request: ServerRequest) => Promise<unknown> | null;
+
 /** Requests on one profile's conversations: each names the profile, as the gateway routes it. */
 export interface ProfileRequests {
   request<M extends RpcMethod>(method: M, params: RpcParams<M>, timeoutMs?: number): Promise<RpcResult<M>>;
@@ -57,6 +67,7 @@ export class GatewayClient {
   private ended = false;
   private served: string | null = null;
   private readySkins: Record<string, HermesSkin> = {};
+  private requestHandler: ServerRequestHandler | null = null;
 
   private constructor(private readonly transport: Transport) {}
 
@@ -129,6 +140,14 @@ export class GatewayClient {
     return () => this.listeners.delete(listener);
   }
 
+  /** Answers the gateway's requests with `handler`; without one, each is declined. */
+  onServerRequest(handler: ServerRequestHandler): () => void {
+    this.requestHandler = handler;
+    return () => {
+      if (this.requestHandler === handler) this.requestHandler = null;
+    };
+  }
+
   /** Listens for the connection's end, once. */
   onClose(listener: (cause: CloseCause) => void): () => void {
     this.closeListeners.add(listener);
@@ -189,10 +208,12 @@ export class GatewayClient {
       return;
     }
     if (typeof message.method === "string" && typeof id === "string") {
-      // Server-to-client requests (sudo, secret prompts): Talari answers none of them yet.
-      void this.transport
-        .write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "Not supported by this client." } }))
-        .catch(() => {});
+      const params = message.params && typeof message.params === "object" ? (message.params as Record<string, unknown>) : {};
+      const answer = this.requestHandler?.({ id, method: message.method, params }) ?? null;
+      // A decline (method not found) lets the gateway settle it once no window answers.
+      const decline = () => this.reply({ id, error: { code: -32601, message: "Not answered by this client." } });
+      if (!answer) decline();
+      else answer.then((result) => this.reply({ id, result }), decline);
       return;
     }
     if (typeof id !== "string") return;
@@ -203,6 +224,11 @@ export class GatewayClient {
     const error = message.error as { code: number; message: string; data?: { reason?: string } & Record<string, unknown> } | undefined;
     if (error) pending.reject(new GatewayError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
     else pending.resolve(message.result);
+  }
+
+  private reply(frame: Record<string, unknown>) {
+    if (this.ended) return;
+    void this.transport.write(JSON.stringify({ jsonrpc: "2.0", ...frame })).catch(() => {});
   }
 
   private end(code: number | null) {

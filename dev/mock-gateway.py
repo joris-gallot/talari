@@ -114,6 +114,7 @@ STRICT_PARAMS = {
     "session.interrupt": {"profile", "session_id", "execution_generation", "hold_queue"},
     "session.detach": {"profile", "session_id", "subscription_id", "end_reason", "reset_to_session_id"},
     "inbox.list": {"profile", "limit"},
+    "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
     "inbox.read": {"profile", "session_id", "read"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
@@ -574,6 +575,8 @@ WAITING = {"kind": "clarify", "prompt_id": "qw", "execution_generation": 1, "que
 ASKING = {}
 # Per live session: the approval its running turn waits on.
 PENDING = {}
+# The client's answers to the requests the gateway sent it (sudo, secret), by request id.
+REPLIES = {}
 
 # /api/model/options, as hermes_cli/inventory.py builds it (only the fields Talari reads, plus a few it ignores).
 def caps(efforts, ctx, off=None):
@@ -1185,6 +1188,10 @@ def turn(conn, text, images=()):
         return delegate_turn(conn, text)
     if "index" in text.lower():
         return index_turn(conn, text)
+    if "schedule" in text.lower():
+        return schedule_turn(conn, text)
+    if "sudo" in text.lower():
+        return sudo_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
@@ -1447,6 +1454,51 @@ def finish(conn, choice):
     event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
     report_usage(conn)
     suggest(conn, "t9", "Run the backup now to check the new key" if choice != "deny" else "Show me the current key's age")
+
+
+SCHEDULE_JOBS = [{"index": 1, "name": "Morning brief", "summary": "Every weekday at 7:00, to the inbox"},
+                 {"index": 2, "name": "Backup check", "summary": "Every day at 3:00, after the nightly backup"}]
+
+
+def schedule_turn(conn, text):
+    """A turn that proposes two scheduled tasks on one card: an allow names the ones kept (`include`)."""
+    event(conn, "message.start", {"turn_id": "t12", "user_text": text})
+    event(conn, "message.delta", {"turn_id": "t12", "text": "I can set these up for you:"})
+    asked = {"prompt_id": "a2", "command": "", "description": "Two tasks I suggest running on a schedule.",
+             "choices": ["once", "deny"], "approval_kind": "schedule", "jobs": SCHEDULE_JOBS}
+    PENDING[CURRENT.session] = {"kind": "approval", "execution_generation": 1, **asked}
+    event(conn, "approval.request", asked)
+
+
+def finish_schedule(conn, choice, include):
+    PENDING.pop(getattr(CURRENT, "session", None), None)
+    event(conn, "approval.settled", {"prompt_id": "a2"})
+    kept = [job["name"] for job in SCHEDULE_JOBS if job["index"] in (include or [])]
+    event(conn, "message.delta", {"turn_id": "t12", "text": f" Scheduled: {', '.join(kept)}." if choice != "deny" else " Nothing scheduled."})
+    event(conn, "message.complete", {"turn_id": "t12", "status": "complete"})
+
+
+def sudo_turn(conn, text):
+    """A command that needs sudo: the gateway asks the window for the password (a `sudo` server request)."""
+    event(conn, "message.start", {"turn_id": "t13", "user_text": text})
+    event(conn, "tool.start", {"tool_id": "c30", "name": "terminal", "preview": "sudo systemctl restart nginx",
+                               "args": {"command": "sudo systemctl restart nginx"}})
+    request = f"srv-{int(time.time() * 1000)}"
+    conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": request, "method": "sudo",
+                                   "params": {"session_id": CURRENT.session, "command": "sudo systemctl restart nginx"}})))
+    for _ in range(1200):
+        if request in REPLIES:
+            break
+        time.sleep(0.1)
+    answered = request in REPLIES
+    value = (REPLIES.pop(request, {}).get("result") or {}).get("value", "")
+    if not answered:
+        event(conn, "request.cancel", {"id": request, "method": "sudo", "reason": "timeout"})
+    ok = bool(value)
+    event(conn, "tool.complete", {"tool_id": "c30", "name": "terminal", "duration_s": 0.6, "args": {"command": "sudo systemctl restart nginx"},
+                                  "result": {"output": "" if ok else "sudo: a password is required", "exit_code": 0 if ok else 1, "error": None}})
+    event(conn, "message.delta", {"turn_id": "t13", "text": "nginx restarted." if ok else "I could not restart nginx without the password."})
+    event(conn, "message.complete", {"turn_id": "t13", "status": "complete"})
 
 
 def suggest(conn, turn_id, text):
@@ -1855,6 +1907,10 @@ def handle(conn):
         if not text:
             continue
         msg = json.loads(text)
+        if "method" not in msg:
+            # The client's answer to a request the gateway sent it.
+            REPLIES[msg.get("id")] = msg
+            continue
         method, params, result = msg.get("method"), msg.get("params", {}), {}
         unknown = sorted(set(params) - STRICT_PARAMS[method]) if method in STRICT_PARAMS else []
         if unknown:
@@ -1990,6 +2046,13 @@ def handle(conn):
         elif method == "clarify.respond":
             result = {"status": "resolved", "prompt_id": params.get("prompt_id")}
             threading.Thread(target=in_session, args=(params.get("session_id"), answered, conn, params.get("prompt_id"), params.get("answer", "")), daemon=True).start()
+        elif method == "approval.respond" and params.get("prompt_id") == "a2":
+            # A schedule card's allow must name the jobs it keeps (gateway/session_pending_controls.py, _include).
+            if params.get("choice") != "deny" and not params.get("include"):
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))
+                continue
+            threading.Thread(target=in_session, args=(params.get("session_id"), finish_schedule, conn, params.get("choice"), params.get("include")), daemon=True).start()
         elif method == "approval.respond":
             threading.Thread(target=in_session, args=(params.get("session_id"), finish, conn, params.get("choice")), daemon=True).start()
         elif method == "image.attach_bytes":

@@ -6,7 +6,7 @@ import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks
 import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, approvalKeeps, toggleApprovalJob, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { readingOf, toggleReading } from "../store/speech";
 import { quoteIntoDraft } from "../store/composer";
 import { storedImage } from "../store/media";
@@ -333,14 +333,26 @@ const choiceLabel: Record<ApprovalChoice, string> = {
   deny: "Deny",
 };
 
+// What a card asks, as its header says it.
+function approvalAsk(item: ReturnType<Of<"approval">>): string {
+  const agent = chatAgentName();
+  if (item.approvalKind === "schedule") {
+    const count = item.jobs?.length ?? 0;
+    return `${agent} asks to schedule ${count > 1 ? `${count} tasks` : "a task"}`;
+  }
+  return item.approvalKind ? `${agent} asks for your approval` : `${agent} asks to run a command`;
+}
+
 export function ApprovalRow(props: { item: Of<"approval"> }) {
+  // An allow keeps at least one of the tasks a schedule card lists.
+  const nothingKept = () => !!props.item().jobs?.length && !approvalKeeps(props.item()).length;
   return (
     <View class="py-2">
       <View class="gap-3 rounded-lg border border-input bg-card p-3">
         <View class="flex-row items-center gap-2">
           <Icon name="wrench" size="sm" tone="primary" />
           <Text role="header" class="text-sm font-medium text-card-foreground">
-            {props.item().settled ? "Answered" : `${chatAgentName()} asks to run a command`}
+            {props.item().settled ? "Answered" : approvalAsk(props.item())}
           </Text>
         </View>
         <If when={props.item().description}>
@@ -351,6 +363,23 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
             <Text class="font-mono text-(length:--text-code) leading-5 text-foreground">{props.item().command}</Text>
           </View>
         </If>
+        <If when={props.item().jobs?.length}>
+          <View class="gap-0.5">
+            <Each of={props.item().jobs ?? []}>
+              {(job) => (
+                <ChoiceRow
+                  label={job().name}
+                  note={job().summary}
+                  badge={String(job().index)}
+                  multiple
+                  picked={approvalKeeps(props.item()).includes(job().index)}
+                  disabled={props.item().settled}
+                  onPress={() => toggleApprovalJob(props.item(), job().index)}
+                />
+              )}
+            </Each>
+          </View>
+        </If>
         <If when={!props.item().settled}>
           <View class="flex-row flex-wrap gap-2">
             <Each of={props.item().choices}>
@@ -359,7 +388,8 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
                   label={choiceLabel[choice()]}
                   size="sm"
                   variant={choice() === "deny" ? "danger" : choice() === "once" ? "primary" : "outline"}
-                  onPress={() => void answerApproval(props.item().promptId, choice()).catch(() => {})}
+                  disabled={choice() !== "deny" && nothingKept()}
+                  onPress={() => void answerApproval(props.item().promptId, choice())}
                 />
               )}
             </Each>

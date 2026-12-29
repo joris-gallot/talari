@@ -98,3 +98,22 @@ test("a skin change names its profile when the gateway tags one", () => {
   expect(decodeEvent({ type: "skin.changed", payload: { ...skin, profile: "work" } })).toMatchObject({ type: "skin.changed", profile: "work", skin: { name: "slate" } });
   expect(decodeEvent({ type: "skin.changed", payload: skin })).toMatchObject({ profile: null, skin });
 });
+
+test("a queued message cancelled before its turn ends no turn, and a replay gap is its own event", () => {
+  expect(decodeEvent({ type: "message.complete", session_id: "s1", payload: { text: "", admission_id: "a1", outcome: "cancelled" } })).toEqual({
+    sessionId: "s1",
+    type: "other",
+    name: "message.cancelled",
+  });
+  expect(decodeEvent({ type: "message.complete", payload: { turn_id: "t1", status: "complete" } }).type).toBe("message.complete");
+  expect(decodeEvent({ type: "session.replay_gap", session_id: "s1", payload: { latest_seq: 9 } })).toEqual({ sessionId: "s1", type: "session.replay_gap" });
+});
+
+test("a schedule card names what it asks and its tasks", () => {
+  const event = decodeEvent({
+    type: "approval.request",
+    payload: { prompt_id: "p1", choices: ["once", "deny"], approval_kind: "schedule", jobs: [{ index: 1, name: "Brief", summary: "Every day at 7am" }, { index: "x" }] },
+  });
+  expect(event).toMatchObject({ approvalKind: "schedule", jobs: [{ index: 1, name: "Brief", summary: "Every day at 7am" }] });
+  expect(decodeEvent({ type: "approval.request", payload: { prompt_id: "p2" } })).toMatchObject({ approvalKind: null, jobs: [] });
+});

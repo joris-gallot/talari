@@ -2,8 +2,8 @@
 // or a turn ended that the user has not seen (done or failed). The Dock counts the conversations waiting.
 import { batch, effect, lifecycle, Notifications, signal, untracked } from "nsh";
 import { currentSessionId } from "./chat";
-import { onConversationEvent, onConversationResumed } from "./following";
-import { onGatewayForgotten, onGatewayReady } from "./connection";
+import { onConversationEvent, onConversationResumed, onFollowLost } from "./following";
+import { onGatewayForgotten } from "./connection";
 import { onSessionLeaving } from "./sessions";
 
 export type Activity = "running" | "waiting" | "done" | "failed";
@@ -60,7 +60,12 @@ export function watchActivity(): void {
     }
   });
 
-  onConversationResumed((sessionId, { running, waiting }) => set(sessionId, waiting ? "waiting" : running ? "running" : null));
+  // Followed again after its events stopped: a turn that ended meanwhile shows as done, unseen.
+  const resuming = new Set<string>();
+  onConversationResumed((sessionId, { running, waiting }) => {
+    const ended = resuming.delete(sessionId) && !running && !waiting && !watching(sessionId);
+    set(sessionId, waiting ? "waiting" : running ? "running" : ended ? "done" : null);
+  });
 
   // Seen once the window is in front on it.
   effect(() => {
@@ -77,11 +82,15 @@ export function watchActivity(): void {
 
   onSessionLeaving((id) => set(id, null));
 
-  // A new connection follows only the open conversation: the others' turns are no longer heard.
-  onGatewayReady(() => {
+  // Their turns are not heard until they are resumed, which says where each stands; one that cannot be stays clear.
+  onFollowLost((ids) => {
     batch(() => {
-      for (const [id, activity] of Object.entries(untracked(states))) {
-        if ((activity === "running" || activity === "waiting") && id !== untracked(currentSessionId)) set(id, null);
+      for (const id of ids) {
+        const activity = untracked(states)[id];
+        if ((activity === "running" || activity === "waiting") && id !== untracked(currentSessionId)) {
+          resuming.add(id);
+          set(id, null);
+        }
       }
     });
   });

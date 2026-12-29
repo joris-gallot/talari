@@ -15,12 +15,13 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,), AgentsWindow (Agent Settings, ⇧⌘A)
-components/      app-aware pieces: Sidebar, Conversation, ChatRows, SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, commands),
+                 asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
@@ -56,6 +57,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
+                 asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
                  subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),

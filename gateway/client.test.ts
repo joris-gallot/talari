@@ -113,3 +113,23 @@ test("without a profile, requests go as they are", async () => {
   expect("profile" in (gateway.sent[1].params as object)).toBe(false);
   await client.close();
 });
+
+test("a server request is answered by the handler, or declined without one", async () => {
+  const gateway = new ScriptedGateway(() => ({ result: {} }));
+  gateway.push(ready(true));
+  const client = await GatewayClient.over(gateway);
+  const replies = () => gateway.sent.filter((m) => m.method === undefined);
+  gateway.push({ jsonrpc: "2.0", id: "r1", method: "sudo", params: { session_id: "live-1", command: "ls" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(replies().at(-1)).toMatchObject({ id: "r1", error: { code: -32601 } });
+  let answer: (value: unknown) => void = () => {};
+  const stop = client.onServerRequest(({ method }) => (method === "sudo" ? new Promise((resolve) => (answer = resolve)) : null));
+  gateway.push({ jsonrpc: "2.0", id: "r2", method: "sudo", params: { session_id: "live-1", command: "ls" } });
+  gateway.push({ jsonrpc: "2.0", id: "r3", method: "setup_beat", params: { session_id: "live-1" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(replies().at(-1)).toMatchObject({ id: "r3", error: { code: -32601 } });
+  answer({ value: "hunter2" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(replies().at(-1)).toEqual({ jsonrpc: "2.0", id: "r2", result: { value: "hunter2" } });
+  stop();
+});

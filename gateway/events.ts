@@ -1,6 +1,6 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
-import type { ApprovalChoice, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
+import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
@@ -46,7 +46,17 @@ export type GatewayEvent = {
   | { type: "tool.progress"; toolId: string; percent: number | null; message: string }
   /** subagent.spawn_requested, .start, .thinking, .tool and .complete. */
   | { type: "subagent"; update: SubagentUpdate }
-  | { type: "approval.request"; promptId: string; promptGeneration?: number; command: string; description: string; choices: ApprovalChoice[] }
+  /** `approvalKind`: what it asks (`schedule`...), `null` for a command; `jobs`: the tasks a schedule card lists. */
+  | {
+      type: "approval.request";
+      promptId: string;
+      promptGeneration?: number;
+      command: string;
+      description: string;
+      choices: ApprovalChoice[];
+      approvalKind: string | null;
+      jobs: ApprovalJob[];
+    }
   | { type: "approval.settled"; promptId: string }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
   | { type: "clarify.settled"; promptId: string }
@@ -63,6 +73,10 @@ export type GatewayEvent = {
   /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
   | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
+  /** The gateway withdrew a request it sent (answered elsewhere, timed out, the turn ended). */
+  | { type: "request.cancel"; requestId: string }
+  /** The gateway dropped this socket's subscription to the session (its backlog overflowed): nothing more comes of it. */
+  | { type: "session.replay_gap" }
   /** Any other type: Talari reads none of its fields. */
   | { type: "other"; name: string }
 );
@@ -110,6 +124,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "message.interim":
       return { ...envelope, type, turnId, text: text(p.text), alreadyStreamed: !!p.already_streamed };
     case "message.complete":
+      // A queued message cancelled before its turn: no turn ended, the one running goes on.
+      if (!turnId && typeof p.admission_id === "string" && typeof p.outcome === "string") return { ...envelope, type: "other", name: "message.cancelled" };
       return {
         ...envelope,
         type,
@@ -160,6 +176,12 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         command: text(p.command),
         description: text(p.description),
         choices: offered.length ? offered : ["once", "deny"],
+        approvalKind: text(p.approval_kind) || null,
+        jobs: (Array.isArray(p.jobs) ? p.jobs : []).flatMap((raw): ApprovalJob[] => {
+          const job = record(raw);
+          const index = integer(job.index);
+          return index === null ? [] : [{ index, name: text(job.name), summary: text(job.summary) }];
+        }),
       };
     }
     case "clarify.request": {
@@ -189,6 +211,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, plan: parseTaskPlan(p) };
     case "model_catalog.changed":
     case "cron.changed":
+    case "session.replay_gap":
       return { ...envelope, type };
     case "sessions.changed": {
       const named = [...strings(p.profiles), ...(Array.isArray(p.changes) ? p.changes.map((change) => text(record(change).profile)) : [])].filter(Boolean);
@@ -198,6 +221,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, profile: text(p.profile) || null, skin: p as HermesSkin };
     case "error":
       return { ...envelope, type, message: text(p.message) };
+    case "request.cancel":
+      return { ...envelope, type, requestId: text(p.id) };
     default:
       return { ...envelope, type: "other", name: type };
   }

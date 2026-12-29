@@ -16,7 +16,7 @@ import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUser
 import { gateway, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { layoutMove } from "../ui/motion";
 import type { DraftAttachment } from "./composer";
-import { emitOpenEvent, follow, onBackgroundEvent, unfollow } from "./following";
+import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
@@ -108,6 +108,9 @@ const requests = (): ProfileRequests | null => gateway()?.forProfile(chatProfile
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
+
+/** The open conversation's live session on the gateway, once it is resumed or created (tracked where it is read). */
+export const chatLiveId = () => liveId();
 
 /** Whether `id`, the open conversation, began as a new one here: its first message created it. */
 export const createdHere = (id: string | null) => id !== null && id === created;
@@ -518,15 +521,41 @@ export async function stopTurn() {
 }
 
 /** Answers an approval card. */
+// The tasks each schedule card keeps, by prompt, once the user unticked one: absent, every one.
+const keptJobs = signal<Record<string, number[]>>({});
+
+/** The tasks of a schedule card an allow keeps, in the card's order (tracked where it is read). */
+export function approvalKeeps(item: Extract<ChatItem, { kind: "approval" }>): number[] {
+  const all = (item.jobs ?? []).map((job) => job.index);
+  const kept = keptJobs()[item.promptId];
+  return kept ? all.filter((index) => kept.includes(index)) : all;
+}
+
+/** Keeps or leaves out one task of a schedule card. */
+export function toggleApprovalJob(item: Extract<ChatItem, { kind: "approval" }>, index: number) {
+  const kept = approvalKeeps(item);
+  keptJobs.update((all) => ({ ...all, [item.promptId]: kept.includes(index) ? kept.filter((i) => i !== index) : [...kept, index] }));
+}
+
+/** Answers an approval card; an allow of a schedule card names the tasks kept. A refusal says why under the conversation. */
 export async function answerApproval(promptId: string, choice: ApprovalChoice) {
   const client = requests();
   const live = liveId();
   if (!client || !live) return;
-  await client.request(
-    "approval.respond",
-    { session_id: live, execution_generation: promptGeneration(promptId), prompt_id: promptId, choice },
-    300_000,
-  );
+  const item = items().find((i): i is Extract<ChatItem, { kind: "approval" }> => i.kind === "approval" && i.promptId === promptId);
+  const include = choice !== "deny" && item?.jobs?.length ? approvalKeeps(item) : null;
+  if (include && !include.length) return;
+  const mine = opening;
+  try {
+    await client.request(
+      "approval.respond",
+      { session_id: live, execution_generation: promptGeneration(promptId), prompt_id: promptId, choice, ...(include ? { include } : {}) },
+      300_000,
+    );
+    chatFailure.set(null);
+  } catch (error) {
+    if (mine === opening) chatFailure.set(`The answer was not sent: ${refusalText(error, "the gateway did not take it").replace(/\.$/, "")}.`);
+  }
 }
 
 /** Answers a question card (`null` skips it). The card shows the answer at once and reopens if it was not sent. */
@@ -793,6 +822,12 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
 function onEvent(event: GatewayEvent) {
   if (!event.sessionId) return;
   if (event.sessionId !== liveId()) return onBackgroundEvent(event, event.sessionId);
+  // The gateway dropped this socket's subscription: nothing more comes until the conversation is resumed.
+  if (event.type === "session.replay_gap") {
+    const id = storedId();
+    if (id) void openConversation(id);
+    return;
+  }
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);
   // The turn's steps fold under its "Worked for" line as it ends.
   if (event.type === "message.complete" && running() && !reduceMotion()) LayoutAnimation.configureNext(layoutMove);
@@ -862,6 +897,25 @@ onSessionRenamed((id, next) => {
   if (storedId() === id) title.set(next);
 });
 
+// The conversations followed in the background, resumed without their messages: their turns are heard again.
+onFollowLost((ids) => {
+  for (const id of ids) if (id !== storedId()) void refollow(id);
+});
+
+async function refollow(id: string) {
+  const profile = profileOf.get(id) ?? findSession(id)?.profile ?? null;
+  const client = gateway()?.forProfile(profile);
+  if (!client) return;
+  try {
+    const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
+    if (storedId() === id) return;
+    if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+    follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
+  } catch {
+    // Gone meanwhile (deleted elsewhere): it is no longer followed, as before it was opened.
+  }
+}
+
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
   subscriptions.clear();
@@ -871,6 +925,7 @@ onGatewayReady(() => {
 });
 onGatewayForgotten(() => {
   subscriptions.clear();
+  keptJobs.set({});
   newConversation();
   unlisted = null;
   profileOf.clear();

@@ -26,12 +26,16 @@ const followed = new Map<string, string>();
 const backgroundItems = new Map<string, ChatItem[]>();
 const conversationEvents = emitter<[event: ConversationEvent]>();
 const conversationResumed = emitter<[sessionId: string, state: FollowedState]>();
+const followLost = emitter<[ids: string[]]>();
 
 /** Runs `listener` for each event of the conversations the window follows. */
 export const onConversationEvent = conversationEvents.on;
 
 /** Runs `listener` when the window starts following a conversation: opened, resumed or created, as it stands then. */
 export const onConversationResumed = conversationResumed.on;
+
+/** Runs `listener` with the conversations whose events stopped coming (a new socket, or the gateway dropped them). */
+export const onFollowLost = followLost.on;
 
 /** Follows a conversation's live session from now on, in place of any earlier one of the same conversation. */
 export function follow(live: string, id: string, state: FollowedState) {
@@ -57,6 +61,12 @@ export function emitOpenEvent(id: string, event: GatewayEvent, items: readonly C
 export function onBackgroundEvent(event: GatewayEvent, live: string) {
   const id = followed.get(live);
   if (!id) return;
+  if (event.type === "session.replay_gap") {
+    followed.delete(live);
+    backgroundItems.delete(live);
+    followLost.emit([id]);
+    return;
+  }
   const seen = event.type === "message.start" ? [] : backgroundItems.get(live) ?? [];
   const next = applyEvent(seen, event);
   backgroundItems.set(live, event.type === "message.complete" ? [] : next);
@@ -72,6 +82,10 @@ function forgetAll() {
   backgroundItems.clear();
 }
 
-// A new socket is subscribed to nothing: the open conversation is followed again once it is resumed.
-onGatewayReady(forgetAll);
+// A new socket is subscribed to nothing: each conversation is followed again once it is resumed.
+onGatewayReady(() => {
+  const ids = [...new Set(followed.values())];
+  forgetAll();
+  if (ids.length) followLost.emit(ids);
+});
 onGatewayForgotten(forgetAll);

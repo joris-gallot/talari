@@ -94,7 +94,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting, question waiting (picked,
+empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a secret or sudo password asked, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -346,6 +346,20 @@ single-choice question is answered by its row; a multiple-choice one by Send, on
 asks one question at a time. Answered, the card keeps the question with the answer under it, as it reads in a
 reopened conversation.
 
+An approval for scheduled tasks ("Atlas asks to schedule 2 tasks") lists them as numbered checkbox rows, each its
+name and, muted, when it runs; all are kept until unchecked, and Allow is disabled once none is. An answer the gateway
+refuses says so under the conversation ("The answer was not sent: ...") and leaves the card to answer again.
+
+When the agent needs a secret only the user holds, a card shows above the composer (over the plan): a sudo password
+("Atlas needs your sudo password", the command boxed in monospace, the agent keeping it for the conversation's next
+sudo commands), or a skill's setting ("Atlas needs GITHUB_TOKEN", its prompt muted, saved in the agent's settings
+and never shown to the model). The field is masked; Send answers, Skip lets the command go without it. The card goes
+once answered, and when Hermes stops waiting (two minutes) or another window answers.
+
+A conversation whose events stopped (the connection came back, or the gateway dropped a backlog it could not send)
+is followed again without its history: the open one is read again; one running elsewhere loses its spinner and
+shows the check once its turn ended meanwhile.
+
 | Change | Motion |
 |---|---|
 | Hover and press on buttons and rows | Wash `instant`; buttons press 0.97, `fast`; rows wash only |
@@ -406,6 +420,8 @@ reopened conversation.
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
+| Scheduled task unchecked or checked | Its number badge empties or fills, `instant`; Allow disables once none is kept |
+| Secret or sudo password asked | Its card shows above the composer at once, and goes at once once answered, skipped or withdrawn |
 | Question asked | The card appears in the flow, at once like an approval; the list follows to the bottom |
 | Choice row hover and pick | Wash `instant`; a picked row's letter badge fills with `primary`, `instant` (a multiple-choice row toggles) |
 | Answer sent | The choices, field and buttons leave and the answer line takes their place: `LayoutAnimation`, `base` |

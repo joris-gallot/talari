@@ -1,8 +1,9 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
+import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, approvalKeeps, changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -163,4 +164,47 @@ test("a Stop the gateway refuses says why under the conversation", async () => {
   await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation" } } });
   await stopping;
   expect(chatError()).toMatch(/did not stop: the turn changed elsewhere/);
+});
+
+test("a conversation followed in the background is resumed without its messages once its events stop", async () => {
+  await openConversation("s2");
+  await openConversation("s1");
+  const before = gateway.sent.length;
+  gateway.event("session.replay_gap", "live-2");
+  await waitFor(() => gateway.sent.slice(before).some((m) => m.method === "session.resume"));
+  expect(gateway.sent.slice(before).find((m) => m.method === "session.resume")?.params).toMatchObject({ session_id: "s2", omit_messages: true });
+});
+
+test("a replay gap on the open conversation opens it again, messages and all", async () => {
+  await openConversation("s1");
+  const before = gateway.sent.length;
+  gateway.event("session.replay_gap", "live-1");
+  await waitFor(() => gateway.sent.slice(before).some((m) => m.method === "session.resume"));
+  const resume = gateway.sent.slice(before).find((m) => m.method === "session.resume");
+  expect(resume?.params).toMatchObject({ session_id: "s1" });
+  expect((resume?.params as { omit_messages?: boolean }).omit_messages).toBeUndefined();
+});
+
+test("allowing a schedule card names the tasks kept, and a refused answer says so", async () => {
+  await openConversation("s1");
+  gateway.event("approval.request", "live-1", {
+    prompt_id: "p9",
+    choices: ["once", "deny"],
+    approval_kind: "schedule",
+    jobs: [
+      { index: 1, name: "Brief", summary: "Every day at 7am" },
+      { index: 2, name: "Digest", summary: "Mondays" },
+    ],
+  });
+  await waitFor(() => chatItems().some((item) => item.kind === "approval" && item.promptId === "p9"));
+  const card = () => chatItems().find((item) => item.kind === "approval" && item.promptId === "p9") as Extract<ChatItem, { kind: "approval" }>;
+  expect(approvalKeeps(card())).toEqual([1, 2]);
+  toggleApprovalJob(card(), 1);
+  hold("approval.respond");
+  const answering = answerApproval("p9", "once");
+  await waitFor(() => held.has("approval.respond"));
+  expect(gateway.sent.findLast((m) => m.method === "approval.respond")?.params).toMatchObject({ prompt_id: "p9", choice: "once", include: [2] });
+  await release("approval.respond", { error: { code: 4000, message: "invalid params", data: { reason: "invalid_params" } } });
+  await answering;
+  expect(chatError()).toMatch(/^The answer was not sent: invalid params\.$/);
 });

@@ -313,6 +313,13 @@ export interface AdmissionStatus {
   execution_generation?: number;
 }
 
+/** One task of a card that asks to schedule several (`jobs`): an allow names those kept, by `index` (from 1). */
+export interface ApprovalJob {
+  index: number;
+  name: string;
+  summary: string;
+}
+
 /** The choices an approval card offers, as the gateway names them. */
 export type ApprovalChoice = "once" | "session" | "always" | "deny";
 
@@ -529,7 +536,8 @@ export interface RpcMethods {
   "command.dispatch": { params: { name: string; arg?: string; session_id?: string }; result: unknown };
   /** With `key` `project`: the folder a new conversation runs in (`cwd` given: that folder, normalized), and its branch. */
   "config.get": { params: { key: "project"; cwd?: string }; result: { cwd?: string; branch?: string | null } };
-  "session.resume": { params: { session_id: string }; result: SessionSnapshot };
+  /** `omit_messages`: the snapshot without the transcript, for a conversation followed in the background. */
+  "session.resume": { params: { session_id: string; omit_messages?: boolean }; result: SessionSnapshot };
   "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
   "session.interrupt": { params: SessionTurn; result: unknown };
   "session.steer": {
@@ -550,7 +558,8 @@ export interface RpcMethods {
     result: MutationReceipt;
   };
   "prompt.submit": { params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[] }; result: AdmissionStatus };
-  "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice }; result: unknown };
+  /** `include`: the jobs kept, required by an allow of a card that lists `jobs`. */
+  "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice; include?: number[] }; result: unknown };
   "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };
   "image.attach_bytes": { params: { session_id: string; content_base64: string; filename: string }; result: AttachedImage };
   "image.detach": { params: { session_id: string; path: string }; result: unknown };

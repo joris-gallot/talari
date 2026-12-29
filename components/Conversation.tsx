@@ -44,6 +44,7 @@ import {
   showDraftOf,
   takeDraft,
 } from "../store/composer";
+import { openAsks } from "../store/asks";
 import { windowGlass } from "../store/backdrop";
 import { exportError } from "../store/export";
 import { connectionState } from "../store/connection";
@@ -54,6 +55,7 @@ import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
+import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
@@ -261,6 +263,9 @@ export function Conversation(props: { topInset: number }) {
               <IconButton icon="arrow-down" label="Jump to the latest message" variant="floating" badge={unseen()} tooltipPlacement="top" onPress={() => toEnd(true)} />
             </View>
           </View>
+          <Each of={openAsks()} key={(ask) => ask.id}>
+            {(ask) => <AskCard ask={ask} />}
+          </Each>
           <If when={chatPlan().length}>
             <Plan />
           </If>

@@ -2,7 +2,7 @@
 // Pure functions: every change returns a new array, with unchanged items reused.
 import { type ShownAttachment, splitAttachments } from "./attachments";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
-import type { ApprovalChoice, PendingPrompt, TranscriptRow } from "./protocol";
+import type { ApprovalChoice, ApprovalJob, PendingPrompt, TranscriptRow } from "./protocol";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
 import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
@@ -69,6 +69,9 @@ export type ChatItem =
       description: string;
       choices: ApprovalChoice[];
       settled: boolean;
+      /** What it asks, when not a command (`schedule`), and the tasks a schedule card lists, each kept or not. */
+      approvalKind?: string | null;
+      jobs?: ApprovalJob[];
     }
   | {
       id: string;
@@ -508,6 +511,8 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
         description: event.description,
         choices: event.choices,
         settled: false,
+        ...(event.approvalKind ? { approvalKind: event.approvalKind } : {}),
+        ...(event.jobs.length ? { jobs: event.jobs } : {}),
       });
     }
     case "approval.settled": {
