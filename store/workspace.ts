@@ -1,14 +1,14 @@
 // The workspace's layout: the sidebar's width and whether it shows, kept between launches, and the commands its
 // buttons, its shortcuts and the menu bar share.
-import { batch, LayoutAnimation, lifecycle, platform, reduceMotion, signal, Storage } from "nsh";
+import { batch, LayoutAnimation, lifecycle, platform, reduceMotion, signal, Storage, token } from "nsh";
 import { Window } from "nsh/desktop";
 import { duration } from "../ui/motion";
 
 const storageKey = "talari.workspace";
 const mainWindowId = "main";
 
-/** The sidebar's width bounds, in points. */
-export const sidebarWidths = { min: 200, ideal: 264, max: 420 } as const;
+/** The sidebar's width bounds, in points; it opens at theme.json's `sidebar-width`. */
+export const sidebarWidths = { min: 200, ideal: token("sidebar-width"), max: 420 } as const;
 
 const sidebar = signal(true);
 const width = signal<number>(sidebarWidths.ideal);
