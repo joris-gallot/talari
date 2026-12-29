@@ -1,8 +1,8 @@
 // The looks the page wears, read at build time from the app beside it: Talari's own colors from theme.json, and the
 // skins it ships (skins/), each by time of day and appearance.
 import type { ImageMetadata } from 'astro'
-import theme from '../../../theme.json'
 import { shippedSkins } from '../../../skins'
+import theme from '../../../theme.json'
 
 export type Phase = 'morning' | 'day' | 'evening' | 'night'
 export type Scheme = 'light' | 'dark'
@@ -57,8 +57,9 @@ function luminance(hex: string): number {
 const contrast = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
 
 /** The color text takes on a `primary` button: whichever of the palette's ground and ink reads better on it. */
-const onPrimary = (primary: string, background: string, foreground: string) =>
-  contrast(primary, background) >= contrast(primary, foreground) ? background : foreground
+function onPrimary(primary: string, background: string, foreground: string) {
+  return contrast(primary, background) >= contrast(primary, foreground) ? background : foreground
+}
 
 function skinTheme(skin: SkinData): SiteTheme {
   const looks = { light: {}, dark: {} } as Record<Scheme, Record<Phase, Look>>

@@ -126,9 +126,9 @@ const steps = [
 
   <script type="application/json" id="site-themes" set:html={JSON.stringify(siteThemes)} />
   <script>
-    import { startTheming } from '../lib/theming'
-    import { defaultTheme } from '../lib/themes'
+import { defaultTheme } from '../lib/themes'
+import { startTheming } from '../lib/theming'
 
-    startTheming(JSON.parse(document.getElementById('site-themes')!.textContent!), defaultTheme)
-  </script>
+startTheming(JSON.parse(document.getElementById('site-themes')!.textContent!), defaultTheme)
+</script>
 </Base>

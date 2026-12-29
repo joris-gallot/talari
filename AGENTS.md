@@ -146,7 +146,8 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
 nsh check && nsh build && nsh test
 ```
 
-A change to `website/` runs `pnpm typecheck && pnpm build` there instead. Its dev server runs under portcall
+A change to `website/` runs `pnpm lint && pnpm typecheck && pnpm build` there instead (`pnpm lint:fix` formats it), as
+CI's `website` job does; CI skips the app's `check` job when only the website changed. Its dev server runs under portcall
 (`portcall.json`): `portcall up website` serves it on :5196; never start it by hand.
 
 A change to `ext/talari-native` also runs its own tests: `cargo test --manifest-path ext/talari-native/Cargo.toml`.
