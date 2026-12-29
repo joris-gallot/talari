@@ -72,6 +72,8 @@ const chosenProfile = signal<string | null>(null);
 const lastProfile = signal<string | null>(null);
 /** The message whose turn the gateway lost as it restarted, holding the later ones back. */
 const lostTurn = signal<LostTurn | null>(null);
+/** Hermes compacts the open conversation's context, as its last status line said. */
+const compacting = signal(false);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -149,6 +151,9 @@ effect(() => {
   const timer = setTimeout(() => quietOn.set(list), 600);
   return () => clearTimeout(timer);
 });
+
+/** Whether Hermes compacts the open conversation's context (tracked where it is read). */
+export const chatCompacting = () => compacting();
 
 /** Whether the running turn works with nothing of it showing (tracked where it is read). */
 export const chatWorksUnseen = () => unseen() && quietOn() === items();
@@ -271,6 +276,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     load.set(next ? "loading" : "empty");
     chatFailure.set(null);
     lostTurn.set(null);
+    compacting.set(false);
     suggestion.set(noSuggestion);
     resetPlan();
   });
@@ -1000,6 +1006,8 @@ function onEvent(event: GatewayEvent) {
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
     if (event.type === "message.start" || event.type === "message.complete") awaited = null;
+    if (event.type === "status.update") compacting.set(event.kind === "compacting");
+    else if (compactionEnds.has(event.type)) compacting.set(false);
     if (event.type === "session.title" && event.title !== null) title.set(event.title);
   });
   if (dropped.length) draftReturned.emit(dropped.join("\n"));
@@ -1047,6 +1055,9 @@ function watchSettle(event: GatewayEvent) {
 
 // What shows the model moved on from writing a call: a draft can be dropped without its call ever starting.
 const draftEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "reasoning.available", "message.interim", "message.complete", "tool.start", "tool.complete", "error"]);
+
+// What shows the turn moved on from compacting, when no status line said so.
+const compactionEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "reasoning.available", "message.complete", "tool.start"]);
 
 const draftReturned = emitter<[text: string]>();
 

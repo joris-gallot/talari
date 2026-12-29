@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, chatCompacting, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
@@ -381,4 +381,12 @@ test("a message lost as the gateway restarted is let go, or let go and sent agai
   expect(chatLostTurn()).not.toBe(null);
   gateway.event("session.info", "live-5", { pending: [] });
   await waitFor(() => chatLostTurn() === null);
+});
+
+test("a compacting status line labels the turn's unseen work until the turn shows life again", async () => {
+  await openConversation("s1");
+  gateway.event("status.update", "live-1", { kind: "compacting", text: "compacting context" });
+  await waitFor(() => chatCompacting());
+  gateway.event("message.delta", "live-1", { text: "Back" });
+  await waitFor(() => !chatCompacting());
 });

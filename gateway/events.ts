@@ -107,6 +107,8 @@ export type GatewayEvent = {
   | { type: "cron.changed" }
   /** A skill was installed or removed elsewhere: the commands a window can run may have moved. */
   | { type: "skills.changed" }
+  /** A passing status line: `kind` says what of (`compacting`: Hermes compacts the context). */
+  | { type: "status.update"; kind: string; text: string }
   /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
   | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
@@ -271,6 +273,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "skills.changed":
     case "session.replay_gap":
       return { ...envelope, type };
+    case "status.update":
+      return { ...envelope, type, kind: text(p.kind), text: text(p.text) };
     case "sessions.changed": {
       const named = [...strings(p.profiles), ...(Array.isArray(p.changes) ? p.changes.map((change) => text(record(change).profile)) : [])].filter(Boolean);
       return { ...envelope, type, profiles: p.full_refresh === true || !named.length ? null : [...new Set(named)] };
