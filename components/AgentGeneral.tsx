@@ -3,24 +3,12 @@
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
-import { profileLabel, profileTitle } from "../gateway/profiles";
+import { profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import { forgetReadingError, readingErrorOf, readingOf, stopReading } from "../store/speech";
 import { agentVoice, loadVoice, setEdgeVoice, toggleVoiceSample, voiceSampleId } from "../store/voice";
-import {
-  type AgentChange,
-  chooseAgentAvatar,
-  describeAgent,
-  orderTone,
-  pickedTone,
-  profileAvatar,
-  profileRow,
-  renameAgent,
-  setAgentAvatar,
-  setAgentModel,
-  setAgentTone,
-} from "../store/profiles";
+import { type AgentChange, agentLabel, chooseAgentAvatar, describeAgent, orderTone, pickedTone, profileAvatar, profileRow, renameAgent, setAgentAvatar, setAgentModel, setAgentTone } from "../store/profiles";
 import {
   Button,
   ConfirmDialog,
@@ -43,50 +31,59 @@ import { itemOf } from "./ProfilePickers";
 
 const failure = (change: AgentChange | null) => (change?.kind === "failed" ? change.message : null);
 
+/**
+ * A field saved as it is left or submitted: what was typed, why the save failed, the Saved flash, and the text last sent,
+ * so Return then leaving the field saves once. `saved` is the agent's value now, `null` while it has none.
+ */
+function savedField(saved: () => string | null, save: (next: string) => Promise<AgentChange>) {
+  const value = signal(untracked(saved) ?? "");
+  const error = signal<string | null>(null);
+  const flash = savedFlash();
+  let sent: string | null = null;
+  return {
+    value,
+    error,
+    flash,
+    change(next: string) {
+      value.set(next);
+      error.set(null);
+      flash.clear();
+    },
+    async commit() {
+      const now = saved();
+      const next = value().trim();
+      if (now === null || next === now.trim() || next === sent) return;
+      sent = next;
+      const change = await save(next);
+      error.set(failure(change));
+      if (change.kind === "saved") flash.flash();
+      else sent = null;
+    },
+  };
+}
+
 /** The agent's General tab: its picture, name, description and default model, each saved as it changes. */
 export function AgentGeneral(props: { name: string }) {
   const row = () => profileRow(props.name);
-  const title = signal("");
-  const description = signal("");
-  const titleError = signal<string | null>(null);
-  const descriptionError = signal<string | null>(null);
   const avatarError = signal<string | null>(null);
   const modelError = signal<string | null>(null);
   const toneError = signal<string | null>(null);
   const sendingAvatar = signal(false);
-  const titleSaved = savedFlash();
-  const descriptionSaved = savedFlash();
-  // What was last sent, so Return then leaving the field saves once.
-  let sentTitle: string | null = null;
-  let sentDescription: string | null = null;
-
-  // The agent's values as the section mounts (once per agent).
-  untracked(() => {
-    const now = row();
-    title.set(now ? profileTitle(now) : "");
-    description.set(now?.description ?? "");
-  });
-
-  const saveTitle = async () => {
-    const now = row();
-    const next = title().trim();
-    if (!now || next === profileTitle(now) || next === sentTitle) return;
-    sentTitle = next;
-    const change = await renameAgent(props.name, next);
-    titleError.set(failure(change));
-    if (change.kind === "saved") titleSaved.flash();
-    else sentTitle = null;
-  };
-  const saveDescription = async () => {
-    const now = row();
-    const next = description().trim();
-    if (!now || next === (now.description ?? "").trim() || next === sentDescription) return;
-    sentDescription = next;
-    const change = await describeAgent(props.name, next);
-    descriptionError.set(failure(change));
-    if (change.kind === "saved") descriptionSaved.flash();
-    else sentDescription = null;
-  };
+  // Each takes the agent's value as the section mounts (once per agent).
+  const title = savedField(
+    () => {
+      const now = row();
+      return now ? profileTitle(now) : null;
+    },
+    (next) => renameAgent(props.name, next),
+  );
+  const description = savedField(
+    () => {
+      const now = row();
+      return now ? (now.description ?? "") : null;
+    },
+    (next) => describeAgent(props.name, next),
+  );
   const sendAvatar = async (pick: () => Promise<AgentChange | null>) => {
     sendingAvatar.set(true);
     avatarError.set(null);
@@ -99,83 +96,75 @@ export function AgentGeneral(props: { name: string }) {
 
   return (
     <>
-    <SettingsGroup
-      testID="agent-card"
-      footnote={modelError() || toneError() ? <SettingsNote tone="destructive">{modelError() ?? toneError()}</SettingsNote> : undefined}
-    >
-      <SettingsCell>
-        <View class="flex-row items-center gap-4 py-1">
-          <ProfileAvatar item={itemOf(props.name)} size="lg" />
-          <View class="min-w-0 flex-1 gap-2">
-            <View class="flex-row items-center gap-2">
-              <Button
-                label="Choose Image"
-                size="sm"
-                loading={sendingAvatar()}
-                onPress={() => void sendAvatar(() => chooseAgentAvatar(props.name))}
-              />
-              <If when={!sendingAvatar() && (row()?.has_avatar || profileAvatar(props.name))}>
-                <Button label="Remove" size="sm" variant="ghost" onPress={() => void sendAvatar(() => setAgentAvatar(props.name, null))} />
-              </If>
+      <SettingsGroup
+        testID="agent-card"
+        footnote={modelError() || toneError() ? <SettingsNote tone="destructive">{modelError() ?? toneError()}</SettingsNote> : undefined}
+      >
+        <SettingsCell>
+          <View class="flex-row items-center gap-4 py-1">
+            <ProfileAvatar item={itemOf(props.name)} size="lg" />
+            <View class="min-w-0 flex-1 gap-2">
+              <View class="flex-row items-center gap-2">
+                <Button
+                  label="Choose Image"
+                  size="sm"
+                  loading={sendingAvatar()}
+                  onPress={() => void sendAvatar(() => chooseAgentAvatar(props.name))}
+                />
+                <If when={!sendingAvatar() && (row()?.has_avatar || profileAvatar(props.name))}>
+                  <Button label="Remove" size="sm" variant="ghost" onPress={() => void sendAvatar(() => setAgentAvatar(props.name, null))} />
+                </If>
+              </View>
+              <SettingsNote error={avatarError()}>PNG, JPEG or WebP, shown in a circle.</SettingsNote>
             </View>
-            <SettingsNote error={avatarError()}>PNG, JPEG or WebP, shown in a circle.</SettingsNote>
           </View>
-        </View>
-      </SettingsCell>
-      <SettingsDivider />
-      <SettingsRow label="Color" detail="Behind its initial while it has no picture.">
-        <AgentColor name={props.name} onError={(message) => toneError.set(message)} />
-      </SettingsRow>
-      <SettingsDivider />
-      <SettingsCell>
-        <View class="gap-3 py-1">
-          <Field
-            label="Name"
-            value={title()}
-            onChange={(value) => {
-              title.set(value);
-              titleError.set(null);
-              titleSaved.clear();
-            }}
-            placeholder={row()?.display_name?.trim() || props.name}
-            help={`Empty, the agent goes by its id, ${props.name}.`}
-            error={titleError()}
-            saved={titleSaved.shown()}
-            maxLength={64}
-            returnKeyType="done"
-            onSubmit={() => void saveTitle()}
-            onBlur={() => void saveTitle()}
-            testID="agent-name"
-          />
-          <Field
-            label="Description"
-            value={description()}
-            onChange={(value) => {
-              description.set(value);
-              descriptionError.set(null);
-              descriptionSaved.clear();
-            }}
-            placeholder="What this agent is for, in a sentence or two"
-            help="Hermes reads it to pick this agent for a task."
-            error={descriptionError()}
-            saved={descriptionSaved.shown()}
-            multiline
-            maxLength={500}
-            onSubmit={() => void saveDescription()}
-            onBlur={() => void saveDescription()}
-            testID="agent-description"
-          />
-        </View>
-      </SettingsCell>
-      <SettingsDivider />
-      <SettingsRow label="Default model" detail="New conversations with this agent start on it.">
-        <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
-      </SettingsRow>
-    </SettingsGroup>
-    <AgentVoice name={props.name} />
-    <If when={!row()?.is_default && props.name !== "default"}>
-      <DeleteAgent name={props.name} />
-    </If>
+        </SettingsCell>
+        <SettingsDivider />
+        <SettingsRow label="Color" detail="Behind its initial while it has no picture.">
+          <AgentColor name={props.name} onError={(message) => toneError.set(message)} />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsCell>
+          <View class="gap-3 py-1">
+            <Field
+              label="Name"
+              value={title.value()}
+              onChange={title.change}
+              placeholder={row()?.display_name?.trim() || props.name}
+              help={`Empty, the agent goes by its id, ${props.name}.`}
+              error={title.error()}
+              saved={title.flash.shown()}
+              maxLength={64}
+              returnKeyType="done"
+              onSubmit={() => void title.commit()}
+              onBlur={() => void title.commit()}
+              testID="agent-name"
+            />
+            <Field
+              label="Description"
+              value={description.value()}
+              onChange={description.change}
+              placeholder="What this agent is for, in a sentence or two"
+              help="Hermes reads it to pick this agent for a task."
+              error={description.error()}
+              saved={description.flash.shown()}
+              multiline
+              maxLength={500}
+              onSubmit={() => void description.commit()}
+              onBlur={() => void description.commit()}
+              testID="agent-description"
+            />
+          </View>
+        </SettingsCell>
+        <SettingsDivider />
+        <SettingsRow label="Default model" detail="New conversations with this agent start on it.">
+          <DefaultModelMenu name={props.name} onError={(message) => modelError.set(message)} />
+        </SettingsRow>
+      </SettingsGroup>
+      <AgentVoice name={props.name} />
+      <If when={!row()?.is_default && props.name !== "default"}>
+        <DeleteAgent name={props.name} />
+      </If>
     </>
   );
 }
@@ -288,10 +277,7 @@ function DeleteAgent(props: { name: string }) {
   const asking = signal(false);
   const deleting = signal(false);
   const error = signal<string | null>(null);
-  const label = () => {
-    const row = profileRow(props.name);
-    return row ? profileLabel(row) : props.name;
-  };
+  const label = () => agentLabel(props.name);
   const remove = async () => {
     deleting.set(true);
     error.set(null);
@@ -301,20 +287,20 @@ function DeleteAgent(props: { name: string }) {
   };
   return (
     <>
-    <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID="agent-delete">
-      <SettingsRow label="Delete Agent" detail="Its conversations, personality and settings are deleted from the gateway with it.">
-        <Button label="Delete Agent" variant="danger" loading={deleting()} onPress={() => !deleting() && asking.set(true)} />
-      </SettingsRow>
-    </SettingsGroup>
-      <ConfirmDialog
-        open={asking()}
-        title={`Delete ${label()}?`}
-        description={`${label()}'s conversations, personality and settings are deleted from the gateway. This can't be undone.`}
-        confirmLabel="Delete"
-        onConfirm={() => void remove()}
-        onClose={() => asking.set(false)}
-        testID="agent-delete-confirm"
-      />
+      <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID="agent-delete">
+        <SettingsRow label="Delete Agent" detail="Its conversations, personality and settings are deleted from the gateway with it.">
+          <Button label="Delete Agent" variant="danger" loading={deleting()} onPress={() => !deleting() && asking.set(true)} />
+        </SettingsRow>
+      </SettingsGroup>
+        <ConfirmDialog
+          open={asking()}
+          title={`Delete ${label()}?`}
+          description={`${label()}'s conversations, personality and settings are deleted from the gateway. This can't be undone.`}
+          confirmLabel="Delete"
+          onConfirm={() => void remove()}
+          onClose={() => asking.set(false)}
+          testID="agent-delete-confirm"
+        />
     </>
   );
 }
@@ -348,28 +334,28 @@ function DefaultModelMenu(props: { name: string; onError: (message: string | nul
   };
   return (
     <>
-      <ModelChooser
-        choices={choices()}
-        current={current()}
-        label={label()}
-        provider={row()?.provider ?? null}
-        onPick={(choice) => {
-          if (choice.id !== current()?.id) void apply(choice, false);
-        }}
-        state={profileModelListState(props.name)}
-        onRetry={() => void loadProfileModels(props.name)}
-        placement="bottom"
-        align="end"
-        testID="agent-model"
-      />
-      <ModelConfirmDialog
-        ask={ask()}
-        question="Start on"
-        confirmLabel="Use Model"
-        onConfirm={confirm}
-        onClose={() => ask.set(null)}
-        testID="agent-model-confirm"
-      />
+        <ModelChooser
+          choices={choices()}
+          current={current()}
+          label={label()}
+          provider={row()?.provider ?? null}
+          onPick={(choice) => {
+            if (choice.id !== current()?.id) void apply(choice, false);
+          }}
+          state={profileModelListState(props.name)}
+          onRetry={() => void loadProfileModels(props.name)}
+          placement="bottom"
+          align="end"
+          testID="agent-model"
+        />
+        <ModelConfirmDialog
+          ask={ask()}
+          question="Start on"
+          confirmLabel="Use Model"
+          onConfirm={confirm}
+          onClose={() => ask.set(null)}
+          testID="agent-model-confirm"
+        />
     </>
   );
 }

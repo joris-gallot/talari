@@ -1,10 +1,10 @@
 // Agent Settings' Personality section (DESIGN.md, Agent Settings): the agent's SOUL.md in an editor.
 import { keymap, signal, untracked, View } from "nsh";
 import { findChoice } from "../gateway/models";
-import { profileLabel, soulCharLimit } from "../gateway/profiles";
+import { soulCharLimit } from "../gateway/profiles";
 import { agentSoul, dismissTheirs, editSoul, keepTheirs, loadSoul, revertSoul, saveSoul, soulEdited } from "../store/agents";
 import { profileModelList } from "../store/models";
-import { profileRow } from "../store/profiles";
+import { agentLabel, profileRow } from "../store/profiles";
 import { Button, ConfirmDialog, Dialog, LoadFailed, LoadingSpinner, SettingsNote, savedFlash, TextEditor } from "../ui";
 
 const count = new Intl.NumberFormat("en-US");
@@ -38,10 +38,7 @@ export function AgentPersonality(props: { name: string }) {
     if (max && length() > max) return { text: `${counted}: Hermes keeps the start and the end, and leaves out the middle.`, tone: "destructive" as const };
     return { text: `${counted}. New conversations start with it; the ongoing ones keep theirs.`, tone: "muted" as const };
   };
-  const agentName = () => {
-    const row = profileRow(props.name);
-    return row ? profileLabel(row) : props.name;
-  };
+  const agentName = () => agentLabel(props.name);
   return (
     <View class="flex-1 items-center px-6 pb-6 pt-2">
       <View class="w-full max-w-180 flex-1 gap-3">

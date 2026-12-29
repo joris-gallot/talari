@@ -29,7 +29,7 @@ import vertex from "./logos/vertex.svg";
 import xai from "./logos/xai.svg";
 import xiaomi from "./logos/xiaomi.svg";
 import zai from "./logos/zai.svg";
-import { Icon, type IconSize } from "./Icon";
+import { Icon, iconSizeClass, type IconSize } from "./Icon";
 
 /** Each logo, and whether it is drawn in one color the theme gives (`mono`) or in its own. */
 const logos = {
@@ -109,7 +109,6 @@ const providerLogo: Record<string, LogoName> = {
   "mistral": "mistral",
 };
 
-const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
 
 /** A provider's logo by its Hermes id; a provider without one (a custom endpoint) shows a server. Decorative. */
 export function ProviderLogo(props: { provider: string; size?: IconSize }) {
@@ -123,7 +122,7 @@ export function ProviderLogo(props: { provider: string; size?: IconSize }) {
         <Image
           src={found().src}
           accessibilityElementsHidden
-          class={`${sizeClass[props.size ?? "md"]} ${found().mono ? "tint-foreground" : ""}`}
+          class={`${iconSizeClass[props.size ?? "md"]} ${found().mono ? "tint-foreground" : ""}`}
         />
       )}
     </If>

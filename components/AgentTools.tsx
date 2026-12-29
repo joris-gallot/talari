@@ -1,7 +1,6 @@
 // Agent Settings' Skills, Tools and MCP Servers sections (DESIGN.md, Agent Settings): what an agent can use, each a
 // switch, a toolset's with the provider it uses under it.
 import { computed, effect, type JSX, signal, untracked, View } from "nsh";
-import { profileLabel } from "../gateway/profiles";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
 import {
   agentTools,
@@ -15,7 +14,7 @@ import {
   switchSkill,
   switchToolset,
 } from "../store/tools";
-import { profileRow } from "../store/profiles";
+import { agentLabel } from "../store/profiles";
 import { type SkillsTab, showSkillsTab, shownSkillsTab } from "../store/agents";
 import { SkillsHub } from "./SkillsHub";
 import { ProviderDialog, ProviderLine } from "./ToolProviders";
@@ -162,10 +161,7 @@ export function AgentTools(props: { name: string }) {
   });
   const openedToolset = () => tools()?.toolsets.find((toolset) => toolset.name === opened()) ?? null;
   const onCount = computed(() => (tools()?.toolsets ?? []).filter((t) => t.enabled).length);
-  const agentName = () => {
-    const row = profileRow(props.name);
-    return row ? profileLabel(row) : props.name;
-  };
+  const agentName = () => agentLabel(props.name);
   return (
     <SwitchSection
       agent={props.name}

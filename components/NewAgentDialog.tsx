@@ -55,34 +55,34 @@ export function NewAgentDialog(props: { open: boolean; onClose: () => void }) {
       }
     >
       <View class="gap-4">
-      <Field
-        label="Name"
-        value={name()}
-        onChange={(value) => {
-          name.set(value);
-          error.set(null);
-        }}
-        placeholder="Work Assistant"
-        help={help()}
-        error={typed() && made().problem ? help() : null}
-        returnKeyType="next"
-        onSubmit={() => void create()}
-        maxLength={64}
-        testID="new-agent-name"
-      />
-      <Field
-        label="Description"
-        value={description()}
-        onChange={(value) => description.set(value)}
-        placeholder="What this agent is for, in a sentence or two"
-        help="Hermes reads it to pick this agent for a task. Optional."
-        multiline
-        onSubmit={() => void create()}
-        testID="new-agent-description"
-      />
-      <If when={error()}>
-        <SettingsNote tone="destructive">{error()}</SettingsNote>
-      </If>
+        <Field
+          label="Name"
+          value={name()}
+          onChange={(value) => {
+            name.set(value);
+            error.set(null);
+          }}
+          placeholder="Work Assistant"
+          help={help()}
+          error={typed() && made().problem ? help() : null}
+          returnKeyType="next"
+          onSubmit={() => void create()}
+          maxLength={64}
+          testID="new-agent-name"
+        />
+        <Field
+          label="Description"
+          value={description()}
+          onChange={(value) => description.set(value)}
+          placeholder="What this agent is for, in a sentence or two"
+          help="Hermes reads it to pick this agent for a task. Optional."
+          multiline
+          onSubmit={() => void create()}
+          testID="new-agent-description"
+        />
+        <If when={error()}>
+          <SettingsNote tone="destructive">{error()}</SettingsNote>
+        </If>
       </View>
     </Dialog>
   );

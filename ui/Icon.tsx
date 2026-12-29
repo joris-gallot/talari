@@ -136,7 +136,8 @@ export type IconName = keyof typeof icons;
 export type IconSize = "xs" | "sm" | "md";
 export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "on-profile" | "destructive" | "success" | "warning" | "effort-max" | "effort-ultra";
 
-const sizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
+/** The box of an icon of each size, which provider logos share. */
+export const iconSizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
 
 const toneClass: Record<IconTone, string> = {
   "foreground": "tint-foreground",
@@ -157,7 +158,7 @@ export function Icon(props: { name: IconName; size?: IconSize; tone?: IconTone; 
     <Image
       src={icons[props.name]}
       accessibilityElementsHidden
-      class={`${sizeClass[props.size ?? "md"]} ${toneClass[props.tone ?? "foreground"]} ${props.class ?? ""}`}
+      class={`${iconSizeClass[props.size ?? "md"]} ${toneClass[props.tone ?? "foreground"]} ${props.class ?? ""}`}
     />
   );
 }
@@ -165,7 +166,7 @@ export function Icon(props: { name: IconName; size?: IconSize; tone?: IconTone; 
 /** One of a few icons in the same place: the one shown grows in from 0.6 as the one leaving shrinks and fades. */
 export function IconSwap(props: { name: IconName; among: readonly IconName[]; size?: IconSize; tone?: IconTone }) {
   return (
-    <View class={`items-center justify-center ${sizeClass[props.size ?? "md"]}`}>
+    <View class={`items-center justify-center ${iconSizeClass[props.size ?? "md"]}`}>
       <Each of={props.among as IconName[]}>
         {(name) => (
           <View

@@ -37,8 +37,8 @@ const replyStyles: { value: ReplyStyle; label: string }[] = [
   { value: "bubble", label: "Bubble" },
 ];
 
-/** A theme's tile colors, from its tokens. */
-const themeOptions = () => [
+/** A theme's tile colors, from its tokens; `askRemoval` asks about removing a skin the user added. */
+const themeOptions = (askRemoval: (id: string) => void) => [
   { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: themeSwatch(themeTokens("talari")) },
   { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: themeSwatch(themeTokens("hermes")) },
   ...skinList().map((skin) => {
@@ -65,10 +65,6 @@ function skinNote(): string {
   if (!moved) return follows;
   return `${follows} ${moved === 1 ? "One of this skin's colors was" : `${moved} of this skin's colors were`} adjusted to stay readable.`;
 }
-
-// The skin added by the user that Remove asks about, `null` while it asks about none.
-const removing = signal<string | null>(null);
-const askRemoval = (id: string) => removing.set(id);
 
 export function AppearancePage() {
   return (
@@ -117,6 +113,9 @@ function installSkill() {
 
 /** Appearance's Theme card: the tiles, then the skins the user adds (a file picked or dropped, a link) and removes. */
 function ThemeGroup() {
+  // The skin added by the user that Remove asks about, `null` while it asks about none.
+  const removing = signal<string | null>(null);
+  const askRemoval = (id: string) => removing.set(id);
   const adding = signal(false);
   const error = signal<string | null>(null);
   const linking = signal(false);
@@ -143,7 +142,7 @@ function ThemeGroup() {
         testID="setting-theme-group"
       >
         <View class="p-3">
-          <ThemeTiles label="Theme" options={themeOptions()} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+          <ThemeTiles label="Theme" options={themeOptions(askRemoval)} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
         </View>
         <If when={picked()}>
           {(skin) => (

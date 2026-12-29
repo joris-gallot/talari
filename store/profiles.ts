@@ -41,6 +41,12 @@ export function agentName(profile: string | null): string {
   return row && (profilesShown() || profileTitle(row)) ? profileLabel(row) : "Hermes";
 }
 
+/** An agent's name as Agent Settings shows it: its label, else its id (tracked where it is read). */
+export function agentLabel(name: string): string {
+  const row = profileRow(name);
+  return row ? profileLabel(row) : name;
+}
+
 /** The profile a new conversation starts on when nothing else says (tracked where it is read). */
 export const defaultProfile = () => defaultProfileOf(roster(), gateway()?.profile ?? null);
 
