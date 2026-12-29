@@ -50,6 +50,8 @@ const labelSize: Record<ButtonSize, string> = { sm: "text-xs", md: "text-sm" };
 /** A command with a text label; `loading` keeps its size and blocks presses. */
 export function Button(props: {
   label: string;
+  /** The accessible name, where the label alone is ambiguous (one in each row of a list). */
+  name?: string;
   onPress?: () => void;
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -67,7 +69,7 @@ export function Button(props: {
       onPress={props.onPress}
       disabled={props.disabled || props.loading}
       busy={props.loading}
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.name ?? props.label}
       class={`flex-row items-center ${props.block ? "w-full justify-start" : "justify-center"} ${frame[size()]} ${surface[variant()]} ${focusRing} ${controlMotion} disabled:opacity-50 ${props.loading ? "opacity-80" : ""} ${props.class ?? ""}`}
     >
       <If when={props.loading} else={props.icon ? <Icon name={props.icon} size="sm" tone={iconTone[variant()]} /> : null}>

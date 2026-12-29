@@ -1,4 +1,6 @@
-// What an agent can use, as Agent Settings shows and writes it: its skills, toolsets and MCP servers. Pure functions over gateway shapes.
+// What an agent can use, as Agent Settings shows and writes it: its skills, toolsets and MCP servers, and the provider
+// each toolset uses. Pure functions over gateway shapes.
+import { isRecord, record, text, trimmed } from "./decode";
 import type { ProfileDescription, ProfileMcpServer, ProfileSkill, ProfileToolset } from "./protocol";
 
 /** An agent's tools as `profiles.describe` gave them, the malformed entries left out. */
@@ -100,3 +102,104 @@ export function skillStanding(installed: string | null, shipped: string): SkillS
   }
   return "current";
 }
+
+/** Where a toolset's provider stands (`provider_readiness_status`): ready, or what it lacks. */
+export type ProviderStatus = "ready" | "needs_keys" | "needs_auth" | "needs_setup";
+
+/** A key a provider reads from the profile's `.env`, and whether it is set (never its value). */
+export interface ProviderKey {
+  key: string;
+  /** What it is, as `hermes tools` asks for it. */
+  prompt: string;
+  /** Where to get one. */
+  url: string | null;
+  set: boolean;
+}
+
+/** One of the services a toolset can use, as `hermes tools` offers it. */
+export interface ToolProvider {
+  name: string;
+  /** What it costs: `free`, `paid` or `subscription` as Hermes says it; `null` when it does not. */
+  price: string | null;
+  /** What it offers, in a line. */
+  about: string;
+  keys: ProviderKey[];
+  status: ProviderStatus;
+  /** The toolset uses it. */
+  active: boolean;
+  /** The install its setup runs (`hermes tools post-setup <key>`), `null` without one. */
+  setup: string | null;
+}
+
+/** The providers of a toolset and the one in use; `null` for a toolset Hermes offers none for. */
+export interface ToolsetSetup {
+  providers: ToolProvider[];
+  active: string | null;
+}
+
+const statuses: readonly ProviderStatus[] = ["ready", "needs_keys", "needs_auth", "needs_setup"];
+
+/** A toolset's `/api/tools/toolsets/{name}/config`: `null` when it has no providers; a row without a name is skipped. */
+export function toolsetSetupOf(raw: unknown): ToolsetSetup | null {
+  const answer = record(raw);
+  if (answer.has_category !== true || !Array.isArray(answer.providers)) return null;
+  const providers = answer.providers
+    .filter((row): row is Record<string, unknown> => isRecord(row) && trimmed(row.name) !== "")
+    .map((row): ToolProvider => ({
+      name: trimmed(row.name),
+      price: trimmed(row.badge) || null,
+      about: trimmed(row.tag),
+      keys: (Array.isArray(row.env_vars) ? row.env_vars : [])
+        .filter((entry): entry is Record<string, unknown> => isRecord(entry) && trimmed(entry.key) !== "")
+        .map((entry) => ({ key: trimmed(entry.key), prompt: trimmed(entry.prompt) || trimmed(entry.key), url: /^https?:\/\//.test(text(entry.url)) ? text(entry.url) : null, set: entry.is_set === true })),
+      // A state Talari does not know warns of nothing.
+      status: statuses.includes(row.status as ProviderStatus) ? (row.status as ProviderStatus) : "ready",
+      active: row.is_active === true,
+      setup: trimmed(row.post_setup) || null,
+    }));
+  const active = trimmed(answer.active_provider) || providers.find((provider) => provider.active)?.name || null;
+  return { providers: providers.map((provider) => ({ ...provider, active: provider.name === active })), active };
+}
+
+/** What keeps a toolset that is on from working: no provider picked, or the picked one's missing key, sign-in or setup. */
+export type SetupNeed = "provider" | "keys" | "sign-in" | "setup";
+
+// Toolsets with no provider of Hermes' own to fall back on: unpicked, they offer the agent nothing.
+const needProvider: ReadonlySet<string> = new Set(["image_gen", "video_gen"]);
+
+const needOf: Record<Exclude<ProviderStatus, "ready">, SetupNeed> = { needs_keys: "keys", needs_auth: "sign-in", needs_setup: "setup" };
+
+/** What the toolset `name` lacks to work, `null` when it works (or Hermes falls back on its own provider). */
+export function setupNeed(name: string, setup: ToolsetSetup): SetupNeed | null {
+  const active = setup.providers.find((provider) => provider.active);
+  if (!active) return needProvider.has(name) ? "provider" : null;
+  return active.status === "ready" ? null : needOf[active.status];
+}
+
+/** The toolsets whose provider has models to pick from. */
+export const modelToolsets: ReadonlySet<string> = new Set(["image_gen", "video_gen"]);
+
+/** A model a toolset's provider can use (image or video generation), as its select lists it. */
+export interface ToolModel {
+  id: string;
+  title: string;
+}
+
+/** A toolset's `/models` answer: the provider's catalog and the model in use (else its default); `null` without one. */
+export function toolModelsOf(raw: unknown): { models: ToolModel[]; current: string | null } | null {
+  const answer = record(raw);
+  if (answer.has_models !== true || !Array.isArray(answer.models)) return null;
+  const models = answer.models
+    .filter((row): row is Record<string, unknown> => isRecord(row) && trimmed(row.id) !== "")
+    .map((row) => {
+      const id = trimmed(row.id);
+      const about = [trimmed(row.speed), trimmed(row.price)].filter(Boolean).join(", ");
+      return { id, title: `${trimmed(row.display) || id}${about ? ` (${about})` : ""}` };
+    });
+  if (!models.length) return null;
+  const current = [trimmed(answer.current), trimmed(answer.default)].find((id) => models.some((model) => model.id === id)) ?? null;
+  return { models, current };
+}
+
+/** The command that runs Hermes' tools picker for an agent, on the gateway's machine (`default` needs no profile). */
+export const toolsCommand = (agent: string) => (agent === "default" ? "hermes tools" : `hermes -p ${agent} tools`);

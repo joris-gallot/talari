@@ -1,5 +1,6 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
-// list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), usage,
+// list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
+// toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, and deleting a profile.
 import { GatewayError } from "./errors";
 import type { ModelOptions, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchResult } from "./protocol";
@@ -42,6 +43,8 @@ const listQuery = (offset: number, limit: number, shelf: SessionShelf) =>
 
 const sessionPath = (id: string) => `/api/sessions/${encodeURIComponent(id)}`;
 const cronPath = (id: string, verb?: "pause" | "resume" | "trigger") => `/api/cron/jobs/${encodeURIComponent(id)}${verb ? `/${verb}` : ""}`;
+const toolsetPath = (name: string, route: "config" | "provider" | "env" | "models" | "model" | "post-setup") =>
+  `/api/tools/toolsets/${encodeURIComponent(name)}/${route}`;
 const hubPath = (route: HubRoute, params: Record<string, string> = {}) => `/api/skills/hub/${route}${Object.keys(params).length ? `?${query(params)}` : ""}`;
 
 // An answer that came without what the route promised.
@@ -192,6 +195,36 @@ export class GatewayRest {
   /** Starts removing a skill the profile took from the hub, by the name it was installed under. */
   hubUninstall(name: string): Promise<string> {
     return this.action(hubPath("uninstall"), { name });
+  }
+
+  /** A toolset's providers, their keys (set or not) and states, and the one in use (read with `toolsetSetupOf`). */
+  toolsetSetup(name: string): Promise<unknown> {
+    return this.call("GET", toolsetPath(name, "config"), { long: true });
+  }
+
+  /** Makes `provider` the one the toolset uses, as `hermes tools` writes it. */
+  pickToolsetProvider(name: string, provider: string): Promise<unknown> {
+    return this.call("PUT", toolsetPath(name, "provider"), { body: { provider } });
+  }
+
+  /** Saves keys the toolset's providers read into the profile's `.env`; Hermes refuses one they do not name. */
+  saveToolsetKeys(name: string, env: Record<string, string>): Promise<unknown> {
+    return this.call("PUT", toolsetPath(name, "env"), { body: { env } });
+  }
+
+  /** The models the toolset's provider in use offers, and the one picked (read with `toolModelsOf`). */
+  toolsetModels(name: string): Promise<unknown> {
+    return this.call("GET", toolsetPath(name, "models"), { long: true });
+  }
+
+  /** Picks the model the toolset's provider uses. */
+  pickToolsetModel(name: string, model: string): Promise<unknown> {
+    return this.call("PUT", toolsetPath(name, "model"), { body: { model } });
+  }
+
+  /** Starts the install a provider's setup needs (`hermes tools post-setup <key>`); the action's name follows it. */
+  installToolsetSetup(name: string, key: string): Promise<string> {
+    return this.action(toolsetPath(name, "post-setup"), { key });
   }
 
   /** A background action's state and the end of its log (`hermes_cli/web_routers/actions.py`, read with `actionStatusOf`). */

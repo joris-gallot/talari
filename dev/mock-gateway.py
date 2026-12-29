@@ -44,6 +44,11 @@ default has weather from it), official (a small catalog in four categories), sea
 a few skills of other sources; "slow" in the text makes LobeHub time out, "broken" fails), preview and scan (env-sync is
 dangerous, page-watch cautioned), and install and uninstall, background actions that end after three seconds at
 /api/actions/{name}/status: env-sync's install is blocked by the scan, and removing a skill not from the hub fails.
+A toolset's providers (/api/tools/toolsets/{name}/config, hermes_cli/web_routers/tools.py): web (DuckDuckGo, keyless,
+and Firecrawl, which needs its key) and image_gen (a subscription that needs a sign-in, FAL that needs its key,
+OpenRouter whose key every profile has, and a local one whose setup is an install, a background action of three
+seconds); image generation has no provider picked at first. PUT .../provider picks one, PUT .../env sets keys (never
+sent back), GET and PUT .../models and .../model read and pick the provider's model, POST .../post-setup installs.
 profiles.create makes a profile with the default one's skills and model, under an id as Hermes takes them; one whose
 id holds "slow" takes 3 seconds, one whose id holds "refused" is refused. DELETE /api/profiles/{name} deletes one and its
 conversations (not the default one).
@@ -1682,6 +1687,99 @@ def hub_action(verb, key, outcome):
     return {"ok": True, "pid": 4242, "name": name}
 
 
+# Each toolset's providers, as `hermes tools` offers them: (name, price, what it offers, its keys, a sign-in, its setup).
+TOOL_PROVIDERS = {
+    "web": [
+        ("DuckDuckGo", "free", "Web search with no key", [], False, None),
+        ("Firecrawl", "paid", "Search and page extraction, rendered", [("FIRECRAWL_API_KEY", "Firecrawl API key", "https://firecrawl.dev/app/api-keys")], False, None),
+    ],
+    "image_gen": [
+        ("Nous Subscription", "subscription", "Managed image generation (FAL, Krea) billed to your subscription", [], True, None),
+        ("FAL.ai", "paid", "flux-2-pro, gpt-image, nano-banana and more: text-to-image and image editing", [("FAL_KEY", "FAL API key", "https://fal.ai/dashboard/keys")], False, None),
+        ("OpenRouter (image)", "paid", "Gemini Flash Image, gpt-image-2, Krea 2 and more via OpenRouter; uses OPENROUTER_API_KEY", [("OPENROUTER_API_KEY", "OpenRouter API key", "https://openrouter.ai/keys")], False, None),
+        ("Local Diffusion", "free", "Stable Diffusion on the gateway's machine, installed on first use", [], False, "local_diffusion"),
+    ],
+}
+TOOL_MODELS = {
+    "FAL.ai": [("fal-ai/flux-2-pro", "FLUX.2 Pro", "~8s", "$0.03"), ("fal-ai/nano-banana-3", "Nano Banana 3", "~6s", "$0.04")],
+    "OpenRouter (image)": [("openai/gpt-5.4-image-2", "GPT Image 2", "~20s", "$0.04"), ("google/gemini-3-pro-image", "Gemini 3 Pro Image", "~12s", "$0.13")],
+}
+# Per profile: the keys set in its .env, the provider picked by toolset, the model picked, the setups installed.
+TOOL_ENV = {}
+TOOL_PICKS = {}
+TOOL_MODEL_PICKS = {}
+TOOL_SETUPS = set()
+
+
+def tool_env(profile):
+    return TOOL_ENV.setdefault(profile, {"OPENROUTER_API_KEY"})
+
+
+def provider_status(profile, row):
+    _, _, _, keys, auth, setup = row
+    if keys:
+        return "ready" if all(key in tool_env(profile) for key, *_ in keys) else "needs_keys"
+    if auth:
+        return "needs_auth"
+    if setup:
+        return "ready" if (profile, setup) in TOOL_SETUPS else "needs_setup"
+    return "ready"
+
+
+def tools_route(conn, method, path, query, body):
+    """/api/tools/toolsets/{name}/config, provider, env, models, model and post-setup (hermes_cli/web_routers/tools.py)."""
+    profile = body.get("profile") or query.get("profile") or "default"
+    found = re.fullmatch(r"/api/tools/toolsets/([^/]+)/(config|provider|env|models|model|post-setup)", path)
+    if not found:
+        return reply(conn, 404, {"detail": "Not Found"})
+    name, route = unquote(found.group(1)), found.group(2)
+    rows = TOOL_PROVIDERS.get(name)
+    picks = TOOL_PICKS.setdefault(profile, {})
+    if method == "GET" and route == "config":
+        if rows is None:
+            return reply(conn, 200, {"name": name, "has_category": False, "providers": [], "active_provider": None})
+        active = picks.get(name)
+        providers = [{"name": row[0], "badge": row[1], "tag": row[2], "post_setup": row[5], "requires_nous_auth": row[4],
+                      "env_vars": [{"key": key, "prompt": prompt, "url": url, "is_set": key in tool_env(profile)} for key, prompt, url in row[3]],
+                      "is_active": row[0] == active, "status": provider_status(profile, row)} for row in rows]
+        return reply(conn, 200, {"name": name, "has_category": True, "providers": providers, "active_provider": active})
+    if rows is None:
+        return reply(conn, 400, {"detail": f"Toolset {name} has no providers"})
+    if method == "PUT" and route == "provider":
+        if not any(row[0] == body.get("provider") for row in rows):
+            return reply(conn, 400, {"detail": f"Unknown provider {body.get('provider')!r} for toolset {name!r}"})
+        picks[name] = body["provider"]
+        return reply(conn, 200, {"ok": True, "name": name, "provider": body["provider"], "written": {f"{name}.provider": body["provider"]}})
+    if method == "PUT" and route == "env":
+        allowed = {key for row in rows for key, *_ in row[3]}
+        unknown = sorted(set(body.get("env", {})) - allowed)
+        if unknown:
+            return reply(conn, 400, {"detail": f"Unknown env var(s) for toolset {name}: {', '.join(unknown)}"})
+        saved = [key for key, value in body.get("env", {}).items() if value.strip()]
+        tool_env(profile).update(saved)
+        return reply(conn, 200, {"ok": True, "name": name, "saved": saved, "skipped": [], "is_set": {key: key in tool_env(profile) for key in allowed}})
+    catalog = TOOL_MODELS.get(picks.get(name, ""), [])
+    if method == "GET" and route == "models":
+        if not catalog:
+            return reply(conn, 200, {"name": name, "has_models": False, "models": [], "current": None, "default": None})
+        return reply(conn, 200, {"name": name, "has_models": True, "provider": picks[name], "models": [
+            {"id": id, "display": display, "speed": speed, "strengths": "", "price": price} for id, display, speed, price in catalog],
+            "current": TOOL_MODEL_PICKS.get((profile, name)), "default": catalog[0][0]})
+    if method == "PUT" and route == "model":
+        if not any(id == body.get("model") for id, *_ in catalog):
+            return reply(conn, 400, {"detail": f"Unknown model {body.get('model')!r}"})
+        TOOL_MODEL_PICKS[(profile, name)] = body["model"]
+        return reply(conn, 200, {"ok": True, "name": name, "model": body["model"]})
+    if method == "POST" and route == "post-setup":
+        key = body.get("key")
+        if not any(row[5] == key for row in rows):
+            return reply(conn, 400, {"detail": f"Unknown post-setup key: {key}"})
+        HUB_ACTIONS["tools-post-setup"] = {"ends": time.time() + 3, "exit": 0, "lines": [f"=== tools-post-setup started {int(time.time())} ===", "Installed."],
+                                           "done": lambda: TOOL_SETUPS.add((profile, key))}
+        return reply(conn, 200, {"ok": True, "pid": 4242, "name": "tools-post-setup", "key": key})
+    return reply(conn, 405, {"detail": "Method Not Allowed"})
+
+
 def hub_route(conn, method, path, query, body):
     """/api/skills/hub/* (hermes_cli/web_routers/skills.py) and /api/actions/{name}/status (actions.py)."""
     profile = body.get("profile") or query.get("profile") or "default"
@@ -1831,6 +1929,8 @@ def sessions_route(conn, method, url, body):
         return cron_route(conn, method, path, query, json.loads(body or b"{}") if method in ("POST", "PUT") else {})
     if path.startswith(("/api/skills/hub/", "/api/actions/")):
         return hub_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
+    if path.startswith("/api/tools/"):
+        return tools_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/skills"):
         return skills_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if method == "GET" and path in ("/api/profiles/sessions", "/api/sessions", "/api/model/options"):
@@ -1923,7 +2023,7 @@ def handle(conn):
         time.sleep(0.4)
         url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
         return reply(conn, 200, {url_key: "data:image/png;base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

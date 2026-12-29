@@ -5,11 +5,15 @@ import {
   matchingSkills,
   matchingToolsets,
   mcpReach,
+  setupNeed,
   skillsOff,
   skillStanding,
   skillVersion,
   switchedOn,
+  toolModelsOf,
+  toolsCommand,
   toolsetLabel,
+  toolsetSetupOf,
 } from "./tools";
 
 test("an agent's tools keep their named entries, and one without a state reads as off", () => {
@@ -97,4 +101,55 @@ test("an agent's copy of a skill is missing, older or as new as the app's", () =
   expect(skillStanding(skill("1.2.0"), skill("1.1.0"))).toBe("current");
   expect(skillStanding(skill(), skill("1.0.0"))).toBe("outdated");
   expect(skillStanding(skill("1.0.0"), skill())).toBe("current");
+});
+
+test("a toolset's providers keep their named rows, and the one in use is the gateway's pick", () => {
+  const setup = toolsetSetupOf({
+    has_category: true,
+    active_provider: "FAL.ai",
+    providers: [
+      { name: "FAL.ai", badge: "paid", tag: "flux", env_vars: [{ key: "FAL_KEY", prompt: "FAL API key", url: "https://fal.ai/keys", is_set: false }, { key: "" }], status: "needs_keys", post_setup: null },
+      { name: "Local", badge: "", tag: "on the machine", env_vars: [], status: "warming_up", post_setup: "local_diffusion", is_active: true },
+      { name: "" },
+      null,
+    ],
+  });
+  expect(setup?.active).toBe("FAL.ai");
+  expect(setup?.providers.map((p) => [p.name, p.price, p.status, p.active, p.setup])).toEqual([
+    ["FAL.ai", "paid", "needs_keys", true, null],
+    ["Local", null, "ready", false, "local_diffusion"],
+  ]);
+  expect(setup?.providers[0].keys).toEqual([{ key: "FAL_KEY", prompt: "FAL API key", url: "https://fal.ai/keys", set: false }]);
+  expect(toolsetSetupOf({ has_category: false, providers: [] })).toBe(null);
+  expect(toolsetSetupOf({ has_category: true, providers: [{ name: "A", is_active: true, env_vars: [{ key: "K", url: "javascript:x" }] }] })).toMatchObject({
+    active: "A",
+    providers: [{ keys: [{ key: "K", prompt: "K", url: null, set: false }] }],
+  });
+});
+
+test("a toolset that is on lacks a provider only where Hermes has none of its own, else what its pick lacks", () => {
+  const of = (active: string | null, status = "ready") => toolsetSetupOf({ has_category: true, active_provider: active, providers: [{ name: "A", status }] })!;
+  expect(setupNeed("image_gen", of(null))).toBe("provider");
+  expect(setupNeed("web", of(null))).toBe(null);
+  expect(setupNeed("web", of("A", "needs_keys"))).toBe("keys");
+  expect(setupNeed("image_gen", of("A", "needs_auth"))).toBe("sign-in");
+  expect(setupNeed("tts", of("A", "needs_setup"))).toBe("setup");
+  expect(setupNeed("image_gen", of("A"))).toBe(null);
+});
+
+test("a provider's models read with their speed and price, and the one in use falls back on the default", () => {
+  const models = toolModelsOf({
+    has_models: true,
+    models: [{ id: "a", display: "Model A", speed: "~8s", price: "$0.03" }, { id: "b" }, { display: "no id" }],
+    current: "gone",
+    default: "b",
+  });
+  expect(models).toEqual({ models: [{ id: "a", title: "Model A (~8s, $0.03)" }, { id: "b", title: "b" }], current: "b" });
+  expect(toolModelsOf({ has_models: true, models: [{ id: "a" }], current: null, default: "c" })?.current).toBe(null);
+  expect(toolModelsOf({ has_models: false, models: [] })).toBe(null);
+});
+
+test("Hermes' tools picker runs for the agent it configures", () => {
+  expect(toolsCommand("default")).toBe("hermes tools");
+  expect(toolsCommand("sandbox")).toBe("hermes -p sandbox tools");
 });

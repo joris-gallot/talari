@@ -1,11 +1,13 @@
-// Agent Settings' Skills, Tools and MCP Servers sections (DESIGN.md, Agent Settings): what an agent can use, each a switch.
-import { computed, type JSX, signal, untracked, View } from "nsh";
+// Agent Settings' Skills, Tools and MCP Servers sections (DESIGN.md, Agent Settings): what an agent can use, each a
+// switch, a toolset's with the provider it uses under it.
+import { computed, effect, type JSX, signal, untracked, View } from "nsh";
 import { profileLabel } from "../gateway/profiles";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
 import {
   agentTools,
   checkSkinSkill,
   installSkinSkill,
+  loadToolsetProviders,
   loadTools,
   resetToolsets,
   skinSkill,
@@ -16,6 +18,7 @@ import {
 import { profileRow } from "../store/profiles";
 import { type SkillsTab, showSkillsTab, shownSkillsTab } from "../store/agents";
 import { SkillsHub } from "./SkillsHub";
+import { ProviderDialog, ProviderLine } from "./ToolProviders";
 import {
   Button,
   ConfirmDialog,
@@ -151,6 +154,13 @@ function InstalledSkills(props: { name: string }) {
 export function AgentTools(props: { name: string }) {
   const tools = () => agentTools(props.name);
   const resetting = signal(false);
+  // The toolset whose provider dialog is open.
+  const opened = signal<string | null>(null);
+  effect(() => {
+    const read = tools();
+    if (read?.state === "ready") untracked(() => loadToolsetProviders(props.name, read.toolsets.map((toolset) => toolset.name)));
+  });
+  const openedToolset = () => tools()?.toolsets.find((toolset) => toolset.name === opened()) ?? null;
   const onCount = () => (tools()?.toolsets ?? []).filter((t) => t.enabled).length;
   const agentName = () => {
     const row = profileRow(props.name);
@@ -171,6 +181,7 @@ export function AgentTools(props: { name: string }) {
         // The last one on stays: none would bring Hermes' defaults back.
         disabled: toolset.enabled && onCount() === 1,
       })}
+      below={(toolset) => <ProviderLine agent={props.name} toolset={toolset()} onOpen={() => opened.set(toolset().name)} />}
       onSwitch={(toolset, on) => switchToolset(props.name, toolset.name, on)}
       empty="This agent has no tools."
       footnote={
@@ -199,6 +210,7 @@ export function AgentTools(props: { name: string }) {
         onClose={() => resetting.set(false)}
         testID="toolsets-reset-confirm"
       />
+      <ProviderDialog agent={props.name} toolset={openedToolset()} onClose={() => opened.set(null)} />
     </SwitchSection>
   );
 }
@@ -239,6 +251,8 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
   items: readonly T[];
   match: (items: readonly T[], query: string) => T[];
   row: (item: T) => { label: string; detail?: string; icon?: IconName; checked: boolean; disabled?: boolean };
+  /** What a row shows under its switch. */
+  below?: (item: () => T) => JSX.Element;
   onSwitch: (item: T, on: boolean) => void;
   /** What the card says when the agent has none. */
   empty: string;
@@ -294,6 +308,7 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
                       onChange={(value) => props.onSwitch(item(), value)}
                       testID={`${props.rowID}-${item().name}`}
                     />
+                    {props.below?.(item)}
                   </SettingsCell>
                 </>
               )}

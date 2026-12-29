@@ -771,6 +771,26 @@ is connected; disconnecting closes it.
   the switch moves, the gateway is asked, and the agent is read again to show what Hermes kept; changes are written
   one after another. A refusal puts the switches back as Hermes has them and shows under the card, in `destructive`.
   Read from the gateway as the section shows the agent (a spinner meanwhile, a line and Try again if it fails).
+  A toolset Hermes offers providers for (web search, the browser, image and video generation, voice, dictation,
+  computer use: `/api/tools/toolsets/{name}/config`, read for each toolset as the section shows the agent) has a second
+  line under its switch, lined up with its label: the provider it uses (muted), or, while it is on and cannot work, why,
+  in `warning` after a circle-alert: Needs a provider, Needs its key, Needs a sign-in or Needs its setup. Image and
+  video generation need a provider picked; the others fall back to Hermes' own, so only a picked provider that is not
+  ready warns there. At the line's end, Provider… (`ghost`, small) opens the toolset's dialog; a toolset without
+  providers has no line.
+  The provider dialog (the app's large dialog): the toolset's label as its title, then which service the agent's
+  toolset uses and that a pick is saved at once. A scroll, between hairlines, of the providers in Hermes' order, each a
+  radio row: a ring (filled `primary` for the one in use), its name, its price (Free, Paid, Subscription) muted after
+  it, what it offers (muted, two lines at most), and at its end its state: Ready (a check in `success`), Needs a key,
+  Needs a sign-in, Needs its setup (muted). Pressing one saves it at once, a spinner in its ring until the gateway
+  answers; a refusal shows under the list. Under the list, for the provider in use: its keys, each a masked field (the
+  key's prompt as its label; its help says it is set, or where to get one), and Save Keys (`primary`, small, enabled
+  once one is typed): a key saved is never shown back, its field empties and its help says it is set; a provider
+  that needs a sign-in says to sign in on the gateway's machine with `hermes tools` (for another agent than the
+  default, `hermes -p <agent> tools`; a button copies it); one that needs its
+  setup offers Install (a spinner until Hermes is done, its failure under it). Image and video generation then have
+  Model: Hermes' catalog for that provider in a select, saved at once. Done (`ghost`) closes it; every change shows on
+  the toolset's line at once.
 - **MCP Servers.** The same column as General. As in Tools, a search field (by name) and, at its end, how many are on;
   then a card, without a title, of the servers in the agent's config, in its order: each its server icon, its name,
   how it is reached (Local, for stdio, or the transport in capitals, muted) and a switch. None, the card says so (and
@@ -849,6 +869,10 @@ is connected; disconnecting closes it.
 | Check Safety | A spinner in place of its label until the scan answers; the verdict and its findings replace the row at once |
 | Talari Skins installed | Install or Update shows a spinner until the gateway answers, then turns to Installed at once and the skill joins the list at once; a refusal's line appears under the card, color only |
 | A skill, tool or MCP server switched | The thumb slides and the track takes its color, `fast`; a refused one slides back, and the line under its card appears, color only |
+| Provider… | The app's large dialog, as a hub skill's details |
+| A provider picked | Its ring shows a spinner until the gateway answers, then fills, `fast`; the keys and model under the list change at once, and so does the toolset's line; a refusal's line appears under the list, color only |
+| Save Keys | A spinner in place of its label until the gateway answers; the fields empty and their help says the key is set, at once; the provider's state changes at once |
+| Install (a provider's setup) | A spinner before its label until Hermes is done; then the provider reads Ready at once, or its failure appears under the button, color only |
 | Reset to Defaults | The confirmation dialog opens, as above; on Reset, the switches take Hermes' defaults as the gateway answers, `fast`, and the button goes at once |
 | Memory loading | As Tools' skeleton |
 | Memory entry edited | The app's dialog, as New Agent's; Save keeps its size, a spinner in place of its label; the dialog leaves fading, `fast`, and the row's text changes at once; a refusal's line appears under the field, color only |

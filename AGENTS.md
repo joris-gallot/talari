@@ -19,7 +19,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
-                 sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section),
+                 sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns),

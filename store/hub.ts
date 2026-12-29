@@ -206,7 +206,7 @@ async function run(agent: string, api: GatewayRest, start: () => Promise<string>
     return { ok: false, message: refusalText(error, fallback), blocked: false };
   }
   try {
-    return actionOutcome(await follow(api, name));
+    return actionOutcome(await followAction(api, name));
   } catch (error) {
     if (!(error instanceof GatewayError && error.code === 404)) return { ok: false, message: refusalText(error, fallback), blocked: false };
     const shelf = await readShelf(agent).catch(() => null);
@@ -214,7 +214,8 @@ async function run(agent: string, api: GatewayRest, start: () => Promise<string>
   }
 }
 
-async function follow(api: GatewayRest, name: string): Promise<ActionStatus> {
+/** Follows a background action of the gateway until it ends; throws when the gateway lost it, or after five minutes. */
+export async function followAction(api: GatewayRest, name: string): Promise<ActionStatus> {
   let misses = 0;
   for (let polls = 0; polls < pollLimit; polls++) {
     await sleep(pollMs);

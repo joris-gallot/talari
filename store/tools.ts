@@ -1,10 +1,28 @@
 // What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and
-// switched one by one, and the talari-skins skill the app ships, installed on an agent from there.
+// switched one by one, the provider each toolset uses (picked, its keys, model and setup), and the talari-skins skill
+// the app ships, installed on an agent from there.
 import skinSkillUrl from "../skills/talari-skins/SKILL.md?url";
 import { refusalText } from "../gateway/errors";
-import { type AgentToolsList, agentToolsOf, essentialSkills, type SkillStanding, skillStanding, skillsOff, skinSkillName, switchedOn } from "../gateway/tools";
+import { actionOutcome } from "../gateway/hub";
+import type { GatewayRest } from "../gateway/rest";
+import {
+  type AgentToolsList,
+  agentToolsOf,
+  essentialSkills,
+  modelToolsets,
+  type SkillStanding,
+  skillStanding,
+  skillsOff,
+  skinSkillName,
+  switchedOn,
+  type ToolModel,
+  toolModelsOf,
+  type ToolsetSetup,
+  toolsetSetupOf,
+} from "../gateway/tools";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed, keyOfAgent } from "./keyed";
+import { followAction } from "./hub";
+import { keyed, keyOfAgent, type Loaded, load } from "./keyed";
 import { type AgentChange, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
@@ -30,6 +48,7 @@ export const agentTools = (agent: string) => all.get(agent);
 onAgentDeleted((agent) => {
   all.drop(keyOfAgent(agent));
   skinSkills.drop(keyOfAgent(agent));
+  providers.drop(keyOfAgent(agent));
 });
 
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
@@ -90,6 +109,111 @@ function write(agent: string, at: ToolsCard, send: (now: AgentTools) => Promise<
   };
   const next = (queues.get(agent) ?? Promise.resolve()).then(run, run);
   queues.set(agent, next);
+}
+
+/** A toolset's providers as the window knows them, and what is under way on them. */
+export interface ToolsetProviders {
+  /** `null`: Hermes offers no provider for it. */
+  setup: ToolsetSetup | null;
+  /** The models of the provider in use, for image and video generation. */
+  models: { models: ToolModel[]; current: string | null } | null;
+  /** The provider being picked. */
+  picking: string | null;
+  busy: "keys" | "install" | null;
+  /** The last refusal, and where it shows: under the list, the keys, the setup's Install or the model. */
+  error: { at: "list" | "keys" | "install" | "model"; message: string } | null;
+}
+
+const providers = keyed<Loaded<ToolsetProviders>>();
+const providersKey = (agent: string, toolset: string) => `${agent}\n${toolset}`;
+
+/** A toolset's providers, `null` before they were asked for (tracked where it is read). */
+export const toolsetProviders = (agent: string, toolset: string) => providers.get(providersKey(agent, toolset));
+
+async function readProviders(api: GatewayRest, toolset: string): Promise<ToolsetProviders> {
+  const setup = toolsetSetupOf(await api.toolsetSetup(toolset));
+  const models = setup?.active && modelToolsets.has(toolset) ? toolModelsOf(await api.toolsetModels(toolset).catch(() => null)) : null;
+  return { setup, models, picking: null, busy: null, error: null };
+}
+
+/** Reads the providers of an agent's toolsets, each once; `again` reads them over what shows. */
+export function loadToolsetProviders(agent: string, toolsets: readonly string[], again = false) {
+  const api = gatewayApi(agent);
+  for (const toolset of toolsets) void load(providers, providersKey(agent, toolset), api && (() => readProviders(api, toolset)), again);
+}
+
+function changeProviders(agent: string, toolset: string, change: (now: ToolsetProviders) => Partial<ToolsetProviders>) {
+  providers.update(providersKey(agent, toolset), (now) => (now.state === "ready" ? { ...now, ...change(now) } : now));
+}
+
+/** Reads a toolset's providers again after a change, keeping `error` (a refusal to show). */
+async function reread(agent: string, toolset: string, error: ToolsetProviders["error"] = null) {
+  const api = gatewayApi(agent);
+  const key = providersKey(agent, toolset);
+  const latest = providers.read(key);
+  const value = api ? await readProviders(api, toolset).catch(() => null) : null;
+  if (!latest()) return;
+  if (value) providers.put(key, { ...value, error, state: "ready" });
+  else changeProviders(agent, toolset, () => ({ picking: null, busy: null, error: error ?? { at: "list", message: "Could not read this tool's providers again." } }));
+}
+
+/** Makes `provider` the one the agent's toolset uses. */
+export async function pickProvider(agent: string, toolset: string, provider: string) {
+  const api = gatewayApi(agent);
+  const now = toolsetProviders(agent, toolset);
+  if (!api || now?.state !== "ready" || now.picking || now.setup?.active === provider) return;
+  changeProviders(agent, toolset, () => ({ picking: provider, error: null }));
+  try {
+    await api.pickToolsetProvider(toolset, provider);
+    await reread(agent, toolset);
+  } catch (refused) {
+    await reread(agent, toolset, { at: "list", message: refusalText(refused, "The gateway did not save the provider.") });
+  }
+}
+
+/** Saves the keys typed for a toolset's provider; whether the gateway took them. */
+export async function saveProviderKeys(agent: string, toolset: string, keys: Record<string, string>): Promise<boolean> {
+  const api = gatewayApi(agent);
+  const typed = Object.fromEntries(Object.entries(keys).filter(([, value]) => value.trim()));
+  if (!api || toolsetProviders(agent, toolset)?.state !== "ready" || !Object.keys(typed).length) return false;
+  changeProviders(agent, toolset, () => ({ busy: "keys", error: null }));
+  try {
+    await api.saveToolsetKeys(toolset, typed);
+    await reread(agent, toolset);
+    return true;
+  } catch (refused) {
+    await reread(agent, toolset, { at: "keys", message: refusalText(refused, "The gateway did not save the keys.") });
+    return false;
+  }
+}
+
+/** Picks the model of a toolset's provider (image or video generation): shown at once, put back if refused. */
+export async function pickToolModel(agent: string, toolset: string, model: string) {
+  const api = gatewayApi(agent);
+  const now = toolsetProviders(agent, toolset);
+  if (!api || now?.state !== "ready" || !now.models) return;
+  changeProviders(agent, toolset, (was) => ({ models: was.models && { ...was.models, current: model }, error: null }));
+  try {
+    await api.pickToolsetModel(toolset, model);
+  } catch (refused) {
+    await reread(agent, toolset, { at: "model", message: refusalText(refused, "The gateway did not save the model.") });
+  }
+}
+
+/** Runs the install a toolset's provider needs to be ready, followed until Hermes is done. */
+export async function installProviderSetup(agent: string, toolset: string, key: string) {
+  const api = gatewayApi(agent);
+  const now = toolsetProviders(agent, toolset);
+  if (!api || now?.state !== "ready" || now.busy) return;
+  changeProviders(agent, toolset, () => ({ busy: "install", error: null }));
+  let error: ToolsetProviders["error"] = null;
+  try {
+    const ended = actionOutcome(await followAction(api, await api.installToolsetSetup(toolset, key)));
+    if (!ended.ok) error = { at: "install", message: ended.message };
+  } catch (refused) {
+    error = { at: "install", message: refusalText(refused, "Hermes did not finish the setup.") };
+  }
+  await reread(agent, toolset, error);
 }
 
 /** Where an agent stands with the talari-skins skill: being read, unread (it failed), or its standing; and the last refusal. */
@@ -166,8 +290,10 @@ async function read(agent: string, keepError = false) {
 onGatewayReady(() => {
   if ([...pending.values()].every((n) => n === 0)) all.clear();
   skinSkills.keep((skill) => skill.installing);
+  providers.keep((value) => value.state === "ready" && (!!value.picking || !!value.busy));
 });
 onGatewayForgotten(() => {
   all.clear();
   skinSkills.clear();
+  providers.clear();
 });

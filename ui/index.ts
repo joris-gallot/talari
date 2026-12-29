@@ -2,6 +2,7 @@
 export { AttachmentTile, type AttachmentTileSize } from "./AttachmentTile";
 export { Button, type ButtonSize, type ButtonVariant, IconButton } from "./Button";
 export { ChoiceRow } from "./Choice";
+export { CopyButton } from "./CopyButton";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Dialog } from "./Dialog";
 export { Disclosure, DisclosureToggle } from "./Disclosure";
@@ -18,6 +19,7 @@ export { Meter } from "./Meter";
 export { Ring } from "./Ring";
 export { animateLayout, duration, layoutMove } from "./motion";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
+export { RadioRow } from "./RadioRow";
 export { ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem, type ProfileMenuPlace } from "./ProfileMenu";
 export { type PromptCompletion, PromptInput } from "./PromptInput";
 export { SearchField } from "./SearchField";
