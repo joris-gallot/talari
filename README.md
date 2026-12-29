@@ -36,19 +36,14 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 
 ## What Talari does
 
-- **Your conversations, in a sidebar**: grouped by date, searchable, archived ones included, to rename, archive or delete.
-- **An inbox for scheduled tasks**: what Hermes runs on its own (cron jobs) lands at the top of the sidebar, unread until you open it, with a notification when a run ends. Reply to a finished run to carry on from it. Agent Settings lists each agent's scheduled tasks, to pause, run now, edit, remove or add.
-- **All your agents together**: each Hermes profile is an agent, with its own model and conversations; the sidebar lists them all, each with its agent's avatar, or one agent's, and a new conversation starts on the agent you pick. Agent Settings (⇧⌘A) makes and deletes them, and gives each its name, picture, description, default model, personality, skills, tools and MCP servers, shows what each remembers about you and its work, to correct or forget, and shows what each spent over the last 7, 30 or 90 days: cost, tokens, by day, by model and by tool.
-- **Replies as they stream**: Markdown and code, the agent's reasoning and each tool call, folded once the turn is done. A call opens onto its input, its output, the diff of the files it changed, and why it failed. Work handed to subagents shows as it goes, one line each: what it does, then its reply.
-- **Voice**: dictate a message with your Mac's own speech recognition (⇧⌘D), and have any reply read aloud by its agent's voice, picked per agent in Agent Settings.
-- **You stay in control**: approve or deny the commands Hermes asks to run, answer its questions, add to a turn while it works or stop it.
-- **Its plan as it goes**: the tasks Hermes sets itself for a turn, checked off one by one.
-- **Pick up where you left off**: the message Hermes expects next, taken with Tab; a draft kept per conversation; a passage of a reply quoted in one click; the last message retried, edited or undone; a new conversation branched from any answer.
-- **Images and files**: attach them by the picker, a drop or a paste.
-- **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
-- **Knows when it needs you**: each conversation shows in the sidebar whether it is working, waiting on you, or done since you last looked, with a chime, and a notification while you are in another app.
-- **Your look**: Talari's colors, your agent's Hermes skin, or a Talari skin whose background moves with the hour, the season and what the agent is doing; a picture of your own behind the conversations, as it is or drawn in dots; replies plain or in bubbles; a color per agent. Ask Hermes for a skin and it shows in the reply, ready to apply.
-- **Built for the Mac**: a native window in light or dark, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
+- **All your agents in one sidebar**: every Hermes profile and its conversations, searchable, each with its avatar.
+- **Replies as they stream**: Markdown, reasoning, tool calls and their diffs, subagents, and the plan as Hermes checks it off.
+- **You stay in control**: approve commands, answer questions, steer or stop a turn, retry, edit or branch from any answer.
+- **Scheduled tasks**: what Hermes runs on its own lands in an inbox, with a notification when it ends.
+- **Agent Settings**: each agent's model, personality, skills, tools, MCP servers, memory and usage.
+- **Voice**: dictate a message, hear a reply in its agent's voice.
+- **Skins**: Talari's colors, your Hermes skin, or a Talari skin that moves with the hour and with what the agent does. Ask Hermes for one and apply it from the reply.
+- **Built for the Mac**: native, light and dark, the token in the Keychain, updates that install themselves.
 
 ## Download
 
@@ -65,19 +60,13 @@ The token is kept in your system's credential store, never in a file. Rotating i
 
 ## Skins
 
-Settings > Appearance (⌘,) picks the theme:
-
-- **Talari**: Talari's own colors.
-- **Hermes Skin**: the skin of the open conversation's agent, as `hermes skin use` and `hermes skin set` change it, live.
-- **A Talari skin**: Ciel, Rivage and Plume ship with the app: a painted sky and a pixel art coast drawn in dots that follow the time of day, and a glow in the agent's color that moves with its work, Talari's wing in dots over an empty conversation. Add others from a `.talari-skin` file (Add Skin, a drop on the Theme card, or Add from Link); `skins/examples/` has one to try. Remove an added skin from its tile's menu.
+Settings > Appearance (⌘,) picks Talari's colors, the Hermes skin of the open conversation's agent, or a Talari skin: Ciel, Rivage and Plume ship with the app, and others come from a `.talari-skin` file.
 
 <p align="center">
   <img alt="Three Talari windows side by side: Talari's own colors over a blurred desktop, Rivage's pixel art lighthouse drawn in dots behind replies in bubbles, and Plume in dark, Talari's symbol in dots over a new conversation" src=".github/assets/readme-skins.png" width="900">
 </p>
 
-Hermes can write you a skin: a Talari skin in its reply shows as a card with a live preview, and nothing changes until you press Apply (or Save, to keep it for later). To teach it the format, install the Talari Skins skill on the agent from Agent Settings (⇧⌘A), Skills, or Settings > Appearance > Install Skill…. Talari writes it through the gateway and offers Update when it comes with a newer version. Then ask the agent, say, for "a Talari skin with an autumn forest that moves while you work".
-
-The skill is `skills/talari-skins` in this repository: you can also copy it by hand into `~/.hermes/skills/` (or `~/.hermes/profiles/<name>/skills/` for another agent) on the machine the gateway runs on.
+Hermes can write you one. Install the Talari Skins skill on the agent (Agent Settings > Skills), then ask, say, for "a Talari skin with an autumn forest that moves while you work". The skin shows in the reply with a live preview, ready to apply.
 
 ## Development
 
