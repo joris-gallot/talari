@@ -9,6 +9,7 @@ import { WorkspacePage } from "./pages/WorkspacePage";
 import { watchActivity } from "./store/activity";
 import { watchAppearance } from "./store/appearance";
 import { restoreCaptureMode, windowGlass } from "./store/backdrop";
+import { bridgeReady, watchBridge } from "./store/bridge";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchInbox } from "./store/inbox";
 import { watchAttention } from "./store/notifications";
@@ -48,8 +49,10 @@ const web = platform.os === "web";
 setAppMenu();
 void restoreLayout();
 void restorePreferences();
-if (web) void import("./demo/start").then(({ startDemo }) => startDemo());
-else void restoreConnection();
+if (web) {
+  watchBridge();
+  void import("./demo/start").then(({ startDemo }) => startDemo()).then(bridgeReady);
+} else void restoreConnection();
 void restoreSkins();
 void restoreCaptureMode();
 if (!web) {

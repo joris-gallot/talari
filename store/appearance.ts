@@ -95,6 +95,13 @@ export const skinScheme = (): "light" | "dark" | null => {
   return !shown ? null : !shown.light ? "dark" : !shown.dark ? "light" : null;
 };
 
+/** The tokens the windows show in each appearance: Talari's, with the shown skin's laid over them (tracked where they are read). */
+export const shownTokens = computed((): { light: Record<string, string>; dark: Record<string, string> } => {
+  const skin = shownSkin()?.theme;
+  const { light, dark } = skin ? themeOf(skin).cssVars : base.cssVars;
+  return { light: { ...light } as Record<string, string>, dark: { ...dark } as Record<string, string> };
+});
+
 /** Talari's theme with the skin's tokens laid over it; an appearance the skin has no palette for takes the other's. */
 function themeOf(skin: SkinTheme): Theme {
   const { light, dark } = base.cssVars;
