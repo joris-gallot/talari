@@ -8,7 +8,7 @@ import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
-import { currentPreferences } from "../store/settings";
+import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
 import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
@@ -18,8 +18,7 @@ import { chatAgentName } from "./ProfilePickers";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
-/** Whether replies show in bubbles (tracked where it is read). */
-const bubbled = () => currentPreferences().replyStyle === "bubble";
+const bubbled = replyBubbles;
 
 // In Bubble, what else the conversation writes straight on the ground takes the bubbles' backing, a pill under a line.
 const backing = "bg-background/85";

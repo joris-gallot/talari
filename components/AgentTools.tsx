@@ -161,7 +161,7 @@ export function AgentTools(props: { name: string }) {
     if (read?.state === "ready") untracked(() => loadToolsetProviders(props.name, read.toolsets.map((toolset) => toolset.name)));
   });
   const openedToolset = () => tools()?.toolsets.find((toolset) => toolset.name === opened()) ?? null;
-  const onCount = () => (tools()?.toolsets ?? []).filter((t) => t.enabled).length;
+  const onCount = computed(() => (tools()?.toolsets ?? []).filter((t) => t.enabled).length);
   const agentName = () => {
     const row = profileRow(props.name);
     return row ? profileLabel(row) : props.name;
@@ -293,25 +293,29 @@ function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
             }
           >
             <Each of={shown()} key={(item) => item.name}>
-              {(item, index) => (
-                <>
-                  <If when={index() > 0}>
-                    <SettingsDivider />
-                  </If>
-                  <SettingsCell>
-                    <Switch
-                      icon={props.row(item()).icon}
-                      label={props.row(item()).label}
-                      detail={props.row(item()).detail}
-                      checked={props.row(item()).checked}
-                      disabled={props.row(item()).disabled}
-                      onChange={(value) => props.onSwitch(item(), value)}
-                      testID={`${props.rowID}-${item().name}`}
-                    />
-                    {props.below?.(item)}
-                  </SettingsCell>
-                </>
-              )}
+              {(item, index) => {
+                // Each row is keyed, not reused: one computed reads its descriptor for the five props.
+                const described = computed(() => props.row(item()));
+                return (
+                  <>
+                    <If when={index() > 0}>
+                      <SettingsDivider />
+                    </If>
+                    <SettingsCell>
+                      <Switch
+                        icon={described().icon}
+                        label={described().label}
+                        detail={described().detail}
+                        checked={described().checked}
+                        disabled={described().disabled}
+                        onChange={(value) => props.onSwitch(item(), value)}
+                        testID={`${props.rowID}-${item().name}`}
+                      />
+                      {props.below?.(item)}
+                    </SettingsCell>
+                  </>
+                );
+              }}
             </Each>
           </If>
         </SettingsGroup>

@@ -1,5 +1,5 @@
 // The app's preferences, kept between launches, and the Settings window: whether it shows and which page.
-import { platform, signal, Storage } from "nsh";
+import { computed, platform, signal, Storage } from "nsh";
 import { Window } from "nsh/desktop";
 
 export type Appearance = "system" | "light" | "dark";
@@ -71,6 +71,9 @@ const page = signal<SettingsPage>(settingsPages[0]);
 
 /** The preferences (tracked where they are read). */
 export const currentPreferences = () => preferences();
+
+/** Whether replies show in bubbles: one setting, for the many rows that read it (tracked where it is read). */
+export const replyBubbles = computed(() => preferences().replyStyle === "bubble");
 
 /** Whether the Settings window is open (tracked where it is read). */
 export const settingsShown = () => shown();
