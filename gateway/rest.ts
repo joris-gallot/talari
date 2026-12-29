@@ -2,7 +2,7 @@
 // list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, and deleting a profile.
-import { integer, records } from "./decode";
+import { integer, record, records, text } from "./decode";
 import { GatewayError } from "./errors";
 import type { ModelOptions, ModelProvider, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
@@ -50,6 +50,20 @@ const hubPath = (route: HubRoute, params: Record<string, string> = {}) => `/api/
 
 // An answer that came without what the route promised.
 const malformed = (message: string) => new GatewayError(message, 200, "malformed");
+
+/**
+ * A refusal's `detail`: a sentence, Hermes' `{error, message}` (a code and what to do), or FastAPI's list of
+ * validation errors, each with its `msg`.
+ */
+function detailOf(detail: unknown): { reason: string | null; message: string | null } {
+  if (typeof detail === "string") return { reason: detail, message: null };
+  if (Array.isArray(detail)) {
+    const said = detail.map((each) => text(record(each).msg)).filter(Boolean);
+    return { reason: null, message: said.length ? said.join("; ") : null };
+  }
+  const { error, message } = record(detail);
+  return { reason: text(error) || null, message: text(message) || null };
+}
 
 const timedOut = () => new GatewayError("The gateway did not answer in time.", "timeout");
 
@@ -368,9 +382,8 @@ export class GatewayRest {
       throw signal.aborted ? timedOut() : error;
     });
     if (!response.ok) {
-      const detail = (payload as { detail?: unknown } | null)?.detail;
-      const reason = typeof detail === "string" ? detail : null;
-      throw new GatewayError(reason ?? `HTTP ${response.status}`, response.status, reason);
+      const { reason, message } = detailOf(record(payload).detail);
+      throw new GatewayError(message ?? reason ?? `HTTP ${response.status}`, response.status, reason);
     }
     return payload as T;
   }

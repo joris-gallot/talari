@@ -279,3 +279,14 @@ test("lists, searches and model options keep only the rows they can name, and a 
   const refused = await api.list(50).catch((e: unknown) => e);
   expect(refused instanceof GatewayError && refused.reason === "malformed").toBe(true);
 });
+
+test("a refusal whose detail is Hermes' code and sentence, or FastAPI's list, reads as its sentence", async () => {
+  const hermes = { detail: { error: "state_db_replaced", message: "state.db was replaced while Hermes was running" } };
+  const failing = (body: unknown) => new GatewayRest("http://gw", "tok", null, scripted(() => [503, body]).fetch).runSchedule("j1").catch((error: unknown) => error);
+  const replaced = await failing(hermes);
+  expect(replaced instanceof GatewayError).toBe(true);
+  expect(replaced).toMatchObject({ code: 503, reason: "state_db_replaced", message: "state.db was replaced while Hermes was running" });
+  const invalid = await failing({ detail: [{ loc: ["body", "name"], msg: "Field required" }, { msg: "Too long" }] });
+  expect(invalid).toMatchObject({ reason: null, message: "Field required; Too long" });
+  expect(await failing(null)).toMatchObject({ message: "HTTP 503" });
+});
