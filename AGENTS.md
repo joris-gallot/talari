@@ -160,6 +160,11 @@ stapled app's archives, `latest.json` signed with the update key, and patches fr
 `HEAD` with all of them; the notes (a few short lines for users) show in the update window, and GitHub adds the
 changelog link after them on the release page. Apps read `releases/latest/download/latest.json`.
 
+The notes (`.nsh/release/notes-<version>.md`, kept out of the repository) cover every commit since the previous tag
+(`git log v<previous>..HEAD`), not only the last ones: a `## What's new` section, then `## Fixes` when there are any,
+one line each, written for users. They are signed into `latest.json`, so fix them before publishing: after, only the
+GitHub page can change.
+
 It needs the Developer ID certificate and a notarytool profile in the keychain (`talari-notary`, from an App Store
 Connect API key of its own, or another one named by `NOTARY_PROFILE`), the update key
 (`~/.nsh/keys/talari-update.secret` or `UPDATE_KEY`, whose public half is `updater.publicKey` in `nsh.json`), and
