@@ -1,3 +1,4 @@
+import { computed } from "nsh";
 import { expect, test } from "nsh/test";
 import { keyed, keyOfAgent } from "./keyed";
 
@@ -55,4 +56,21 @@ test("an agent's values go with it, and its reads still in flight land nowhere",
   usage.put("research", 3);
   usage.keep((_, key) => key !== "research");
   expect(late()).toBe(false);
+});
+
+test("a put reruns the readers of its key only", () => {
+  const tools = keyed<number>();
+  let work = 0;
+  let research = 0;
+  const readWork = computed(() => (work++, tools.get("work")));
+  const readResearch = computed(() => (research++, tools.get("research")));
+  readWork();
+  readResearch();
+  tools.put("work", 1);
+  expect(readWork()).toBe(1);
+  expect(readResearch()).toBe(null);
+  expect([work, research]).toEqual([2, 1]);
+  tools.remove("work");
+  expect(readWork()).toBe(null);
+  expect(research).toBe(1);
 });

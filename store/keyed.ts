@@ -1,5 +1,5 @@
 // Values kept by key in one signal (an agent's tools, a profile's models, a stored image...), and the reads that fill them.
-import { signal } from "nsh";
+import { batch, type Signal, signal, untracked } from "nsh";
 
 /** A store's values by key, tracked where they are read, with a fence for the reads that fill them. */
 export interface Keyed<T> {
@@ -55,6 +55,13 @@ export const keyOfAgent = (agent: string) => (key: string) => key === agent || k
 
 export function keyed<T>(): Keyed<T> {
   const values = signal<Record<string, T>>({});
+  // Each key read so far in a signal of its own, so a put reruns only the readers of its key.
+  const cells = new Map<string, Signal<T | null>>();
+  const write = (next: Record<string, T>) =>
+    batch(() => {
+      values.set(next);
+      for (const [key, cell] of cells) cell.set(next[key] ?? null);
+    });
   const reads = new Map<string, number>();
   let epoch = 0;
   const bump = (key: string) => {
@@ -62,19 +69,26 @@ export function keyed<T>(): Keyed<T> {
     reads.set(key, next);
     return next;
   };
-  const put = (key: string, value: T) => values.update((all) => ({ ...all, [key]: value }));
+  const now = () => untracked(values);
+  const put = (key: string, value: T) => write({ ...now(), [key]: value });
   const drop = (match: (key: string) => boolean) => {
-    const dropped = new Set([...Object.keys(values()), ...reads.keys()].filter(match));
+    const dropped = new Set([...Object.keys(now()), ...reads.keys()].filter(match));
     if (!dropped.size) return;
     for (const key of dropped) bump(key);
-    values.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !dropped.has(key))));
+    write(Object.fromEntries(Object.entries(now()).filter(([key]) => !dropped.has(key))));
   };
   const remove = (key: string) => {
     bump(key);
-    if (key in values()) values.update(({ [key]: _gone, ...rest }) => rest);
+    if (!(key in now())) return;
+    const { [key]: _gone, ...rest } = now();
+    write(rest);
   };
   return {
-    get: (key) => values()[key] ?? null,
+    get(key) {
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = signal(now()[key] ?? null)));
+      return cell();
+    },
     all: () => values(),
     put,
     set(key, value) {
@@ -93,7 +107,7 @@ export function keyed<T>(): Keyed<T> {
     remove,
     clear() {
       epoch++;
-      values.set({});
+      write({});
     },
     read(key) {
       const mine = bump(key);
