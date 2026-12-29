@@ -48,9 +48,10 @@ const web = platform.os === "web";
 
 setAppMenu();
 void restoreLayout();
-void restorePreferences();
+const preferencesRestored = restorePreferences();
 if (web) {
-  watchBridge();
+  // After the saved preferences, so the theme the page launched the demo with is not overwritten by them.
+  void preferencesRestored.then(watchBridge);
   void import("./demo/start").then(({ startDemo }) => startDemo()).then(bridgeReady);
 } else void restoreConnection();
 void restoreSkins();

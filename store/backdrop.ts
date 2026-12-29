@@ -84,10 +84,11 @@ export const skinGroundRefused = () => {
 export const refuseSkinGround = (id: string) => refused.update((ids) => new Set([...ids, id]));
 
 /**
- * Whether a skin's shader shows without the dots and fade it asks for: a browser draws a Shader inside a ShaderEffect
- * black (NSH's web backend).
+ * Whether a skin's shader, or its picture's effect, shows without the dots and fade it asks for: a browser draws a
+ * Shader or a ShaderEffect inside a ShaderEffect black (NSH's web backend).
  */
-export const drawnUntreated = (ground: SkinBackground) => platform.os === "web" && ground.kind === "shader" && !!(ground.halftone || ground.fade);
+export const drawnUntreated = (ground: SkinBackground) =>
+  platform.os === "web" && (ground.kind === "shader" || !!ground.effect) && !!(ground.halftone || ground.fade);
 
 /**
  * How much of the theme's background covers the ground, 0 to 90 (%), following its slider as it is dragged: the

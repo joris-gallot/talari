@@ -71,6 +71,9 @@
       "talari.*"
     ]
   },
+  "web": {
+    "host": "./demo/host.js"
+  },
   "dependencies": {
     "talari-native": {
       "path": "ext/talari-native"

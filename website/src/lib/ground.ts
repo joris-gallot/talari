@@ -182,13 +182,18 @@ export function drawGround(canvas: HTMLCanvasElement, copy: Element, stage: Elem
   for (const element of [canvas, copy, stage])
     resized.observe(element)
 
+  // Each look asked for; a picture still decoding when another is asked is dropped.
+  let asked = 0
   return {
     async show(next: GroundLook) {
+      const turn = ++asked
       const ground = next.ground
       if (ground.kind === 'picture') {
         const image = new Image()
         image.src = ground.src
         await image.decode()
+        if (turn !== asked)
+          return
         gl!.bindTexture(gl!.TEXTURE_2D, texture)
         gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, image)
         pictureSize = [image.naturalWidth, image.naturalHeight]

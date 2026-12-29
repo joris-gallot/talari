@@ -23,8 +23,16 @@ const ready = new Promise<void>((resolve) => (markReady = resolve));
 /** The demo's gateway is connected: the page's messages, held until now, go. */
 export const bridgeReady = () => markReady();
 
-/** Posts the theme as it changes, and listens to the page. */
+/** The theme source a page names: `talari`, `hermes` or a Talari skin's id; null for another. */
+function sourceNamed(name: unknown): ThemeSource | null {
+  if (name === "talari" || name === "hermes") return name;
+  return typeof name === "string" && findSkin(name) ? `skin:${name}` : null;
+}
+
+/** Shows the theme the page launched the app with (`host.params.theme`), posts the theme as it changes, and listens to the page. */
 export function watchBridge() {
+  const launched = sourceNamed(host.params.theme);
+  if (launched) setPreference("theme", launched);
   effect(() => {
     const source = currentPreferences().theme;
     const tokens = shownTokens();
@@ -43,8 +51,7 @@ export function watchBridge() {
     });
   });
   host.on<{ theme?: unknown }>("talari.showTheme", (data) => {
-    const asked = typeof data?.theme === "string" ? data.theme : "";
-    const source: ThemeSource | null = asked === "talari" || asked === "hermes" ? asked : findSkin(asked) ? `skin:${asked}` : null;
+    const source = sourceNamed(data?.theme);
     if (source) setPreference("theme", source);
   });
   host.on<{ text?: unknown; new?: unknown }>("talari.sendMessage", (data) => {

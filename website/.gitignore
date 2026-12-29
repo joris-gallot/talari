@@ -5,3 +5,5 @@ dist/
 # deps
 node_modules/
 .DS_Store
+# the web demo, packaged by scripts/demo.sh
+public/demo/

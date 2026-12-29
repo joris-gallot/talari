@@ -1,17 +1,28 @@
 // The look the page wears: the skin picked (kept between visits) and the visitor's appearance, applied to the
 // page's colors and to the hero's ground. Base.astro's head applies the colors before the first paint the same way.
-import type { Look, Scheme, SiteTheme } from './themes'
+// Once the live app runs in the hero it leads: the page wears the theme it shows, at the visitor's hour as the app does,
+// and the picker asks the app for a skin.
+import type { PostedTheme } from './demo'
+import type { Ground, Look, Phase, Scheme, SiteTheme } from './themes'
+import { startDemo, tokenOf } from './demo'
 import { drawGround } from './ground'
 import { posterPhase } from './themes'
 
 const key = 'talari.site.skin'
 
-export function lookOf(themes: SiteTheme[], id: string, scheme: Scheme): { theme: SiteTheme, look: Look } {
-  const theme = themes.find(t => t.id === id) ?? themes[0]!
-  return { theme, look: theme.looks[scheme][posterPhase[scheme]] }
+type Colors = Pick<Look, 'background' | 'foreground' | 'primary' | 'onPrimary' | 'muted'>
+
+/** Where the day is, as the app's skins read it (gateway/skin-format.ts `dayPhase`). */
+function dayPhase(hour: number): Phase {
+  return hour < 6 || hour >= 21 ? 'night' : hour < 10 ? 'morning' : hour < 18 ? 'day' : 'evening'
 }
 
-export function applyColors(look: Look) {
+export function lookOf(themes: SiteTheme[], id: string, scheme: Scheme, phase: Phase): { theme: SiteTheme, look: Look } {
+  const theme = themes.find(t => t.id === id) ?? themes[0]!
+  return { theme, look: theme.looks[scheme][phase] }
+}
+
+export function applyColors(look: Colors) {
   const style = document.documentElement.style
   style.setProperty('--bg', look.background)
   style.setProperty('--fg', look.foreground)
@@ -24,35 +35,80 @@ export function startTheming(themes: SiteTheme[], fallback: string) {
   const dark = matchMedia('(prefers-color-scheme: dark)')
   const canvas = document.querySelector<HTMLCanvasElement>('[data-ground]')
   const copy = document.querySelector('[data-ground-copy]')
-  const stage = document.querySelector('[data-ground-stage]')
+  const stage = document.querySelector<HTMLElement>('[data-ground-stage]')
   const ground = canvas && copy && stage ? drawGround(canvas, copy, stage) : null
   // A link can name a skin (`?skin=rivage`): shown, not kept.
   let picked = new URLSearchParams(location.search).get('skin') ?? localStorage.getItem(key) ?? fallback
+  // The app's theme, once it runs.
+  let posted: PostedTheme | null = null
 
-  function show() {
-    const scheme: Scheme = dark.matches ? 'dark' : 'light'
-    const { theme, look } = lookOf(themes, picked, scheme)
-    applyColors(look)
-    document.documentElement.dataset.skin = theme.id
+  function wear(id: string | null, colors: Colors, scheme: Scheme, kind: Ground, description: string) {
+    applyColors(colors)
+    document.documentElement.dataset.skin = id ?? ''
     document.documentElement.style.colorScheme = scheme
     for (const option of document.querySelectorAll<HTMLButtonElement>('[data-skin-option]'))
-      option.setAttribute('aria-pressed', String(option.dataset.skinOption === theme.id))
-    // Stands in for the app until the live demo runs there: the window under this look.
-    const poster = document.querySelector<HTMLImageElement>('[data-poster]')
-    if (poster)
-      poster.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${theme.id}-${scheme}.webp`
+      option.setAttribute('aria-pressed', String(option.dataset.skinOption === id))
     const name = document.querySelector('[data-skin-name]')
     if (name)
-      name.textContent = theme.description
+      name.textContent = description
     // Atlas' color, the first agent's in the app (theme.json `profile-1`), for Plume's glow.
-    void ground?.show({ ground: look.ground, paper: look.background, ink: look.foreground, accent: 'oklch(0.6 0.1 255)', dark: scheme === 'dark' })
+    void ground?.show({ ground: kind, paper: colors.background, ink: colors.foreground, accent: 'oklch(0.6 0.1 255)', dark: scheme === 'dark' })
   }
+
+  function show() {
+    if (posted && !themes.some(t => t.id === posted!.theme)) {
+      // A theme the page does not know (an agent's Hermes skin, one Hermes made in the demo): its colors only.
+      const token = (name: string, otherwise: string) => tokenOf(posted!, name) ?? otherwise
+      const colors = {
+        background: token('background', '#fff'),
+        foreground: token('foreground', '#000'),
+        primary: token('primary', '#000'),
+        onPrimary: token('primary-foreground', '#fff'),
+        muted: token('muted-foreground', '#666'),
+      }
+      wear(null, colors, posted.appearance, { kind: 'corners' }, posted.name)
+      return
+    }
+    const scheme: Scheme = posted?.appearance ?? (dark.matches ? 'dark' : 'light')
+    // The capture is of one hour; the app follows the visitor's.
+    const phase = posted ? dayPhase(new Date().getHours()) : posterPhase[scheme]
+    const { theme, look } = lookOf(themes, posted?.theme ?? picked, scheme, phase)
+    wear(theme.id, look, scheme, look.ground, theme.description)
+    const poster = document.querySelector<HTMLImageElement>('[data-poster]')
+    if (poster && !posted)
+      poster.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${theme.id}-${scheme}.webp`
+  }
+
+  const demo = stage?.parentElement
+    ? startDemo(stage.parentElement, () => picked, (theme) => {
+        // Running: what only the app can do shows.
+        if (!posted) {
+          for (const element of document.querySelectorAll<HTMLElement>('[data-demo-only]'))
+            element.hidden = false
+        }
+        if (themes.some(t => t.id === theme.theme)) {
+          picked = theme.theme
+        }
+        posted = theme
+        show()
+      })
+    : null
 
   for (const option of document.querySelectorAll<HTMLButtonElement>('[data-skin-option]')) {
     option.addEventListener('click', () => {
       picked = option.dataset.skinOption!
       localStorage.setItem(key, picked)
-      show()
+      // The app answers with the theme it then shows.
+      if (posted)
+        demo?.showTheme(picked)
+      else
+        show()
+    })
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-demo-message]')) {
+    button.addEventListener('click', () => {
+      demo?.sendMessage(button.dataset.demoMessage!)
+      stage?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' })
     })
   }
   dark.addEventListener('change', show)

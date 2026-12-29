@@ -107,14 +107,17 @@ ext/             talari-native, the app's Rust (an nshm): Secrets, the system's 
 dev/             mock-gateway.py, a fake gateway for UI work
 demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
                  `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),
-                 horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it)
+                 horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it),
+                 host.js (nsh.json `web.host`: the page framing the demo, over postMessage, and its query as `host.params`)
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
-                 `treatment`); public/posters/ holds the window under each skin, light by day and dark at dusk, until
-                 the live app replaces them; public/og.png, the link preview, is drawn by scripts/og.sh
+                 `treatment`); public/posters/ holds the window under each skin, light by day and dark at dusk, shown
+                 on phones and until the live app, framed over them on a computer (src/lib/demo.ts), runs; public/demo/
+                 is that app, packaged by scripts/demo.sh and kept out of git; public/og.png, the link preview, is drawn
+                 by scripts/og.sh
 ```
 
 ## Rules
@@ -191,8 +194,11 @@ The Mac's parts are left out there: the keychain (`Secrets` is never called), th
 at login, updates, notifications, dictation, Frosted Glass, a background picture and Settings' General and Gateway
 controls; Settings and Agent Settings are panels over the main window, and a skin added lasts the visit.
 
-`host.params.conversation` picks the conversation it opens: a stored one's id (`s2`, the default), or `new` for an
-empty one. The page and the app talk through `host` (`capabilities.host` grants `talari.*`):
+Its launch parameters, `host.params` (the query of the frame's address, `/demo/index.html?theme=rivage`, through
+`demo/host.js`): `conversation` picks the conversation it opens, a stored one's id (`s2`, the default) or `new` for an
+empty one; `theme` the theme it shows, a value as `talari.theme`'s below, over the one saved. The page and the app talk
+through `host` (`capabilities.host` grants `talari.*`), as `{ name, data }` messages between the frame and the page on
+the same origin:
 
 - `talari.theme`, posted by the app at launch and each time the theme or the appearance changes:
   `{ theme, name, appearance, light, dark }`. `theme` is `talari`, `hermes` (the open conversation's agent's skin) or
@@ -203,8 +209,9 @@ empty one. The page and the app talk through `host` (`capabilities.host` grants 
 - `talari.sendMessage`, sent by the page: `{ text, new? }`. The message is sent once the demo is connected, in the open
   conversation, or in a new one with `new: true`.
 
-`demo/web.test.tsx` opens the app on the web and drives the bridge. To build the site, with a `wasm32-unknown-unknown`
-toolchain for talari-native:
+`demo/web.test.tsx` opens the app on the web and drives the bridge. talari.dev frames it in its hero:
+`website/scripts/demo.sh` packages it into `website/public/demo/`, run before the site's build or dev server shows it.
+To package it by hand, with a `wasm32-unknown-unknown` toolchain for talari-native:
 
 ```sh
 export AR_wasm32_unknown_unknown=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-ar

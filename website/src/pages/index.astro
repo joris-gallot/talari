@@ -17,6 +17,9 @@ const features = [
   ['Voice', 'Dictate a message, hear a reply in its agent\'s voice.'],
 ]
 
+// What the demo in the hero answers with Horizon, its hills under the sky of the hour.
+const skinPrompt = 'Make me a Talari skin with hills under the sky of the hour, and clouds that drift faster while you work.'
+
 const steps = [
   ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
   ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 19120:127.0.0.1:9120 you@server'],
@@ -46,16 +49,19 @@ const steps = [
     </div>
 
     <figure class="mx-auto mt-16 max-w-6xl px-6 sm:mt-20">
-      {/* The capture carries the window's own corners and edge: no clip, a shadow that follows them. */}
-      <img
-        data-poster
-        data-ground-stage
-        src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${defaultTheme}-light.webp`}
-        width="1920"
-        height="1360"
-        alt="Talari's window: the sidebar of every agent's conversations, and a conversation where Hermes found why a backup timer fails"
-        class="w-full drop-shadow-[0_24px_36px_rgb(0_0_0/0.28)]"
-      />
+      {/* The capture carries the window's own corners and edge: no clip, a shadow that follows them. On a computer the
+          live app (lib/demo.ts) comes over it in a frame of the same size and corners once it runs. */}
+      <div class="relative [container-type:inline-size]">
+        <img
+          data-poster
+          data-ground-stage
+          src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${defaultTheme}-light.webp`}
+          width="1920"
+          height="1360"
+          alt="Talari's window: the sidebar of every agent's conversations, and a conversation where Hermes found why a backup timer fails"
+          class="w-full drop-shadow-[0_24px_36px_rgb(0_0_0/0.28)]"
+        />
+      </div>
       <figcaption class="mt-10">
         <SkinPicker />
       </figcaption>
@@ -82,8 +88,18 @@ const steps = [
           Talari wears skins, and so does this page. Ciel, Rivage and Plume come with the app. Install the Talari Skins skill on an agent, then ask it for one of your own.
         </p>
         <p class="mt-8 ml-auto w-fit max-w-[36ch] rounded-[18px] rounded-br-md bg-fg px-4 py-2.5 text-[15px] text-bg">
-          Make me a Talari skin with an autumn forest that moves while you work.
+          {skinPrompt}
         </p>
+        <button
+          type="button"
+          hidden
+          data-demo-only
+          data-demo-message={skinPrompt}
+          data-umami-event="demo-skin-prompt"
+          class="mt-3 ml-auto block rounded-full px-3.5 py-1.5 text-[15px] text-muted ring-1 ring-line transition-colors hover:bg-fg/5 hover:text-fg"
+        >
+          Send it in the app above
+        </button>
         <p class="mt-8 text-muted text-pretty">
           The skin shows in the reply with a live preview. Nothing changes until you press Apply.
         </p>

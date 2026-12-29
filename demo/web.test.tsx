@@ -28,6 +28,12 @@ test("on the web Talari opens on its demo, posts its theme, and shows and sends 
   expect(lastTheme(app.host.posts())!.name).toBe("Horizon");
 });
 
+test("on the web Talari opens on the theme the page launched it with", async () => {
+  const app = await open("../App.tsx", { platform: "web", width: 1180, height: 780, host: { params: { theme: "rivage" }, handlers: { "talari.theme": null } } });
+  await app.waitUntil(() => lastTheme(app.host.posts())?.theme === "rivage");
+  expect(app.host.posts().filter((post) => post.name === "talari.theme").map((post) => (post.data as Posted).theme)).toEqual(["rivage"]);
+});
+
 test("on the web Settings leaves out what only the Mac app does", async () => {
   const app = await open("../App.tsx", { platform: "web", width: 1180, height: 780 });
   await app.waitFor("Why is the backup timer failing?");
