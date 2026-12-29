@@ -160,6 +160,16 @@ and `compose.py` blurs the background under it; that flag also shows the dictati
 host hides. Redraw it when the workspace's look changes, and keep the scene's
 conversations and agents in the mock.
 
+## Debugging
+
+To see exactly what the gateway sends during a turn (a card missing, a turn that looks stuck), turn on the event
+log: write the agents to follow, one per line, in an `event-log` file in the app's data
+(`~/Library/Application Support/dev.jorisgallot.talari.dev/` for `nsh run`), then relaunch, as the file is read at
+launch. The open conversation's raw events, when it belongs to one of those agents, go to `logs/events.jsonl` beside
+it, one JSON object per line, the last 4,000 kept, the file started over at each launch. Delete `event-log` to turn it
+off. Events carry the conversation's messages: name only test agents (`sandbox`), never one holding the user's own
+conversations, and never commit or share the log.
+
 ## Releases
 
 `scripts/release.sh` builds the version in `nsh.json` (bump `version` and `build` first): a universal app under the
