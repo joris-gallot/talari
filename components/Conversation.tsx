@@ -51,7 +51,7 @@ import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { dropQuoteOffer, isOpen, quoteOffer, quoteOffered } from "../store/thread";
-import { AttachmentTile, Icon, IconButton, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
+import { AttachmentTile, Icon, IconButton, keptOf, LoadFailed, LoadingSpinner, type PromptCompletion, PromptInput, SelectionAction, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
 import { SkinEmblem } from "./SkinEmblem";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
@@ -390,33 +390,30 @@ function Plan() {
 /** A row of the conversation: an item, or the call the model is writing. */
 type Row = ShownItem | { kind: "drafting"; id: string; name: string } | { kind: "working"; id: string };
 
+type Of<K extends Row["kind"]> = () => Extract<Row, { kind: K }>;
+
+// The row each kind of item shows as.
+const rowViews: { [K in Row["kind"]]: (item: Of<K>) => JSX.Element } = {
+  user: (item) => <UserRow item={item} />,
+  assistant: (item) => <AssistantRow item={item} />,
+  tool: (item) => <ToolRow item={item} />,
+  approval: (item) => <ApprovalRow item={item} />,
+  clarify: (item) => <ClarifyRow item={item} />,
+  work: (item) => <WorkRow item={item} />,
+  command: (item) => <CommandRow item={item} />,
+  working: () => <WorkingRow />,
+  drafting: (item) => <DraftingRow name={() => item().name} />,
+  notice: (item) => <NoticeRow item={item} />,
+};
+
+const rowOf = <K extends Row["kind"]>(kind: K, item: () => Row) => (rowViews[kind] as (item: Of<K>) => JSX.Element)(keptOf(item, kind));
+
 /** Picks the row of an item's kind; a reused cell builds a new row only when the kind changes. */
 function ChatRow(props: { item: () => Row }) {
   const kind = computed(() => props.item().kind);
-  type Of<K extends Row["kind"]> = () => Extract<Row, { kind: K }>;
   return (
     <View class="w-full max-w-(--column-width) self-center">
-      {kind() === "user" ? (
-        <UserRow item={props.item as Of<"user">} />
-      ) : kind() === "assistant" ? (
-        <AssistantRow item={props.item as Of<"assistant">} />
-      ) : kind() === "tool" ? (
-        <ToolRow item={props.item as Of<"tool">} />
-      ) : kind() === "approval" ? (
-        <ApprovalRow item={props.item as Of<"approval">} />
-      ) : kind() === "clarify" ? (
-        <ClarifyRow item={props.item as Of<"clarify">} />
-      ) : kind() === "work" ? (
-        <WorkRow item={props.item as Of<"work">} />
-      ) : kind() === "command" ? (
-        <CommandRow item={props.item as Of<"command">} />
-      ) : kind() === "working" ? (
-        <WorkingRow />
-      ) : kind() === "drafting" ? (
-        <DraftingRow name={() => (props.item as Of<"drafting">)().name} />
-      ) : (
-        <NoticeRow item={props.item as Of<"notice">} />
-      )}
+      {rowOf(kind(), props.item)}
     </View>
   );
 }

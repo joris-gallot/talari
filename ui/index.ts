@@ -11,6 +11,7 @@ export { FolderMenu, type FolderMenuEntry } from "./FolderMenu";
 export { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
 export { ListItem, ListSection, type RowStatus, type SelectionEntry } from "./ListItem";
 export { ContextMenu, MenuButton, MenuItem, MenuSeparator } from "./Menu";
+export { keptOf } from "./list";
 export { LoadFailed } from "./LoadFailed";
 export { LoadState } from "./LoadState";
 export { Markdown, type MarkdownTone, type TextSelection } from "./Markdown";

@@ -2,7 +2,7 @@
 // them, and the search over all of them.
 import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
-import { ageLabel, lastActive, resultRows, sessionGroupLabel, type SidebarRow, sessionTitle, sidebarRows } from "../gateway/sessions";
+import { ageLabel, lastActive, resultRows, sessionGroupLabel, sessionTitle, sidebarRows } from "../gateway/sessions";
 import type { InboxRun } from "../gateway/inbox";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
@@ -47,6 +47,7 @@ import {
   type SelectionEntry,
   LoadingSpinner,
   MenuItem,
+  keptOf,
   SearchField,
 } from "../ui";
 import { type ConversationCommands, ConversationMenuItems } from "./ConversationActions";
@@ -54,19 +55,6 @@ import { ProfileFilter, RowAvatar } from "./ProfilePickers";
 
 // The selection fill sweeps in from the previous row's side when it is this many rows away at most; else it fades in.
 const slideRows = 4;
-
-/**
- * A cell's row as its kind: a reused cell gets its next row before it is rebuilt for that row's kind, so it keeps
- * showing the last row of its own kind meanwhile.
- */
-function keptOf<K extends SidebarRow["kind"]>(row: () => SidebarRow, want: K): () => Extract<SidebarRow, { kind: K }> {
-  let kept: Extract<SidebarRow, { kind: K }> | undefined;
-  return () => {
-    const now = row();
-    if (now.kind === want) kept = now as Extract<SidebarRow, { kind: K }>;
-    return kept ?? (now as Extract<SidebarRow, { kind: K }>);
-  };
-}
 
 export function Sidebar(props: { commands: ConversationCommands }) {
   // Groups are relative to the day: read the clock again every minute.
