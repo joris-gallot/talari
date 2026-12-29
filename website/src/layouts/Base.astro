@@ -8,6 +8,7 @@ interface Props {
 }
 
 const { title, description } = Astro.props
+const isProd = import.meta.env.MODE === 'production'
 // Only the colors, for the script that applies them before the first paint.
 const colors = Object.fromEntries(siteThemes.map(theme => [theme.id, Object.fromEntries(
   (['light', 'dark'] as const).map(scheme => [scheme, { ...theme.looks[scheme][posterPhase[scheme]], ground: undefined }]),
@@ -40,5 +41,15 @@ const colors = Object.fromEntries(siteThemes.map(theme => [theme.id, Object.from
   </head>
   <body class="min-h-svh">
     <slot />
+    {
+      isProd && (
+        <script
+          is:inline
+          defer
+          src="https://sonar.jorisgallot.dev/script.js"
+          data-website-id="b8d41239-6931-4ad7-a954-5f1f4c94a287"
+        />
+      )
+    }
   </body>
 </html>

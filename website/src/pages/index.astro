@@ -33,8 +33,8 @@ const steps = [
         Talari
       </a>
       <nav class="flex items-center gap-1 text-[15px]">
-        <a href={repository} class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">GitHub</a>
-        <a href={releases} class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">Releases</a>
+        <a href={repository} data-umami-event="github-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">GitHub</a>
+        <a href={releases} data-umami-event="releases-header" class="rounded-full px-3 py-1.5 text-muted transition-colors hover:text-fg">Releases</a>
       </nav>
     </header>
 
@@ -46,7 +46,7 @@ const steps = [
         Talari connects to your Hermes gateway and shows every agent, its conversations, tool calls and approvals in one native window.
       </p>
       <div class="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <a href={releases} class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
+        <a href={releases} data-umami-event="download-hero" class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
           <Download class="size-4" aria-hidden="true" />
           Download for macOS
         </a>
@@ -118,8 +118,8 @@ const steps = [
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-10 text-[15px] text-muted sm:flex-row sm:items-center sm:justify-between">
       <p>Talari is a third-party client. It is not made by or affiliated with Nous Research.</p>
       <nav class="flex gap-5">
-        <a href={repository} class="hover:text-fg">GitHub</a>
-        <a href={releases} class="hover:text-fg">Download</a>
+        <a href={repository} data-umami-event="github-footer" class="hover:text-fg">GitHub</a>
+        <a href={releases} data-umami-event="download-footer" class="hover:text-fg">Download</a>
       </nav>
     </div>
   </footer>

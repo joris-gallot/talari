@@ -8,6 +8,7 @@ import { siteThemes } from '../lib/themes'
       <button
         type="button"
         data-skin-option={theme.id}
+        data-umami-event={`skin-${theme.id}`}
         aria-pressed="false"
         class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[15px] text-muted transition-colors hover:text-fg aria-pressed:bg-fg/8 aria-pressed:text-fg sm:px-3.5"
       >
