@@ -59,7 +59,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  when an `event-log` file there names its agent),
                  keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway: the stores
                  above keep theirs in it),
-                 emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
+                 emitter (a store's listeners: `on` to hear its news, `emit` to tell them),
+                 bridge (the page around the web demo, its `host`: the theme shown, posted as it changes, and the page's asks)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
@@ -102,8 +103,11 @@ skills/          talari-skins, the Hermes skill that teaches an agent to theme T
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's
                  compiler checking a skin's shaders (the views only log what it refuses), and Picture, a sprite's flat
-                 background made clear as its skin is kept
+                 background made clear as its skin is kept; in a browser Secrets refuses and Picture keys nothing
 dev/             mock-gateway.py, a fake gateway for UI work
+demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
+                 `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),
+                 horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it)
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
@@ -175,6 +179,42 @@ Plume. `compose.py` lays the captures on a background it draws in Ciel's colors.
 the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that
 flag also shows the dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a
 shipped skin changes, and keep the scene's conversations and agents in the mock.
+
+## The web demo
+
+In a browser (`platform.os === "web"`) Talari is its own demo: App.tsx loads `demo/start.ts` with `import()` instead
+of restoring a connection, and adopts `DemoGateway`, played in the page (no network, no token). Three agents (Atlas,
+Juniper, Scout) with their conversations, Inbox, schedules and usage; any message plays a short turn (reasoning, a
+tool, a reply, a suggestion), one asking for a theme or a skin streams a `talari-skin` block (Horizon, a shader of
+hills under the sky of the hour) whose card applies it. What it does not play answers with empty lists or a refusal.
+The Mac's parts are left out there: the keychain (`Secrets` is never called), the menu bar icon, the shortcut, opening
+at login, updates, notifications, dictation, Frosted Glass, a background picture and Settings' General and Gateway
+controls; Settings and Agent Settings are panels over the main window, and a skin added lasts the visit.
+
+`host.params.conversation` picks the conversation it opens: a stored one's id (`s2`, the default), or `new` for an
+empty one. The page and the app talk through `host` (`capabilities.host` grants `talari.*`):
+
+- `talari.theme`, posted by the app at launch and each time the theme or the appearance changes:
+  `{ theme, name, appearance, light, dark }`. `theme` is `talari`, `hermes` (the open conversation's agent's skin) or
+  a Talari skin's id (`ciel`, `rivage`, `plume`, `horizon`...); `name` its name (`Talari` for Talari's own);
+  `appearance` `light` or `dark`; `light` and `dark` the theme's tokens in each appearance, by `theme.json`'s names,
+  as CSS values (`oklch(...)`, `#rrggbb`, or `var(--token)` for one that refers to another).
+- `talari.showTheme`, sent by the page: `{ theme }`, a value as above; another is ignored.
+- `talari.sendMessage`, sent by the page: `{ text, new? }`. The message is sent once the demo is connected, in the open
+  conversation, or in a new one with `new: true`.
+
+`demo/web.test.tsx` opens the app on the web and drives the bridge. To build the site, with a `wasm32-unknown-unknown`
+toolchain for talari-native:
+
+```sh
+export AR_wasm32_unknown_unknown=$HOME/.rustup/toolchains/stable-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/llvm-ar
+export CC_wasm32_unknown_unknown=/usr/bin/clang
+nsh package App.tsx --target web --out .nsh/out/web
+```
+
+The same variables serve `nsh test <file> --target web` (headless Chrome, `app.screenshot(path)` to look at a screen).
+The web runtime's wasm-bindgen must match the CLI nsh runs: if packaging says they differ, pin the version in
+`.nsh/rust/Cargo.lock` and `.nsh/rust-describe/Cargo.lock` to the CLI's rather than installing another CLI.
 
 ## Debugging
 
