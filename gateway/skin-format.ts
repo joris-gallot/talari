@@ -48,6 +48,10 @@ export interface SkinBackground {
   frameRate: number;
   /** Pictures standing over it, under the veil. */
   sprites: SkinSprite[];
+  /** All of it drawn as a screen of dots `cell` points apart (2 to 12), over a pale wash of it. */
+  halftone: { cell: number } | null;
+  /** All of it fading into the palette's background from `from` down to `to`, fractions of its height. */
+  fade: { from: number; to: number } | null;
 }
 
 /** A picture standing on a skin's background: still, or its frames side by side played in turn, moving or walking. */
@@ -226,7 +230,26 @@ function backgroundFields(value: unknown): Partial<SkinBackground> {
     fields.frameRate = Math.round(given.frameRate as number);
   }
   if (given.sprites !== undefined) fields.sprites = given.sprites === null ? [] : sprites(given.sprites);
+  if (given.halftone !== undefined) fields.halftone = halftone(given.halftone);
+  if (given.fade !== undefined) fields.fade = fade(given.fade);
   return fields;
+}
+
+const defaultCell = 3.5;
+
+function halftone(value: unknown): SkinBackground["halftone"] {
+  if (value === null || value === false) return null;
+  if (value === true) return { cell: defaultCell };
+  const cell = isRecord(value) ? (value.cell ?? defaultCell) : undefined;
+  if (typeof cell !== "number" || !(cell >= 2 && cell <= 12)) fail('Its background\'s halftone must be true, or { "cell": n } with n from 2 to 12.');
+  return { cell: cell as number };
+}
+
+function fade(value: unknown): SkinBackground["fade"] {
+  if (value === null || value === false) return null;
+  const ok = Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === "number" && n >= 0 && n <= 1) && value[0] < value[1];
+  if (!ok) fail("Its background's fade must be [from, to], each from 0 to 1, from above to.");
+  return { from: (value as number[])[0], to: (value as number[])[1] };
 }
 
 function sprites(value: unknown): SkinSprite[] {
@@ -277,7 +300,7 @@ function sprite(value: unknown, name: string): SkinSprite {
 
 /** A whole background: what its kind needs is there. */
 function complete(fields: Partial<SkinBackground>): SkinBackground {
-  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, sprites: [], ...fields };
+  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, sprites: [], halftone: null, fade: null, ...fields };
   if (result.kind === "color" && !result.color) fail("A color background needs its color.");
   if ((result.kind === "image" || result.kind === "video") && !result.src) fail(`An ${result.kind} background needs its src.`);
   if (result.kind === "video" && agentPicturePattern.test(result.src!)) fail("A video background's src must be an https URL or a video under assets/.");

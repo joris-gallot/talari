@@ -19,7 +19,7 @@ import {
   veilPercent,
   windowGlass,
 } from "../../store/backdrop";
-import { type Appearance, currentPreferences, setPreference, type ThemeSource } from "../../store/settings";
+import { type Appearance, currentPreferences, type ReplyStyle, setPreference, type ThemeSource } from "../../store/settings";
 import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
 import {
   Button,
@@ -47,6 +47,11 @@ const appearances: { value: Appearance; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+const replyStyles: { value: ReplyStyle; label: string }[] = [
+  { value: "plain", label: "Plain" },
+  { value: "bubble", label: "Bubble" },
+];
+
 /** A theme's tile colors, from its tokens. */
 const themeOptions = () => [
   { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: themeSwatch(themeTokens("talari")) },
@@ -54,12 +59,13 @@ const themeOptions = () => [
   ...skinList().map((skin) => {
     const value: ThemeSource = `skin:${skin.id}`;
     const ground = talariSkinNow(skin).background;
+    const tokens = themeTokens(value);
     return {
       value,
       label: skin.name,
       detail: skin.description ?? `By ${skin.author ?? "its author"}`,
-      swatch: themeSwatch(themeTokens(value)),
-      ground: ground ? <SkinGround background={ground} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
+      swatch: themeSwatch(tokens),
+      ground: ground ? <SkinGround background={ground} paper={tokens.background} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
       veil: ground?.veil ?? undefined,
       menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,
     };
@@ -94,6 +100,16 @@ export function AppearancePage() {
             value={currentPreferences().appearance}
             onChange={(value) => setPreference("appearance", value)}
             testID="setting-appearance"
+          />
+        </SettingsRow>
+        <SettingsDivider />
+        <SettingsRow label="Replies" detail="In a bubble, a reply stays readable over a busy background.">
+          <Segmented
+            label="Replies"
+            options={replyStyles}
+            value={currentPreferences().replyStyle}
+            onChange={(value) => setPreference("replyStyle", value)}
+            testID="setting-reply-style"
           />
         </SettingsRow>
       </SettingsGroup>

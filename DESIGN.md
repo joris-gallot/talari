@@ -27,7 +27,9 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   else the background of the Talari skin picked (a color, a picture, or a shader drawing it, moving with the time of
   day, the season and the open conversation's agent, and, when it asks for them, with the pointer over the window, the
   user typing, the agent's reply coming in and its end, and a clock that runs only while that agent works; up to 12
-  sprites, pictures the skin places on it, stand over it), covering the window under a veil of the `background` (the
+  sprites, pictures the skin places on it, stand over it; a skin may draw all of it as a screen of dots, `halftone`,
+  over a pale wash of itself on the palette's `background`, each dot kept within a lightness of that background so the
+  text over it stays readable, and `fade` it into that background toward the window's bottom), covering the window under a veil of the `background` (the
   skin's own, 60% for a picture, until the user moves it); with Frosted Glass and no picture or skin background, the
   ground is the desktop behind the window, blurred by the system's HUD material (the one that tints it least in
   light: the under-window one is almost flat gray there), under that veil. What floats over it (the composer, the plan) is blurred, with `background`
@@ -49,7 +51,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
   in chrome, `text-xs` for metadata. Weights 400 to 600.
 - **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards,
-  `radius-bubble` 18 for the user's message and the composer past one line (a pill on one).
+  `radius-bubble` 18 for the user's message, the agent's replies in Bubble (Settings, Appearance) and the composer past one line (a pill on one).
 - **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
   edges, 24 between sections.
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.
@@ -564,7 +566,7 @@ first time.
   switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
 
 - **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
-  (Lake, Daylight and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
+  (Rivage, Cabane, Atelier and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
   message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
   its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,
@@ -582,7 +584,10 @@ first time.
   picked; one with the id of a skin added before replaces it; a file that cannot be read, or whose shader does not
   compile, says why in the card's footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
   following macOS as it changes, Auto included), Light or Dark, a segmented control whose picked segment is `primary`.
-  A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so.
+  A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so. Then
+  Replies: Plain (the default, the reply's text straight on the ground) or Bubble (its text, each passage between skin
+  cards, in a bubble of `background` at 85%, `radius-bubble` with its bottom left corner `sm`, left-aligned, so a busy
+  ground stays behind it), a segmented control as Colors.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
   is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
   is set, a thumbnail of it leading the row (while a Talari skin with a background of its own is picked, its line

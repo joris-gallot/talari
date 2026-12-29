@@ -133,11 +133,12 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   expect(app.accessibility("id:setting-theme-hermes")?.pressed).toBe("true");
   expect(app.accessibility("id:setting-theme-talari")?.pressed).toBe("false");
   await app.press("id:setting-theme-talari");
+  await app.press("role:button[Bubble]");
   await app.press("label:Notifications");
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, chrome: null, glass: false, sounds: false, needsYou: true, replies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");

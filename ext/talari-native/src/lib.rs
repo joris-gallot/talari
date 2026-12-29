@@ -147,6 +147,30 @@ mod tests {
             assert_eq!(compile_error(block), None, "{block}");
         }
     }
+
+    // The shaders of the skins Talari ships (their `/* wgsl */` literals, with skins/wgsl.ts's pieces put in), and Talari's own.
+    #[test]
+    fn the_shipped_skins_shaders_compile() {
+        let literals = |ts: &str| -> Vec<String> {
+            ts.split("/* wgsl */ `").skip(1).map(|rest| rest.split('`').next().unwrap_or("").to_owned()).collect()
+        };
+        let shared = literals(include_str!("../../../skins/wgsl.ts"));
+        let modules = [
+            include_str!("../../../skins/drift.ts"),
+            include_str!("../../../skins/rivage/index.ts"),
+            include_str!("../../../skins/cabane/index.ts"),
+            include_str!("../../../skins/atelier/index.ts"),
+        ];
+        // Talari's own, which draws a background as dots, with them.
+        let own = shared.iter().filter(|wgsl| wgsl.contains("fn shade(")).cloned();
+        let shaders: Vec<String> = modules.iter().flat_map(|ts| literals(ts)).chain(own).collect();
+        assert!(shaders.len() >= 3, "found {} shaders", shaders.len());
+        for shader in shaders {
+            let source = shader.replace("${uniforms}", &shared[0]).replace("${noise}", &shared[1]);
+            assert!(!source.contains("${"), "{source}");
+            assert_eq!(compile_error(&source), None, "{source}");
+        }
+    }
 }
 
 /// Secrets kept in the system's credential store (the macOS Keychain, the Windows Credential Manager, the Secret

@@ -93,8 +93,9 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
 theme.json       every color, radius and size token, light and dark
-skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), their WGSL in wgsl.ts; examples/ holds skins
-                 to add by hand (Dunes), packed into .talari-skin files by examples/make.py
+skins/           the Talari skins shipped with the app: Rivage, Cabane and Atelier (a folder each, with their WebP pictures
+                 and sprites), Drift, their shared WGSL in wgsl.ts (and `treatment`, the dots and fade Talari draws a background through), shipped.ts (a skin with its pictures, as the store
+                 reads it); examples/ holds skins to add by hand (Dunes), packed into .talari-skin files by examples/make.py
 skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's

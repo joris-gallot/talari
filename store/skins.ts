@@ -40,10 +40,12 @@ import { gatewayApi } from "./connection";
 import { storedImage } from "./media";
 import { currentPreferences, setPreference } from "./settings";
 
-const shipped: readonly TalariSkin[] = shippedSkins.map((value) => {
+const shippedFiles = new Map<string, Readonly<Record<string, string>>>();
+const shipped: readonly TalariSkin[] = shippedSkins.map(({ skin: value, files }) => {
   const reading = parseSkin(value);
   // A shipped skin that does not read is a bug the tests catch.
   if ("error" in reading) throw new Error(`skins: ${reading.error}`);
+  shippedFiles.set(reading.skin.id, files);
   return reading.skin;
 });
 
@@ -70,8 +72,9 @@ export const isAddedSkin = (id: string) => added().some((entry) => entry.skin.id
 export const keptSkinSource = (id: string) => added().find((entry) => entry.skin.id === id)?.source ?? null;
 
 /**
- * Where a skin's picture or video is: an https URL as it is, an `assets/` file in the folder of a skin added, a
- * picture on the open conversation's agent's machine once read; else `null` (tracked where it is read).
+ * Where a skin's picture or video is: an https URL as it is, an `assets/` file bundled with a shipped skin or in the
+ * folder of a skin added, a picture on the open conversation's agent's machine once read; else `null` (tracked where
+ * it is read).
  */
 export function skinFile(id: string, src: string | null): string | null {
   if (!src) return null;
@@ -80,6 +83,8 @@ export function skinFile(id: string, src: string | null): string | null {
     const image = storedImage(chatProfile(), src);
     return image.state === "ready" ? image.url : null;
   }
+  const bundled = shippedFiles.get(id)?.[src];
+  if (bundled) return bundled;
   const folder = added().find((entry) => entry.skin.id === id)?.folder;
   return folder && src.startsWith("assets/") ? `${folder}/${src}` : null;
 }

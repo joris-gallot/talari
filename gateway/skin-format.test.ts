@@ -17,11 +17,15 @@ const refusal = (value: unknown) => {
   return "error" in reading ? reading.error : null;
 };
 
-test("the skins Talari ships read, each with a shader background and both appearances", () => {
-  const skins = shippedSkins.map(read);
-  expect(skins.map((skin) => skin.id)).toEqual(["lake", "daylight", "drift"]);
-  for (const skin of skins) {
-    expect(skin.background?.kind).toBe("shader");
+test("the skins Talari ships read, each with a background, its pictures bundled, and both appearances", () => {
+  const skins = shippedSkins.map(({ skin }) => read(skin));
+  expect(skins.map((skin) => skin.id)).toEqual(["rivage", "cabane", "atelier", "drift"]);
+  for (const [index, skin] of skins.entries()) {
+    expect(skin.background).toBeTruthy();
+    const { files } = shippedSkins[index];
+    const named = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((ground) => [ground?.src, ...(ground?.sprites ?? []).map((sprite) => sprite.src)]);
+    for (const src of named.filter((src): src is string => !!src)) expect(files[src] ? src : `${skin.id} lacks ${src}`).toBe(src);
+    expect(Object.keys(files).every((file) => named.includes(file))).toBe(true);
     expect(skin.palette.light && skin.palette.dark).toBeTruthy();
     const theme = themeFromPalettes(skin.palette.light, skin.palette.dark);
     expect(theme?.light?.background && theme?.dark?.background).toBeTruthy();
@@ -48,7 +52,21 @@ test("a skin with a palette and nothing else reads, its defaults filled in", () 
     veil: null,
     frameRate: 30,
     sprites: [],
+    halftone: null,
+    fade: null,
   });
+});
+
+test("a background drawn as dots and faded reads, and a variant turns them off", () => {
+  const skin = read({
+    ...minimal,
+    background: { kind: "color", color: "#223344", halftone: true, fade: [0.3, 0.9] },
+    variants: [{ when: { day: "night" }, background: { halftone: { cell: 6 }, fade: null } }],
+  });
+  expect(skin.background).toMatchObject({ halftone: { cell: 3.5 }, fade: { from: 0.3, to: 0.9 } });
+  expect(skinAt(skin, { ...moment, day: "night" }).background).toMatchObject({ halftone: { cell: 6 }, fade: null });
+  expect(refusal({ ...minimal, background: { kind: "color", color: "#223344", halftone: { cell: 1 } } })).toContain("halftone");
+  expect(refusal({ ...minimal, background: { kind: "color", color: "#223344", fade: [0.9, 0.3] } })).toContain("fade");
 });
 
 test("a background's sprites read, their defaults filled in, and a variant replaces them", () => {

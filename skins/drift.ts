@@ -1,4 +1,5 @@
 // Drift: soft clouds of color drawn from the open conversation's agent, flowing faster while it works.
+import { shipped } from "./shipped";
 import { noise, uniforms } from "./wgsl";
 
 const shader = /* wgsl */ `${uniforms}${noise}
@@ -23,7 +24,7 @@ fn shade(uv: vec2f) -> vec4f {
 }
 `;
 
-export const drift = {
+export const drift = shipped({
   format: "talari-skin/1",
   id: "drift",
   name: "Drift",
@@ -34,4 +35,4 @@ export const drift = {
     dark: { background: "#16161a", foreground: "#ecebe8", primary: "#e9e7e3", "muted-foreground": "#9c988f" },
   },
   background: { kind: "shader", color: "#8a86a0", source: shader, veil: 0.5, frameRate: 30 },
-};
+});

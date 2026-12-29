@@ -8,6 +8,7 @@ import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, approvalKeeps, toggleApprovalJob, branchConversation, branchPoint, chatBranching, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
+import { currentPreferences } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
 import { changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen } from "../store/thread";
@@ -158,14 +159,17 @@ const textPart = (part: ReplyPart) => (part.kind === "text" ? part.text : "");
 /** A reply's Markdown, or a passage of it between skins; the caret follows the `last` while it streams. */
 function ReplyText(props: { item: Of<"assistant">; markdown: string; last: boolean }) {
   const streaming = () => props.item().streaming && props.last;
+  const bubbled = () => currentPreferences().replyStyle === "bubble";
   return (
-    <Markdown
-      markdown={props.markdown}
-      streaming={streaming()}
-      caret={streaming() ? <Caret /> : undefined}
-      onSelect={(selection) => selectIn(props.item().id, selection)}
-      onQuote={() => quoteReply(props.item())}
-    />
+    <View class={bubbled() ? "max-w-full self-start rounded-(--radius-bubble) rounded-bl-sm bg-background/85 px-4 py-3" : ""}>
+      <Markdown
+        markdown={props.markdown}
+        streaming={streaming()}
+        caret={streaming() ? <Caret /> : undefined}
+        onSelect={(selection) => selectIn(props.item().id, selection)}
+        onQuote={() => quoteReply(props.item())}
+      />
+    </View>
   );
 }
 

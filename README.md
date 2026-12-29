@@ -69,7 +69,7 @@ Settings > Appearance (⌘,) picks the theme:
 
 - **Talari**: Talari's own colors.
 - **Hermes Skin**: the skin of the open conversation's agent, as `hermes skin use` and `hermes skin set` change it, live.
-- **A Talari skin**: Lake, Daylight and Drift ship with the app, with shader backgrounds that follow the time of day, the season and the agent's work. Add others from a `.talari-skin` file (Add Skin, a drop on the Theme card, or Add from Link); `skins/examples/` has one to try. Remove an added skin from its tile's menu.
+- **A Talari skin**: Rivage, Cabane, Atelier and Drift ship with the app: painted and pixel art scenes that follow the time of day, the season and the agent's work, with shaders and sprites that move. Add others from a `.talari-skin` file (Add Skin, a drop on the Theme card, or Add from Link); `skins/examples/` has one to try. Remove an added skin from its tile's menu.
 
 Hermes can write you a skin: a Talari skin in its reply shows as a card with a live preview, and nothing changes until you press Apply (or Save, to keep it for later). To teach it the format, install the Talari Skins skill on the agent from Agent Settings (⇧⌘A), Skills, or Settings > Appearance > Install Skill…. Talari writes it through the gateway and offers Update when it comes with a newer version. Then ask the agent, say, for "a Talari skin with an autumn forest that moves while you work".
 

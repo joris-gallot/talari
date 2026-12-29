@@ -4,6 +4,9 @@ import { Window } from "nsh/desktop";
 
 export type Appearance = "system" | "light" | "dark";
 
+/** How a reply's text shows: straight on the ground, or in a bubble as the user's message is. */
+export type ReplyStyle = "plain" | "bubble";
+
 /** Talari's own theme, the Hermes skin of the open conversation's agent, or a Talari skin by id. */
 export type ThemeSource = "talari" | "hermes" | `skin:${string}`;
 
@@ -20,6 +23,8 @@ export interface Preferences {
   chrome: number | null;
   /** The desktop shows through the main window, blurred, where nothing else covers its ground. */
   glass: boolean;
+  /** How the agents' replies show. */
+  replyStyle: ReplyStyle;
   /** The chimes. */
   sounds: boolean;
   /** Chime and notify when the agent waits on an approval or a question. */
@@ -44,6 +49,7 @@ const defaults: Preferences = {
   veil: null,
   chrome: null,
   glass: false,
+  replyStyle: "plain",
   sounds: true,
   needsYou: true,
   replies: true,

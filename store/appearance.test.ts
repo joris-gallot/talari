@@ -48,10 +48,10 @@ test("a skin change reaches the agent it names, and Hermes' stock skin shows Tal
 });
 
 test("a Talari skin shows its palette, and its background under the skin's veil while no picture is set", () => {
-  setPreference("theme", "skin:lake");
-  expect(shownSkin()?.name).toBe("Lake");
+  setPreference("theme", "skin:drift");
+  expect(shownSkin()?.name).toBe("Drift");
   expect(skinScheme()).toBe(null);
-  expect(themeTokens("skin:lake").background).not.toBe(themeTokens("talari").background);
+  expect(themeTokens("skin:drift").background).not.toBe(themeTokens("talari").background);
   expect(skinGround()?.kind).toBe("shader");
   expect(veilPercent()).toBe(50);
   setVeil(30, true);
@@ -66,6 +66,15 @@ test("a Talari skin shows its palette, and its background under the skin's veil 
   expect(shownSkin()).toBe(null);
   expect(skinGround()).toBe(null);
   setPreference("theme", "hermes");
+});
+
+test("a shipped skin's pictures come from the app", () => {
+  setPreference("theme", "skin:rivage");
+  const ground = skinGround();
+  setPreference("theme", "hermes");
+  expect(ground?.kind).toBe("image");
+  expect(ground?.src && !ground.src.startsWith("assets/")).toBeTruthy();
+  expect(ground?.halftone).toEqual({ cell: 3.5 });
 });
 
 test("disconnecting forgets the skins", async () => {
