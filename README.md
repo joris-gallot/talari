@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://talari.dev">Website</a> ·
   <a href="https://github.com/joris-gallot/talari/releases/latest">Download</a> ·
   <a href="https://github.com/joris-gallot/talari/releases">Releases</a>
 </p>
