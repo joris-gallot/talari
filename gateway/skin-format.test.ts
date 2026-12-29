@@ -47,7 +47,37 @@ test("a skin with a palette and nothing else reads, its defaults filled in", () 
     effect: null,
     veil: null,
     frameRate: 30,
+    sprites: [],
   });
+});
+
+test("a background's sprites read, their defaults filled in, and a variant replaces them", () => {
+  const fox = { src: "assets/fox.png", at: [0.3, 0.9] };
+  const skin = read({
+    ...minimal,
+    background: { kind: "color", color: "#d9b48a", sprites: [fox, { src: "/root/.hermes/cache/images/bird.webp", at: [0.7, 0.2], frames: 4, fps: 6, size: 0.08, motion: "float", walk: { to: [0.9, 0.2], seconds: 20 }, key: "#ff00ff", pixelated: true }] },
+    variants: [{ when: { day: "night" }, background: { sprites: null } }],
+  });
+  expect(skin.background?.sprites).toEqual([
+    { src: "assets/fox.png", frames: 1, fps: 8, at: [0.3, 0.9], size: 0.15, motion: "none", walk: null, key: null, pixelated: false },
+    { src: "/root/.hermes/cache/images/bird.webp", frames: 4, fps: 6, at: [0.7, 0.2], size: 0.08, motion: "float", walk: { to: [0.9, 0.2], seconds: 20 }, key: "#ff00ff", pixelated: true },
+  ]);
+  expect(skinAt(skin, { ...moment, day: "night" }).background?.sprites).toEqual([]);
+  expect(skinAt(skin, moment).background?.sprites).toHaveLength(2);
+});
+
+test("a sprite that is not one says why", () => {
+  const sprite = (fields: Record<string, unknown>) => refusal({ ...minimal, background: { kind: "color", color: "#000", sprites: [{ src: "assets/fox.png", at: [0.5, 0.5], ...fields }] } });
+  expect(sprite({ src: "assets/fox.mp4" })).toBe("Its background's sprite 1's src must be a picture: an https URL, a file under assets/, or its absolute path on the agent's machine.");
+  expect(sprite({ at: [0.5] })).toBe("Its background's sprite 1's at must be [x, y], each from 0 to 1.");
+  expect(sprite({ frames: 40 })).toBe("Its background's sprite 1's frames must be from 1 to 32.");
+  expect(sprite({ size: 0.9 })).toBe("Its background's sprite 1's size must be from 0.02 to 0.6.");
+  expect(sprite({ motion: "spin" })).toBe("Its background's sprite 1's motion must be none, bob, sway, float, breathe.");
+  expect(sprite({ walk: { to: [0.2, 0.5], seconds: 1 } })).toBe("Its background's sprite 1's walk's seconds must be from 2 to 600.");
+  expect(sprite({ key: "pink-ish" })).toBe("Its background's sprite 1's key is not a color.");
+  expect(sprite({})).toBe(null);
+  const many = Array.from({ length: 13 }, () => ({ src: "assets/fox.png", at: [0.5, 0.5] }));
+  expect(refusal({ ...minimal, background: { kind: "color", color: "#000", sprites: many } })).toBe("Its background has more than 12 sprites.");
 });
 
 test("a skin that is not one says why", () => {

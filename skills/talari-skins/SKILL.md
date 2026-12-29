@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.3.0
+version: 1.4.0
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -104,6 +104,7 @@ the user applies the block, not a diff. One block per skin.
 | `background.effect` | WGSL drawn over an image (see below). |
 | `background.veil` | How much of the palette's background covers it, 0 to 0.9 (Talari's default 0.6). Keep 0.4 or more under text. |
 | `background.frameRate` | 1 to 60 (30 by default). A slow drift needs 15 to 20. |
+| `background.sprites` | Up to 12 pictures standing on the background, over any kind (see Sprites). A variant's list replaces the skin's; `null` takes them away. |
 | `variants` | Up to 32 `{ "when": {...}, "palette": {...}, "background": {...} }`, laid over the skin in order when every key of `when` matches: `day` (`night`, `morning`, `day`, `evening`), `season` (`spring`, `summer`, `autumn`, `winter`), `activity` (`idle`, `working`, `waiting`, `failed`), `appearance` (`light`, `dark`). They give only what changes. |
 
 The whole JSON stays under 256 KB.
@@ -126,6 +127,38 @@ yourself rather than writing a shader alone:
 
 Pictures on your machine must stay where they are until the user applies the skin: Talari reads them then, through the
 gateway. Generated pictures are large: do not send more than the skin shows.
+
+### Sprites
+
+Sprites are small pictures living on the background: a cat asleep on the dune, a bird floating in the sky, a fox walking
+along the shore while you work. Talari moves them; you only place them.
+
+```json
+"sprites": [
+  { "src": "/root/.hermes/cache/images/fox.png", "at": [0.7, 0.86], "size": 0.1, "walk": { "to": [0.92, 0.86], "seconds": 18 }, "key": "#ff00ff" },
+  { "src": "/root/.hermes/cache/images/heron.png", "at": [0.82, 0.32], "size": 0.07, "motion": "float", "key": "#ff00ff" }
+]
+```
+
+| Field | What it is |
+|---|---|
+| `src` | A picture, as `background.src` is: its path on your machine, or an `https://` URL. |
+| `at` | Where its feet stand (the middle of its bottom edge), `[x, y]` in the window, 0 to 1 from the top left. |
+| `size` | Its height, a fraction of the window's: 0.02 to 0.6 (0.15 by default). 0.06 to 0.12 suits most. |
+| `motion` | How it moves where it stands: `none` (default), `bob` (a little hop), `float` (rises and sinks slowly), `sway` (leans from its feet, for grass and trees), `breathe` (swells a little, for something asleep). |
+| `walk` | `{ "to": [x, y], "seconds": n }`: back and forth between `at` and `to`, `n` seconds each way (2 to 600), turned to face the way it goes. Draw it facing right. |
+| `key` | The color of its picture's flat background, which Talari makes clear. |
+| `frames`, `fps` | A picture holding `frames` drawings side by side (1 to 32, 1 by default), played `fps` a second (1 to 24, 8 by default). |
+| `pixelated` | `true` keeps pixel art sharp. |
+
+To draw one with `image_generate`: one subject, whole, seen from the side facing right, centered, in the background's
+style, on a flat pure magenta background (`#ff00ff`) with no shadow and no magenta or pink in the subject, with
+`aspect_ratio: "square"`; then give `"key": "#ff00ff"`. Image models rarely draw the same character twice in a row: give
+one picture a `motion` or a `walk` rather than `frames`, unless the user gave you a sheet of frames.
+
+Place them where the conversation is not: the sidebar covers the left quarter of the window and the text runs down its
+middle, so keep sprites to the right side, the sky and the ground line of the picture (`y` 0.8 to 0.9). Three or four
+are plenty. A variant by `activity` can change them: the fox asleep (`breathe`) while you wait, walking while you work.
 
 ### Shaders
 
@@ -267,7 +300,7 @@ fn shade(uv: vec2f) -> vec4f {
 ## Limits
 
 - Talari never applies a skin by itself: say that the card's Apply does it, and Save keeps it for later.
-- No `assets/` paths in a reply: pictures are paths on your machine or https links, videos https links. A skin with its
+- No `assets/` paths in a reply: pictures (sprites' too) are paths on your machine or https links, videos https links. A skin with its
   own files is a `.talari-skin` file the user adds in Settings, not something you can send.
 - Keep text readable: a busy or bright background needs a higher veil, and the palette's background should match the
   background's mood.

@@ -71,9 +71,12 @@ export function readSkinPackage(bytes: Uint8Array, { agentPictures = false } = {
   return { skin: reading.skin, json, assets: shown.map((path) => ({ path, bytes: carried.get(path)! })) };
 }
 
-/** The pictures and videos a skin's background and variants show, each once. */
+/** The pictures and videos a skin's background and variants show, their sprites' too, each once. */
 function sourcesOf(skin: TalariSkin): string[] {
-  const sources = [skin.background?.src, ...skin.variants.map((variant) => variant.background?.src)];
+  const sources = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((background) => [
+    background?.src,
+    ...(background?.sprites ?? []).map((sprite) => sprite.src),
+  ]);
   return [...new Set(sources.filter((src): src is string => !!src))];
 }
 
@@ -102,10 +105,14 @@ export function fetchedAssetPath(index: number, type: string | null, src: string
 /** The skin of `json` with the files fetched for some of its sources kept under `assets/`, each src moved to its file. */
 export function withFetched(json: string, fetched: ReadonlyMap<string, SkinAsset>): PackageReading {
   const value = JSON.parse(json) as Record<string, unknown>;
+  const move = (holder: unknown) => {
+    if (!isRecord(holder) || typeof holder.src !== "string") return;
+    const file = fetched.get(holder.src);
+    if (file) holder.src = file.path;
+  };
   const moved = (background: unknown) => {
-    if (!isRecord(background) || typeof background.src !== "string") return;
-    const file = fetched.get(background.src);
-    if (file) background.src = file.path;
+    move(background);
+    if (isRecord(background) && Array.isArray(background.sprites)) background.sprites.forEach(move);
   };
   moved(value.background);
   if (Array.isArray(value.variants)) for (const variant of value.variants) if (isRecord(variant)) moved(variant.background);
@@ -114,4 +121,54 @@ export function withFetched(json: string, fetched: ReadonlyMap<string, SkinAsset
   if ("error" in reading) return reading;
   const files = [...fetched.values()];
   return { skin: reading.skin, json: kept, assets: files.filter((file) => shownAssets(reading.skin).includes(file.path)) };
+}
+
+/** A sprite's picture to key, by its `assets/` path and its key color as the skin gives it. */
+export interface SpriteKey {
+  src: string;
+  key: string;
+}
+
+const keyName = (sprite: SpriteKey) => `${sprite.src}\n${sprite.key}`;
+
+/** The sprites' pictures a skin carries with a key to make clear, each picture and key once. */
+export function spriteKeys(skin: TalariSkin): SpriteKey[] {
+  const all = [skin.background, ...skin.variants.map((variant) => variant.background)].flatMap((background) => background?.sprites ?? []);
+  const found = new Map<string, SpriteKey>();
+  for (const { src, key } of all) if (key && src.startsWith("assets/")) found.set(keyName({ src, key }), { src, key });
+  return [...found.values()];
+}
+
+/**
+ * The skin read with its sprites' pictures keyed: each sprite whose picture and key are in `keyed` shows that file
+ * instead, clear already, and keys nothing more.
+ */
+export function withKeyed(reading: { json: string; assets: SkinAsset[] }, keyed: ReadonlyMap<SpriteKey, Uint8Array>): PackageReading {
+  const value = JSON.parse(reading.json) as Record<string, unknown>;
+  const taken = new Set(reading.assets.map((asset) => asset.path));
+  const files = new Map<string, SkinAsset>();
+  for (const [sprite, bytes] of keyed) {
+    let index = files.size + 1;
+    while (taken.has(`assets/keyed-${index}.png`)) index++;
+    taken.add(`assets/keyed-${index}.png`);
+    files.set(keyName(sprite), { path: `assets/keyed-${index}.png`, bytes });
+  }
+  const move = (background: unknown) => {
+    if (!isRecord(background) || !Array.isArray(background.sprites)) return;
+    for (const sprite of background.sprites) {
+      if (!isRecord(sprite) || typeof sprite.src !== "string" || typeof sprite.key !== "string") continue;
+      const file = files.get(keyName({ src: sprite.src, key: sprite.key }));
+      if (!file) continue;
+      sprite.src = file.path;
+      delete sprite.key;
+    }
+  };
+  move(value.background);
+  if (Array.isArray(value.variants)) for (const variant of value.variants) if (isRecord(variant)) move(variant.background);
+  const json = JSON.stringify(value, null, 2);
+  const parsed = parseSkin(value);
+  if ("error" in parsed) return parsed;
+  const shown = shownAssets(parsed.skin);
+  const assets = [...reading.assets, ...files.values()].filter((asset) => shown.includes(asset.path));
+  return { skin: parsed.skin, json, assets };
 }

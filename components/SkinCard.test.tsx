@@ -21,6 +21,8 @@ function dataFolder() {
           const at = source.split("\n").findIndex((line) => line.includes("gust"));
           return at < 0 ? null : `${at + 1}:${source.split("\n")[at].indexOf("gust") + 1}: no definition in scope for identifier: \`gust\``;
         },
+        // A sprite's picture made clear where its key was.
+        "Picture.key": (_bytes: Uint8Array, key: string) => (key === "#ff00ff" ? new Uint8Array([7]) : null),
       },
     },
   };
@@ -64,7 +66,7 @@ test("a skin that carries a file is refused, and Ask for a Fix puts the reason i
   expect(app.texts("id:draft")[0]).toBe(`The talari-skin block in your reply was refused: ${why} Please fix it and send the whole block again.`);
 });
 
-test("a skin showing a picture on the agent's machine keeps a copy of it, and still reads as applied", async () => {
+test("a skin showing pictures on the agent's machine keeps a copy of them, its sprite's keyed, and still reads as applied", async () => {
   const data = dataFolder();
   const app = await open("./SkinCard.fixture.tsx", { platform: "macos", width: 900, height: 900, modules: data.modules });
   await app.waitFor("id:painted >> text:Painted");
@@ -72,9 +74,15 @@ test("a skin showing a picture on the agent's machine keeps a copy of it, and st
   await app.waitFor("id:painted >> role:button[Applied]");
   expect(app.texts("id:theme")[0]).toBe("skin:painted");
   const kept = [...data.files.keys()].map((path) => path.replace(/painted-\d+/, "painted")).sort();
-  expect(kept).toEqual(["/data/skins/painted/assets/file-1.png", "/data/skins/painted/skin.json", "/data/skins/painted/source.json"]);
-  const json = [...data.files.entries()].find(([path]) => path.endsWith("/skin.json"))![1];
-  expect(JSON.parse(json).background.src).toBe("assets/file-1.png");
+  expect(kept).toEqual([
+    "/data/skins/painted/assets/file-1.png",
+    "/data/skins/painted/assets/keyed-1.png",
+    "/data/skins/painted/skin.json",
+    "/data/skins/painted/source.json",
+  ]);
+  const json = JSON.parse([...data.files.entries()].find(([path]) => path.endsWith("/skin.json"))![1]);
+  expect(json.background.src).toBe("assets/file-1.png");
+  expect(json.background.sprites).toEqual([{ src: "assets/keyed-1.png", at: [0.3, 0.9] }]);
 });
 
 test("a skin whose variant's shader does not compile is refused, saying where, before it can be kept", async () => {

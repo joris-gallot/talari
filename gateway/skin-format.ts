@@ -11,12 +11,14 @@ export const skinFormat = "talari-skin/1";
 export const maxSkinBytes = 256 * 1024;
 const maxShaderBytes = 64 * 1024;
 const maxVariants = 32;
+const maxSprites = 12;
 
 export type DayPhase = "night" | "morning" | "day" | "evening";
 export type Season = "spring" | "summer" | "autumn" | "winter";
 export type SkinActivity = "idle" | "working" | "waiting" | "failed";
 export type SkinAppearance = "light" | "dark";
 export type BackgroundKind = "color" | "image" | "video" | "shader";
+export type SpriteMotion = "none" | "bob" | "sway" | "float" | "breathe";
 
 /** A moment a skin can change with: its variants' `when` names some of these. */
 export interface SkinMoment {
@@ -44,6 +46,29 @@ export interface SkinBackground {
   veil: number | null;
   /** How often a shader redraws at most, 1 to 60. */
   frameRate: number;
+  /** Pictures standing over it, under the veil. */
+  sprites: SkinSprite[];
+}
+
+/** A picture standing on a skin's background: still, or its frames side by side played in turn, moving or walking. */
+export interface SkinSprite {
+  /** A picture, as a background's `src` is. */
+  src: string;
+  /** How many frames it holds side by side, 1 to 32, played `fps` a second (1 to 24). */
+  frames: number;
+  fps: number;
+  /** Where its feet stand (the middle of its bottom edge), in the window's `uv`. */
+  at: [number, number];
+  /** Its height, a fraction of the window's (0.02 to 0.6). */
+  size: number;
+  /** How Talari moves it where it stands. */
+  motion: SpriteMotion;
+  /** Back and forth between `at` and `to`, `seconds` each way, turned to face the way it goes. */
+  walk: { to: [number, number]; seconds: number } | null;
+  /** A color its picture shows where it should be clear (a generated picture's flat background). */
+  key: string | null;
+  /** Its pixels drawn as sharp squares, for pixel art. */
+  pixelated: boolean;
 }
 
 export interface SkinPalettes {
@@ -79,6 +104,7 @@ const moments: { [K in keyof SkinMoment]: readonly SkinMoment[K][] } = {
   appearance: ["light", "dark"],
 };
 const kinds: readonly BackgroundKind[] = ["color", "image", "video", "shader"];
+const spriteMotions: readonly SpriteMotion[] = ["none", "bob", "sway", "float", "breathe"];
 
 class SkinError extends Error {}
 const fail = (message: string): never => {
@@ -199,12 +225,59 @@ function backgroundFields(value: unknown): Partial<SkinBackground> {
     if (typeof given.frameRate !== "number" || !(given.frameRate >= 1 && given.frameRate <= 60)) fail("Its background's frameRate must be from 1 to 60.");
     fields.frameRate = Math.round(given.frameRate as number);
   }
+  if (given.sprites !== undefined) fields.sprites = given.sprites === null ? [] : sprites(given.sprites);
   return fields;
+}
+
+function sprites(value: unknown): SkinSprite[] {
+  if (!Array.isArray(value)) fail("Its background's sprites must be a list.");
+  if ((value as unknown[]).length > maxSprites) fail(`Its background has more than ${maxSprites} sprites.`);
+  return (value as unknown[]).map((given, index) => sprite(given, `Its background's sprite ${index + 1}`));
+}
+
+function sprite(value: unknown, name: string): SkinSprite {
+  if (!isRecord(value)) fail(`${name} must be an object.`);
+  const given = value as Record<string, unknown>;
+  const between = (field: string, min: number, max: number, fallback: number) => {
+    const number = given[field] ?? fallback;
+    if (typeof number !== "number" || !(number >= min && number <= max)) fail(`${name}'s ${field} must be from ${min} to ${max}.`);
+    return number as number;
+  };
+  const point = (value: unknown, field: string): [number, number] => {
+    const ok = Array.isArray(value) && value.length === 2 && value.every((n) => typeof n === "number" && n >= 0 && n <= 1);
+    if (!ok) fail(`${name}'s ${field} must be [x, y], each from 0 to 1.`);
+    return [(value as number[])[0], (value as number[])[1]];
+  };
+  const src = given.src;
+  const picture = typeof src === "string" && /\.(?:jpe?g|png|webp|gif)$/i.test(src) && (/^https:\/\/\S+$/.test(src) || assetPattern.test(src) || agentPicturePattern.test(src));
+  if (!picture) fail(`${name}'s src must be a picture: an https URL, a file under assets/, or its absolute path on the agent's machine.`);
+  const motion = given.motion ?? "none";
+  if (!spriteMotions.includes(motion as SpriteMotion)) fail(`${name}'s motion must be ${spriteMotions.join(", ")}.`);
+  let walk: SkinSprite["walk"] = null;
+  if (given.walk !== undefined && given.walk !== null) {
+    if (!isRecord(given.walk)) fail(`${name}'s walk must be { "to": [x, y], "seconds": n }.`);
+    const { to, seconds } = given.walk as Record<string, unknown>;
+    if (typeof seconds !== "number" || !(seconds >= 2 && seconds <= 600)) fail(`${name}'s walk's seconds must be from 2 to 600.`);
+    walk = { to: point(to, "walk's to"), seconds: seconds as number };
+  }
+  if (given.key !== undefined && given.key !== null && !parseColor(given.key)) fail(`${name}'s key is not a color.`);
+  if (given.pixelated !== undefined && typeof given.pixelated !== "boolean") fail(`${name}'s pixelated must be true or false.`);
+  return {
+    src: src as string,
+    frames: Math.round(between("frames", 1, 32, 1)),
+    fps: between("fps", 1, 24, 8),
+    at: point(given.at, "at"),
+    size: between("size", 0.02, 0.6, 0.15),
+    motion: motion as SpriteMotion,
+    walk,
+    key: (given.key as string | undefined) ?? null,
+    pixelated: given.pixelated === true,
+  };
 }
 
 /** A whole background: what its kind needs is there. */
 function complete(fields: Partial<SkinBackground>): SkinBackground {
-  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, ...fields };
+  const result: SkinBackground = { kind: "color", color: null, src: null, source: null, effect: null, veil: null, frameRate: 30, sprites: [], ...fields };
   if (result.kind === "color" && !result.color) fail("A color background needs its color.");
   if ((result.kind === "image" || result.kind === "video") && !result.src) fail(`An ${result.kind} background needs its src.`);
   if (result.kind === "video" && agentPicturePattern.test(result.src!)) fail("A video background's src must be an https URL or a video under assets/.");

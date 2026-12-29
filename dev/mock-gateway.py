@@ -20,7 +20,8 @@ A message with "theme" in it gets a reply with a Talari skin in a talari-skin bl
 too, the skin carries a file, which a reply's skin cannot; with "picture", it shows a picture image_generate left on the
 agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it; with "storm",
 those dunes again, whose night variant's effect does not compile (the card's check refuses it); with "living", a
-lantern that follows the pointer, swells while the user types and the reply streams, and rings as it ends.
+lantern that follows the pointer, swells while the user types and the reply streams, and rings as it ends; with "sprite",
+the dunes with a fox walking across them, a bird floating and grass swaying (SPRITE_PNGS, keyed out of magenta).
 Each conversation keeps the turns run in it, read back by session.resume; session.mutate rewind drops its last ones.
 session.mutate branch copies a conversation through a row into a new one, titled next in its lineage ("Title #2"), and
 a turn's message.complete names its stored rows (persisted_turn), as the gateway's do.
@@ -1372,6 +1373,55 @@ SNOWY_DUNES = {
 }
 
 # Its night variant's effect names a value it never defines: WGSL the GPU refuses.
+# Sprites image_generate could leave, on a flat magenta Talari keys out: a fox walking (four frames side by side), a
+# bird floating and a tuft of grass swaying, in pixel art.
+FOX_FRAMES = [
+    ["................", "................", "..o.o...........", "..ooo...........", ".oowoo..........", ".ooooo....ooo...",
+     "..oooooooooooo..", "..ooooooooooo...", "...oooooooooo...", "...wwwwwwwww....", "...o.o...o.o....", "..o...o.o...o...",
+     "................", "................", "................", "................"],
+    ["................", "................", "..o.o...........", "..ooo...........", ".oowoo..........", ".ooooo.....ooo..",
+     "..oooooooooooo..", "..ooooooooooo...", "...oooooooooo...", "...wwwwwwwww....", "....o.o.o.o.....", "....o.o.o.o.....",
+     "................", "................", "................", "................"],
+    ["................", "................", "..o.o...........", "..ooo...........", ".oowoo.....ooo..", ".ooooo..........",
+     "..oooooooooooo..", "..ooooooooooo...", "...oooooooooo...", "...wwwwwwwww....", "...o.o...o.o....", "..o...o.o...o...",
+     "................", "................", "................", "................"],
+    ["................", "................", "..o.o...........", "..ooo...........", ".oowoo..........", ".ooooo.....ooo..",
+     "..oooooooooooo..", "..ooooooooooo...", "...oooooooooo...", "...wwwwwwwww....", ".....oo.oo......", ".....oo.oo......",
+     "................", "................", "................", "................"],
+]
+BIRD = ["................", "................", "................", "................", "....d.....d.....", "...ddd...ddd....",
+        "..dd.dd.dd.dd...", ".d....ddd....d..", "................", "................", "................", "................",
+        "................", "................", "................", "................"]
+GRASS = ["................", "................", ".......g........", "...g...g...g....", "...g..gg...g....", "....g.g..gg.....",
+         "....g.g.g.g.....", ".g..gg.g.g..g...", "..g.g..gg..g....", "..gg.g.g.g.g....", "...g.g.ggg.g....", "...gggggggg.....",
+         "....gggggg......", "....gggggg......", "................", "................"]
+SPRITE_COLORS = {".": (255, 0, 255), "o": (214, 112, 46), "w": (247, 236, 220), "d": (52, 44, 60), "g": (96, 132, 70)}
+
+
+def pixel_art(frames):
+    """Frames of 16 by 16 characters, side by side, each character a color of SPRITE_COLORS."""
+    return png(16 * len(frames), 16, lambda x, y: SPRITE_COLORS[frames[x // 16][y][x % 16]])
+
+
+def facing_right(frames):
+    """Frames drawn facing left, mirrored: a sprite faces right, the way its walk starts."""
+    return [[row[::-1] for row in frame] for frame in frames]
+
+
+SPRITE_PNGS = {
+    "/home/hermes/.hermes/cache/images/fox_walk.png": pixel_art(facing_right(FOX_FRAMES)),
+    "/home/hermes/.hermes/cache/images/bird.png": pixel_art([BIRD]),
+    "/home/hermes/.hermes/cache/images/grass.png": pixel_art([GRASS]),
+}
+DUNES_WITH_SPRITES = dict(SNOWY_DUNES, id="living-dunes", name="Living Dunes", description="A fox crossing the dunes, a bird over them",
+                          background=dict(SNOWY_DUNES["background"], effect=None, sprites=[
+                              {"src": "/home/hermes/.hermes/cache/images/fox_walk.png", "frames": 4, "fps": 6, "at": [0.7, 0.86],
+                               "size": 0.1, "walk": {"to": [0.93, 0.86], "seconds": 14}, "key": "#ff00ff", "pixelated": True},
+                              {"src": "/home/hermes/.hermes/cache/images/bird.png", "at": [0.82, 0.3], "size": 0.08, "motion": "float",
+                               "key": "#ff00ff", "pixelated": True},
+                              {"src": "/home/hermes/.hermes/cache/images/grass.png", "at": [0.97, 0.9], "size": 0.12, "motion": "sway",
+                               "key": "#ff00ff", "pixelated": True},
+                          ]))
 STORMY_DUNES = dict(SNOWY_DUNES, id="stormy-dunes", name="Stormy Dunes", description="The dunes under a storm at night", variants=[
     {"when": {"day": "night"}, "background": {"effect": SNOW_EFFECT.replace("return vec4f(color, 1.0);", "return vec4f(color * gust, 1.0);")}},
 ])
@@ -1448,7 +1498,7 @@ def theme_turn(conn, text, turn_id="t11"):
     """A reply with a skin's block, streamed so its card says Writing a Skin first; a broken one carries a file."""
     lowered = text.lower()
     skin = (dict(AURORA, background={"kind": "image", "src": "assets/aurora.png"}) if "broken" in lowered
-            else STORMY_DUNES if "storm" in lowered else SNOWY_DUNES if "picture" in lowered
+            else STORMY_DUNES if "storm" in lowered else DUNES_WITH_SPRITES if "sprite" in lowered else SNOWY_DUNES if "picture" in lowered
             else LANTERN if "living" in lowered else AURORA)
     reply = ("Here is a skin with a sky that moves:\n\n```talari-skin\n" + json.dumps(skin, indent=2) + "\n```\n\n"
              "Apply it from the card, or Save it for later.")
@@ -2044,7 +2094,7 @@ def handle(conn):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         path = parse_qs(urlparse(url).query).get("path", [""])[0]
-        data = STORED_PNG if path == STORED_IMAGE else GENERATED_PNG if path == GENERATED_IMAGE else UPLOADS.get(path)
+        data = STORED_PNG if path == STORED_IMAGE else GENERATED_PNG if path == GENERATED_IMAGE else SPRITE_PNGS.get(path) or UPLOADS.get(path)
         if data is None:
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)

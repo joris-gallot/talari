@@ -19,8 +19,20 @@ import {
   type TalariSkin,
 } from "../gateway/skin-format";
 import { readReplySkin } from "../gateway/skin-blocks";
-import { fetchedAssetPath, fetchedSources, maxPackageBytes, type PackageReading, readSkinPackage, type SkinAsset, withFetched } from "../gateway/skin-package";
-import { Wgsl } from "talari-native";
+import { hex, parseColor } from "../gateway/color";
+import {
+  fetchedAssetPath,
+  fetchedSources,
+  maxPackageBytes,
+  type PackageReading,
+  readSkinPackage,
+  type SkinAsset,
+  type SpriteKey,
+  spriteKeys,
+  withFetched,
+  withKeyed,
+} from "../gateway/skin-package";
+import { Picture, Wgsl } from "talari-native";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
 import { chatProfile, currentSessionId, turnRunning } from "./chat";
@@ -219,7 +231,8 @@ const sourceFile = "source.json";
  * Keeps a skin read in a folder of its own, replacing the one of the same id the user added, and picks it with `pick`;
  * `source` is the JSON it came as, when its pictures were fetched.
  */
-async function keep(reading: PackageReading, pick = true, source?: string): Promise<string | null> {
+async function keep(read: PackageReading, pick = true, source?: string): Promise<string | null> {
+  const reading = "error" in read ? read : await keySprites(read);
   if ("error" in reading) return reading.error;
   const { skin, json, assets } = reading;
   const refused = await refusedShader(skin);
@@ -243,6 +256,21 @@ async function keep(reading: PackageReading, pick = true, source?: string): Prom
   if (pick) setPreference("theme", `skin:${skin.id}`);
   if (previous) void removeFolder(previous.folder);
   return null;
+}
+
+/**
+ * The skin with its sprites' pictures keyed once, so the window draws them as they are; one that does not key keeps
+ * its key, and the window keys it as it draws.
+ */
+async function keySprites(reading: Exclude<PackageReading, { error: string }>): Promise<PackageReading> {
+  const keyed = new Map<SpriteKey, Uint8Array>();
+  for (const sprite of spriteKeys(reading.skin)) {
+    const picture = reading.assets.find((asset) => asset.path === sprite.src);
+    const color = parseColor(sprite.key);
+    const bytes = picture && color ? await Promise.resolve().then(() => Picture.key(picture.bytes, hex(color))).catch(() => null) : null;
+    if (bytes) keyed.set(sprite, bytes);
+  }
+  return keyed.size ? withKeyed(reading, keyed) : reading;
 }
 
 // What nsh-core's compiler said of each shader source: a card in a List cell asks again as it comes back.

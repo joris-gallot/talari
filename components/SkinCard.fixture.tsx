@@ -28,12 +28,23 @@ const stormy = {
   background: { kind: "image", color: "#0b1a24", src: "https://example.com/dunes.png", effect: snow("1.0") },
   variants: [{ when: { day: "night" }, background: { effect: snow("gust") } }],
 };
-const painted = { ...tide, id: "painted", name: "Painted", background: { kind: "image", color: "#0b1a24", src: "/home/hermes/.hermes/cache/images/cabin.png" } };
+// The agent's cabin, and a fox it drew on magenta standing in front of it.
+const painted = {
+  ...tide,
+  id: "painted",
+  name: "Painted",
+  background: {
+    kind: "image",
+    color: "#0b1a24",
+    src: "/home/hermes/.hermes/cache/images/cabin.png",
+    sprites: [{ src: "/home/hermes/.hermes/cache/images/fox.png", at: [0.3, 0.9], key: "#ff00ff" }],
+  },
+};
 
 // A PNG of one pixel, the agent's picture.
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const rest = scriptedRest((_method, url) =>
-  url.includes("/api/fs/read-data-url") && url.includes("cabin.png") ? [200, { dataUrl: `data:image/png;base64,${pixel}` }] : [404, { detail: "File not found" }],
+  url.includes("/api/fs/read-data-url") && /cabin|fox/.test(url) ? [200, { dataUrl: `data:image/png;base64,${pixel}` }] : [404, { detail: "File not found" }],
 );
 const gateway = new ScriptedGateway(() => ({ result: {} }));
 gateway.push(gatewayReady(false));

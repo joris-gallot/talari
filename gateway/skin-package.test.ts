@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { gzipSync } from "zlib";
-import { fetchedAssetPath, fetchedSources, readSkinPackage, withFetched } from "./skin-package";
+import { fetchedAssetPath, fetchedSources, readSkinPackage, spriteKeys, withFetched, withKeyed } from "./skin-package";
 
 // A PNG of one pixel.
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -89,4 +89,36 @@ test("a reply's pictures and videos from elsewhere are kept under assets/, each 
   expect(kept.skin.variants.map((variant) => variant.background?.src)).toEqual(["https://cdn.example.com/night?id=4", "assets/file-1.png"]);
   expect(kept.assets).toEqual([{ path: "assets/file-1.png", bytes }]);
   expect(JSON.parse(kept.json).variants[1].background.src).toBe("assets/file-1.png");
+});
+
+test("a skin's sprites carry their pictures, fetched as a background's are, and those keyed are kept clear in their place", () => {
+  const generated = "/root/.hermes/cache/images/fox.png";
+  const foxes = {
+    ...dunes,
+    background: { ...dunes.background, sprites: [{ src: generated, at: [0.3, 0.9], key: "#ff00ff" }, { src: "assets/grass.png", at: [0.5, 0.9] }] },
+    variants: [{ when: { day: "night" }, background: { sprites: [{ src: generated, at: [0.6, 0.9], key: "#ff00ff" }] } }],
+  };
+  expect(refusal(packed({ ...foxes, assets }))).toBe(`It shows ${generated}, a picture on an agent's machine, which only a skin in a reply can show.`);
+  const missing = readSkinPackage(packed({ ...foxes, assets }), { agentPictures: true });
+  expect("error" in missing && missing.error).toBe("It shows assets/grass.png, which it does not carry.");
+  const reading = readSkinPackage(plain({ ...foxes, assets: { ...assets, "assets/grass.png": pixel } }), { agentPictures: true });
+  if ("error" in reading) throw new Error(reading.error);
+  expect(fetchedSources(reading.skin)).toEqual([generated]);
+
+  const fetched = withFetched(reading.json, new Map([[generated, { path: "assets/file-1.png", bytes: new Uint8Array([1]) }]]));
+  if ("error" in fetched) throw new Error(fetched.error);
+  const fox = { ...fetched, assets: [...reading.assets, ...fetched.assets] };
+  expect(spriteKeys(fox.skin)).toEqual([{ src: "assets/file-1.png", key: "#ff00ff" }]);
+
+  const clear = new Uint8Array([2]);
+  const kept = withKeyed(fox, new Map([[spriteKeys(fox.skin)[0], clear]]));
+  if ("error" in kept) throw new Error(kept.error);
+  expect(kept.skin.background?.sprites.map(({ src, key }) => ({ src, key }))).toEqual([
+    { src: "assets/keyed-1.png", key: null },
+    { src: "assets/grass.png", key: null },
+  ]);
+  expect(kept.skin.variants[0].background?.sprites?.[0].src).toBe("assets/keyed-1.png");
+  // The fetched picture is shown by no sprite once keyed: it is not kept.
+  expect(kept.assets.map((asset) => asset.path).sort()).toEqual(["assets/dunes.png", "assets/grass.png", "assets/keyed-1.png"]);
+  expect(kept.assets.find((asset) => asset.path === "assets/keyed-1.png")?.bytes).toEqual(clear);
 });

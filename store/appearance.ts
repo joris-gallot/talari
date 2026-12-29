@@ -42,10 +42,16 @@ export function talariSkinNow(skin: TalariSkin): { theme: SkinTheme | null; back
 }
 
 function located(id: string, background: SkinBackground | null): SkinBackground | null {
-  if (!background || (background.kind !== "image" && background.kind !== "video")) return background;
+  if (!background) return null;
+  // A sprite shows once its picture is where the window reads it.
+  const sprites = background.sprites.flatMap((sprite) => {
+    const src = skinFile(id, sprite.src);
+    return src ? [{ ...sprite, src }] : [];
+  });
+  if (background.kind !== "image" && background.kind !== "video") return { ...background, sprites };
   const src = skinFile(id, background.src);
-  if (src) return { ...background, src };
-  return background.color ? { ...background, kind: "color", src: null } : null;
+  if (src) return { ...background, src, sprites };
+  return background.color ? { ...background, kind: "color", src: null, sprites } : null;
 }
 
 /** The Talari skin picked, and what it shows now; `null` under another theme (tracked where it is read). */

@@ -18,7 +18,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation, ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
-                 ConnectionStatus, ModelChooser, Backdrop, and Agent Settings'
+                 ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
@@ -84,8 +84,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  schedules.ts (an agent's scheduled tasks, Hermes' cron jobs: their state, next run, and what an edit sends),
                  memory.ts (an agent's memory: USER.md and MEMORY.md entries from the learning graph, and Hermes' refusals),
                  skin.ts (a Hermes skin as Talari's theme tokens), color.ts (OKLCH and WCAG contrast for it),
-                 skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background, variants by moment, read and checked),
-                 skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped),
+                 skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background and its sprites, variants by moment, read and checked),
+                 skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped; sprites keyed as kept),
                  skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
@@ -94,8 +94,9 @@ skins/           the Talari skins shipped with the app (Lake, Daylight, Drift), 
                  to add by hand (Dunes), packed into .talari-skin files by examples/make.py
 skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
-ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, and Wgsl, nsh-core's
-                 compiler checking a skin's shaders (the views only log what it refuses)
+ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's
+                 compiler checking a skin's shaders (the views only log what it refuses), and Picture, a sprite's flat
+                 background made clear as its skin is kept
 dev/             mock-gateway.py, a fake gateway for UI work
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero, captured against the mock

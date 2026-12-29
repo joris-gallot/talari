@@ -1,7 +1,7 @@
 // The main window's ground under the veil of the theme's background (DESIGN.md, Foundations, Material): the picture
 // the user picked, else the Talari skin's background, a color, a picture, a video or a shader, else with Frosted Glass
 // the desktop the system blurs behind the window.
-import { createAnimatedValue, Easing, effect, Image, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, token, untracked, Video, View } from "nsh";
+import { createAnimatedValue, Easing, effect, Image, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, signal, token, untracked, Video, View } from "nsh";
 import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
@@ -10,6 +10,7 @@ import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
 import { shaderStir } from "../store/stir";
+import { SkinSprites } from "./SkinSprites";
 
 /** What covers the window behind everything: the user's picture or the skin's background, under the veil; nothing without either. */
 export function Backdrop() {
@@ -47,7 +48,8 @@ const still = () => lifecycle() !== "active" || reduceMotion();
 const restingStir: Record<string, ShaderUniform> = { pointer: [0.5, 0.5], typing: 0, speaking: 0, done: 0, busy_time: 0 };
 
 /**
- * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it; `still`
+ * A skin's background filling its box, over its color, its picture or video where `talariSkinNow` located it, its
+ * sprites standing on it; `still`
  * holds it as it is now (a tile's preview). `filling`: it is the window's ground, which follows the pointer, typing and
  * replies (a preview reads them at rest). `onRefused` hears the GPU refuse its shader, and why.
  */
@@ -78,8 +80,9 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   // A new source makes a new shader: one kept would take it before its uniforms, and warn of the old ones it lacks.
   const shader = () => (kind() === "shader" && props.background.source ? [props.background.source] : []);
   const effects = () => (props.background.effect ? [props.background.effect] : []);
+  const size = signal({ width: 0, height: 0 });
   return (
-    <View class="absolute inset-0" style={fill()}>
+    <View class="absolute inset-0" style={fill()} onLayout={(e) => size.set(e.bounds.size)}>
       <Each of={shader()}>
         {(source) => (
           <Shader
@@ -109,6 +112,7 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
       <If when={kind() === "video" ? props.background.src : null}>
         {(src) => <Video src={src()} muted repeat paused={paused()} class="absolute inset-0" style={{ objectFit: "cover" }} />}
       </If>
+      <SkinSprites sprites={props.background.sprites} width={size().width} height={size().height} paused={paused()} />
     </View>
   );
 }
