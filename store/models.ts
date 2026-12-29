@@ -3,7 +3,8 @@ import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatEffort, setChatModel } from "./chat";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
+import { onAgentDeleted } from "./profiles";
 
 export type CatalogState = "idle" | "loading" | "ready" | "failed";
 
@@ -135,6 +136,7 @@ export async function chooseEffort(level: string) {
   await setChatEffort(level);
 }
 
+onAgentDeleted((agent) => catalogs.drop(keyOfAgent(agent)));
 // Every profile's list may have changed while the connection was down: each loads again when next shown.
 onGatewayReady(() => {
   catalogs.clear();

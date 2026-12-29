@@ -32,6 +32,18 @@ import {
 } from "./protocol";
 import { GatewayError } from "./errors";
 
+/**
+ * A list's page as Talari pages it: Hermes adds pinned rows after the window for its desktop's pins, from further on and,
+ * in the archived list, unarchived ones too. Counted, they would skip as many rows of the next page; they come back in
+ * their own page, on their own side of the archive.
+ */
+function pageOf(result: SessionListResult, limit: number, shelf: SessionShelf): SessionListResult {
+  if (!Array.isArray(result?.sessions)) return result;
+  const archived = shelf === "archived";
+  const rows = result.sessions.filter((row) => typeof row.archived !== "boolean" || row.archived === archived).slice(0, limit);
+  return rows.length === result.sessions.length ? result : { ...result, sessions: rows };
+}
+
 /** The `fetch` the routes go through (tests give a scripted one). */
 export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
   ok: boolean;
@@ -49,13 +61,13 @@ export class SessionsApi {
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
   ) {}
 
-  list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
-    return this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset, limit, shelf));
+  async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
+    return pageOf(await this.call<SessionListResult>("GET", sessionsUrl(this.origin, offset, limit, shelf)), limit, shelf);
   }
 
   /** A page across every profile (`profile` `null`) or of one, each row naming its profile; 404 on gateways without it. */
-  listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
-    return this.call<SessionListResult>("GET", profileSessionsUrl(this.origin, offset, limit, shelf, profile), undefined, false);
+  async listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
+    return pageOf(await this.call<SessionListResult>("GET", profileSessionsUrl(this.origin, offset, limit, shelf, profile), undefined, false), limit, shelf);
   }
 
   search(query: string): Promise<SessionSearchResult> {
@@ -83,8 +95,15 @@ export class SessionsApi {
     return this.patch(id, archived ? { archived, pinned: false } : { archived });
   }
 
+  /** Deleting a conversation already gone is done, as Hermes holds it: putting its row back made a ghost of it. */
   async remove(id: string): Promise<unknown> {
-    const identity = await this.identity(id);
+    let identity: SessionMutationIdentity;
+    try {
+      identity = await this.identity(id);
+    } catch (error) {
+      if (error instanceof GatewayError && error.reason === "not_found") return { already_absent: true };
+      throw error;
+    }
     // A DELETE has no body: the fence rides the query.
     const query = Object.entries(identity)
       .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
@@ -246,7 +265,8 @@ export class SessionsApi {
 
   private async patch(id: string, change: Record<string, unknown>): Promise<unknown> {
     const identity = await this.identity(id);
-    return this.call("PATCH", sessionUrl(this.origin, id), { ...change, ...identity });
+    // The PATCH reads its profile from the body only: without it, Hermes writes to its launch profile's store.
+    return this.call("PATCH", sessionUrl(this.origin, id), { ...change, ...identity, ...(this.profile ? { profile: this.profile } : {}) });
   }
 
   /** Every write names the revision it read: the gateway refuses it (409) if the conversation changed since. */
@@ -268,7 +288,7 @@ export class SessionsApi {
     if (!response.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail;
       const reason = typeof detail === "string" ? detail : null;
-      throw new GatewayError(reason ? `${reason} (HTTP ${response.status})` : `HTTP ${response.status}`, response.status, reason);
+      throw new GatewayError(reason ?? `HTTP ${response.status}`, response.status, reason);
     }
     return payload as T;
   }

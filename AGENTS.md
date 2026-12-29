@@ -51,7 +51,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
-                 errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`),
+                 errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, and `refusalText`, the line a user reads),
+                 markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),

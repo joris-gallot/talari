@@ -1,6 +1,6 @@
 // An agent's memory as Hermes keeps it: the entries of its USER.md (what it knows of the user) and MEMORY.md (its notes
 // on its work), as the learning graph lists them (`agent/learning_graph.py`), each changed or removed by its node id.
-import { refusalLine } from "./schedules";
+import { refusalLine } from "./errors";
 
 /** Which file an entry is in: `user` (USER.md) or `notes` (MEMORY.md). */
 export type MemoryShelf = "user" | "notes";

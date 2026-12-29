@@ -4,13 +4,8 @@ import { Window } from "nsh/desktop";
 import { onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed } from "./keyed";
 import { layoutFold, layoutUnfold } from "../ui/motion";
-import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, forgetAvatar, profileRow, readSoul, writeSoul } from "./profiles";
+import { type AgentChange, type AgentCreation, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
 import { refreshSessions } from "./sessions";
-import { forgetMemory } from "./memory";
-import { forgetSchedules } from "./schedules";
-import { forgetTools } from "./tools";
-import { forgetUsage } from "./usage";
-import { forgetVoice } from "./voice";
 
 export const agentsWindowId = "agents";
 
@@ -103,12 +98,6 @@ export async function removeAgent(agent: string): Promise<AgentChange> {
     }
     unfolded.update(({ [agent]: _gone, ...rest }) => rest);
     souls.remove(agent);
-    forgetTools(agent);
-    forgetUsage(agent);
-    forgetSchedules(agent);
-    forgetMemory(agent);
-    forgetVoice(agent);
-    forgetAvatar(agent);
     void refreshSessions();
   }
   return done;

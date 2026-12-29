@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
 
 test("values are put, changed, kept and removed by key", () => {
   const tools = keyed<number>();
@@ -39,4 +39,20 @@ test("a read started before its key was removed or everything cleared lands nowh
   expect(beforeClear()).toBe(false);
   expect(after()).toBe(false);
   expect(tools.all()).toEqual({});
+});
+
+test("an agent's values go with it, and its reads still in flight land nowhere", () => {
+  const usage = keyed<number>();
+  const going = usage.read("work\n30");
+  usage.put("work\n30", 1);
+  usage.put("work-2\n30", 2);
+  const pending = usage.read("work\n90");
+  const kept = usage.read("work-2\n90");
+  usage.drop(keyOfAgent("work"));
+  expect(usage.all()).toEqual({ "work-2\n30": 2 });
+  expect([going(), pending(), kept()]).toEqual([false, false, true]);
+  const late = usage.read("research");
+  usage.put("research", 3);
+  usage.keep((_, key) => key !== "research");
+  expect(late()).toBe(false);
 });

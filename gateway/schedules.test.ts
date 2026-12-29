@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
-import { createBody, draftProblems, momentLabel, refusalLine, refusesWhen, type Schedule, scheduleLine, scheduleOf, schedulesOf, updateBody } from "./schedules";
+import { refusalLine } from "./errors";
+import { createBody, draftProblems, momentLabel, refusesWhen, type Schedule, scheduleLine, scheduleOf, schedulesOf, updateBody } from "./schedules";
 
 const at = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const hhmm = (date: Date) => `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
@@ -88,9 +89,9 @@ test("a draft needs instructions and a time; it is made for the Inbox, and an ed
 });
 
 test("a refusal shows its first line, and says when it is about the schedule", () => {
-  const message = "Invalid schedule 'soon'. Use:\n  - Interval: '30m' (HTTP 400)";
+  const message = "Invalid schedule 'soon'. Use:\n  - Interval: '30m'";
   expect(refusalLine(message)).toBe("Invalid schedule 'soon'.");
   expect(refusesWhen(refusalLine(message))).toBe(true);
-  expect(refusalLine("Job not found (HTTP 404)")).toBe("Job not found");
+  expect(refusalLine("Job not found")).toBe("Job not found");
   expect(refusesWhen("Job not found")).toBe(false);
 });

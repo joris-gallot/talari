@@ -1,6 +1,7 @@
 // Hermes' skills hub for each agent, as Agent Settings' Skills section shows it: what it offers, a search of its
 // sources, a skill's details and scan, and the skills being installed or removed, followed until Hermes is done.
 import {
+  type ActionOutcome,
   type ActionStatus,
   actionOutcome,
   actionStatusOf,
@@ -14,10 +15,11 @@ import {
   type HubShelf,
   hubShelfOf,
 } from "../gateway/hub";
-import { GatewayError, messageOf, refusalOf } from "../gateway/errors";
+import { GatewayError, refusalText } from "../gateway/errors";
 import type { SessionsApi } from "../gateway/sessions-api";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
+import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
 
 /** The hub as an agent sees it before a search. */
@@ -132,7 +134,7 @@ export async function installHubSkill(agent: string, identifier: string, name: s
   if (!api || hubJob(agent, identifier)?.running) return;
   jobs.put(at(agent, identifier), { kind: "install", running: true, error: null, blocked: false });
   const latest = jobs.read(at(agent, identifier));
-  const ended = await run(api, () => api.hubInstall(identifier), "Hermes did not install it.");
+  const ended = await run(agent, api, () => api.hubInstall(identifier), "Hermes did not install it.", (installed) => identifier in installed);
   if (!latest()) return;
   if (ended.ok) markInstalled(agent, { [identifier]: name });
   await settle(agent, identifier, "install", ended);
@@ -145,7 +147,7 @@ export async function removeHubSkill(agent: string, identifier: string) {
   if (!api || !name || hubJob(agent, identifier)?.running) return;
   jobs.put(at(agent, identifier), { kind: "remove", running: true, error: null, blocked: false });
   const latest = jobs.read(at(agent, identifier));
-  const ended = await run(api, () => api.hubUninstall(name), "Hermes did not remove it.");
+  const ended = await run(agent, api, () => api.hubUninstall(name), "Hermes did not remove it.", (installed) => !(identifier in installed));
   if (!latest()) return;
   if (ended.ok) {
     shelves.update(agent, (shelf) => {
@@ -170,7 +172,7 @@ export async function loadHubDetail(agent: string, identifier: string, again = f
     const value = hubPreviewOf(await api.hubPreview(identifier));
     preview = value ? { state: "ready", value, error: null } : { state: "failed", value: null, error: "The gateway did not send the skill." };
   } catch (error) {
-    preview = { state: "failed", value: null, error: refusalOf(error) ?? "The skill could not be read." };
+    preview = { state: "failed", value: null, error: refusalText(error, "The skill could not be read.") };
   }
   if (latest()) details.update(key, (detail) => ({ ...detail, preview }));
 }
@@ -187,17 +189,28 @@ export async function scanHubSkill(agent: string, identifier: string) {
     const value = hubScanOf(await api.hubScan(identifier));
     scan = value ? { state: "done", value, error: null } : { state: "failed", value: null, error: "The gateway did not send the scan." };
   } catch (error) {
-    scan = { state: "failed", value: null, error: refusalOf(error) ?? "The scan did not run." };
+    scan = { state: "failed", value: null, error: refusalText(error, "The scan did not run.") };
   }
   details.update(key, (detail) => ({ ...detail, scan }));
 }
 
-/** Starts an action, then reads its status until it ends; a refusal or a lost action is its failure. */
-async function run(api: SessionsApi, start: () => Promise<string>, fallback: string) {
+/**
+ * Starts an action, then reads its status until it ends; a refusal is its failure. An action the gateway lost (it
+ * restarted: it keeps them in memory) is judged by what the agent has now, `done` saying whether that is the change.
+ */
+async function run(agent: string, api: SessionsApi, start: () => Promise<string>, fallback: string, done: (installed: HubInstalled) => boolean): Promise<ActionOutcome> {
+  let name: string;
   try {
-    return actionOutcome(await follow(api, await start()));
+    name = await start();
   } catch (error) {
-    return { ok: false as const, message: refusalOf(error) ?? messageOf(error, fallback), blocked: false };
+    return { ok: false, message: refusalText(error, fallback), blocked: false };
+  }
+  try {
+    return actionOutcome(await follow(api, name));
+  } catch (error) {
+    if (!(error instanceof GatewayError && error.code === 404)) return { ok: false, message: refusalText(error, fallback), blocked: false };
+    const shelf = await readShelf(agent).catch(() => null);
+    return shelf && done(shelf.installed) ? { ok: true } : { ok: false, message: `The gateway restarted meanwhile. ${fallback}`, blocked: false };
   }
 }
 
@@ -231,6 +244,11 @@ function markInstalled(agent: string, installed: HubInstalled) {
   shelves.update(agent, (shelf) => ({ ...shelf, installed: { ...shelf.installed, ...installed } }));
 }
 
+onAgentDeleted((agent) => {
+  clearTimeout(searchTimers.get(agent));
+  searchTimers.delete(agent);
+  for (const values of [shelves, queries, searches, jobs, details]) values.drop(keyOfAgent(agent));
+});
 // Read again when next shown after a reconnection: another client may have installed or removed some.
 onGatewayReady(() => {
   shelves.clear();

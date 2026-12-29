@@ -138,7 +138,7 @@ export function AgentGeneral(props: { name: string }) {
               titleSaved.clear();
             }}
             placeholder={row()?.display_name?.trim() || props.name}
-            help="Empty, the agent goes by its profile's name."
+            help={`Empty, the agent goes by its id, ${props.name}.`}
             error={titleError()}
             saved={titleSaved.shown()}
             maxLength={64}

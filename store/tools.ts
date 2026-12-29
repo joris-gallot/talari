@@ -1,11 +1,11 @@
 // What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and
 // switched one by one, and the talari-skins skill the app ships, installed on an agent from there.
 import skinSkillUrl from "../skills/talari-skins/SKILL.md?url";
-import { refusalOf } from "../gateway/errors";
+import { refusalText } from "../gateway/errors";
 import { type AgentToolsList, agentToolsOf, essentialSkills, type SkillStanding, skillStanding, skillsOff, skinSkillName, switchedOn } from "../gateway/tools";
 import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed } from "./keyed";
-import { type AgentChange, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
+import { keyed, keyOfAgent } from "./keyed";
+import { type AgentChange, onAgentDeleted, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
 
 /** An agent's tools in the window: as last read, with the switches not yet answered applied, and the last refusal. */
 export interface AgentTools extends AgentToolsList {
@@ -27,10 +27,10 @@ const pending = new Map<string, number>();
 export const agentTools = (agent: string) => all.get(agent);
 
 /** Forgets what was read of an agent's tools (it was deleted: another may take its name). */
-export function forgetTools(agent: string) {
-  all.remove(agent);
-  skinSkills.remove(agent);
-}
+onAgentDeleted((agent) => {
+  all.drop(keyOfAgent(agent));
+  skinSkills.drop(keyOfAgent(agent));
+});
 
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
 export async function loadTools(agent: string, again = false) {
@@ -129,7 +129,7 @@ export async function installSkinSkill(agent: string) {
     if (known.standing === "missing") await api.createSkill(skinSkillName, content);
     else await api.writeSkill(skinSkillName, content);
   } catch (refused) {
-    error = refusalOf(refused) ?? "The gateway did not save the skill.";
+    error = refusalText(refused, "The gateway did not save the skill.");
   }
   const standing = await standingOf(agent);
   if (latest()) skinSkills.put(agent, { standing, installing: false, error });

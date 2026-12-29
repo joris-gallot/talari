@@ -137,7 +137,10 @@ dialog; Delete asks first in the app's confirmation dialog, Archive does not: ar
 Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive. For 8
 seconds after an archive, a notice at the foot of the sidebar names the conversation and offers Undo, which brings it
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
-it, open or closed, across launches.
+it, open or closed, across launches. A command the gateway refuses puts the row back and says why at the foot of the
+sidebar ("Could not rename “…”: it is running a turn", or the gateway's own reason, "title … is already in use");
+deleting a conversation already gone elsewhere is done. Conversations pinned in Hermes' own app take their place by
+date: Talari has no pins.
 
 The header's menu also offers Export as Markdown (after Archive, before the separator), and File does too (⇧⌘E), once the open
 conversation has its messages: the system's save dialog suggests its title as the file's name, and the file holds the
@@ -302,8 +305,11 @@ While a turn runs, the composer stays open: a message sent then reaches Hermes i
 without stopping it. It shows at the end of the flow, dimmed, under "Noa reads it after this step" (the agent's name), while the turn
 goes on above it; once Hermes has read it (its current tools finished, or its reply finished and it answers the message next)
 it takes its place and the turn continues under it. Stopping the turn first drops it, and its text comes back in the
-composer. A turn that ended as it was sent takes it as an ordinary message. The send button shows beside Stop while
-there is something to send.
+composer. A turn that ended as it was sent takes it as an ordinary message, once Hermes says nothing took it; a running
+agent that turned it down may have read it, so it comes back in the composer and the error line says so ("Noa may have
+read this message already: send it again once this turn ends if not."), rather than going twice. A Stop the gateway
+refuses says why in the error line ("Noa did not stop: …"). The send button shows beside Stop while there is something
+to send.
 
 After a turn, Hermes may suggest what to say next (the gateway's prompt suggestion): the empty composer shows it in
 place of its placeholder, in muted text, with a "Tab" key cap before the microphone. Tab or the right arrow puts it in the

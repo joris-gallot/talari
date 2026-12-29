@@ -2,7 +2,7 @@
 import { batch, computed, effect, LayoutAnimation, reduceMotion, signal, untracked } from "nsh";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
-import { codeOf, GatewayError, messageOf, refusalOf } from "../gateway/errors";
+import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent } from "../gateway/events";
@@ -468,8 +468,13 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
       ...(images.length ? { attachments: images } : {}),
     });
-    if (result.status === "queued") return true;
+    if (result.status === "queued" || result.status === "redirected") return true;
     drop();
+    if (result.status === "rejected" && result.delivered !== false) {
+      // Sent again as the next prompt, the agent could read it twice: the user decides, with the text back to send.
+      if (mine === opening) chatFailure.set(`${agentName(chatProfile())} may have read this message already: send it again once this turn ends if not.`);
+      return false;
+    }
     return "ended";
   } catch (error) {
     if (undeliveredSteer.has(refusalOf(error) ?? "")) {
@@ -491,12 +496,25 @@ async function settled(): Promise<boolean> {
   return !running();
 }
 
-/** Stops the running turn. */
+// Why a Stop was refused, as the user can act on it.
+const stopRefusal: Record<string, string> = {
+  stale_generation: "the turn changed elsewhere. Open the conversation again, then stop it",
+  runtime_draining: "it is handing its turn over, try again in a moment",
+};
+
+/** Stops the running turn; a refusal says so under the conversation. */
 export async function stopTurn() {
   const client = requests();
   const live = liveId();
   if (!client || !live || !running()) return;
-  await client.request("session.interrupt", { session_id: live, execution_generation: generation }).catch(() => {});
+  const mine = opening;
+  try {
+    await client.request("session.interrupt", { session_id: live, execution_generation: generation });
+  } catch (error) {
+    if (mine !== opening) return;
+    const why = stopRefusal[refusalOf(error) ?? ""] ?? refusalText(error, "the gateway did not answer").replace(/\.$/, "");
+    chatFailure.set(`${agentName(chatProfile())} did not stop: ${why}.`);
+  }
 }
 
 /** Answers an approval card. */

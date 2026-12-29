@@ -532,7 +532,11 @@ export interface RpcMethods {
   "session.resume": { params: { session_id: string }; result: SessionSnapshot };
   "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
   "session.interrupt": { params: SessionTurn; result: unknown };
-  "session.steer": { params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] }; result: { status: string } };
+  "session.steer": {
+    params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] };
+    /** `rejected` with `delivered: false`: nothing live took it, it may go as the next prompt; without it, it may have. */
+    result: { status: string; delivered?: boolean };
+  };
   "session.mutate": {
     params: {
       session_id: string;

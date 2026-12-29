@@ -33,10 +33,10 @@ test("an empty edit is refused before it is sent", () => {
 });
 
 test("Hermes' refusals read as a line: stale entries and files past their limit", () => {
-  expect(memoryRefusal("memory node id is stale - refresh the graph (HTTP 400)")).toEqual({ text: "This memory changed meanwhile: here is what the agent has now.", stale: true });
-  expect(memoryRefusal("Replacement would put memory at 2,300/2,200 chars. Shorten the new content. (HTTP 400)")).toEqual({
+  expect(memoryRefusal("memory node id is stale - refresh the graph")).toEqual({ text: "This memory changed meanwhile: here is what the agent has now.", stale: true });
+  expect(memoryRefusal("Replacement would put memory at 2,300/2,200 chars. Shorten the new content.")).toEqual({
     text: "Too long: the file would hold 2,300 characters, and Hermes keeps 2,200 at most. Shorten it.",
     stale: false,
   });
-  expect(memoryRefusal("USER.md not found (HTTP 400)")).toEqual({ text: "USER.md not found", stale: false });
+  expect(memoryRefusal("USER.md not found")).toEqual({ text: "USER.md not found", stale: false });
 });

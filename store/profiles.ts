@@ -1,6 +1,6 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { batch, Picker, signal } from "nsh";
-import { codeOf, messageOf, refusalOf } from "../gateway/errors";
+import { codeOf, messageOf, refusalText } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
 import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
@@ -20,6 +20,7 @@ const roster = signal<ProfileRow[]>([]);
 const avatars = keyed<string>();
 const askedAvatars = new Set<string>();
 const profilesLoaded = emitter<[rows: readonly ProfileRow[]]>();
+const agentDeleted = emitter<[name: string]>();
 let revision = 0;
 
 /** The gateway's profiles, in its order (tracked where it is read). */
@@ -63,6 +64,9 @@ export function orderTone(name: string): number {
   const index = roster().findIndex((row) => row.name === name);
   return (Math.max(index, 0) % profileToneCount) + 1;
 }
+
+/** Hears each agent deleted: the stores let go of what they hold of it, so one created later under its name starts afresh. */
+export const onAgentDeleted = agentDeleted.on;
 
 /** Hears each roster the gateway answers with. */
 export const onProfilesLoaded = profilesLoaded.on;
@@ -138,9 +142,10 @@ export async function deleteAgent(name: string): Promise<AgentChange> {
     await api.removeProfile(name);
   } catch (error) {
     if (codeOf(error) !== 404) {
-      return { kind: "failed", message: refusalOf(error) ?? "The gateway did not delete this agent." };
+      return { kind: "failed", message: refusalText(error, "The gateway did not delete this agent.") };
     }
   }
+  agentDeleted.emit(name);
   await loadProfiles();
   return { kind: "saved" };
 }
@@ -266,11 +271,11 @@ async function loadAvatar(name: string) {
 }
 
 onGatewayReady(() => void loadProfiles());
-/** Lets go of a deleted agent's picture: an agent created later under its name starts without it. */
-export function forgetAvatar(name: string) {
+// A deleted agent's picture goes: an agent created later under its name starts without it.
+agentDeleted.on((name) => {
   askedAvatars.delete(name);
   replaceAvatar(name, null);
-}
+});
 
 // Shows an agent's new picture (`null`: none), letting go of the one before; one still being read lands nowhere.
 function replaceAvatar(name: string, url: string | null) {

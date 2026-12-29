@@ -1,10 +1,11 @@
 // Each agent's scheduled tasks, as Agent Settings edits them: read from the gateway, paused, run, made, changed and
 // removed there, and read again whenever Hermes' list of them moves.
-import { messageOf } from "../gateway/errors";
-import { createBody, refusalLine, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
+import { refusalText } from "../gateway/errors";
+import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { refreshInbox } from "./inbox";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
+import { onAgentDeleted } from "./profiles";
 
 /** A line under an agent's tasks: what was just done, or what was refused. */
 export type ScheduleNote = { text: string; tone: "muted" | "destructive" };
@@ -56,7 +57,7 @@ function change(agent: string, id: string, edit: (schedule: Schedule) => Schedul
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.map((s) => (s.id === id ? edit(s) : s)) } : now));
 }
 
-const refused = (error: unknown, fallback: string): ScheduleNote => ({ text: refusalLine(messageOf(error, fallback)), tone: "destructive" });
+const refused = (error: unknown, fallback: string): ScheduleNote => ({ text: refusalText(error, fallback), tone: "destructive" });
 
 /** Pauses a task, or lets it run on its schedule again: at once here, then on the gateway. */
 export async function setScheduleEnabled(agent: string, schedule: Schedule, on: boolean) {
@@ -100,7 +101,7 @@ export async function saveSchedule(agent: string, before: Schedule | null, draft
     if (before) await api.updateSchedule(before.id, updateBody(before, draft));
     else await api.createSchedule(createBody(draft));
   } catch (error) {
-    const message = refusalLine(messageOf(error, "The gateway did not save the task."));
+    const message = refusalText(error, "The gateway did not save the task.");
     return { kind: "failed", message, field: refusesWhen(message) ? "when" : null };
   }
   setNote(agent, null);
@@ -124,10 +125,10 @@ export async function deleteSchedule(agent: string, schedule: Schedule) {
 }
 
 /** Forgets what was read of an agent's tasks (it was deleted: another may take its name). */
-export function forgetSchedules(agent: string) {
-  reads.remove(agent);
-  starting.keep((_, key) => !key.startsWith(`${agent}\n`));
-}
+onAgentDeleted((agent) => {
+  reads.drop(keyOfAgent(agent));
+  starting.drop(keyOfAgent(agent));
+});
 
 // Hermes' list moved (the agent made one in a conversation, a run ended): the agents shown read theirs again.
 onGatewayEvent((event) => {

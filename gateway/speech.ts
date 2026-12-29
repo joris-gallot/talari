@@ -1,13 +1,14 @@
 // A reply read aloud by the agent's voice (`POST /api/audio/speak`, Hermes' TTS): what of it is read, in which pieces,
 // and the audio each piece comes back as.
 
+import { withoutCodeBlocks } from "./markdown";
+
 // Hermes synthesizes a piece before it answers: short ones start the reading sooner, and the next is asked for while one plays.
 const pieceChars = 600;
 
 /** The text of a reply worth hearing: its code blocks left out (Hermes cleans the rest of the Markdown itself). */
 export function spokenText(markdown: string): string {
-  return markdown
-    .replace(/^(```|~~~)[^\n]*\n[\s\S]*?(^\1[ \t]*$|(?![\s\S]))/gm, "")
+  return withoutCodeBlocks(markdown)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

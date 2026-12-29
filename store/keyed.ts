@@ -10,8 +10,10 @@ export interface Keyed<T> {
   put(key: string, value: T): void;
   /** Changes the value of `key`, when there is one. */
   update(key: string, change: (value: T) => T): void;
-  /** Keeps only the values `keep` accepts. */
+  /** Keeps only the values `keep` accepts; a read of a key it drops, started before, lands nowhere. */
   keep(keep: (value: T, key: string) => boolean): void;
+  /** Drops the values of the keys `match` names, and every read of them started before. */
+  drop(match: (key: string) => boolean): void;
   /** Drops the value of `key`; a read of it started before lands nowhere. */
   remove(key: string): void;
   /** Drops every value; every read started before lands nowhere. */
@@ -19,6 +21,9 @@ export interface Keyed<T> {
   /** Starts a read of `key`: the check it returns says whether it is still the latest, so its answer may be put. */
   read(key: string): () => boolean;
 }
+
+/** Whether `key` is `agent`'s: the agent itself, or one of its things (`agent\n…`, as usage, schedules and the hub key them). */
+export const keyOfAgent = (agent: string) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
 
 export function keyed<T>(): Keyed<T> {
   const values = signal<Record<string, T>>({});
@@ -30,6 +35,12 @@ export function keyed<T>(): Keyed<T> {
     return next;
   };
   const put = (key: string, value: T) => values.update((all) => ({ ...all, [key]: value }));
+  const drop = (match: (key: string) => boolean) => {
+    const dropped = new Set([...Object.keys(values()), ...reads.keys()].filter(match));
+    if (!dropped.size) return;
+    for (const key of dropped) bump(key);
+    values.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !dropped.has(key))));
+  };
   return {
     get: (key) => values()[key] ?? null,
     all: () => values(),
@@ -39,8 +50,10 @@ export function keyed<T>(): Keyed<T> {
       if (value !== undefined) put(key, change(value));
     },
     keep(keep) {
-      values.update((all) => Object.fromEntries(Object.entries(all).filter(([key, value]) => keep(value, key))));
+      const all = values();
+      drop((key) => key in all && !keep(all[key]!, key));
     },
+    drop,
     remove(key) {
       bump(key);
       if (key in values()) values.update(({ [key]: _gone, ...rest }) => rest);

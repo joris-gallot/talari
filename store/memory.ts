@@ -1,9 +1,10 @@
 // Each agent's memory, as Agent Settings shows it: what it remembers about the user and its notes, read from the
 // gateway, each entry changed or removed there, or all of it forgotten.
-import { messageOf } from "../gateway/errors";
+import { refusalText } from "../gateway/errors";
 import { type AgentMemory, agentMemoryOf, type MemoryEntry, memoryProviderOf, memoryRefusal } from "../gateway/memory";
 import { gatewayApi, onGatewayForgotten } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
+import { onAgentDeleted } from "./profiles";
 
 /** A line under an agent's memory: what was refused, or why it was read again. */
 export type MemoryNote = { text: string; tone: "muted" | "destructive" };
@@ -68,7 +69,7 @@ export async function saveMemory(agent: string, entry: MemoryEntry, text: string
   try {
     await api.writeMemory(entry.id, text.trim());
   } catch (error) {
-    const refusal = memoryRefusal(messageOf(error, "The gateway did not save the memory."));
+    const refusal = memoryRefusal(refusalText(error, "The gateway did not save the memory."));
     if (!refusal.stale) return { kind: "failed", message: refusal.text };
     await loadMemory(agent, true);
     setNote(agent, { text: refusal.text, tone: "muted" });
@@ -88,7 +89,7 @@ export async function deleteMemory(agent: string, entry: MemoryEntry) {
     await api.removeMemory(entry.id);
   } catch (error) {
     await loadMemory(agent, true);
-    const refusal = memoryRefusal(messageOf(error, "The memory was not removed."));
+    const refusal = memoryRefusal(refusalText(error, "The memory was not removed."));
     setNote(agent, { text: refusal.text, tone: refusal.stale ? "muted" : "destructive" });
     return;
   }
@@ -104,15 +105,13 @@ export async function eraseMemory(agent: string) {
     await api.resetMemory();
   } catch (error) {
     await loadMemory(agent, true);
-    setNote(agent, { text: memoryRefusal(messageOf(error, "The memory was not erased.")).text, tone: "destructive" });
+    setNote(agent, { text: memoryRefusal(refusalText(error, "The memory was not erased.")).text, tone: "destructive" });
     return;
   }
   await loadMemory(agent, true);
 }
 
 /** Forgets what was read of an agent's memory (it was deleted: another may take its name). */
-export function forgetMemory(agent: string) {
-  reads.remove(agent);
-}
+onAgentDeleted((agent) => reads.drop(keyOfAgent(agent)));
 
 onGatewayForgotten(() => reads.clear());

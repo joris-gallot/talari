@@ -2,7 +2,7 @@
 import { batch, LayoutAnimation, reduceMotion, signal, Storage } from "nsh";
 import { type SessionShelf, type SessionSummary, sessionPageSize } from "../gateway/protocol";
 import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
-import { codeOf, refusalOf } from "../gateway/errors";
+import { codeOf, refusalOf, refusalText } from "../gateway/errors";
 import type { SessionsApi } from "../gateway/sessions-api";
 import { duration, layoutMove } from "../ui/motion";
 import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -383,7 +383,8 @@ const refusalReason: Record<string, string> = {
 };
 
 function failure(action: Action, session: SessionSummary, error: unknown): string {
-  const detail = refusalReason[refusalOf(error) ?? ""];
+  const said = refusalText(error, "");
+  const detail = refusalReason[refusalOf(error) ?? ""] ?? (/^[A-Z][a-z]/.test(said) ? said.charAt(0).toLowerCase() + said.slice(1) : said).replace(/\.$/, "");
   return `Could not ${actionVerb[action]} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
@@ -395,7 +396,9 @@ async function listPage(client: SessionsApi, offset: number, shelf: SessionShelf
     try {
       return await client.listAcross(offset, shelf, filter(), limit);
     } catch (error) {
-      if (codeOf(error) !== 404) throw error;
+      // An older gateway has no such route (FastAPI's bare "Not Found"); a 404 naming a profile is about the filter.
+      const reason = refusalOf(error);
+      if (codeOf(error) !== 404 || (reason !== null && reason !== "Not Found")) throw error;
       acrossUnsupported = true;
     }
   }

@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, turnRunning } from "./chat";
+import { changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -131,4 +131,36 @@ test("a skill's message is sent, its bubble showing the command", async () => {
   expect((submit?.params as { text: string }).text).toBe("# The work skill");
   expect(chatItems().find((item) => item.kind === "user")).toMatchObject({ text: "/work fix it" });
   expect(chatItems().some((item) => item.kind === "command")).toBe(false);
+});
+
+test("a steer the running agent turned down is not sent again: it may have been read", async () => {
+  await openConversation("s1");
+  hold("session.steer");
+  const sending = sendMessage("And check the logs");
+  await waitFor(() => held.has("session.steer"));
+  await release("session.steer", { result: { status: "rejected" } });
+  expect(await sending).toBe(false);
+  expect(submitsTo("live-1")).toBe(0);
+  expect(chatError()).toMatch(/may have read this message already/);
+});
+
+test("a steer nothing live took goes as the next prompt", async () => {
+  await openConversation("s1");
+  hold("session.steer");
+  const sending = sendMessage("And check the logs");
+  await waitFor(() => held.has("session.steer"));
+  await release("session.steer", { result: { status: "rejected", delivered: false } });
+  gateway.event("message.complete", "live-1", { status: "complete" });
+  await sending;
+  expect(submitsTo("live-1")).toBe(1);
+});
+
+test("a Stop the gateway refuses says why under the conversation", async () => {
+  await openConversation("s1");
+  hold("session.interrupt");
+  const stopping = stopTurn();
+  await waitFor(() => held.has("session.interrupt"));
+  await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation" } } });
+  await stopping;
+  expect(chatError()).toMatch(/did not stop: the turn changed elsewhere/);
 });

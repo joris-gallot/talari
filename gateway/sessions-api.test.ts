@@ -85,6 +85,7 @@ test("a profile's routes all name it, its fenced writes included", async () => {
   await api.list(0);
   await api.rename("s1", "x");
   expect(gateway.sent.map((r) => r.url.match(/profile=[^&]*/)?.[0])).toEqual(["profile=work", "profile=work", "profile=work"]);
+  expect(gateway.sent[2].body).toMatchObject({ title: "x", profile: "work" });
 });
 
 test("an agent's usage asks for its period, scoped to it", async () => {
@@ -237,4 +238,21 @@ test("an agent's config is read and its voice merged over it", async () => {
   await api.changeConfig({ config: { tts: { edge: { voice: "fr-FR-DeniseNeural" } } } });
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual(["GET http://gw/api/config?profile=work", "PUT http://gw/api/config?profile=work"]);
   expect(gateway.sent[1].body).toEqual({ config: { tts: { edge: { voice: "fr-FR-DeniseNeural" } } } });
+});
+
+test("deleting a conversation already gone is done, with nothing sent after the snapshot", async () => {
+  const gateway = scripted(() => [200, { ...snapshot, exists: false }]);
+  expect(await new SessionsApi("http://gw", "tok", null, gateway.fetch).remove("s1")).toEqual({ already_absent: true });
+  expect(gateway.sent.map((r) => r.method)).toEqual(["GET"]);
+});
+
+test("a page keeps its window: the pinned rows Hermes adds past it are left for their own page", async () => {
+  const row = (id: string, extra = {}) => ({ id, title: id, ...extra });
+  const page = [row("a", { archived: false }), row("b", { archived: false }), row("old-pin", { pinned: true, archived: true })];
+  const gateway = scripted(() => [200, { sessions: page, total: 40 }]);
+  const api = new SessionsApi("http://gw", "tok", null, gateway.fetch);
+  expect((await api.listAcross(0, "listed", null, 2)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
+  expect((await api.list(0, "listed", 2)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
+  expect((await api.list(0, "listed", 5)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
+  expect((await api.list(0, "archived", 5)).sessions.map((s) => s.id)).toEqual(["old-pin"]);
 });

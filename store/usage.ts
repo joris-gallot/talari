@@ -2,7 +2,8 @@
 import { signal } from "nsh";
 import { agentUsageOf, type AgentUsage, type UsagePeriod } from "../gateway/usage";
 import { gatewayApi, onGatewayForgotten } from "./connection";
-import { keyed } from "./keyed";
+import { keyed, keyOfAgent } from "./keyed";
+import { onAgentDeleted } from "./profiles";
 
 export type UsageRead = { state: "loading" } | { state: "failed" } | { state: "ready"; usage: AgentUsage };
 
@@ -37,6 +38,4 @@ export async function loadUsage(agent: string, period: UsagePeriod, again = fals
 }
 
 /** Forgets what was read of an agent's usage (it was deleted: another may take its name). */
-export function forgetUsage(agent: string) {
-  reads.keep((_, key) => !key.startsWith(`${agent}\n`));
-}
+onAgentDeleted((agent) => reads.drop(keyOfAgent(agent)));

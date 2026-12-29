@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { codeOf, GatewayError, messageOf, refusalOf } from "./errors";
+import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "./errors";
 
 test("a refusal's code and reason read the same over the socket and over HTTP, and nothing from other failures", () => {
   const rpc = new GatewayError("stale", 4009, "stale_generation", { revision: 3 });
@@ -14,4 +14,14 @@ test("a failure's message, or the fallback when it has none", () => {
   expect(messageOf(new GatewayError("The conversation no longer exists.", 404), "Not sent.")).toBe("The conversation no longer exists.");
   expect(messageOf(new Error(""), "Not sent.")).toBe("Not sent.");
   expect(messageOf("boom", "Not sent.")).toBe("Not sent.");
+});
+
+test("a refusal reads as the gateway's sentence, never as a bare code", () => {
+  expect(refusalText(new GatewayError("Title 'x' is already in use", 400, "Title 'x' is already in use"), "Not renamed.")).toBe("Title 'x' is already in use");
+  expect(refusalText(new GatewayError("session_busy", 409, "session_busy"), "Not renamed.")).toBe("Not renamed.");
+  expect(refusalText(new GatewayError("HTTP 502", 502), "Not renamed.")).toBe("Not renamed.");
+  expect(refusalText(new GatewayError("Session is busy", 4009, "session_busy"), "Not renamed.")).toBe("Session is busy");
+  expect(refusalText(new GatewayError("Invalid schedule 'soon'. Use:\n  - Interval: '30m'", 400, "Invalid schedule 'soon'. Use:\n  - Interval: '30m'"), "x")).toBe("Invalid schedule 'soon'.");
+  expect(refusalText(new Error("offline"), "Not renamed.")).toBe("Not renamed.");
+  expect(refusalText(undefined, "Not renamed.")).toBe("Not renamed.");
 });

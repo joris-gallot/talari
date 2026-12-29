@@ -23,5 +23,19 @@ export const refusalOf = (error: unknown): string | null => (error instanceof Ga
 /** What `error` says, or `fallback` when it says nothing (not an `Error`, or an empty message). */
 export const messageOf = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
 
+/** A refusal's first line, without the "Use:" that leads into the forms Hermes lists after it. */
+export function refusalLine(message: string): string {
+  return message.split("\n")[0]!.replace(/\s*Use:$/, "").trim();
+}
+
+// A code (`session_busy`), or a bare status, is not something the user can read.
+const unreadable = (text: string) => /^[\w.:-]+$/.test(text.trim()) || /^HTTP \d+$/.test(text.trim());
+
+/** A refusal as the user reads it: the gateway's sentence (its reason, else its message) on one line, else `fallback`. */
+export function refusalText(error: unknown, fallback: string): string {
+  const said = [refusalOf(error), error instanceof Error ? error.message : null].find((text) => !!text?.trim() && !unreadable(text));
+  return said ? refusalLine(said) : fallback;
+}
+
 /** The code of a gateway's refusal (`unauthorized`, 404, 5062...), `null` for any other failure. */
 export const codeOf = (error: unknown): number | string | null => (error instanceof GatewayError ? error.code : null);

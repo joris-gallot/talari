@@ -31,6 +31,10 @@ describe("attentionFor", () => {
   });
 });
 
+test("plainText drops code blocks fenced either way", () => {
+  expect(plainText("Run this:\n\n~~~\nrm -rf build\n~~~\n\nThen deploy.")).toBe("Run this: Then deploy.");
+});
+
 test("plainText drops Markdown and keeps it short", () => {
   expect(plainText("## Fix\n\n1. Rotate the [key](https://x.dev).\n2. Run `make`:\n\n```sh\nmake\n```\nDone.")).toBe("Fix Rotate the key. Run make: Done.");
   const long = plainText("word ".repeat(100));

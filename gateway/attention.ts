@@ -1,5 +1,6 @@
 // What of a conversation's events is worth a system notification: what the agent waits on, and how a turn ended.
 import type { GatewayEvent } from "./events";
+import { withoutCodeBlocks } from "./markdown";
 import type { ChatItem } from "./transcript";
 
 export interface Attention {
@@ -34,8 +35,7 @@ export function attentionFor(event: GatewayEvent, items: readonly ChatItem[]): A
 
 /** A reply's Markdown as a notification shows it: code blocks out, marks off, on one line. */
 export function plainText(markdown: string): string {
-  const text = markdown
-    .replace(/```[\s\S]*?(```|$)/g, " ")
+  const text = withoutCodeBlocks(markdown)
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
     .replace(/(\*\*|__|\*|_|~~|`)(?=\S)([^\n]*?\S)\1/g, "$2")

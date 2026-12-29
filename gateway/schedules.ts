@@ -107,15 +107,6 @@ export function updateBody(before: Schedule, draft: ScheduleDraft): Record<strin
   return { updates };
 }
 
-/** Hermes' refusal, whose lines after the first list the forms a schedule takes: its first line, without "Use:". */
-export function refusalLine(message: string): string {
-  return message
-    .replace(/\s*\(HTTP \d+\)$/, "")
-    .split("\n")[0]
-    .replace(/\s*Use:$/, "")
-    .trim();
-}
-
 /** Whether a refusal is about the schedule's text, to show under When. */
 export const refusesWhen = (message: string) => /schedule|timestamp|duration|cron expression/i.test(message);
 
