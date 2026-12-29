@@ -1,6 +1,5 @@
 //! Talari's own Rust, imported from `talari-native`: what the TSX layer cannot reach on its own.
 
-use keyring::{Entry, Error};
 use nsh_core::{prelude::*, shader::Shader};
 
 #[native_module("talari-native")]
@@ -42,12 +41,22 @@ impl Picture {
     }
 }
 
+// The browser keys no picture: its window keys a sprite as it draws it.
+#[cfg(target_arch = "wasm32")]
+fn keyed(_bytes: &[u8], _key: &str) -> Option<Vec<u8>> {
+    None
+}
+
 // How far from the key, in RGB from 0 to 1, a color starts to show, and from where it shows whole.
+#[cfg(not(target_arch = "wasm32"))]
 const KEY_NEAR: f32 = 0.12;
+#[cfg(not(target_arch = "wasm32"))]
 const KEY_FAR: f32 = 0.3;
 // How far an edge leans the key's way before it is taken back: a sprite's own colors lean a little.
+#[cfg(not(target_arch = "wasm32"))]
 const KEY_LEAN: f32 = 0.12;
 
+#[cfg(not(target_arch = "wasm32"))]
 fn keyed(bytes: &[u8], key: &str) -> Option<Vec<u8>> {
     let key = hex_color(key)?;
     let mut picture = image::load_from_memory(bytes).ok()?.to_rgba8();
@@ -89,6 +98,7 @@ fn keyed(bytes: &[u8], key: &str) -> Option<Vec<u8>> {
     Some(png)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn hex_color(text: &str) -> Option<[f32; 3]> {
     let digits = text.strip_prefix('#')?;
     if digits.len() != 6 || !digits.is_ascii() {
@@ -177,26 +187,59 @@ pub struct Secrets;
 impl Secrets {
     /// The secret saved for `account` under `service`; `null` when there is none.
     pub async fn get(service: String, account: String) -> Result<Option<String>, String> {
-        run(move || match Entry::new(&service, &account)?.get_password() {
-            Ok(secret) => Ok(Some(secret)),
-            Err(Error::NoEntry) => Ok(None),
-            Err(error) => Err(error),
-        })
-        .await
+        run(move || store::get(&service, &account)).await
     }
 
     /// Saves `secret` for `account` under `service`, in place of any saved before.
     pub async fn set(service: String, account: String, secret: String) -> Result<(), String> {
-        run(move || Entry::new(&service, &account)?.set_password(&secret)).await
+        run(move || store::set(&service, &account, &secret)).await
     }
 
     /// Forgets the secret saved for `account` under `service`; nothing to forget is not an error.
     pub async fn remove(service: String, account: String) -> Result<(), String> {
-        run(move || match Entry::new(&service, &account)?.delete_credential() {
+        run(move || store::remove(&service, &account)).await
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod store {
+    use keyring::{Entry, Error, Result};
+
+    pub fn get(service: &str, account: &str) -> Result<Option<String>> {
+        match Entry::new(service, account)?.get_password() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn set(service: &str, account: &str, secret: &str) -> Result<()> {
+        Entry::new(service, account)?.set_password(secret)
+    }
+
+    pub fn remove(service: &str, account: &str) -> Result<()> {
+        match Entry::new(service, account)?.delete_credential() {
             Err(Error::NoEntry) => Ok(()),
             other => other,
-        })
-        .await
+        }
+    }
+}
+
+// A browser has no credential store: every call says so.
+#[cfg(target_arch = "wasm32")]
+mod store {
+    const NONE: &str = "This browser has no credential store.";
+
+    pub fn get(_service: &str, _account: &str) -> Result<Option<String>, &'static str> {
+        Err(NONE)
+    }
+
+    pub fn set(_service: &str, _account: &str, _secret: &str) -> Result<(), &'static str> {
+        Err(NONE)
+    }
+
+    pub fn remove(_service: &str, _account: &str) -> Result<(), &'static str> {
+        Err(NONE)
     }
 }
 
@@ -207,7 +250,7 @@ async fn blocking<R>(f: impl FnOnce() -> R) -> Result<R, ()> {
 }
 
 // The store may block (a Keychain prompt, a D-Bus round trip): off the UI thread.
-async fn run<R: Send + 'static>(f: impl FnOnce() -> keyring::Result<R> + Send + 'static) -> Result<R, String> {
+async fn run<R: Send + 'static, E: std::fmt::Display + Send + 'static>(f: impl FnOnce() -> Result<R, E> + Send + 'static) -> Result<R, String> {
     match blocking(f).await {
         Ok(result) => result.map_err(|error| error.to_string()),
         Err(_) => Err("The credential store stopped answering.".to_owned()),
