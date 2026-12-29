@@ -12,7 +12,7 @@ import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { storedImage } from "../store/media";
 import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
-import { animateLayout, AttachmentTile, Button, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
+import { animateLayout, AttachmentTile, Button, type ButtonVariant, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -330,6 +330,8 @@ const choiceLabel: Record<ApprovalChoice, string> = {
   deny: "Deny",
 };
 
+const choiceVariant: Record<ApprovalChoice, ButtonVariant> = { once: "primary", session: "outline", always: "outline", deny: "danger" };
+
 // What a card asks, as its header says it.
 function approvalAsk(item: ReturnType<Of<"approval">>): string {
   const agent = chatAgentName();
@@ -376,7 +378,7 @@ export function ApprovalRow(props: { item: Of<"approval"> }) {
                 <Button
                   label={choiceLabel[choice()]}
                   size="sm"
-                  variant={choice() === "deny" ? "danger" : choice() === "once" ? "primary" : "outline"}
+                  variant={choiceVariant[choice()]}
                   disabled={choice() !== "deny" && nothingKept()}
                   onPress={() => void answerApproval(props.item().promptId, choice())}
                 />

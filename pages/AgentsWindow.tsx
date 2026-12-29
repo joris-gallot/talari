@@ -1,5 +1,5 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
-import { effect, platform, type ScrollRef, Scroll, signal, Text, View } from "nsh";
+import { effect, type JSX, platform, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
 import { AgentMemory } from "../components/AgentMemory";
@@ -25,6 +25,19 @@ import {
 import { connectionSettings } from "../store/connection";
 import { profileList, profileRow } from "../store/profiles";
 import { Button, Icon, PageColumn, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
+
+type ScrolledSection = Exclude<AgentSection, "personality">;
+
+// The sections shown in the page's column; Personality fills the page with its editor.
+const sectionView: Record<ScrolledSection, (agent: string) => JSX.Element> = {
+  general: (agent) => <AgentGeneral name={agent} />,
+  memory: (agent) => <AgentMemory name={agent} />,
+  skills: (agent) => <AgentSkills name={agent} />,
+  tools: (agent) => <AgentTools name={agent} />,
+  mcp: (agent) => <AgentMcp name={agent} />,
+  schedules: (agent) => <AgentSchedules name={agent} />,
+  usage: (agent) => <AgentUsageSection name={agent} />,
+};
 
 // In the tree's order.
 const sectionLabel: Record<AgentSection, string> = {
@@ -126,27 +139,9 @@ export function AgentsWindow() {
               {(agent) => (
                 <If when={agentSection() !== "personality"} else={<AgentPersonality name={agent()} />}>
                   <PageColumn ref={(ref) => (scroll = ref)}>
-                    <If when={agentSection() === "general"}>
-                      <AgentGeneral name={agent()} />
-                    </If>
-                    <If when={agentSection() === "memory"}>
-                      <AgentMemory name={agent()} />
-                    </If>
-                    <If when={agentSection() === "skills"}>
-                      <AgentSkills name={agent()} />
-                    </If>
-                    <If when={agentSection() === "tools"}>
-                      <AgentTools name={agent()} />
-                    </If>
-                    <If when={agentSection() === "mcp"}>
-                      <AgentMcp name={agent()} />
-                    </If>
-                    <If when={agentSection() === "schedules"}>
-                      <AgentSchedules name={agent()} />
-                    </If>
-                    <If when={agentSection() === "usage"}>
-                      <AgentUsageSection name={agent()} />
-                    </If>
+                    <Each of={[agentSection()]} key={(section) => section}>
+                      {(section) => sectionView[section() as ScrolledSection](agent())}
+                    </Each>
                   </PageColumn>
                 </If>
               )}
