@@ -24,6 +24,14 @@ test("an older gateway gets client.capabilities instead", async () => {
   await client.close();
 });
 
+test("a gateway that refuses the hello gets the capabilities, and one that refuses those is still used", async () => {
+  const gateway = new ScriptedGateway(() => ({ error: { code: -32601, message: "Method not found" } }));
+  gateway.push(ready(true));
+  const client = await GatewayClient.over(gateway);
+  expect(gateway.sent.map((m) => m.method)).toEqual(["client.hello", "client.capabilities"]);
+  await client.close();
+});
+
 test("requests resolve with their result and reject with the gateway's reason", async () => {
   const gateway = new ScriptedGateway((method) =>
     method === "session.detach"

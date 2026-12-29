@@ -2,7 +2,7 @@
 import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { record } from "./decode";
-import { GatewayError } from "./errors";
+import { codeOf, GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
 import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 
@@ -39,6 +39,7 @@ interface Pending {
 // Hermes' own clients wait as long (`json-rpc-gateway.ts`): a busy agent answers late, not never.
 const requestTimeoutMs = 120_000;
 const readyTimeoutMs = 10_000;
+const connectTimeoutMs = 15_000;
 const pingIntervalMs = 15_000;
 
 /** A request the gateway sends the client (`sudo`, `secret`...), its params as they come. */
@@ -85,7 +86,20 @@ export class GatewayClient {
 
   /** Opens the gateway's socket and completes the handshake. */
   static async connect(origin: string, token: string): Promise<GatewayClient> {
-    return GatewayClient.over(await connect(socketUrl(origin, token)));
+    const opening = connect(socketUrl(origin, token));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        // A socket that opens after all is closed at once.
+        void opening.then((socket) => socket.close(1000, "late")).catch(() => {});
+        reject(new GatewayError("The gateway did not answer.", "timeout"));
+      }, connectTimeoutMs);
+    });
+    try {
+      return GatewayClient.over(await Promise.race([opening, late]));
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Runs the handshake over an open transport (tests give a scripted one). */
@@ -172,16 +186,28 @@ export class GatewayClient {
     this.end(1000);
   }
 
+  /** Announces the client; a gateway that refuses the hello gets the capabilities alone, and one that refuses those is still used. */
   private async hello(ready: ReadyPayload) {
     const capabilities = { server_requests: true, client: clientIdentity(appInfo().version) };
-    if (ready.resumed_handshake) await this.request("client.hello", { capabilities, watermarks: {} });
-    else await this.request("client.capabilities", { server_requests: true });
+    const gone = (error: unknown) => typeof codeOf(error) === "string";
+    if (ready.resumed_handshake) {
+      try {
+        await this.request("client.hello", { capabilities, watermarks: {} });
+        return;
+      } catch (error) {
+        if (gone(error)) throw error;
+      }
+    }
+    await this.request("client.capabilities", { server_requests: true }).catch((error: unknown) => {
+      if (gone(error)) throw error;
+    });
   }
 
   private startHeartbeat() {
     this.ping = setInterval(() => {
-      this.request("gateway.ping", {}, pingIntervalMs * 3).catch(() => {
-        // A missed ping means the socket is gone even if no close frame came.
+      this.request("gateway.ping", {}, pingIntervalMs * 3).catch((error: unknown) => {
+        // A refusal (`-32601` from a gateway without the method) is an answer: only silence means the socket is gone.
+        if (typeof codeOf(error) !== "string") return;
         void this.transport.close(4000, "heartbeat").catch(() => {});
         this.end(null);
       });
