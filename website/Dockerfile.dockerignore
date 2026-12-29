@@ -1,0 +1,9 @@
+# The context is the repository's root: only what the site's build reads.
+*
+!website
+!skins
+!theme.json
+website/node_modules
+website/dist
+website/.astro
+skins/examples
