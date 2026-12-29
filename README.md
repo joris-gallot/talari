@@ -47,7 +47,7 @@ Talari is a third-party client. It is not made by or affiliated with Nous Resear
 - **Images and files**: attach them by the picker, a drop or a paste.
 - **Model and cost at a glance**: pick a conversation's model and reasoning effort, see how much of the context it uses.
 - **Knows when it needs you**: each conversation shows in the sidebar whether it is working, waiting on you, or done since you last looked, with a chime, and a notification while you are in another app.
-- **Your look**: Talari's colors, your agent's Hermes skin, or a Talari skin whose background moves with the hour, the season and what the agent is doing; a picture of your own behind the conversations; a color per agent. Ask Hermes for a skin and it shows in the reply, ready to apply.
+- **Your look**: Talari's colors, your agent's Hermes skin, or a Talari skin whose background moves with the hour, the season and what the agent is doing; a picture of your own behind the conversations, as it is or drawn in dots; replies plain or in bubbles; a color per agent. Ask Hermes for a skin and it shows in the reply, ready to apply.
 - **Built for the Mac**: a native window in light or dark, menu bar commands and shortcuts, the token kept in the Keychain, updates that install themselves.
 
 ## Download

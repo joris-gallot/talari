@@ -591,11 +591,13 @@ first time.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
   is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
   is set, a thumbnail of it leading the row (while a Talari skin with a background of its own is picked, its line
-  says the skin's background shows and a picture takes its place); then Frosted Glass, a switch, off by default: the
+  says the skin's background shows and a picture takes its place); with a picture, Dots, a switch, off by default: the
+  picture drawn as a screen of dots fading into the `background` toward the window's bottom, as a skin's `halftone` and
+  `fade` draw it (the thumbnail stays the picture as it is); then Frosted Glass, a switch, off by default: the
   desktop shows through the main window, blurred by the system, where its ground would be the `background` alone
   (disabled, its line saying why, while a picture or a skin's background covers the window); then, with a picture, a
   skin's background or the glass, Veil, a slider from 0 to 90% (by steps of 5) with its value after it: how much of the
-  theme's background covers it, so text keeps reading on it, the skin's own (60% for a picture, 40% for the glass)
+  theme's background covers it, so text keeps reading on it, the skin's own (60% for a picture, 5% for one in dots, 40% for the glass)
   until it is moved; then Sidebar and Bar, the same slider: how much of the theme's background washes the sidebar and
   the window's bar over their blur, 20% until it is moved, in light and dark; at 0 they
   are the ground blurred, as the conversation shows it, apart only by the blur and their hairlines. A picture that cannot be read, or a
@@ -640,6 +642,7 @@ refused says the same here as on the connect page.
 | The open conversation's agent works | `busy_time` runs one second a second, linear, while Talari is the active app and the ground's shader reads it; it stops where it is when the agent stops, and goes on from there |
 | A skin's sprites | Each plays its frames at its `fps`, linear, in steps; `bob` (1.4 s, 5% of its height), `float` (4.2 s, 10%), `sway` (3.2 s, 3° each way from its feet) and `breathe` (3.6 s, 3.5% taller) go there and back, easing in and out, from a random point; a walk goes there and back at an even pace, turning at each end. They stop where they are while Talari is not the active app, with Reduce Motion and in a tile's preview, and go on from there. A sprite shows once its picture is read, fading in over 240 ms |
 | Background picture picked | Choose Image shows a spinner while the picture is kept; the main window's ground fades to it, `base`, and Veil appears under Picture at once |
+| Dots switched | The picture becomes dots fading into the `background`, or the picture again, at once; Veil moves to its default at once unless the user moved it |
 | Frosted Glass switched | The main window's ground becomes the blurred desktop under the veil at once, or the `background` again; Veil appears or leaves at once |
 | Background picture removed | The ground goes back to the `background` at once; Veil leaves at once |
 | Veil dragged | The ground follows frame by frame; the value after the slider with it; kept when the drag ends |

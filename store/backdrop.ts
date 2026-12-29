@@ -26,6 +26,9 @@ export function backdropSource(): string | null {
   return file ? pathOf(file) : null;
 }
 
+/** Whether the picture shows as dots fading into the theme's background (tracked where it is read). */
+export const backdropDotted = () => !!backdropSource() && currentPreferences().backdropDots;
+
 /** The Talari skin's background, shown while no picture is; its color alone once the GPU refused it (tracked where it is read). */
 export function skinGround(): SkinBackground | null {
   if (currentPreferences().backdrop) return null;
@@ -73,11 +76,12 @@ export const refuseSkinGround = (id: string) => refused.update((ids) => new Set(
 
 /**
  * How much of the theme's background covers the ground, 0 to 90 (%), following its slider as it is dragged: the
- * user's, else the skin's own under no picture, else 40 over the glass and 60 over a picture (tracked where it is read).
+ * user's, else the skin's own under no picture, else 40 over the glass, 5 over a picture in dots and 60 over another
+ * (tracked where it is read).
  */
 export const veilPercent = () => {
   const skinVeil = skinGround()?.veil;
-  const own = skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : windowGlass() ? 40 : 60;
+  const own = skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : windowGlass() ? 40 : backdropDotted() ? 5 : 60;
   return draggedVeil() ?? currentPreferences().veil ?? own;
 };
 

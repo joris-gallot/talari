@@ -295,6 +295,18 @@ function BackdropGroup() {
           </View>
         </View>
       </SettingsCell>
+      <If when={backdropSource()}>
+        <SettingsDivider />
+        <SettingsCell>
+          <Switch
+            label="Dots"
+            detail="The picture drawn as dots, fading into the theme's background under the conversation."
+            checked={currentPreferences().backdropDots}
+            onChange={(on) => setPreference("backdropDots", on)}
+            testID="setting-backdrop-dots"
+          />
+        </SettingsCell>
+      </If>
       <If when={glassAvailable}>
         <SettingsDivider />
         <SettingsCell>

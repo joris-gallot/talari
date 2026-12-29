@@ -17,6 +17,8 @@ export interface Preferences {
   theme: ThemeSource;
   /** The main window's background picture: its file in the app's data, `null` for the theme's background alone. */
   backdrop: string | null;
+  /** The picture drawn as dots fading into the theme's background, as a skin's `halftone` and `fade`. */
+  backdropDots: boolean;
   /** How much of the theme's background covers the picture, the skin's background or the glass, 0 to 90 (%); `null`: the skin's own, else 60. */
   veil: number | null;
   /** How much of the theme's background washes the sidebar and the window's bar over their blur, 0 to 90 (%); `null`: 20. */
@@ -46,6 +48,7 @@ const defaults: Preferences = {
   appearance: "system",
   theme: "talari",
   backdrop: null,
+  backdropDots: false,
   veil: null,
   chrome: null,
   glass: false,

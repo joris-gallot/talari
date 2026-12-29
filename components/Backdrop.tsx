@@ -1,11 +1,11 @@
 // The main window's ground under the veil of the theme's background (DESIGN.md, Foundations, Material): the picture
 // the user picked, else the Talari skin's background, a color, a picture, a video or a shader, else with Frosted Glass
 // the desktop the system blurs behind the window.
-import { createAnimatedValue, Easing, effect, Image, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, signal, token, untracked, Video, View } from "nsh";
+import { createAnimatedValue, Easing, effect, Image, type JSX, lifecycle, reduceMotion, Shader, ShaderEffect, type ShaderUniform, signal, token, untracked, Video, View } from "nsh";
 import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
-import { backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
+import { backdropDotted, backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
 import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
@@ -25,12 +25,65 @@ export function Backdrop() {
           </Each>
         }
       >
-        {(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} onError={backdropFailed} />}
+        {(src) => (
+          <Each of={[{ src: src(), dotted: backdropDotted() }]} key={(picture) => `${picture.src}\n${picture.dotted}`}>
+            {(picture) => <UserPicture src={picture().src} dotted={picture().dotted} />}
+          </Each>
+        )}
       </If>
       <If when={backdropSource() || skinGround() || windowGlass()}>
         <View class="absolute inset-0 bg-background" style={{ opacity: veilPercent() / 100 }} />
       </If>
     </View>
+  );
+}
+
+const pictureDots = { halftone: { cell: 3.5 }, fade: { from: 0.3, to: 0.88 } };
+
+/** The picture the user picked, as it is, or in dots fading into the theme's background. */
+function UserPicture(props: { src: string; dotted: boolean }) {
+  const loaded = signal(false);
+  return (
+    <Treated halftone={props.dotted ? pictureDots.halftone : null} fade={props.dotted ? pictureDots.fade : null} ready={loaded()} moving={false}>
+      {/* Until the picture is read, the dots draw nothing over the theme's background. */}
+      <View class="absolute inset-0 bg-background" />
+      <Image
+        src={props.src}
+        class="absolute inset-0"
+        style={{ objectFit: "cover" }}
+        fadeDuration={props.dotted ? 0 : 240}
+        onLoad={() => loaded.set(true)}
+        onError={backdropFailed}
+      />
+    </Treated>
+  );
+}
+
+/**
+ * Its children drawn through Talari's treatment (skins/wgsl.ts) when `halftone` or `fade` asks, else as they are, on
+ * `paper` (the theme's background unless given). `moving`: what it holds moves, so it draws each frame; else it draws
+ * when what it reads changes, `ready` once its picture loads.
+ */
+function Treated(props: {
+  halftone: SkinBackground["halftone"];
+  fade: SkinBackground["fade"];
+  paper?: string;
+  ready: boolean;
+  moving: boolean;
+  children: JSX.Element;
+}) {
+  const on = () => !!(props.halftone || props.fade);
+  const uniforms = (): Record<string, ShaderUniform> => ({
+    paper: shaderColor(props.paper ?? (token("background") as string), "#808080"),
+    cell: props.halftone?.cell ?? 0,
+    fade_from: props.fade?.from ?? 0,
+    fade_to: props.fade?.to ?? 0,
+    ready: props.ready ? 1 : 0,
+  });
+  return (
+    <ShaderEffect source={on() ? treatment : undefined} uniforms={on() ? uniforms() : {}} paused={!props.moving} class="absolute inset-0">
+      {props.children}
+    </ShaderEffect>
   );
 }
 
@@ -90,13 +143,6 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   };
   const paused = () => props.still || still();
   const treated = () => !!(props.background.halftone || props.background.fade);
-  const treatmentUniforms = (): Record<string, ShaderUniform> => ({
-    paper: shaderColor(props.paper ?? (token("background") as string), "#808080"),
-    cell: props.background.halftone?.cell ?? 0,
-    fade_from: props.background.fade?.from ?? 0,
-    fade_to: props.background.fade?.to ?? 0,
-    ready: loaded() === props.background.src ? 1 : 0,
-  });
   // What it draws through moves with what is under it; over a still picture it draws only when that loads or changes.
   const moving = () => !paused() && (kind() !== "image" || !!props.background.effect || props.background.sprites.length > 0);
   const fill = () => ({ backgroundColor: props.background.color ?? undefined });
@@ -112,7 +158,13 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   const appearing = () => `absolute inset-0 ${treated() ? "" : "transition-opacity duration-240 motion-reduce:transition-none"} ${waiting() ? "opacity-0" : "opacity-100"}`;
   return (
     <View class="absolute inset-0" onLayout={(e) => size.set(e.bounds.size)}>
-      <ShaderEffect source={treated() ? treatment : undefined} uniforms={treated() ? treatmentUniforms() : {}} paused={!moving()} class="absolute inset-0">
+      <Treated
+        halftone={props.background.halftone}
+        fade={props.background.fade}
+        paper={props.paper}
+        ready={loaded() === props.background.src}
+        moving={moving()}
+      >
         <View class="absolute inset-0" style={fill()} />
         <Each of={shader()}>
           {(source) => (
@@ -149,7 +201,7 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
         <View class={appearing()}>
           <SkinSprites sprites={props.background.sprites} width={size().width} height={size().height} paused={paused()} />
         </View>
-      </ShaderEffect>
+      </Treated>
     </View>
   );
 }

@@ -138,7 +138,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, backdropDots: false, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
   await app.press("label:Gateway");
   await app.waitFor("Session token");
   await app.press("role:button[Save Token]");
@@ -193,10 +193,16 @@ test("a background picture shows behind the conversations under its veil, and go
   expect(kept().backdrop).toMatch(/^backdrop-\d+\.png$/);
   expect(kept().veil).toBe(null);
   await app.waitFor("60%");
+  // In dots, the picture takes a lighter veil, kept with it.
+  expect(app.count("id:setting-backdrop-dots")).toBe(1);
+  await app.press("id:setting-backdrop-dots");
+  await app.waitFor("5%");
+  expect((JSON.parse(app.storage()["talari.preferences"]!) as { backdropDots: boolean }).backdropDots).toBe(true);
   const written = files[0]?.[1];
   expect(written).toBe(`/data/${kept().backdrop}`);
   await app.press("role:button[Remove]");
   await app.waitFor("Veil", { state: "gone" });
+  expect(app.count("id:setting-backdrop-dots")).toBe(0);
   expect(kept().backdrop).toBe(null);
   expect(files).toEqual([["write", written], ["unlink", written]]);
 });
