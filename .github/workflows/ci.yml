@@ -47,7 +47,7 @@ jobs:
     # A cold cache builds nsh's headless runner with the native module: long, once.
     timeout-minutes: 60
     env:
-      NSH_VERSION: v0.11.0
+      NSH_VERSION: v0.11.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
