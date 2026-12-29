@@ -7,7 +7,7 @@ Turns report their usage, and model or effort changes come back as session.info.
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
-Attachments go through image.attach_bytes (staged, read back from /api/media) and file.attach (an @file: ref). As a
+Attachments go through image.attach_bytes (staged, read back from /api/fs/read-data-url) and file.attach (an @file: ref). As a
 canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
 `attachments`. "Summarize the open issues" reads back with an image and a file attached.
 
@@ -109,7 +109,7 @@ STRICT_PARAMS = {
                        "defer_history", "omit_messages", "cols", "display_projection"},
     "prompt.submit": {"profile", "session_id", "text", "submission_id", "input_id", "queued", "interrupt_admission_id",
                       "attachments", "finite", "unattended", "hermes_launched", "surface", "voice_context", "interrupted",
-                      "voice_turn", "voice_aside", "display_kind", "title_preview", "reply_to", "turn_author"},
+                      "voice_turn", "voice_aside", "display_kind", "title_preview", "reply_to", "turn_author", "goal_resume"},
     "session.steer": {"profile", "session_id", "execution_generation", "text", "voice_aside", "attachments"},
     "session.interrupt": {"profile", "session_id", "execution_generation", "hold_queue"},
     "session.detach": {"profile", "session_id", "subscription_id", "end_reason", "reset_to_session_id"},
@@ -1877,7 +1877,7 @@ def handle(conn):
         req += conn.recv(4096)
     head, _, body = req.partition(b"\r\n\r\n")
     method, url = head.split(b" ")[0].decode(), head.split(b" ")[1].decode()
-    if url.startswith("/api/media"):
+    if url.startswith(("/api/fs/read-data-url", "/api/media")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         path = parse_qs(urlparse(url).query).get("path", [""])[0]
@@ -1885,7 +1885,8 @@ def handle(conn):
         if data is None:
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
-        return reply(conn, 200, {"data_url": "data:image/png;base64," + base64.b64encode(data).decode()})
+        url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
+        return reply(conn, 200, {url_key: "data:image/png;base64," + base64.b64encode(data).decode()})
     if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})

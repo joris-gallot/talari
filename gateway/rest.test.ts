@@ -240,3 +240,27 @@ test("a page keeps its window: the pinned rows Hermes adds past it are left for 
   expect((await api.list(0, "listed", 5)).sessions.map((s) => s.id)).toEqual(["a", "b"]);
   expect((await api.list(0, "archived", 5)).sessions.map((s) => s.id)).toEqual(["old-pin"]);
 });
+
+test("a stored image is read in its agent's own home, through /api/media only on gateways without the files route", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const current = scripted((_, url) => (url.includes("/api/fs/read-data-url") ? [200, { dataUrl: png }] : [500, null]));
+  expect(await new GatewayRest("http://gw", "tok", "atlas", current.fetch).media("/home/a b.png")).toBe(png);
+  expect(current.sent.map((r) => r.url)).toEqual(["http://gw/api/fs/read-data-url?path=%2Fhome%2Fa%20b.png&profile=atlas"]);
+
+  const older = scripted((_, url) => (url.includes("/api/fs/") ? [404, { detail: "Not Found" }] : [200, { data_url: png }]));
+  expect(await new GatewayRest("http://gw", "tok", null, older.fetch).media("/i.png")).toBe(png);
+  expect(older.sent.map((r) => r.url)).toEqual(["http://gw/api/fs/read-data-url?path=%2Fi.png", "http://gw/api/media?path=%2Fi.png"]);
+
+  const gone = scripted(() => [404, { detail: "File not found" }]);
+  const error = await new GatewayRest("http://gw", "tok", null, gone.fetch).media("/i.png").catch((e: unknown) => e);
+  expect(error instanceof GatewayError && error.reason === "File not found").toBe(true);
+  expect(gone.sent).toHaveLength(1);
+});
+
+test("a route that does not answer in time fails, a long one given longer", async () => {
+  const hung = scripted((_, url) => new Promise((resolve) => (url.includes("/hub/search") ? setTimeout(() => resolve([200, { results: [] }]), 60) : undefined)));
+  const api = new GatewayRest("http://gw", "tok", null, hung.fetch, 30);
+  const error = await api.schedules().catch((e: unknown) => e);
+  expect(error instanceof GatewayError && error.code === "timeout").toBe(true);
+  expect(await api.hubSearch("deploy")).toEqual({ results: [] });
+});

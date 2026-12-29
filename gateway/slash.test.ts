@@ -48,8 +48,9 @@ test("an answer reads as output, a message to send, a draft, or another command"
     message: "# Skill body",
     shown: "/work fix it",
     notice: null,
+    goalResume: null,
   });
-  expect(slashOutcomeOf({ type: "send", message: "Fix the timer", notice: "Goal set" }, "goal")).toMatchObject({ kind: "send", notice: "Goal set" });
+  expect(slashOutcomeOf({ type: "send", message: "Fix the timer", notice: "Goal set", goal_resume: "g1" }, "goal")).toMatchObject({ kind: "send", notice: "Goal set", goalResume: "g1" });
   expect(slashOutcomeOf({ type: "prefill", message: "Undo me" }, "undo")).toEqual({ kind: "prefill", message: "Undo me", notice: null });
   expect(slashOutcomeOf({ type: "alias", target: "/usage" }, "u")).toEqual({ kind: "alias", target: "usage" });
   expect(slashOutcomeOf({ type: "skill", name: "work" }, "work")).toEqual({ kind: "output", text: "/work: nothing to send." });

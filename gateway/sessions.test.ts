@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import type { SessionSummary } from "./protocol";
 import type { InboxRun } from "./inbox";
-import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows, unreadProfiles } from "./sessions";
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -33,6 +33,17 @@ test("refreshing the first page keeps the older pages already loaded", () => {
 
 test("a first page shorter than a page is the whole list", () => {
   expect(ids(mergeFirstPage(rows("s1"), rows("s1", "s2", "s3"), 3))).toEqual(["s1"]);
+});
+
+test("an agent the list could not read keeps its conversations in their place", () => {
+  const atlas = (id: string) => ({ ...rows(id)[0], profile: "atlas" });
+  const previous = [rows("s1")[0], atlas("s2"), rows("s3")[0], atlas("s4")];
+  const unread = unreadProfiles({ sessions: [], total: 2, errors: [{ profile: "atlas", error: "database is locked" }, { profile: "" }, null as never] });
+  expect([...unread]).toEqual(["atlas", "default"]);
+  expect(ids(mergeFirstPage(rows("s1", "s3"), previous, 3, new Set(["atlas"])))).toEqual(["s1", "s2", "s3", "s4"]);
+  // A full page: its own older pages too.
+  expect(ids(mergeFirstPage(rows("s1", "s3", "s5"), [...previous, rows("s6")[0], atlas("s7")], 3, new Set(["atlas"])))).toEqual(["s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
+  expect(ids(mergeFirstPage(rows("s1", "s3"), previous, 3))).toEqual(["s1", "s3"]);
 });
 
 test("a later page skips rows already listed", () => {

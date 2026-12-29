@@ -1,7 +1,18 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, signal, Storage } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
-import { appendPage, insertAt, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, type SearchResult, searchResultOf, sessionTitle } from "../gateway/sessions";
+import {
+  appendPage,
+  insertAt,
+  insertByActivity,
+  interleave,
+  mergeFirstPage,
+  mergeSearchResults,
+  type SearchResult,
+  searchResultOf,
+  sessionTitle,
+  unreadProfiles,
+} from "../gateway/sessions";
 import { codeOf, refusalOf, refusalText } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
@@ -119,7 +130,7 @@ export async function refreshSessions() {
     const page = await listPage(client, 0, "listed");
     if (mine !== revision) return;
     batch(() => {
-      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(page.sessions), listedOnly(previous), sessionPageSize)));
+      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(page.sessions), listedOnly(previous), sessionPageSize, unreadProfiles(page))));
       total.set(page.total);
       listState.set("ready");
     });
@@ -178,7 +189,7 @@ export async function refreshArchived() {
     if (mine !== archivedRevision) return;
     batch(() => {
       if (rows) {
-        archived.update((previous) => mergeFirstPage(pending(page.sessions), previous, sessionPageSize));
+        archived.update((previous) => mergeFirstPage(pending(page.sessions), previous, sessionPageSize, unreadProfiles(page)));
         archivedState.set("ready");
       }
       archivedTotal.set(page.total);

@@ -2,8 +2,8 @@
 // groups. Pure functions.
 import { previewText } from "./attachments";
 import { type InboxRun, inboxShown } from "./inbox";
-import type { SessionSearchHit, SessionSummary } from "./protocol";
-
+import { isRecord, text } from "./decode";
+import type { SessionListResult, SessionSearchHit, SessionSummary } from "./protocol";
 
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
@@ -24,15 +24,30 @@ export function sessionTitle(session: SessionSummary): string {
 /** When the conversation was last active, in epoch milliseconds (0 when unknown). */
 export const lastActive = (session: SessionSummary) => (session.last_active || session.started_at || 0) * 1000;
 
+/** The profiles a list could not read (their store missing, locked or broken), whose rows it left out. */
+export function unreadProfiles(result: SessionListResult): Set<string> {
+  const errors = Array.isArray(result.errors) ? result.errors : [];
+  return new Set(errors.filter(isRecord).map((error) => text(error.profile) || "default"));
+}
+
 /**
  * The first page just loaded, then the older pages already loaded. An older row missing from the new first page while
- * more recent than its last row was deleted or archived elsewhere, and goes.
+ * more recent than its last row was deleted or archived elsewhere, and goes; one of a profile the list could not read
+ * (`unread`) stays in its place.
  */
-export function mergeFirstPage(page: readonly SessionSummary[], previous: readonly SessionSummary[], pageSize: number): SessionSummary[] {
-  if (page.length < pageSize) return [...page];
+export function mergeFirstPage(
+  page: readonly SessionSummary[],
+  previous: readonly SessionSummary[],
+  pageSize: number,
+  unread: ReadonlySet<string> = new Set(),
+): SessionSummary[] {
+  const complete = page.length < pageSize;
   const ids = new Set(page.map((s) => s.id));
-  const boundary = lastActive(page[page.length - 1]);
-  return [...page, ...previous.filter((s) => !ids.has(s.id) && lastActive(s) <= boundary)];
+  const boundary = complete ? 0 : lastActive(page[page.length - 1]);
+  const merged = complete ? [...page] : [...page, ...previous.filter((s) => !ids.has(s.id) && lastActive(s) <= boundary)];
+  // Older ones are already in, with the pages after it.
+  const kept = previous.filter((s) => !ids.has(s.id) && unread.has(s.profile || "default") && lastActive(s) > boundary);
+  return kept.reduce((list, s) => insertByActivity(list, s, complete), merged);
 }
 
 /** The list with a later page after it; a row that moved up between the two loads stays where it is. */

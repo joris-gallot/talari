@@ -11,14 +11,18 @@ export const sessionPageSize = 100;
 export type SessionShelf = "listed" | "archived";
 
 /** The `fetch` the routes go through (tests give a scripted one). */
-export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
 }>;
 
 type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall";
-type CallOptions = { body?: unknown; scoped?: boolean };
+/** `long`: a route that works on the gateway's side before it answers (a search of the hub, a voice, a profile deleted). */
+type CallOptions = { body?: unknown; scoped?: boolean; long?: boolean };
+
+/** How long a route has to answer before the call gives up; a `long` one has four times as long. */
+export const restWait = 30_000;
 
 // The header the Webapp's REST routes read the session token from.
 const sessionTokenHeader = "X-Hermes-Session-Token";
@@ -42,6 +46,11 @@ const hubPath = (route: HubRoute, params: Record<string, string> = {}) => `/api/
 
 // An answer that came without what the route promised.
 const malformed = (message: string) => new GatewayError(message, 200, "malformed");
+
+const timedOut = () => new GatewayError("The gateway did not answer in time.", "timeout");
+
+// FastAPI's answer for a route it does not have, as opposed to a route's own 404 ("File not found").
+const missingRoute = (error: unknown) => error instanceof GatewayError && error.code === 404 && (error.reason === null || error.reason === "Not Found");
 
 /** A route scoped to `profile`: its sessions, models and files are that profile's. */
 function withProfile(url: string, profile: string | null): string {
@@ -68,6 +77,7 @@ export class GatewayRest {
     /** The profile whose conversations, models and files these are; `null` for a gateway without profiles. */
     private readonly profile: string | null = null,
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
+    private readonly wait = restWait,
   ) {}
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
@@ -90,9 +100,18 @@ export class GatewayRest {
     return this.call<ModelOptions>("GET", "/api/model/options?explicit_only=1");
   }
 
-  /** A stored image (an attachment's `path`) as a `data:` URL, for clients without the gateway's disk. */
+  /**
+   * A stored image (an attachment's `path`) as a `data:` URL, for clients without the gateway's disk. The files route
+   * reads it in the profile's own home; `/api/media`, for gateways without it, only in the launch profile's.
+   */
   async media(path: string): Promise<string> {
-    const { data_url: url } = await this.call<{ data_url?: unknown }>("GET", `/api/media?${query({ path })}`);
+    const url = await this.call<{ dataUrl?: unknown }>("GET", `/api/fs/read-data-url?${query({ path })}`, { long: true }).then(
+      ({ dataUrl }) => dataUrl,
+      async (error: unknown) => {
+        if (!missingRoute(error)) throw error;
+        return (await this.call<{ data_url?: unknown }>("GET", `/api/media?${query({ path })}`, { long: true })).data_url;
+      },
+    );
     if (typeof url !== "string" || !url.startsWith("data:image/")) throw malformed("The gateway did not send an image.");
     return url;
   }
@@ -152,7 +171,7 @@ export class GatewayRest {
 
   /** Searches every source of the hub, over the network: up to half a minute (read with `hubSearchOf`). */
   hubSearch(text: string, limit = 30): Promise<unknown> {
-    return this.call("GET", hubPath("search", { q: text, limit: String(limit) }));
+    return this.call("GET", hubPath("search", { q: text, limit: String(limit) }), { long: true });
   }
 
   /** A hub skill's details and SKILL.md, without installing it (read with `hubPreviewOf`). */
@@ -247,7 +266,7 @@ export class GatewayRest {
 
   /** `text` read by the profile's voice (`audio.py`, read with `spokenAudioOf`); Hermes refuses with a reason when it has none. */
   speak(text: string): Promise<unknown> {
-    return this.call("POST", "/api/audio/speak", { body: { text } });
+    return this.call("POST", "/api/audio/speak", { body: { text }, long: true });
   }
 
   /** The profile's config.yaml, with Hermes' defaults filled in (read with `agentVoiceOf`). */
@@ -262,7 +281,7 @@ export class GatewayRest {
 
   /** Deletes a profile and all it holds, on its own route; the gateway stops what runs for it first, which can take some seconds. */
   removeProfile(name: string): Promise<unknown> {
-    return this.call("DELETE", `/api/profiles/${encodeURIComponent(name)}`, { scoped: false });
+    return this.call("DELETE", `/api/profiles/${encodeURIComponent(name)}`, { scoped: false, long: true });
   }
 
   private async action(path: string, body: Record<string, string>): Promise<string> {
@@ -288,12 +307,20 @@ export class GatewayRest {
     };
   }
 
-  private async call<T>(method: string, path: string, { body, scoped = true }: CallOptions = {}): Promise<T> {
+  private async call<T>(method: string, path: string, { body, scoped = true, long = false }: CallOptions = {}): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const url = `${this.origin}${path}`;
-    const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-    const payload = await response.json().catch(() => null);
+    const signal = AbortSignal.timeout(long ? this.wait * 4 : this.wait);
+    // Raced as well as passed: a hung answer ends here even where the fetch does not heed the signal.
+    const late = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(timedOut())));
+    const answer = async () => {
+      const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+      return { response, payload: await response.json().catch(() => null) };
+    };
+    const { response, payload } = await Promise.race([answer(), late]).catch((error: unknown) => {
+      throw signal.aborted ? timedOut() : error;
+    });
     if (!response.ok) {
       const detail = (payload as { detail?: unknown } | null)?.detail;
       const reason = typeof detail === "string" ? detail : null;

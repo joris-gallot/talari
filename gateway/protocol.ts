@@ -127,6 +127,8 @@ export interface SessionListResult {
   sessions: SessionSummary[];
   /** How many rows the same filters match, across every page. */
   total: number;
+  /** The profiles `GET /api/profiles/sessions` could not read: none of their rows are in it. */
+  errors?: { profile?: string | null; error?: string }[];
 }
 
 /** A hit of `GET /api/sessions/search`; `session_id` is the live tip of the matched lineage, the id to resume. */
@@ -305,7 +307,8 @@ export interface PendingPrompt {
 
 export interface AdmissionStatus {
   admission_id?: string;
-  status: "queued" | "started" | "unknown" | "terminal";
+  /** `cancelled`: a `goal_resume` whose goal was cleared or changed; nothing was sent. */
+  status: "queued" | "started" | "unknown" | "terminal" | "cancelled";
   execution_generation?: number;
 }
 
@@ -433,7 +436,10 @@ export interface RpcMethods {
     };
     result: MutationReceipt;
   };
-  "prompt.submit": { params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[] }; result: AdmissionStatus };
+  "prompt.submit": {
+    params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[]; goal_resume?: string };
+    result: AdmissionStatus;
+  };
   /** `include`: the jobs kept, required by an allow of a card that lists `jobs`. */
   "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice; include?: number[] }; result: unknown };
   "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };

@@ -86,7 +86,8 @@ export function slashChoicesOf(result: SlashCompletions | null | undefined, line
 /** What a command came to: text to show, a message to send (a skill's), a draft to edit, or another command to run. */
 export type SlashOutcome =
   | { kind: "output"; text: string }
-  | { kind: "send"; message: string; shown: string | null; notice: string | null }
+  /** `goalResume`: `/goal`'s token, with which Hermes sends the goal's latest prompt, or nothing once it changed. */
+  | { kind: "send"; message: string; shown: string | null; notice: string | null; goalResume: string | null }
   | { kind: "prefill"; message: string; notice: string | null }
   | { kind: "alias"; target: string };
 
@@ -107,7 +108,7 @@ export function slashOutcomeOf(raw: unknown, name: string): SlashOutcome | null 
       const message = str(row.message);
       if (!message) return { kind: "output", text: `/${name}: nothing to send.` };
       // A skill's message is the expanded skill, written for the model: the bubble shows the invocation.
-      return { kind: "send", message, shown: str(row.display), notice: str(row.notice) };
+      return { kind: "send", message, shown: str(row.display), notice: str(row.notice), goalResume: str(row.goal_resume) };
     }
     case "prefill":
       return str(row.message) ? { kind: "prefill", message: str(row.message)!, notice: str(row.notice) } : null;

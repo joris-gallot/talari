@@ -263,9 +263,9 @@ const shownOf = (attachments: readonly DraftAttachment[]) =>
 /**
  * Sends a message and its attachments, creating the conversation first when it is new. During a turn, Hermes reads it
  * in that turn, without stopping it; a turn that has just ended takes it as the next message. `shown` is what its
- * bubble reads, when not the message itself (a skill's invocation, not the skill).
+ * bubble reads, when not the message itself (a skill's invocation, not the skill); `goalResume`, `/goal`'s token.
  */
-export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = [], shown?: string): Promise<boolean> {
+export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = [], shown?: string, goalResume?: string): Promise<boolean> {
   const prompt = text.trim();
   const bubble = shown?.trim() || prompt;
   const client = requests();
@@ -301,12 +301,22 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
         text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
         submission_id: crypto.randomUUID(),
         ...(named.length ? { attachments: named } : {}),
+        ...(goalResume ? { goal_resume: goalResume } : {}),
       });
     // An older gateway refuses the key (4000) and takes the images it queued instead.
     const admission = await submit(images).catch((error: unknown) => {
       if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
       throw error;
     });
+    if (admission.status === "cancelled") {
+      if (mine === opening)
+        batch(() => {
+          running.set(false);
+          items.update((list) => list.filter((item) => item.id !== pendingId));
+          noteCommand(bubble, "The goal was cleared or changed meanwhile: nothing was sent.");
+        });
+      return false;
+    }
     // Listed once its first message is in: the gateway does not list one whose first send failed.
     if (unlisted && unlisted === id) {
       addSession({ id: unlisted, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
@@ -426,7 +436,7 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
       // The message's bubble stands for the command, unless the gateway had something to say first.
       if (outcome.notice) settle(outcome.notice, "done");
       else items.update((list) => list.filter((item) => item.id !== id));
-      return sendMessage(outcome.message, [], outcome.shown ?? line);
+      return sendMessage(outcome.message, [], outcome.shown ?? line, outcome.goalResume ?? undefined);
   }
 }
 

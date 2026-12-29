@@ -24,9 +24,11 @@ const gateway = new ScriptedGateway((method, params) => {
   const cwd = (params as { cwd?: string }).cwd;
   if (method === "config.get") return { result: { cwd: cwd ?? "/home/hermes", branch: "" } };
   const command = (params as { command?: string }).command;
-  if (method === "slash.exec" && command?.startsWith("work")) return { error: { code: 4018, message: "skill commands go through command.dispatch" } };
+  if (method === "slash.exec" && /^(work|goal)\b/.test(command ?? "")) return { error: { code: 4018, message: "skill commands go through command.dispatch" } };
   if (method === "slash.exec") return { result: { output: "42 calls" } };
   const name = (params as { name?: string }).name;
+  if (method === "command.dispatch" && name === "goal") return { result: { type: "send", message: "Continue the goal", notice: null, goal_resume: "g1", display: "/goal" } };
+  if (method === "prompt.submit" && (params as { goal_resume?: string }).goal_resume === "gone") return { result: { status: "cancelled" } };
   if (method === "command.dispatch" && name === "work") return { result: { type: "skill", name, message: "# The work skill", display: "/work fix it" } };
   if (method === "command.dispatch") return { error: { code: 4018, message: `not a quick/plugin/bundle/skill command: /${name}` } };
   if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
@@ -132,6 +134,21 @@ test("a skill's message is sent, its bubble showing the command", async () => {
   expect((submit?.params as { text: string }).text).toBe("# The work skill");
   expect(chatItems().find((item) => item.kind === "user")).toMatchObject({ text: "/work fix it" });
   expect(chatItems().some((item) => item.kind === "command")).toBe(false);
+});
+
+test("/goal's message carries its resume token, and a goal gone meanwhile sends nothing", async () => {
+  newConversation();
+  await runCommand("/goal");
+  const submit = gateway.sent.findLast((m) => m.method === "prompt.submit");
+  expect(submit?.params).toMatchObject({ text: "Continue the goal", goal_resume: "g1" });
+
+  newConversation();
+  expect(await sendMessage("Continue the goal", [], "/goal", "gone")).toBe(false);
+  expect(turnRunning()).toBe(false);
+  expect(chatItems().some((item) => item.kind === "user")).toBe(false);
+  const note = chatItems().find((item) => item.kind === "command");
+  expect(note).toMatchObject({ command: "/goal", state: "done" });
+  expect(note?.kind === "command" && note.output).toMatch(/goal was cleared or changed/);
 });
 
 test("a steer the running agent turned down is not sent again: it may have been read", async () => {
