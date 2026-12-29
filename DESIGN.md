@@ -16,7 +16,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
   `primary` is graphite, no hue: the ink in light and the paper in dark, spent on the send button, switches, checks
   and picked choices. Links share the text's color and are underlined. The only hues are signals: `destructive` only
   for errors and refusals, `success` only for something finished (a tool call, a turn not seen yet), `warning` only
-  for a conversation waiting on the user, and the reasoning levels' heat. Agents' avatars, when they have no
+  for a conversation waiting on the user. Agents' avatars, when they have no
   picture, take one of six quiet hues (`profile-1` to `profile-6`) under a `profile-foreground` initial: names, not signals.
   An agent's color is the one picked for it (Agent Settings, General, kept with the agent where the Hermes app keeps
   it), shown as the nearest of the six, else given by the gateway's order. A Hermes skin, when picked (Settings, Appearance), lays its own background, text, primary
@@ -249,15 +249,13 @@ provider selected), a search field, the tab's models with their context window, 
 (and highlighted on opening, scrolled into view), then the reasoning section. Typing searches every provider at once, in sections with their logos; clearing the field goes back
 to the tab. The list keeps one height, so the tabs never move under the pointer. Logos keep their brand colors, and
 the black ones take the foreground color so they read in dark; a provider without a logo (a custom endpoint) shows a
-server. The reasoning section names the level in its color (a flame after max and above, the costly tiers), with a
-Thinking switch on the right unless the gateway says the model cannot stop thinking. Under it, a track to drag or
-press, level by level: a field of thin bars rising left to right, lit up to the thumb in a heat scale (cool blue for
-the lowest levels, the theme's amber at medium, orange, then red and magenta at the top), muted beyond, a dot for each
-level, the first and last at the track's very ends, "Faster" and "Deeper" at its ends. The lit bars sway in a slow wave that grows with
-the level, so a higher effort looks busier; while thinking is off the wave lies flat and the bars turn gray, and
-picking a level turns thinking back on. The levels are the ones the model
-declares, else Hermes' whole scale (minimal to ultra, persistent only when offered). The heat colors are theme tokens
-(`effort-low` to `effort-ultra`). A model that does not reason shows no section.
+server. The reasoning section reads "Reasoning", muted, over the level's name (a muted flame after max and above,
+the costly tiers), with a Thinking switch on the right unless the gateway says the model cannot stop thinking. Under
+it, a slider of steps, as the system's: a thin rail of `foreground` at 15%, filled with `primary` up to a round thumb
+of `background` ringed with `primary` (a small shadow under it), a dot under the rail for each level, the first and last under
+the thumb's ends, "Faster" and "Deeper" at its ends. While thinking is off the fill and the ring turn `muted-foreground` and the
+slider fades to 60%; picking a level turns thinking back on. The levels are the ones the model declares, else Hermes'
+whole scale (minimal to ultra, persistent only when offered). A model that does not reason shows no section.
 A pick applies to the conversation from its next turn (a running turn keeps its model); in a new conversation it waits
 for the first message. When the gateway asks before a switch (a costly model, a smaller context), a dialog says why
 and switches only on Switch; for a model picked before the first message, the dialog comes once it is sent and the
@@ -468,9 +466,8 @@ shows the check once its turn ended meanwhile.
 | Pointer over a model | The row takes the hover wash, `instant`; the current model keeps it, so two rows show it while the pointer is elsewhere |
 | Provider tab changes | The underline slides to the tab with the native spring (at once under reduced motion); the list becomes the tab's models at once |
 | Search typed in the model popup | The list becomes every provider's matches at once; clearing it brings the tab's list back at once |
-| Level picked | The thumb and the lit bars spring to it (native spring, a slight overshoot); a drag moves level by level, the thumb swelling to 1.15 and filling with the level's color while it moves (`instant` in, `fast` out); the pointer is a hand over the track and a grab hand on the thumb; the wave's height springs to the level's; the level's name takes its color `fast`. At once under reduced motion |
-| Reasoning track at rest | The lit bars sway in a wave crossing the track every 2.4s, natively, only while the popup is open; still under reduced motion |
-| Thinking switched | The switch's thumb slides and its track fills, `fast` ease-out; the wave springs flat, the bars turn gray and the track fades to 60%, or comes back, `fast` |
+| Level picked | The thumb and the fill move to it at once, as the system's slider does; a drag moves level by level; the pointer is a hand over the rail and a grab hand on the thumb; the level's name changes in place |
+| Thinking switched | The switch's thumb slides and its track fills, `fast` ease-out; the slider's fill turns gray and it fades to 60%, or comes back, `fast` |
 | Model or effort picked | The button's label changes in place, `instant`; it comes back as it was if the gateway refuses |
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |

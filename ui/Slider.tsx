@@ -29,7 +29,7 @@ export function Slider(props: {
         trackClass="h-5 justify-center"
         indicatorClass="h-1 rounded-full bg-foreground/15"
         rangeClass="rounded-full bg-primary"
-        thumbClass="size-4 rounded-full border border-foreground/10 bg-background shadow-sm hover:bg-card focus-visible:ring-2 focus-visible:ring-ring/60"
+        thumbClass="size-4 rounded-full border-2 border-primary bg-background shadow-sm hover:bg-card focus-visible:ring-2 focus-visible:ring-ring/60"
       />
       <Text class="w-9 text-right text-sm tabular-nums text-muted-foreground">{props.format(props.value)}</Text>
     </View>

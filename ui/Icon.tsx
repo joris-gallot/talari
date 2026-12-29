@@ -134,7 +134,7 @@ const icons = {
 
 export type IconName = keyof typeof icons;
 export type IconSize = "xs" | "sm" | "md";
-export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "on-profile" | "destructive" | "success" | "warning" | "effort-max" | "effort-ultra";
+export type IconTone = "foreground" | "muted" | "primary" | "on-primary" | "on-profile" | "destructive" | "success" | "warning";
 
 /** The box of an icon of each size, which provider logos share. */
 export const iconSizeClass: Record<IconSize, string> = { xs: "size-3", sm: "size-3.5", md: "size-4" };
@@ -148,8 +148,6 @@ const toneClass: Record<IconTone, string> = {
   "destructive": "tint-destructive",
   "success": "tint-success",
   "warning": "tint-warning",
-  "effort-max": "tint-effort-max",
-  "effort-ultra": "tint-effort-ultra",
 };
 
 /** A decorative icon: the control around it carries the accessible name. */

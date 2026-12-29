@@ -22,12 +22,6 @@ export interface ModelChoice {
 // The levels Hermes accepts, in rising order (`hermes_constants.VALID_REASONING_EFFORTS`); `none` turns thinking off.
 const levelOrder = ["minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
 
-/** Where a level sits on Hermes' scale, 0 (minimal) to 1 (persistent); one Talari does not know sits in the middle. */
-export function levelRank(level: string): number {
-  const at = levelOrder.indexOf(level);
-  return at < 0 ? 0.5 : at / (levelOrder.length - 1);
-}
-
 /** The levels from which a pick costs noticeably more (the Hermes app keeps them out of its stepping shortcut). */
 export const costlyLevels: ReadonlySet<string> = new Set(["max", "ultra", "persistent"]);
 

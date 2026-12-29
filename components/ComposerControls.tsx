@@ -1,6 +1,6 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
 import { computed, signal, Text, View } from "nsh";
-import { contextPercent, costlyLevels, defaultEffort, levelName, levelRank, modelName, normalizeEffort, usageLines } from "../gateway/models";
+import { contextPercent, costlyLevels, defaultEffort, levelName, modelName, normalizeEffort, usageLines } from "../gateway/models";
 import { type FolderChoice, folderName, folderPath, isDefaultFolder, parentFolder, resolveFolder } from "../gateway/workdir";
 import { changeWorkdir, chatPolicy, setChatEffort, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
 import {
@@ -23,7 +23,7 @@ import { chatAgentName } from "./ProfilePickers";
 /** The conversation's model and, for a model that reasons, its effort: one button, one popup. */
 export function ModelPicker() {
   const levels = computed(() =>
-    currentEfforts().map((level) => ({ id: level, label: levelName(level), rank: levelRank(level), costly: costlyLevels.has(level) })),
+    currentEfforts().map((level) => ({ id: level, label: levelName(level), costly: costlyLevels.has(level) })),
   );
   const effort = () => normalizeEffort(chatPolicy().effort);
   const thinking = () => effort() !== "none";
