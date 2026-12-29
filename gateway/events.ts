@@ -1,5 +1,6 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
+import { unbridged } from "./bridge";
 import { integer, record, strings, text } from "./decode";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
@@ -30,6 +31,8 @@ export type GatewayEvent = {
   | { type: "message.complete"; turnId: string; status: TurnStatus; text: string; error: string; answerRow: number | null }
   /** `subagents`: a delegate_task call's, from its goals (none for another tool). */
   | { type: "tool.start"; toolId: string; name: string; detail: string; input: string; subagents: Subagent[] }
+  /** The model is writing a call's arguments: only the tool's name is known (the bridge's, `tool_call`, for another). */
+  | { type: "tool.generating"; name: string }
   | {
       type: "tool.complete";
       toolId: string;
@@ -135,21 +138,26 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
       };
     case "tool.start": {
-      const name = text(p.name);
-      const { subagents } = name === delegateTool ? subagentsOfCall(p.args) : noSubagents;
-      return { ...envelope, type, toolId: text(p.tool_id), name, detail: text(p.preview) || text(p.context), input: toolInput(p.args, text(p.args_text)), subagents };
+      const call = unbridged(text(p.name), record(p.args));
+      const { subagents } = call.name === delegateTool ? subagentsOfCall(call.args) : noSubagents;
+      // The text Hermes wrote of the arguments is the bridge's, when it ran another tool.
+      const argsText = call.name === text(p.name) ? text(p.args_text) : "";
+      return { ...envelope, type, toolId: text(p.tool_id), name: call.name, detail: text(p.preview) || text(p.context), input: toolInput(call.args, argsText), subagents };
     }
+    case "tool.generating":
+      return { ...envelope, type, name: text(p.name) };
     case "tool.complete": {
-      const { subagents, delegationId } = text(p.name) === delegateTool ? subagentsOfCall(p.args, p.result) : noSubagents;
+      const call = unbridged(text(p.name), record(p.args));
+      const { subagents, delegationId } = call.name === delegateTool ? subagentsOfCall(call.args, p.result) : noSubagents;
       return {
         ...envelope,
         type,
         toolId: text(p.tool_id),
         summary: text(p.summary),
         durationS: typeof p.duration_s === "number" ? p.duration_s : null,
-        input: toolInput(p.args),
+        input: toolInput(call.args),
         output: toolOutput(p.result, text(p.result_text)),
-        failure: toolFailure(text(p.name), p.result),
+        failure: toolFailure(call.name, p.result),
         diff: diffLines(text(p.inline_diff)),
         subagents,
         delegationId,

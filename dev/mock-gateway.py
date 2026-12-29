@@ -1198,6 +1198,8 @@ def turn(conn, text, images=()):
         return delegate_turn(conn, text)
     if "index" in text.lower():
         return index_turn(conn, text)
+    if "draw" in text.lower():
+        return draw_turn(conn, text)
     if "schedule" in text.lower():
         return schedule_turn(conn, text)
     if "sudo" in text.lower():
@@ -1490,6 +1492,21 @@ def index_turn(conn, text, turn_id="t13"):
     event(conn, "tool.complete", {"tool_id": call, "name": name, "summary": f"{pages} pages", "duration_s": 4.5,
                                   "args": {"source": "wiki"}, "result": {"indexed": pages, "skipped": 0}})
     event(conn, "message.delta", {"turn_id": turn_id, "text": f"The wiki is indexed: {pages} pages."})
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
+
+
+def draw_turn(conn, text, turn_id="t14"):
+    """A turn whose tool is out of the model's list: written first (tool.generating), then run through tool_call."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    event(conn, "tool.generating", {"name": "tool_call"})
+    time.sleep(3)
+    call, args = f"{turn_id}b1", {"calls": [{"name": "image_generate", "arguments": {"prompt": "a pixel art cat on a cushion"}}]}
+    event(conn, "tool.start", {"tool_id": call, "name": "tool_call", "context": "a pixel art cat on a cushion", "args": args})
+    time.sleep(2)
+    event(conn, "tool.complete", {"tool_id": call, "name": "tool_call", "duration_s": 2.0, "args": args,
+                                  "result": {"success": True, "image": "/root/.hermes/cache/images/cat.png"}})
+    event(conn, "message.delta", {"turn_id": turn_id, "text": "Here is the cat."})
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
 

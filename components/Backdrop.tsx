@@ -81,6 +81,10 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
   const shader = () => (kind() === "shader" && props.background.source ? [props.background.source] : []);
   const effects = () => (props.background.effect ? [props.background.effect] : []);
   const size = signal({ width: 0, height: 0 });
+  // Its effect and sprites wait for its picture: before, an effect draws over nothing.
+  const loaded = signal<string | null>(null);
+  const waiting = () => kind() === "image" && !!props.background.src && loaded() !== props.background.src;
+  const appearing = () => `absolute inset-0 transition-opacity duration-240 motion-reduce:transition-none ${waiting() ? "opacity-0" : "opacity-100"}`;
   return (
     <View class="absolute inset-0" style={fill()} onLayout={(e) => size.set(e.bounds.size)}>
       <Each of={shader()}>
@@ -98,11 +102,14 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
       </Each>
       <If when={kind() === "image" ? props.background.src : null}>
         {(src) => (
-          <If when={props.background.effect} else={<Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />}>
+          <If
+            when={props.background.effect}
+            else={<Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} onLoad={() => loaded.set(src())} />}
+          >
             <Each of={effects()}>
               {(effect) => (
-                <ShaderEffect source={effect()} uniforms={uniforms(effect())} paused={paused()} class="absolute inset-0">
-                  <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} />
+                <ShaderEffect source={effect()} uniforms={uniforms(effect())} paused={paused()} class={appearing()}>
+                  <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} onLoad={() => loaded.set(src())} />
                 </ShaderEffect>
               )}
             </Each>
@@ -112,7 +119,9 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
       <If when={kind() === "video" ? props.background.src : null}>
         {(src) => <Video src={src()} muted repeat paused={paused()} class="absolute inset-0" style={{ objectFit: "cover" }} />}
       </If>
-      <SkinSprites sprites={props.background.sprites} width={size().width} height={size().height} paused={paused()} />
+      <View class={appearing()}>
+        <SkinSprites sprites={props.background.sprites} width={size().width} height={size().height} paused={paused()} />
+      </View>
     </View>
   );
 }

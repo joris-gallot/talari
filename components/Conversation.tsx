@@ -7,6 +7,7 @@ import { currentTask, planProgress } from "../gateway/tasks";
 import { completesCommand, slashCommandOf } from "../gateway/slash";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
+  chatDrafting,
   chatItems,
   chatLoad,
   chatShowsMessages,
@@ -54,7 +55,7 @@ import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 import { profilesShown } from "../store/profiles";
-import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ToolRow, UserRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
 export function Conversation(props: { topInset: number }) {
@@ -73,7 +74,12 @@ export function Conversation(props: { topInset: number }) {
   let dragging = false;
   let lastOffset = 0;
 
-  const shown = computed(() => foldTurns(chatItems(), turnRunning(), isOpen));
+  // The call the model is writing stands last, as a row of its own until it starts.
+  const shown = computed((): Row[] => {
+    const rows = foldTurns(chatItems(), turnRunning(), isOpen);
+    const drafting = chatDrafting();
+    return drafting ? [...rows, { kind: "drafting", id: "drafting", name: drafting }] : rows;
+  });
   const online = () => connectionState().kind === "ready";
   // A scheduled task's run takes no message, and cannot be stopped from here, until it ends.
   const readOnly = () => inboxRunGoing(currentSessionId());
@@ -379,9 +385,12 @@ function Plan() {
   );
 }
 
-function ChatRow(props: { item: () => ShownItem }) {
+/** A row of the conversation: an item, or the call the model is writing. */
+type Row = ShownItem | { kind: "drafting"; id: string; name: string };
+
+function ChatRow(props: { item: () => Row }) {
   const kind = computed(() => props.item().kind);
-  type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
+  type Of<K extends Row["kind"]> = () => Extract<Row, { kind: K }>;
   return (
     <View class="w-full max-w-(--column-width) self-center">
       {kind() === "user" ? (
@@ -398,6 +407,8 @@ function ChatRow(props: { item: () => ShownItem }) {
         <WorkRow item={props.item as Of<"work">} />
       ) : kind() === "command" ? (
         <CommandRow item={props.item as Of<"command">} />
+      ) : kind() === "drafting" ? (
+        <DraftingRow name={() => (props.item as Of<"drafting">)().name} />
       ) : (
         <NoticeRow item={props.item as Of<"notice">} />
       )}

@@ -61,6 +61,7 @@ export class GatewayClient {
   private nextId = 1;
   private pending = new Map<string, Pending>();
   private listeners = new Set<(event: GatewayEvent) => void>();
+  private rawListeners = new Set<(raw: RawEvent) => void>();
   private closeListeners = new Set<(cause: CloseCause) => void>();
   private ready: { resolve: (payload: ReadyPayload) => void; reject: (error: Error) => void } | null = null;
   private ping: number | undefined;
@@ -134,6 +135,12 @@ export class GatewayClient {
     });
   }
 
+  /** Listens to the gateway's events as they came, before they are decoded; returns a function that stops listening. */
+  onRawEvent(listener: (raw: RawEvent) => void): () => void {
+    this.rawListeners.add(listener);
+    return () => this.rawListeners.delete(listener);
+  }
+
   /** Listens to the gateway's events; returns a function that stops listening. */
   onEvent(listener: (event: GatewayEvent) => void): () => void {
     this.listeners.add(listener);
@@ -202,7 +209,9 @@ export class GatewayClient {
     }
     const id = message.id;
     if (message.method === "event") {
-      const event = decodeEvent((message.params ?? {}) as RawEvent);
+      const raw = (message.params ?? {}) as RawEvent;
+      for (const listener of this.rawListeners) listener(raw);
+      const event = decodeEvent(raw);
       if (event.type === "gateway.ready") this.ready?.resolve(event.ready);
       for (const listener of this.listeners) listener(event);
       return;

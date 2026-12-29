@@ -5,7 +5,7 @@ import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalOf, refusalText } from "../gateway/errors";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
-import type { GatewayEvent } from "../gateway/events";
+import type { GatewayEvent, GatewayEventType } from "../gateway/events";
 import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
@@ -47,6 +47,8 @@ const liveId = signal<string | null>(null);
 const subscriptions = new Map<string, string>();
 const title = signal<string | null>(null);
 const running = signal(false);
+// The tool whose call the model is writing, until the call starts or anything else of the turn comes.
+const drafting = signal<string | null>(null);
 const load = signal<ChatLoad>("empty");
 const chatFailure = signal<string | null>(null);
 const policy = signal<ChatPolicy>(noPolicy);
@@ -120,6 +122,9 @@ export const chatLastTurn = computed(() => (running() || rewinding() || load() !
 
 /** The open conversation's title (tracked where it is read). */
 export const chatTitle = () => title();
+
+/** The tool whose call the model is writing in the running turn, `null` when none is (tracked where it is read). */
+export const chatDrafting = () => (running() ? drafting() : null);
 
 /** Whether a turn is running (tracked where it is read). */
 export const turnRunning = () => running();
@@ -223,6 +228,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     items.set([]);
     title.set(null);
     running.set(false);
+    drafting.set(null);
     policy.set(noPolicy);
     picked.set({});
     usage.set(null);
@@ -818,6 +824,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     items.set(withPrompts(fromRows(snapshot.messages ?? []), snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);
     running.set(!!snapshot.running);
+    drafting.set(null);
     generation = snapshot.execution_generation ?? 0;
     load.set("ready");
     suggestion.set(noSuggestion);
@@ -850,6 +857,8 @@ function onEvent(event: GatewayEvent) {
   batch(() => {
     items.update((list) => applyEvent(list, event, Date.now() / 1000));
     suggestion.update((track) => trackSuggestion(track, event));
+    if (event.type === "tool.generating") drafting.set(event.name || null);
+    else if (draftEnds.has(event.type)) drafting.set(null);
     if (event.type === "message.start") running.set(true);
     if (event.type === "message.complete") running.set(false);
     if (event.type === "session.title" && event.title !== null) title.set(event.title);
@@ -863,6 +872,9 @@ function onEvent(event: GatewayEvent) {
   const id = storedId();
   if (id) emitOpenEvent(id, event, items());
 }
+
+// What shows the model moved on from writing a call: a draft can be dropped without its call ever starting.
+const draftEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "message.interim", "message.complete", "tool.start", "tool.complete", "error"]);
 
 const draftReturned = emitter<[text: string]>();
 

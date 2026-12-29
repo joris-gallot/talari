@@ -156,6 +156,17 @@ test("a stored call opens onto its arguments and its result", () => {
   expect(items[0]).toMatchObject({ kind: "tool", name: "read_file", detail: "notes.md", input: '{\n  "path": "notes.md"\n}', failure: "No such file" });
 });
 
+test("a call through the bridge shows as the tool it ran, live and read back", () => {
+  const args = { calls: [{ name: "image_generate", arguments: { prompt: "a pixel cat" } }] };
+  const stored = fromRows([
+    { role: "assistant", content: "", tool_calls: [{ id: "b1", function: { name: "tool_call", arguments: JSON.stringify(args) } }] },
+    { role: "tool", tool_call_id: "b1", tool_name: "image_generate", content: '{"success": true, "image": "/tmp/cat.png"}' },
+  ]);
+  expect(stored[0]).toMatchObject({ kind: "tool", name: "image_generate", detail: "a pixel cat", input: '{\n  "prompt": "a pixel cat"\n}', failure: null });
+  const live = play([], [event("tool.start", { tool_id: "b1", name: "tool_call", context: "a pixel cat", args, args_text: JSON.stringify(args) })]);
+  expect(live[0]).toMatchObject({ kind: "tool", name: "image_generate", detail: "a pixel cat", input: '{\n  "prompt": "a pixel cat"\n}', state: "running" });
+});
+
 test("a running call shows its progress, which its end drops", () => {
   const running = play(
     [],

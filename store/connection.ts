@@ -3,7 +3,7 @@ import { appInfo, signal, Storage } from "nsh";
 import { Secrets } from "talari-native";
 import { type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
-import type { GatewayEvent } from "../gateway/events";
+import type { GatewayEvent, RawEvent } from "../gateway/events";
 import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
 
@@ -83,6 +83,7 @@ const current = signal<GatewayClient | null>(null);
 let retryTimer: number | undefined;
 let generation = 0;
 const gatewayEvents = emitter<[event: GatewayEvent]>();
+const rawGatewayEvents = emitter<[raw: RawEvent]>();
 const gatewayReady = emitter<[]>();
 const gatewayForgotten = emitter<[]>();
 
@@ -106,6 +107,9 @@ export function gatewayApi(profile: string | null = null): GatewayRest | null {
 
 /** Hears every gateway event, across reconnections. */
 export const onGatewayEvent = gatewayEvents.on;
+
+/** Hears every gateway event as it came, before it is decoded, across reconnections. */
+export const onRawGatewayEvent = rawGatewayEvents.on;
 
 /** Runs each time a connection becomes ready (the first one and every reconnection). */
 export const onGatewayReady = gatewayReady.on;
@@ -247,6 +251,7 @@ function adopt(client: GatewayClient, next: ConnectionSettings) {
   client.onEvent((event) => {
     gatewayEvents.emit(event);
   });
+  client.onRawEvent((raw) => rawGatewayEvents.emit(raw));
   client.onClose((cause) => {
     if (mine !== generation) return;
     current.set(null);

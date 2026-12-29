@@ -183,7 +183,10 @@ on a press: why it failed (in `destructive`), the change it made to files as a d
 added ones on `success/10`, removed ones on `destructive/10`, hunks muted), what it was given (its arguments) and what
 it gave back, both monospace and selectable, the output cut at 80 lines with how many more there were. A failure is
 read as Hermes reads it: a command's exit code other than 0, or a result that says it did not succeed. Calls read back
-from history open the same way, with their arguments and output (their diff is not stored). A call that hands work
+from history open the same way, with their arguments and output (their diff is not stored). A call Hermes runs
+through its `tool_call` bridge shows as the tool it runs, with that tool's arguments. While the model is still writing
+a call, before it runs, the call's card already stands at the end of the conversation, running, its detail "Writing
+the call"; the call's own card takes its place as it starts. A call that hands work
 to subagents (`delegate_task`) says how far they are where its detail goes ("1 of 3 done", then "3 subagents") and
 lists them under its line, one row each, open or closed: a state (a clock while waiting, a spinner, a check, a cross in
 `destructive`, a muted cross when stopped), its goal (one line), how long it took or how many tools it used so far (muted,
@@ -422,6 +425,7 @@ shows the check once its turn ended meanwhile.
 | Branched from an answer | The new conversation opens as a picked one does, its row coming in on top of the sidebar and taking the selection; the button keeps its place, disabled, until it opens |
 | Reasoning streaming | A brighter band sweeps across the muted "Thinking" label, left to right, natively, every 1.8 s, while it grows; collapsed by default. Still under reduced motion |
 | Tool call running then done | Spinner icon, then a check or a cross, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
+| Tool call being written | Its card stands at the end of the conversation as a running one, at once; the call's own card replaces it, `instant`, as it starts, and it leaves at once when anything else comes |
 | Tool call progresses | Its bar's fill widens, 240 ms ease-out; at once under reduced motion. The bar leaves with the spinner, `instant` |
 | Subagent moves on | Its state icon and its lines change in place, `instant`; a row's reply grows to its whole length as the card opens |
 | Tool call opened or closed | Its chevron turns 90°, `fast`; what it holds unfolds, its height springing from zero and back, the rows under it moving with it; at once under reduced motion |
@@ -617,6 +621,7 @@ refused says the same here as on the connect page.
 | Skin file dragged over the Theme card | The card takes a `primary` ring at once; it goes when the drag leaves or drops |
 | Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
 | Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |
+| A Talari skin's picture loads | Its effect and its sprites wait for it over the skin's color, then fade in with it, 240 ms; at once under reduced motion |
 | A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |
 | The open conversation's agent starts or stops working, waits or fails | The skin's shader takes the agent's activity over 360 ms, easing in and out; nothing else moves |
 | The pointer moves over the main window | A skin's shader that reads `pointer` follows it within about 180 ms, easing out; it stays where the pointer left the window. Previews (tiles, cards) read the middle |

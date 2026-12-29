@@ -54,6 +54,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  usage (each agent's usage over the period Agent Settings shows, read from the gateway),
                  schedules (each agent's scheduled tasks: read, paused, run now, made, changed and removed on the gateway),
                  memory (each agent's memory, about the user and its notes: read, each entry changed or removed, or all forgotten),
+                 eventlog (the gateway's raw events of the open conversation, written to the app's data for debugging, only
+                 when an `event-log` file there names its agent),
                  keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway: the stores
                  above keep theirs in it),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them)
@@ -68,6 +70,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
+                 bridge.ts (Hermes' `tool_call` bridge: the tool a call runs through it, shown as its own),
                  subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),

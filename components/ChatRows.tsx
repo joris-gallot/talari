@@ -2,6 +2,7 @@
 // per-item state in data keyed by id, never in a signal of their own.
 import { Clipboard, computed, createMotion, effect, signal, Text, untracked, View } from "nsh";
 import { fileSize, type ShownAttachment } from "../gateway/attachments";
+import { bridgeTool } from "../gateway/bridge";
 import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
@@ -282,6 +283,15 @@ export function ToolRow(props: { item: Of<"tool"> }) {
         onToggle={() => setOpen(item().id, !isOpen(item().id))}
         testID={item().id}
       />
+    </View>
+  );
+}
+
+/** The call the model is writing, before it runs: the bridge's name stands for a tool it does not name yet. */
+export function DraftingRow(props: { name: () => string }) {
+  return (
+    <View class="py-1">
+      <ToolCall name={props.name() === bridgeTool ? "tool" : props.name()} detail="Writing the call" state="running" durationS={null} open={false} onToggle={() => {}} />
     </View>
   );
 }

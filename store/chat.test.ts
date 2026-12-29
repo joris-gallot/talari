@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, approvalKeeps, changeWorkdir, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
+import { answerApproval, approvalKeeps, changeWorkdir, chatDrafting, chatItems, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, toggleApprovalJob, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
 
@@ -241,4 +241,23 @@ test("allowing a schedule card names the tasks kept, and a refused answer says s
   await release("approval.respond", { error: { code: 4000, message: "invalid params", data: { reason: "invalid_params" } } });
   await answering;
   expect(chatError()).toMatch(/^The answer was not sent: invalid params\.$/);
+});
+
+test("a call being written shows until it starts or the turn moves on", async () => {
+  await openConversation("s1");
+  gateway.event("tool.generating", "live-1", { name: "execute_code" });
+  await waitFor(() => chatDrafting() === "execute_code");
+  gateway.event("tool.start", "live-1", { tool_id: "c1", name: "execute_code", args: { code: "print(1)" } });
+  await waitFor(() => chatDrafting() === null);
+  gateway.event("tool.generating", "live-1", { name: "tool_call" });
+  await waitFor(() => chatDrafting() === "tool_call");
+  // Progress of another call says nothing of the draft.
+  gateway.event("tool.progress", "live-1", { tool_id: "c1", percent: 50 });
+  gateway.event("message.delta", "live-1", { text: "Done" });
+  await waitFor(() => chatDrafting() === null);
+  gateway.event("tool.generating", "live-1", { name: "image_generate" });
+  await waitFor(() => chatDrafting() === "image_generate");
+  gateway.event("message.complete", "live-1", { status: "complete" });
+  await waitFor(() => !turnRunning());
+  expect(chatDrafting()).toBeNull();
 });

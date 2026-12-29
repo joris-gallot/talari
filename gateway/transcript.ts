@@ -1,6 +1,7 @@
 // A conversation as the UI shows it, built from a snapshot and then from the turn's events.
 // Pure functions: every change returns a new array, with unchanged items reused.
 import { type ShownAttachment, splitAttachments } from "./attachments";
+import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, TranscriptRow } from "./protocol";
@@ -122,14 +123,13 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
       }
       case "tool": {
         const call = row.tool_call_id ? calls.get(row.tool_call_id) : undefined;
-        const name = text(row.name) || call?.name || text(row.tool_name) || "tool";
+        const { name, args } = unbridged(text(row.name) || call?.name || text(row.tool_name) || "tool", row.args ?? call?.args ?? {});
         if (planTools.has(name)) break;
         const asked = name === "clarify" ? storedQuestions(id, body) : null;
         if (asked) {
           items.push(...asked);
           break;
         }
-        const args = row.args ?? call?.args ?? {};
         const detail = text(row.context) || toolPreview(name, args);
         const delegated = name === delegateTool ? subagentsOfCall(args, body) : null;
         items.push({
