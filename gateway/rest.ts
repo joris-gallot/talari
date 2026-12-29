@@ -176,7 +176,7 @@ export class GatewayRest {
 
   /** The hub before a search: its sources, the Hermes Index's picks and the profile's hub skills (read with `hubShelfOf`). */
   hubSources(): Promise<unknown> {
-    return this.call("GET", hubPath("sources"));
+    return this.call("GET", hubPath("sources"), { long: true });
   }
 
   /** The whole official catalog, from the gateway's disk (read with `hubShelfOf`). */
@@ -191,12 +191,12 @@ export class GatewayRest {
 
   /** A hub skill's details and SKILL.md, without installing it (read with `hubPreviewOf`). */
   hubPreview(identifier: string): Promise<unknown> {
-    return this.call("GET", hubPath("preview", { identifier }));
+    return this.call("GET", hubPath("preview", { identifier }), { long: true });
   }
 
   /** Hermes' security scan of a hub skill, without installing it (read with `hubScanOf`). */
   hubScan(identifier: string): Promise<unknown> {
-    return this.call("GET", hubPath("scan", { identifier }));
+    return this.call("GET", hubPath("scan", { identifier }), { long: true });
   }
 
   /** Starts installing a hub skill in the background; the action's name follows it (`actionStatus`). */
@@ -271,7 +271,7 @@ export class GatewayRest {
 
   /** Runs a task now, outside its schedule (a paused one too); the gateway answers once the run is claimed. */
   runSchedule(id: string): Promise<unknown> {
-    return this.call("POST", cronPath(id, "trigger"));
+    return this.call("POST", cronPath(id, "trigger"), { long: true });
   }
 
   removeSchedule(id: string): Promise<unknown> {

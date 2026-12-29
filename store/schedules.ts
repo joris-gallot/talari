@@ -1,6 +1,6 @@
 // Each agent's scheduled tasks, as Agent Settings edits them: read from the gateway, paused, run, made, changed and
 // removed there, and read again whenever Hermes' list of them moves.
-import { refusalText } from "../gateway/errors";
+import { codeOf, refusalText } from "../gateway/errors";
 import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
 import { gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { refreshInbox } from "./inbox";
@@ -67,7 +67,8 @@ export async function runScheduleNow(agent: string, schedule: Schedule) {
     notes.set(agent, { text: `“${schedule.name}” ran: its run is in the Inbox.`, tone: "muted" });
     refreshInbox([agent]);
   } catch (error) {
-    notes.set(agent, refused(error, "The task did not start."));
+    // Without a relay Hermes runs the task inside the request: one that outlasts the wait has started.
+    notes.set(agent, codeOf(error) === "timeout" ? { text: `“${schedule.name}” is running: its run will be in the Inbox.`, tone: "muted" } : refused(error, "The task did not start."));
   } finally {
     starting.remove(key);
   }

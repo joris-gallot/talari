@@ -85,6 +85,7 @@ let submitting = false;
 let settling: ReturnType<typeof setTimeout> | null = null;
 // session.info says the turn is over just before a follow-up's message.start: that start keeps it running.
 const settleDelayMs = 300;
+const slashTimeoutMs = 300_000;
 // The profile of each conversation the window has seen, for one opened again by id (a notification, a reconnection).
 const profileOf = new Map<string, string | null>();
 
@@ -365,6 +366,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     return true;
   } catch (error) {
     if (mine !== opening) return false;
+    // Admitted or not, the gateway did not say: the conversation as it stores it tells.
+    if (codeOf(error) === "timeout" && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
+    if (mine !== opening) return false;
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
@@ -441,10 +445,13 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
   let outcome: SlashOutcome | null = null;
   let execFailure: unknown = null;
   try {
-    outcome = slashOutcomeOf(await client.request("slash.exec", { session_id: live, command: line.trim().replace(/^\/+/, "") }), command.name);
+    // A command can run an agent (`/review`, `/compress`) before it answers.
+    outcome = slashOutcomeOf(await client.request("slash.exec", { session_id: live, command: line.trim().replace(/^\/+/, "") }, slashTimeoutMs), command.name);
   } catch (error) {
     execFailure = error;
   }
+  // A command that timed out or lost the socket may still run: dispatching it again could run it twice.
+  if (typeof codeOf(execFailure) === "string") return !!settle(messageOf(execFailure, `/${command.name} failed.`), "failed");
   if (!outcome) {
     try {
       const params = { name: command.name, ...(command.arg ? { arg: command.arg } : {}), session_id: live };
@@ -474,6 +481,13 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
       else items.update((list) => list.filter((item) => item.id !== id));
       return sendMessage(outcome.message, [], outcome.shown ?? line, outcome.goalResume ?? undefined);
   }
+}
+
+/** Whether the conversation read back runs a turn or holds `prompt` as its last message. */
+function sentAfterAll(prompt: string): boolean {
+  if (running()) return true;
+  const last = items().findLast((item) => item.kind === "user");
+  return last?.kind === "user" && last.text.trim() === prompt;
 }
 
 /** Steer refusals given before any agent saw the text: the turn is gone, so it goes out as the next prompt. */

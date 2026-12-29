@@ -36,7 +36,8 @@ interface Pending {
   timer: number;
 }
 
-const requestTimeoutMs = 30_000;
+// Hermes' own clients wait as long (`json-rpc-gateway.ts`): a busy agent answers late, not never.
+const requestTimeoutMs = 120_000;
 const readyTimeoutMs = 10_000;
 const pingIntervalMs = 15_000;
 
