@@ -19,7 +19,11 @@ export function Backdrop() {
     <View class="absolute inset-0" style={{ pointerEvents: "none" }} accessibilityElementsHidden>
       <If
         when={backdropSource()}
-        else={<If when={skinGround()}>{(ground) => <SkinGround background={ground()} filling onRefused={() => refuseSkin()} />}</If>}
+        else={
+          <Each of={skinGround() ? [skinGround()!] : []} key={groundKey}>
+            {(ground) => <SkinGround background={ground()} filling onRefused={() => refuseSkin()} />}
+          </Each>
+        }
       >
         {(src) => <Image src={src()} class="absolute inset-0" style={{ objectFit: "cover" }} fadeDuration={240} onError={backdropFailed} />}
       </If>
@@ -29,6 +33,10 @@ export function Backdrop() {
     </View>
   );
 }
+
+// A ground that draws something else is built anew: one kept would hold its pictures (an effect turned on over a
+// moving one shows nothing of the picture under it).
+const groundKey = (ground: SkinBackground) => [ground.kind, ground.src, ground.source, ground.effect, !!(ground.halftone || ground.fade)].join("\n");
 
 function refuseSkin() {
   const shown = untracked(shownTalariSkin);

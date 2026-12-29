@@ -1,7 +1,7 @@
 ---
 name: talari-skins
 description: "Theme Talari, the user's Hermes app: colors or a background."
-version: 1.5.1
+version: 1.5.2
 author: Talari
 license: MIT
 platforms: [linux, macos, windows]
@@ -93,7 +93,7 @@ the user applies the block, not a diff. One block per skin.
 | Field | What it is |
 |---|---|
 | `format` | Always `"talari-skin/1"`. |
-| `id` | Lowercase letters, digits and dashes, 64 at most. The same id replaces the skin the user kept under it. Not `rivage` or `drift` (shipped). |
+| `id` | Lowercase letters, digits and dashes, 64 at most. The same id replaces the skin the user kept under it. Not `ciel`, `rivage` or `drift` (shipped). |
 | `name` | Shown on the card and in Appearance, 64 characters at most. |
 | `author`, `description` | Optional; the description is one short line (200 at most). |
 | `palette.light`, `palette.dark` | Colors by name: `background`, `foreground`, `primary`, `muted-foreground`, `destructive`, `success`, `warning`. At least one `background`. Talari derives every other color and moves the ones that would be hard to read; the card says how many it moved. Give both appearances when you can. |
