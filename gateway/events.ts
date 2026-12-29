@@ -105,6 +105,8 @@ export type GatewayEvent = {
   | { type: "sessions.changed"; profiles: string[] | null }
   /** A profile's scheduled tasks moved (its cron/jobs.json); the event does not say whose. */
   | { type: "cron.changed" }
+  /** A skill was installed or removed elsewhere: the commands a window can run may have moved. */
+  | { type: "skills.changed" }
   /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
   | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
@@ -266,6 +268,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, plan: parseTaskPlan(p) };
     case "model_catalog.changed":
     case "cron.changed":
+    case "skills.changed":
     case "session.replay_gap":
       return { ...envelope, type };
     case "sessions.changed": {

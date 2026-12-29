@@ -2,12 +2,12 @@
 // window runs: new, model, stop, retry, branch, title) or on the gateway, shown in the conversation either way.
 import { isLocalCommand, type LocalCommand, type SlashChoice, slashChoicesOf, slashCommandOf, unavailableCommands } from "../gateway/slash";
 import { branchConversation, chatLiveId, chatProfile, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
-import { gateway, onGatewayReady } from "./connection";
+import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
 import { askModelPicker } from "./models";
 import { agentName } from "./profiles";
 import { findSession, renameSession } from "./sessions";
 
-// The commands a window cannot run, by profile, from `commands.catalog`: read once per connection.
+// The commands a window cannot run, by profile, from `commands.catalog`: read once per connection, and again as skills move.
 const unavailableByProfile = new Map<string, Promise<Set<string>>>();
 
 /** The completions of the `/` line `line`, for the open conversation's agent: the ones a window cannot run left out. */
@@ -49,3 +49,7 @@ export async function runSlashLine(line: string) {
 }
 
 onGatewayReady(() => unavailableByProfile.clear());
+// The event names no profile: every list is read again.
+onGatewayEvent((event) => {
+  if (event.type === "skills.changed") unavailableByProfile.clear();
+});
