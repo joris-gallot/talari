@@ -304,7 +304,7 @@ function steersDue(items: readonly ChatItem[]): ChatItem[] {
 }
 
 // What the agent does next, once its tools' results (and the messages read with them) are in.
-const goesOn = new Set<GatewayEventType>(["message.delta", "reasoning.delta", "tool.start", "approval.request", "clarify.request"]);
+const goesOn = new Set<GatewayEventType>(["message.delta", "reasoning.delta", "reasoning.available", "tool.start", "approval.request", "clarify.request"]);
 
 /** The user's message, shown before the gateway confirms it. */
 export function withPendingPrompt(
@@ -400,6 +400,14 @@ function turnReply(items: readonly ChatItem[]): number {
     if (item.kind === "assistant") return index;
   }
   return -1;
+}
+
+/** The turn's reply with the thought its end carries, when none came before. */
+function withReasoning(items: ChatItem[], reasoning: string): ChatItem[] {
+  const streaming = lastStreaming(items);
+  const index = streaming >= 0 ? streaming : turnReply(items);
+  const item = items[index];
+  return reasoning && item?.kind === "assistant" && !item.reasoning ? replaceAt(items, index, { ...item, reasoning }) : items;
 }
 
 /** The reply as its turn's final text settles it, before it closes. */
@@ -528,6 +536,13 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       return event.text ? appendToReply(items, `reply:${event.turnId || "turn"}`, "text", event.text, at) : (items as ChatItem[]);
     case "reasoning.delta":
       return event.text ? appendToReply(items, `reply:${event.turnId || "turn"}`, "reasoning", event.text, at) : (items as ChatItem[]);
+    case "reasoning.available": {
+      // The whole thought: it stands for what streamed of it, unless the reply already started.
+      const index = lastStreaming(items);
+      const item = items[index] as Extract<ChatItem, { kind: "assistant" }> | undefined;
+      if (!event.text || item?.text) return items as ChatItem[];
+      return item ? replaceAt(items, index, { ...item, reasoning: event.text }) : appendToReply(items, `reply:${event.turnId || "turn"}`, "reasoning", event.text, at);
+    }
     case "tool.start": {
       // A question shows as its own card (`clarify.request`), and the plan above the composer (`todo.updated`), not as calls.
       if (event.name === "clarify" || planTools.has(event.name)) return items as ChatItem[];
@@ -639,7 +654,7 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
     case "message.complete": {
       const turn = event.turnId || "turn";
       const { status } = event;
-      let next = settleReply(items, event, at);
+      let next = withReasoning(settleReply(items, event, at), event.reasoning);
       next = closeStreaming(next, status, at);
       next = withAnswerRow(next, event.answerRow);
       // Nothing waits on a prompt once its turn is over.

@@ -280,6 +280,16 @@ test("a side agent's answer this window did not ask for comes as a row of its ow
   expect(items).toMatchObject([{ kind: "command", command: "/background", output: "Done.", state: "done" }]);
 });
 
+test("a thought a provider sends whole shows as the reply's reasoning, from its own event or the turn's end", () => {
+  const start = event("message.start", { turn_id: "t1", user_text: "Hi" });
+  const whole = play([], [start, event("reasoning.delta", { text: "Hmm" }), event("reasoning.available", { text: "Hmm, let me think." })]);
+  expect(whole.at(-1)).toMatchObject({ kind: "assistant", reasoning: "Hmm, let me think.", text: "" });
+  const late = play([], [start, event("message.delta", { text: "Hello" }), event("reasoning.available", { text: "Ignored" })]);
+  expect(late.at(-1)).toMatchObject({ reasoning: "", text: "Hello" });
+  const ended = play([], [start, event("message.complete", { status: "complete", text: "Hello", reasoning: "Greet back." })]);
+  expect(ended.at(-1)).toMatchObject({ kind: "assistant", text: "Hello", reasoning: "Greet back." });
+});
+
 test("an approval card keeps only the choices it knows, and settles", () => {
   const asked = applyEvent([], event("approval.request", { prompt_id: "a1", command: "rm -rf build", choices: ["once", "deny", "maybe"] }));
   expect(asked[0]).toMatchObject({ kind: "approval", command: "rm -rf build", choices: ["once", "deny"], settled: false });

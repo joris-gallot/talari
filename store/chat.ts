@@ -1046,7 +1046,7 @@ function watchSettle(event: GatewayEvent) {
 }
 
 // What shows the model moved on from writing a call: a draft can be dropped without its call ever starting.
-const draftEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "message.interim", "message.complete", "tool.start", "tool.complete", "error"]);
+const draftEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "reasoning.available", "message.interim", "message.complete", "tool.start", "tool.complete", "error"]);
 
 const draftReturned = emitter<[text: string]>();
 

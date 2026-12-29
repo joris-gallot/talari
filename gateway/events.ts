@@ -36,6 +36,8 @@ export type GatewayEvent = {
   | { type: "message.delta"; turnId: string; text: string }
   /** `thinking.delta` too: the same reasoning under its older name. */
   | { type: "reasoning.delta"; turnId: string; text: string }
+  /** A whole thought, from a provider that does not stream it. */
+  | { type: "reasoning.available"; turnId: string; text: string }
   | { type: "message.interim"; turnId: string; text: string; alreadyStreamed: boolean }
   | {
       type: "message.complete";
@@ -45,6 +47,8 @@ export type GatewayEvent = {
       error: string;
       answerRow: number | null;
       final: FinalReply;
+      /** The turn's last thought, which a provider that does not stream sends here only. */
+      reasoning: string;
       /** What went wrong besides the reply (`unsaved`: the store did not take it). */
       warning: string;
     }
@@ -150,6 +154,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, turnId, userText: text(p.user_text), attachmentRefs: strings(p.user_attachment_refs) };
     case "message.delta":
     case "reasoning.delta":
+    case "reasoning.available":
       return { ...envelope, type, turnId, text: text(p.text) };
     case "thinking.delta":
       return { ...envelope, type: "reasoning.delta", turnId, text: text(p.text) };
@@ -170,6 +175,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         error: text(p.error),
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
         final: finalOf(p),
+        reasoning: text(p.reasoning),
         warning: text(p.warning),
       };
     case "tool.start": {
