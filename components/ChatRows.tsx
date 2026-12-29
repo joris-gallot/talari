@@ -18,6 +18,13 @@ import { chatAgentName } from "./ProfilePickers";
 
 type Of<K extends ShownItem["kind"]> = () => Extract<ShownItem, { kind: K }>;
 
+/** Whether replies show in bubbles (tracked where it is read). */
+const bubbled = () => currentPreferences().replyStyle === "bubble";
+
+// In Bubble, what else the conversation writes straight on the ground takes the bubbles' backing, a pill under a line.
+const backing = "bg-background/85";
+const pill = `self-start rounded-full ${backing}`;
+
 /** A finished turn's folded work: how long it took; opening it brings the steps back below it. */
 export function WorkRow(props: { item: Of<"work"> }) {
   const label = () => {
@@ -26,16 +33,18 @@ export function WorkRow(props: { item: Of<"work"> }) {
   };
   return (
     <View class="py-2">
-      <DisclosureToggle
-        label={label()}
-        icon="clock"
-        open={props.item().open}
-        testID={props.item().id}
-        onToggle={() => {
-          animateLayout();
-          setOpen(props.item().id, !props.item().open);
-        }}
-      />
+      <View class={bubbled() ? `${pill} px-1.5 py-0.5` : ""}>
+        <DisclosureToggle
+          label={label()}
+          icon="clock"
+          open={props.item().open}
+          testID={props.item().id}
+          onToggle={() => {
+            animateLayout();
+            setOpen(props.item().id, !props.item().open);
+          }}
+        />
+      </View>
     </View>
   );
 }
@@ -86,7 +95,7 @@ export function UserRow(props: { item: Of<"user"> }) {
         </View>
       </If>
       <If when={props.item().steer}>
-        <Text class="px-1 text-xs text-muted-foreground">{`${chatAgentName()} reads it after this step`}</Text>
+        <Text class={`text-xs text-muted-foreground ${bubbled() ? `rounded-full ${backing} px-2.5 py-1` : "px-1"}`}>{`${chatAgentName()} reads it after this step`}</Text>
       </If>
     </View>
   );
@@ -120,17 +129,19 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
   return (
     <View class="gap-3 py-2">
       <If when={props.item().reasoning}>
-        <Disclosure
-          label={thinking() ? "Thinking" : "Reasoning"}
-          icon="brain"
-          live={thinking()}
-          open={isOpen(props.item().id)}
-          onOpenChange={(open) => setOpen(props.item().id, open)}
-        >
-          <View class="border-l-2 border-border pl-3">
-            <Markdown markdown={props.item().reasoning} streaming={props.item().streaming} tone="muted" />
-          </View>
-        </Disclosure>
+        <View class={!bubbled() ? "" : isOpen(props.item().id) ? `rounded-(--radius-bubble) ${backing} px-3 py-2` : `${pill} px-1.5 py-0.5`}>
+          <Disclosure
+            label={thinking() ? "Thinking" : "Reasoning"}
+            icon="brain"
+            live={thinking()}
+            open={isOpen(props.item().id)}
+            onOpenChange={(open) => setOpen(props.item().id, open)}
+          >
+            <View class="border-l-2 border-border pl-3">
+              <Markdown markdown={props.item().reasoning} streaming={props.item().streaming} tone="muted" />
+            </View>
+          </Disclosure>
+        </View>
       </If>
       <If when={props.item().text}>
         <If when={parts()} else={<ReplyText item={props.item} markdown={props.item().text} last />}>
@@ -146,7 +157,7 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
         </If>
       </If>
       <If when={props.item().status === "interrupted"}>
-        <Text class="text-xs text-muted-foreground">Stopped.</Text>
+        <Text class={`text-xs text-muted-foreground ${bubbled() ? `${pill} px-2.5 py-1` : ""}`}>Stopped.</Text>
       </If>
       <ReplyActions item={props.item} />
     </View>
@@ -159,9 +170,8 @@ const textPart = (part: ReplyPart) => (part.kind === "text" ? part.text : "");
 /** A reply's Markdown, or a passage of it between skins; the caret follows the `last` while it streams. */
 function ReplyText(props: { item: Of<"assistant">; markdown: string; last: boolean }) {
   const streaming = () => props.item().streaming && props.last;
-  const bubbled = () => currentPreferences().replyStyle === "bubble";
   return (
-    <View class={bubbled() ? "max-w-full self-start rounded-(--radius-bubble) rounded-bl-sm bg-background/85 px-4 py-3" : ""}>
+    <View class={bubbled() ? `max-w-full self-start rounded-(--radius-bubble) rounded-bl-sm ${backing} px-4 py-3` : ""}>
       <Markdown
         markdown={props.markdown}
         streaming={streaming()}
@@ -216,7 +226,7 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
     return !!turn?.resendable && turn.answer === props.item().id;
   };
   return (
-    <View style={appear.style} class={`-ml-1.5 flex-row ${shown() ? "" : "hidden"}`}>
+    <View style={appear.style} class={`flex-row ${bubbled() ? `${pill} px-0.5` : "-ml-1.5"} ${shown() ? "" : "hidden"}`}>
       <IconButton
         icon={done() ? "check" : "copy"}
         swap={["copy", "check"]}
@@ -272,21 +282,23 @@ export function ToolRow(props: { item: Of<"tool"> }) {
   const subagents = () => item().subagents ?? [];
   return (
     <View class="py-1">
-      <ToolCall
-        name={item().name}
-        detail={subagents().length ? subagentsProgress(subagents()) : item().progress?.message || item().detail}
-        state={item().state === "running" ? "running" : item().failure ? "failed" : "done"}
-        durationS={item().durationS}
-        percent={item().progress?.percent}
-        failure={item().failure}
-        diff={item().diff}
-        input={item().input}
-        output={subagents().length ? undefined : item().output}
-        subagents={subagents().map(shownSubagent)}
-        open={isOpen(item().id)}
-        onToggle={() => setOpen(item().id, !isOpen(item().id))}
-        testID={item().id}
-      />
+      <View class={bubbled() ? `rounded-md ${backing}` : ""}>
+        <ToolCall
+          name={item().name}
+          detail={subagents().length ? subagentsProgress(subagents()) : item().progress?.message || item().detail}
+          state={item().state === "running" ? "running" : item().failure ? "failed" : "done"}
+          durationS={item().durationS}
+          percent={item().progress?.percent}
+          failure={item().failure}
+          diff={item().diff}
+          input={item().input}
+          output={subagents().length ? undefined : item().output}
+          subagents={subagents().map(shownSubagent)}
+          open={isOpen(item().id)}
+          onToggle={() => setOpen(item().id, !isOpen(item().id))}
+          testID={item().id}
+        />
+      </View>
     </View>
   );
 }
@@ -295,7 +307,9 @@ export function ToolRow(props: { item: Of<"tool"> }) {
 export function DraftingRow(props: { name: () => string }) {
   return (
     <View class="py-1">
-      <ToolCall name={props.name() === bridgeTool ? "tool" : props.name()} detail="Writing the call" state="running" durationS={null} open={false} onToggle={() => {}} />
+      <View class={bubbled() ? `rounded-md ${backing}` : ""}>
+        <ToolCall name={props.name() === bridgeTool ? "tool" : props.name()} detail="Writing the call" state="running" durationS={null} open={false} onToggle={() => {}} />
+      </View>
     </View>
   );
 }
@@ -303,7 +317,7 @@ export function DraftingRow(props: { name: () => string }) {
 /** A running turn with nothing of it showing: it works, out of sight (thinking without its thoughts sent, reopened). */
 export function WorkingRow() {
   return (
-    <View testID="turn-working" class="flex-row items-center gap-1.5 self-start px-1 py-2.5">
+    <View testID="turn-working" class={`flex-row items-center gap-1.5 self-start ${bubbled() ? `${pill} my-1.5 px-2.5 py-1` : "px-1 py-2.5"}`}>
       <Spinner size="sm" />
       <ShimmerText text="Working" live class="font-mono text-xs font-medium" />
     </View>
@@ -473,7 +487,7 @@ function ClarifyOutcome(props: { item: Of<"clarify"> }) {
 export function CommandRow(props: { item: Of<"command"> }) {
   return (
     <View class="gap-1.5 py-2">
-      <View class="flex-row items-center gap-2">
+      <View class={`flex-row items-center gap-2 ${bubbled() ? `${pill} px-2.5 py-1` : ""}`}>
         <Icon name="square-terminal" size="sm" tone="muted" />
         <Text class="shrink font-mono text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
           {props.item().command}
@@ -483,7 +497,7 @@ export function CommandRow(props: { item: Of<"command"> }) {
         </If>
       </View>
       <If when={props.item().output}>
-        <View selectable class="rounded-md bg-foreground/5 px-2.5 py-2">
+        <View selectable class={`rounded-md px-2.5 py-2 ${bubbled() ? backing : "bg-foreground/5"}`}>
           <Text class={`font-mono text-(length:--text-code) leading-5 ${props.item().state === "failed" ? "text-destructive" : "text-foreground"}`}>
             {props.item().output}
           </Text>
@@ -495,7 +509,7 @@ export function CommandRow(props: { item: Of<"command"> }) {
 
 export function NoticeRow(props: { item: Of<"notice"> }) {
   return (
-    <View class="flex-row items-start gap-2 py-2">
+    <View class={`flex-row items-start gap-2 py-2 ${bubbled() ? `rounded-(--radius-bubble) ${backing} px-3` : ""}`}>
       <Icon name="circle-alert" size="sm" tone="destructive" class="mt-0.5" />
       <View selectable class="flex-1">
         <Text class="text-sm text-destructive">{props.item().text}</Text>

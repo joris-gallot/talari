@@ -1,4 +1,4 @@
-import type { JSX } from "nsh";
+import { type JSX, View } from "nsh";
 import { Button, Collapsible } from "nsh/base";
 import { Icon, type IconName } from "./Icon";
 import { rowMotion } from "./motion";
@@ -16,8 +16,9 @@ export function Disclosure(props: {
   live?: boolean;
   children: JSX.Element;
 }) {
+  // The closed region stays in the layout, zero high: a gap would leave space under the line, so the content's padding sets it apart.
   return (
-    <Collapsible open={props.open} reveal class="gap-2" content={props.children}>
+    <Collapsible open={props.open} reveal content={<View class="pt-2">{props.children}</View>}>
       <DisclosureToggle label={props.label} icon={props.icon} open={props.open} onToggle={() => props.onOpenChange(!props.open)} live={props.live} />
     </Collapsible>
   );

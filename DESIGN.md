@@ -589,7 +589,11 @@ first time.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so. Then
   Replies: Plain (the default, the reply's text straight on the ground) or Bubble (its text, each passage between skin
   cards, in a bubble of `background` at 85%, `radius-bubble` with its bottom left corner `sm`, left-aligned, so a busy
-  ground stays behind it), a segmented control as Colors.
+  ground stays behind it), a segmented control as Colors. In Bubble, the rest of what the conversation writes straight
+  on the ground takes the same `background` at 85%: a pill under a line (the "Worked for" line, Working, a reply's
+  actions, Stopped, a command's line, "reads it after this step", Reasoning closed), the bubble's shape under
+  Reasoning opened and an error,
+  and the card's own shape under a tool's card and a command's output.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image
   is scaled down to 2560 pixels on its longer side and kept in the app's data, not on the gateway) and Remove when one
   is set, a thumbnail of it leading the row (while a Talari skin with a background of its own is picked, its line
