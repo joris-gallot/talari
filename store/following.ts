@@ -61,10 +61,11 @@ export function emitOpenEvent(id: string, event: GatewayEvent, items: readonly C
 export function onBackgroundEvent(event: GatewayEvent, live: string) {
   const id = followed.get(live);
   if (!id) return;
-  if (event.type === "session.replay_gap") {
+  if (event.type === "session.replay_gap" || event.type === "session.reclaimed") {
     followed.delete(live);
     backgroundItems.delete(live);
-    followLost.emit([id]);
+    // Reclaimed, it was idle: opening it resumes it.
+    if (event.type === "session.replay_gap") followLost.emit([id]);
     return;
   }
   const seen = event.type === "message.start" ? [] : backgroundItems.get(live) ?? [];

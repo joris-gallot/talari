@@ -83,6 +83,8 @@ let awaited: { admission: string; item: string } | null = null;
 /** A submit is on its way: the gateway can say it is idle before it admits the message. */
 let submitting = false;
 let settling: ReturnType<typeof setTimeout> | null = null;
+/** The open conversation's live session once Hermes reclaimed it: resumed before anything else is sent to it. */
+let reclaimed: string | null = null;
 // session.info says the turn is over just before a follow-up's message.start: that start keeps it running.
 const settleDelayMs = 300;
 const slashTimeoutMs = 300_000;
@@ -243,7 +245,7 @@ export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
  */
 function switchConversation(next: { id: string; profile: string | null } | null): number {
   const mine = ++opening;
-  closedByArchive = created = null;
+  closedByArchive = created = reclaimed = null;
   awaited = null;
   generation = 0;
   batch(() => {
@@ -325,12 +327,13 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       mine = ++opening;
       live = await createLive(client, mine, true);
       if (!live) return false;
-    }
+    } else live = await revived(client, live);
+    let target = live;
     const id = storedId();
-    const { refs, images } = await stageAttachments(client, live, attachments);
+    const { refs, images } = await stageAttachments(client, target, attachments);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request("prompt.submit", {
-        session_id: live,
+        session_id: target,
         text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
         submission_id: crypto.randomUUID(),
         ...(named.length ? { attachments: named } : {}),
@@ -342,6 +345,13 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       .catch((error: unknown) => {
         if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
         throw error;
+      })
+      .catch(async (error: unknown) => {
+        // Reclaimed without its event reaching here (4001): resumed, a message without files goes once more.
+        if (codeOf(error) !== 4001 || attachments.length || mine !== opening) throw error;
+        reclaimed = target;
+        target = await revived(client, target);
+        return submit([]);
       })
       .finally(() => (submitting = false));
     if (admission.status === "cancelled") {
@@ -441,6 +451,12 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
       return !!settle(messageOf(error, "The conversation could not start."), "failed");
     }
     if (!live) return true;
+  } else {
+    try {
+      live = await revived(client, live);
+    } catch (error) {
+      return !!settle(messageOf(error, "The conversation could not be resumed."), "failed");
+    }
   }
   let outcome: SlashOutcome | null = null;
   let execFailure: unknown = null;
@@ -481,6 +497,22 @@ export async function runCommand(line: string, depth = 0): Promise<boolean> {
       else items.update((list) => list.filter((item) => item.id !== id));
       return sendMessage(outcome.message, [], outcome.shown ?? line, outcome.goalResume ?? undefined);
   }
+}
+
+/** The open conversation's live session `live`, or the one it is resumed on when Hermes reclaimed that one. */
+async function revived(client: ProfileRequests, live: string): Promise<string> {
+  const id = storedId();
+  if (live !== reclaimed || !id) return live;
+  const mine = opening;
+  const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
+  if (mine !== opening) return snapshot.session_id;
+  reclaimed = null;
+  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+  deliverOpenRequests(snapshot);
+  follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
+  generation = snapshot.execution_generation ?? generation;
+  liveId.set(snapshot.session_id);
+  return snapshot.session_id;
 }
 
 /** Whether the conversation read back runs a turn or holds `prompt` as its last message. */
@@ -890,6 +922,12 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
 
 function onEvent(event: GatewayEvent) {
   if (!event.sessionId) return;
+  if (event.type === "session.reclaimed") {
+    subscriptions.delete(event.sessionId);
+    if (event.sessionId === liveId()) reclaimed = event.sessionId;
+    else onBackgroundEvent(event, event.sessionId);
+    return;
+  }
   if (event.sessionId !== liveId()) return onBackgroundEvent(event, event.sessionId);
   // The gateway dropped this socket's subscription: nothing more comes until the conversation is resumed.
   if (event.type === "session.replay_gap") {

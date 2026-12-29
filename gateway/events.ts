@@ -82,6 +82,8 @@ export type GatewayEvent = {
   | { type: "approval.settled"; promptId: string }
   /** Hermes dropped these approvals (the turn stopped, the session closed): their prompt ids. */
   | { type: "approval.cancelled"; requestIds: string[] }
+  /** Hermes let the live session go (idle, evicted): its conversation is resumed to go on. */
+  | { type: "session.reclaimed" }
   | { type: "clarify.request"; promptId: string; promptGeneration?: number; question: string; choices: string[]; multiSelect: boolean }
   | { type: "clarify.settled"; promptId: string }
   | { type: "prompt.suggestion"; turnId: string; text: string }
@@ -133,6 +135,9 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
   const promptGeneration = typeof p.execution_generation === "number" ? p.execution_generation : envelope.generation;
   const at = (generation: number | undefined) => (generation === undefined ? {} : { promptGeneration: generation });
   const type = text(raw.type);
+  // Broadcasts name their session in the payload.
+  const named = envelope.sessionId ?? text(p.session_id);
+  const broadcast = named ? { ...envelope, sessionId: named } : envelope;
   switch (type) {
     case "gateway.ready":
       return { ...envelope, type, ready: p as ReadyPayload };
@@ -231,11 +236,10 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "approval.settled":
     case "clarify.settled":
       return { ...envelope, type, promptId: text(p.prompt_id) };
-    case "approval.cancelled": {
-      // A broadcast: its session is named in the payload.
-      const sessionId = envelope.sessionId ?? text(p.session_id);
-      return { ...envelope, ...(sessionId ? { sessionId } : {}), type, requestIds: strings(p.request_ids) };
-    }
+    case "approval.cancelled":
+      return { ...broadcast, type, requestIds: strings(p.request_ids) };
+    case "session.reclaimed":
+      return { ...broadcast, type };
     case "prompt.suggestion":
       return { ...envelope, type, turnId, text: text(p.text) };
     case "session.title":

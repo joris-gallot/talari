@@ -328,3 +328,15 @@ test("a turn whose end was lost ends once session.info says idle, unless a turn 
   gateway.event("session.info", "live-1", { running: false });
   await waitFor(() => !turnRunning());
 });
+
+test("a conversation whose live session Hermes reclaimed is resumed before its next message", async () => {
+  await openConversation("s2");
+  gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "session.reclaimed", payload: { session_id: "live-2", stored_session_id: "s2", reason: "idle_timeout" } } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const before = gateway.sent.length;
+  expect(await sendMessage("Still there?")).toBe(true);
+  const sent = gateway.sent.slice(before).map((m) => m.method);
+  expect(sent.indexOf("session.resume")).toBeGreaterThanOrEqual(0);
+  expect(sent.indexOf("session.resume")).toBeLessThan(sent.indexOf("prompt.submit"));
+  expect(gateway.sent.slice(before).find((m) => m.method === "session.resume")?.params).toMatchObject({ session_id: "s2", omit_messages: true });
+});
