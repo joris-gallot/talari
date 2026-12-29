@@ -566,7 +566,7 @@ first time.
   switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
 
 - **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
-  (Rivage, Cabane, Atelier and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
+  (Rivage and Drift ship with the app), each a small window in that theme's colors (its sidebar's rows, a
   message, the composer and its send button, in the appearance shown, or the only one a skin has) over its name and a
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
   its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,

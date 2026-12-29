@@ -158,13 +158,11 @@ mod tests {
         let modules = [
             include_str!("../../../skins/drift.ts"),
             include_str!("../../../skins/rivage/index.ts"),
-            include_str!("../../../skins/cabane/index.ts"),
-            include_str!("../../../skins/atelier/index.ts"),
         ];
         // Talari's own, which draws a background as dots, with them.
         let own = shared.iter().filter(|wgsl| wgsl.contains("fn shade(")).cloned();
         let shaders: Vec<String> = modules.iter().flat_map(|ts| literals(ts)).chain(own).collect();
-        assert!(shaders.len() >= 3, "found {} shaders", shaders.len());
+        assert!(shaders.len() >= 2, "found {} shaders", shaders.len());
         for shader in shaders {
             let source = shader.replace("${uniforms}", &shared[0]).replace("${noise}", &shared[1]);
             assert!(!source.contains("${"), "{source}");

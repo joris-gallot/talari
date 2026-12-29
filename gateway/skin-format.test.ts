@@ -19,7 +19,7 @@ const refusal = (value: unknown) => {
 
 test("the skins Talari ships read, each with a background, its pictures bundled, and both appearances", () => {
   const skins = shippedSkins.map(({ skin }) => read(skin));
-  expect(skins.map((skin) => skin.id)).toEqual(["rivage", "cabane", "atelier", "drift"]);
+  expect(skins.map((skin) => skin.id)).toEqual(["rivage", "drift"]);
   for (const [index, skin] of skins.entries()) {
     expect(skin.background).toBeTruthy();
     const { files } = shippedSkins[index];
