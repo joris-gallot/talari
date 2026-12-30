@@ -34,9 +34,8 @@ export function WindowBar(props: {
   // What follows starts the row's padding (8) past `leadingWidth`, as it would at the start of its own pane.
   const leadingMin = () => Math.max(0, (props.leadingWidth ?? 0) - rowGap - inset());
   // The padding sits inside: on the TitleBar itself it would replace the inset that clears the window controls.
-  const border = props.bordered ? "border-b border-border" : "";
   return (
-    <TitleBar class={`h-11 ${surfaceClass[props.surface ?? "background"]} ${border}`} onLayout={props.onLayout}>
+    <TitleBar class={`h-11 ${surfaceClass[props.surface ?? "background"]}`} onLayout={props.onLayout}>
       <If when={props.surface === "chrome" || props.surface === "clear"}>
         <ChromeWash percent={props.wash ?? 0} clear={props.surface === "clear"} />
       </If>
@@ -48,6 +47,10 @@ export function WindowBar(props: {
         </If>
         {props.children}
       </View>
+      {/* Over the wash rather than a border, which the wash does not reach: the ground would show through it unblurred. */}
+      <If when={props.bordered}>
+        <View class="absolute bottom-0 left-0 right-0 h-px bg-border" style={{ pointerEvents: "none" }} />
+      </If>
     </TitleBar>
   );
 }

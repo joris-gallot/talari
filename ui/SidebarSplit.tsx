@@ -43,9 +43,11 @@ export function SidebarSplit(props: {
         onResize={(event) => props.onResize(event.size)}
         class="flex-row justify-end overflow-hidden"
       >
-        <View class="flex-1 border-r border-sidebar-border" style={{ minWidth: props.slidingWidth ?? 0, marginTop: props.top }}>
+        <View class="flex-1" style={{ minWidth: props.slidingWidth ?? 0, marginTop: props.top }}>
           <ChromeWash percent={props.wash} clear={props.clear} />
           {props.sidebar}
+          {/* Over the wash, as the bar's: a border would show the ground through it unblurred. */}
+          <View class="absolute bottom-0 right-0 top-0 w-px bg-sidebar-border" style={{ pointerEvents: "none" }} />
         </View>
       </ResizablePanel>
       <ResizablePanel minSize={360} class="min-w-0">
