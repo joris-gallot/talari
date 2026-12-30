@@ -1,4 +1,4 @@
-// The hero's ground, drawn as Talari draws a skin's background (skins/wgsl.ts `treatment`): the picture through dots
+// A skin's ground, drawn as Talari draws a skin's background (skins/wgsl.ts `treatment`): the picture through dots
 // that fade into the palette's background, Plume's glow through the same dots, or Talari's own quiet corners.
 import type { Ground } from './themes'
 

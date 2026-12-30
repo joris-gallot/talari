@@ -4,7 +4,7 @@ import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import SkinPicker from '../components/SkinPicker.astro'
 import Base from '../layouts/Base.astro'
-import { releases } from '../lib/site'
+import { download, releases } from '../lib/site'
 import { defaultTheme, siteThemes } from '../lib/themes'
 
 
@@ -40,7 +40,7 @@ const steps = [
         Talari connects to your Hermes gateway and shows every agent, its conversations, tool calls and approvals in one native window.
       </p>
       <div class="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <a href={releases} data-umami-event="download-hero" class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
+        <a href={download} data-umami-event="download-hero" class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
           <Download class="size-4" aria-hidden="true" />
           Download for macOS
         </a>
@@ -122,6 +122,28 @@ const steps = [
       </ol>
     </section>
   </main>
+
+  {/* The page ends as it starts: the skin's ground, here a band of it under the last call to download. */}
+  <section class="relative isolate" aria-labelledby="get">
+    <canvas data-ground class="absolute inset-0 -z-10 size-full" aria-hidden="true"></canvas>
+    <div class="mx-auto max-w-6xl px-6">
+      <div data-ground-copy class="border-t border-line pt-28">
+        <h2 id="get" class="max-w-[16ch] text-[clamp(2.25rem,5vw,3.75rem)] leading-[1.02] font-medium tracking-[-0.04em] text-balance">
+          Bring your agents to your Mac.
+        </h2>
+        <div class="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <a href={download} data-umami-event="download-bottom" class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
+            <Download class="size-4" aria-hidden="true" />
+            Download for macOS
+          </a>
+          <span class="text-[15px] text-muted">
+            macOS 14 or later. <a href={releases} data-umami-event="releases-bottom" class="underline decoration-line underline-offset-4 hover:text-fg">Every release</a> on GitHub.
+          </span>
+        </div>
+      </div>
+    </div>
+    <div data-ground-stage class="h-[clamp(14rem,30vw,26rem)]"></div>
+  </section>
 
   <SiteFooter />
 

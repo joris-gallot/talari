@@ -1,5 +1,5 @@
 ---
-import { releases, repository } from '../lib/site'
+import { download, releases, repository } from '../lib/site'
 ---
 
 <footer class="border-t border-line">
@@ -7,7 +7,8 @@ import { releases, repository } from '../lib/site'
     <p>Talari is a third-party client. It is not made by or affiliated with Nous Research.</p>
     <nav class="flex gap-5">
       <a href={repository} data-umami-event="github-footer" class="hover:text-fg">GitHub</a>
-      <a href={releases} data-umami-event="download-footer" class="hover:text-fg">Download</a>
+      <a href={releases} data-umami-event="releases-footer" class="hover:text-fg">Releases</a>
+      <a href={download} data-umami-event="download-footer" class="hover:text-fg">Download</a>
     </nav>
   </div>
 </footer>

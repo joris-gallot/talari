@@ -1,5 +1,6 @@
 // The look the page wears: the skin picked (kept between visits) and the visitor's appearance, applied to the
-// page's colors and to the hero's ground. Base.astro's head applies the colors before the first paint the same way.
+// page's colors and to its grounds (the hero's, and the band before the footer). Base.astro's head applies the colors
+// before the first paint the same way.
 // Once the live app runs in the hero it leads: the page wears the theme it shows, at the visitor's hour as the app does,
 // and the picker asks the app for a skin.
 import type { PostedTheme } from './demo'
@@ -33,10 +34,15 @@ export function applyColors(look: Colors) {
 
 export function startTheming(themes: SiteTheme[], fallback: string) {
   const dark = matchMedia('(prefers-color-scheme: dark)')
-  const canvas = document.querySelector<HTMLCanvasElement>('[data-ground]')
-  const copy = document.querySelector('[data-ground-copy]')
-  const stage = document.querySelector<HTMLElement>('[data-ground-stage]')
-  const ground = canvas && copy && stage ? drawGround(canvas, copy, stage) : null
+  // Each ground with the copy and the stage of its own section.
+  const grounds = [...document.querySelectorAll<HTMLCanvasElement>('[data-ground]')].flatMap((canvas) => {
+    const copy = canvas.parentElement?.querySelector('[data-ground-copy]')
+    const stage = canvas.parentElement?.querySelector('[data-ground-stage]')
+    const ground = copy && stage ? drawGround(canvas, copy, stage) : null
+    return ground ? [ground] : []
+  })
+  // The hero's window: its capture, then the live app.
+  const stage = document.querySelector<HTMLElement>('[data-poster]')
   // A link can name a skin (`?skin=rivage`): shown, not kept.
   let picked = new URLSearchParams(location.search).get('skin') ?? localStorage.getItem(key) ?? fallback
   // The app's theme, once it runs.
@@ -52,7 +58,8 @@ export function startTheming(themes: SiteTheme[], fallback: string) {
     if (name)
       name.textContent = description
     // Atlas' color, the first agent's in the app (theme.json `profile-1`), for Plume's glow.
-    void ground?.show({ ground: kind, paper: colors.background, ink: colors.foreground, accent: 'oklch(0.6 0.1 255)', dark: scheme === 'dark' })
+    for (const ground of grounds)
+      void ground.show({ ground: kind, paper: colors.background, ink: colors.foreground, accent: 'oklch(0.6 0.1 255)', dark: scheme === 'dark' })
   }
 
   function show() {
@@ -74,9 +81,8 @@ export function startTheming(themes: SiteTheme[], fallback: string) {
     const phase = posted ? dayPhase(new Date().getHours()) : posterPhase[scheme]
     const { theme, look } = lookOf(themes, posted?.theme ?? picked, scheme, phase)
     wear(theme.id, look, scheme, look.ground, theme.description)
-    const poster = document.querySelector<HTMLImageElement>('[data-poster]')
-    if (poster && !posted)
-      poster.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${theme.id}-${scheme}.webp`
+    if (stage instanceof HTMLImageElement && !posted)
+      stage.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${theme.id}-${scheme}.webp`
   }
 
   const demo = stage?.parentElement

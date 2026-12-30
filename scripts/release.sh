@@ -35,7 +35,8 @@ name=$(plutil -extract name raw nsh.json)
 tag="v$version"
 out=".nsh/release/$version"
 app="$out/$name.app"
-dmg="$out/$name-$version.dmg"
+# No version in its name: talari.dev links to releases/latest/download/Talari.dmg.
+dmg="$out/$name.dmg"
 feed="$out/feed"
 
 if $publish; then
