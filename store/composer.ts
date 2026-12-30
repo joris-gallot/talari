@@ -3,7 +3,7 @@ import { readFile, stat } from "fs/promises";
 import { batch, Picker, signal } from "nsh";
 import { fileURLToPath } from "url";
 import { Picture } from "talari-native";
-import { attachmentKind, attachmentMaxBytes, fileSize, jpegName, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
+import { attachmentKind, attachmentMaxBytes, attachmentReadMaxBytes, fileSize, jpegName, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
 import { onGatewayForgotten } from "./connection";
 import { animateLayout } from "../ui/motion";
 
@@ -30,6 +30,15 @@ let ids = 0;
 // The drafts of the conversations not open, by stored id ("" for a new conversation), while the app runs.
 const parked = new Map<string, { text: string; attachments: DraftAttachment[] }>();
 let shownFor: string | null = null;
+// The conversation the composer writes for: a new one keeps it as it gets its id (`created`).
+let slot: { id: string | null; created: boolean } = { id: null, created: false };
+
+/** A draft taken for a send, and the conversation it was written for. */
+export interface TakenDraft {
+  text: string;
+  attachments: DraftAttachment[];
+  of: object;
+}
 
 /** The text of the next message (tracked where it is read). */
 export const draftText = () => text();
@@ -77,7 +86,12 @@ export function showDraftOf(id: string | null, created = false) {
   if (id === shownFor) return;
   const leaving = shownFor ?? "";
   shownFor = id;
-  if (created) return;
+  if (created) {
+    slot.id = id;
+    slot.created = true;
+    return;
+  }
+  slot = { id, created: false };
   if (text() || waiting().length) parked.set(leaving, { text: text(), attachments: waiting() });
   const back = parked.get(id ?? "");
   parked.delete(id ?? "");
@@ -98,7 +112,7 @@ export const attachmentError = () => refused();
 export async function pickAttachments(): Promise<void> {
   let picked: Awaited<ReturnType<typeof Picker.pickFiles>>;
   try {
-    picked = await Picker.pickFiles({ multiple: true, maxSize: attachmentMaxBytes });
+    picked = await Picker.pickFiles({ multiple: true, maxSize: attachmentReadMaxBytes });
   } catch {
     refused.set("The file picker did not open.");
     return;
@@ -109,7 +123,7 @@ export async function pickAttachments(): Promise<void> {
 /** Files dropped on the conversation (`file:` URLs, or a drag's promised files) or pasted in the composer. */
 export async function attachDropped(uris: readonly string[], files: readonly { file: File | null; name: string; type: string; size: number }[] = []): Promise<void> {
   const local = await Promise.all(uris.map(offeredPath));
-  const given = files.map(({ file, name, type, size }) => ({ name, type, size, read: () => (file && size <= attachmentMaxBytes ? file.bytes() : null) }));
+  const given = files.map(({ file, name, type, size }) => ({ name, type, size, read: () => (file && size <= attachmentReadMaxBytes ? file.bytes() : null) }));
   await attach([...local, ...given]);
 }
 
@@ -128,8 +142,8 @@ export function removeAttachment(id: string) {
 }
 
 /** Empties the composer for a send: its text and attachments (their previews stay with the message sent). */
-export function takeDraft(): { text: string; attachments: DraftAttachment[] } {
-  const taken = { text: text(), attachments: waiting() };
+export function takeDraft(): TakenDraft {
+  const taken = { text: text(), attachments: waiting(), of: slot };
   batch(() => {
     text.set("");
     waiting.set([]);
@@ -138,8 +152,21 @@ export function takeDraft(): { text: string; attachments: DraftAttachment[] } {
   return taken;
 }
 
-/** Puts back a message that was not sent, before what was written since. */
-export function restoreDraft(draft: { text: string; attachments: readonly DraftAttachment[] }) {
+/**
+ * Puts back a message that was not sent, before what was written since: in the composer, or with the draft of the
+ * conversation it was written for when another one is open (a new one's that was never listed: the next new one's).
+ */
+export function restoreDraft(draft: { text: string; attachments: readonly DraftAttachment[]; of?: object }) {
+  const of = draft.of as typeof slot | undefined;
+  if (of && of !== slot) {
+    const key = of.created ? "" : (of.id ?? "");
+    const kept = parked.get(key);
+    parked.set(key, {
+      text: kept?.text.trim() ? (draft.text ? `${draft.text}\n${kept.text}` : kept.text) : draft.text,
+      attachments: [...draft.attachments, ...(kept?.attachments ?? [])],
+    });
+    return;
+  }
   batch(() => {
     if (draft.text) text.set(text().trim() ? `${draft.text}\n${text()}` : draft.text);
     if (draft.attachments.length) waiting.update((now) => [...draft.attachments, ...now]);
@@ -156,15 +183,15 @@ async function offeredPath(uri: string): Promise<Offered> {
   const name = path.split("/").filter(Boolean).pop() ?? uri;
   const info = path ? await stat(path).catch(() => null) : null;
   const size = info?.isFile() ? info.size : 0;
-  return { name, type: "", size, read: () => (info?.isFile() && size <= attachmentMaxBytes ? readFile(path) : null) };
+  return { name, type: "", size, read: () => (info?.isFile() && size <= attachmentReadMaxBytes ? readFile(path) : null) };
 }
 
 async function attach(offered: readonly Offered[]) {
   if (!offered.length) return;
-  const tooLarge = offered.filter((file) => file.size > attachmentMaxBytes).map((file) => file.name);
+  const tooLarge = offered.filter((file) => file.size > attachmentReadMaxBytes).map((file) => file.name);
   const unread: string[] = [];
   // Read and drawn again side by side: twenty photos are as quick as a few.
-  const prepared = await Promise.all(offered.filter((file) => file.size <= attachmentMaxBytes).map(async (file) => {
+  const prepared = await Promise.all(offered.filter((file) => file.size <= attachmentReadMaxBytes).map(async (file) => {
     const read = await Promise.resolve(file.read()).catch(() => null);
     if (!read) {
       unread.push(file.name);
@@ -172,6 +199,10 @@ async function attach(offered: readonly Offered[]) {
     }
     // A photo the system cannot draw again stays a file, for the agent's tools.
     const jpeg = redrawnAsJpeg(file.name, file.type) ? await Promise.resolve().then(() => Picture.jpeg(read, redrawnMaxSide)).catch(() => null) : null;
+    if ((jpeg ?? read).byteLength > attachmentMaxBytes) {
+      tooLarge.push(file.name);
+      return null;
+    }
     return jpeg ? { name: jpegName(file.name), type: "image/jpeg", bytes: jpeg } : { name: file.name, type: file.type, bytes: read };
   }));
   const added: DraftAttachment[] = prepared.filter((file) => !!file).map(({ name, type, bytes }) => {
@@ -197,6 +228,7 @@ function list(names: readonly string[]): string {
 // The drafts were written to another gateway's conversations.
 onGatewayForgotten(() => {
   shownFor = null;
+  slot = { id: null, created: false };
   parked.clear();
   batch(() => {
     text.set("");

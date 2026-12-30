@@ -141,3 +141,22 @@ test("a server request is answered by the handler, or declined without one", asy
   expect(replies().at(-1)).toEqual({ jsonrpc: "2.0", id: "r2", result: { value: "hunter2" } });
   stop();
 });
+
+test("a silent gateway is let go at its heartbeat, unless a file is still on its way to it", async () => {
+  // Pings go unanswered; a file's request is answered once the test lets it through.
+  let delivered: (() => void) | null = null;
+  const gateway = new ScriptedGateway((method) =>
+    method === "gateway.ping" ? new Promise<never>(() => {}) : method === "file.attach" ? new Promise((resolve) => (delivered = () => resolve({ result: { attached: true } }))) : { result: {} },
+  );
+  gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { heartbeat: true, resumed_handshake: true } } });
+  const client = await GatewayClient.over(gateway, 20);
+  let closed = false;
+  client.onClose(() => (closed = true));
+  const upload = client.request("file.attach", { session_id: "s1", name: "scan.pdf", data_url: `data:application/pdf;base64,${"A".repeat(100_000)}` });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(closed).toBe(false);
+  delivered!();
+  await upload;
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(closed).toBe(true);
+});

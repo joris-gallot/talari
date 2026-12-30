@@ -16,8 +16,11 @@ export interface ShownAttachment {
   size: number | null;
 }
 
-/** The largest file attached: the gateway's own cap on an image (`prompt_attachments._ATTACH_BYTES_MAX_BYTES`). */
-export const attachmentMaxBytes = 25 * 1024 * 1024;
+/** The largest file read to be attached: the gateway's own cap on an image (`_ATTACH_BYTES_MAX_BYTES`). A photo drawn again comes out smaller. */
+export const attachmentReadMaxBytes = 25 * 1024 * 1024;
+
+/** The largest file sent: in base64, with its request around it, it fits the socket's 8 MiB message. */
+export const attachmentMaxBytes = 6_000_000;
 
 // The images the gateway hands the model as images (`cli._IMAGE_EXTENSIONS`); any other file is staged for its tools.
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);

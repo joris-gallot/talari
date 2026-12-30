@@ -343,7 +343,7 @@ thumbnail, any other file as a chip (a file icon, its name, its size, muted), ea
 Send needs text or an attachment. Images reach the model as images; other files are staged in the conversation's
 workspace on the gateway, which the agent reads with its tools. A photo the gateway takes only as a file (HEIC, as
 iPhones take them, HEIF, AVIF, TIFF) is drawn again as a JPEG as it is attached, its longer side at most 2048 px, and
-waits as an image named `.jpg`; one the system cannot read stays a file. A file over 25 MB, or one that cannot be read, is not
+waits as an image named `.jpg`; one the system cannot read stays a file. A file over 6 MB (what the socket carries in one message), or one that cannot be read, is not
 attached: the error line above the composer says which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the

@@ -41,6 +41,8 @@ const requestTimeoutMs = 120_000;
 const readyTimeoutMs = 10_000;
 const connectTimeoutMs = 15_000;
 const pingIntervalMs = 15_000;
+// A request this long carries a file: the socket takes a while to send it, and a ping waits behind it.
+const uploadChars = 64 * 1024;
 
 /** A request the gateway sends the client (`sudo`, `secret`...), its params as they come. */
 export interface ServerRequest {
@@ -65,6 +67,7 @@ export class GatewayClient {
   private closeListeners = new Set<(cause: CloseCause) => void>();
   private ready: { resolve: (payload: ReadyPayload) => void; reject: (error: Error) => void } | null = null;
   private ping: number | undefined;
+  private uploads = 0;
   private ended = false;
   private served: string | null = null;
   private readySkins: Record<string, HermesSkin> = {};
@@ -102,8 +105,8 @@ export class GatewayClient {
     }
   }
 
-  /** Runs the handshake over an open transport (tests give a scripted one). */
-  static async over(transport: Transport): Promise<GatewayClient> {
+  /** Runs the handshake over an open transport (tests give a scripted one, and a quicker heartbeat). */
+  static async over(transport: Transport, pingMs = pingIntervalMs): Promise<GatewayClient> {
     const client = new GatewayClient(transport);
     const ready = new Promise<ReadyPayload>((resolve, reject) => (client.ready = { resolve, reject }));
     void client.readLoop();
@@ -113,7 +116,7 @@ export class GatewayClient {
       client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
       client.readySkins = { ...(payload.skin?.name ? { [client.served ?? "default"]: payload.skin } : {}), ...payload.profile_skins };
       await client.hello(payload);
-      if (payload.heartbeat) client.startHeartbeat();
+      if (payload.heartbeat) client.startHeartbeat(pingMs);
       return client;
     } catch (error) {
       void client.close();
@@ -136,18 +139,23 @@ export class GatewayClient {
   private send<M extends RpcMethod>(method: M, params: object, timeoutMs = requestTimeoutMs): Promise<RpcResult<M>> {
     if (this.ended) return Promise.reject(new GatewayError("Not connected.", "closed"));
     const id = `t${this.nextId++}`;
-    return new Promise<RpcResult<M>>((resolve, reject) => {
+    const frame = JSON.stringify({ jsonrpc: "2.0", id, method, params });
+    const upload = frame.length > uploadChars;
+    if (upload) this.uploads++;
+    const answered = new Promise<RpcResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new GatewayError(`${method} timed out.`, "timeout"));
       }, timeoutMs);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      this.transport.write(JSON.stringify({ jsonrpc: "2.0", id, method, params })).catch((error: Error) => {
+      this.transport.write(frame).catch((error: Error) => {
         clearTimeout(timer);
         this.pending.delete(id);
         reject(error);
       });
     });
+    if (upload) void answered.catch(() => {}).finally(() => this.uploads--);
+    return answered;
   }
 
   /** Listens to the gateway's events as they came, before they are decoded; returns a function that stops listening. */
@@ -203,15 +211,17 @@ export class GatewayClient {
     });
   }
 
-  private startHeartbeat() {
+  private startHeartbeat(every: number) {
     this.ping = setInterval(() => {
-      this.request("gateway.ping", {}, pingIntervalMs * 3).catch((error: unknown) => {
+      this.request("gateway.ping", {}, every * 3).catch((error: unknown) => {
         // A refusal (`-32601` from a gateway without the method) is an answer: only silence means the socket is gone.
         if (typeof codeOf(error) !== "string") return;
+        // A file still on its way explains the silence on a slow link: its own request times out if the socket is gone.
+        if (this.uploads > 0) return;
         void this.transport.close(4000, "heartbeat").catch(() => {});
         this.end(null);
       });
-    }, pingIntervalMs);
+    }, every);
   }
 
   private async readLoop() {

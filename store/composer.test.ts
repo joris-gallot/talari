@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
-import { asQuote, attachDropped, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
+import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
   expect(asQuote("  The timer fires.  \r\n\n\n\nRotate the key.\n")).toBe("> The timer fires.\n>\n> Rotate the key.");
@@ -105,4 +105,35 @@ test("a photo the gateway would take only as a file is attached as a JPEG image"
   const [attached] = takeDraft().attachments;
   expect(attached).toMatchObject({ kind: "image", name: "scan.jpg", type: "image/jpeg" });
   expect([...attached.bytes.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+});
+
+test("a message that failed after the user left its conversation goes back to that conversation's draft", async () => {
+  showDraftOf("f1");
+  setDraftText("Look at these");
+  const taken = takeDraft();
+  showDraftOf("f2");
+  setDraftText("Something else");
+  restoreDraft(taken);
+  expect(draftText()).toBe("Something else");
+  showDraftOf("f1");
+  expect(draftText()).toBe("Look at these");
+
+  // A new conversation's first message: it was never listed, so the next new conversation gets it back.
+  showDraftOf(null);
+  setDraftText("Twenty photos");
+  const first = takeDraft();
+  showDraftOf("f3", true);
+  showDraftOf("f2");
+  restoreDraft(first);
+  expect(draftText()).toBe("Something else");
+  showDraftOf(null);
+  expect(draftText()).toBe("Twenty photos");
+});
+
+test("a file larger than the socket carries in one message is refused, by name", async () => {
+  showDraftOf("big");
+  const bytes = new Uint8Array(7 * 1024 * 1024);
+  await attachDropped([], [{ file: new File([bytes], "dump.bin"), name: "dump.bin", type: "", size: bytes.length }]);
+  expect(draftAttachments()).toEqual([]);
+  expect(attachmentError()).toBe("dump.bin is over 6.0 MB.");
 });

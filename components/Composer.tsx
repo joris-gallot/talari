@@ -2,7 +2,7 @@
 // written with its attachments, completions and controls.
 import type { InputRef } from "nsh";
 import { cleanup, computed, effect, keymap, linkedSignal, Scroll, signal, Text, untracked, View } from "nsh";
-import { attachmentMaxBytes, fileSize } from "../gateway/attachments";
+import { attachmentReadMaxBytes, fileSize } from "../gateway/attachments";
 import { completesCommand, slashCommandOf } from "../gateway/slash";
 import { currentTask, planProgress } from "../gateway/tasks";
 import { openAsks } from "../store/asks";
@@ -246,7 +246,7 @@ export function Composer(props: { onSend: () => void }) {
         onOlder: () => bringBack(bringBackOlder(draftText())),
         onNewer: () => bringBack(bringBackNewer(draftText())),
       }}
-      pasteMaxSize={attachmentMaxBytes}
+      pasteMaxSize={attachmentReadMaxBytes}
       onPasteFiles={(e) => {
         refuseTooLarge(e.tooLarge.map((file) => file.name));
         if (e.uris.length || e.files.length) void attachDropped(e.uris, e.files.map((file) => ({ file, name: file.name, type: file.type, size: file.size })));
