@@ -1,0 +1,83 @@
+#!/bin/sh
+# A real Hermes gateway in Docker for Talari's tests: a throwaway home in .nsh/hermes, a scripted model
+# (fake-model.py), the Webapp on http://127.0.0.1:19130. Needs Docker (OrbStack, for its host networking). Its ports
+# (19130, 19131 for the model, 19133 for the slow link) stay clear of the mock's (19777) and of 19120, which a tunnel to a real gateway may hold.
+#
+#   dev/hermes/gateway.sh up       start it (a fresh home the first time), and wait until it answers
+#   dev/hermes/gateway.sh token    print the session token Talari connects with
+#   dev/hermes/gateway.sh test     run dev/hermes's tests against it (more `nsh test` arguments after, `--target macos`...)
+#   dev/hermes/gateway.sh logs     follow the gateway's output
+#   dev/hermes/gateway.sh down     stop it, its home kept
+#   dev/hermes/gateway.sh reset    stop it and drop its home: conversations, profiles, everything
+#
+# HERMES_IMAGE picks another image (nousresearch/hermes-agent:latest, :main...); v1.1.2 by default.
+set -eu
+cd "$(dirname "$0")"
+data="$(cd ../.. && pwd)/.nsh/hermes"
+export HERMES_DATA="$data" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
+origin=http://127.0.0.1:19130
+slow=http://127.0.0.1:19133
+
+home() {
+  mkdir -p "$data"
+  [ -f "$data/config.yaml" ] && return
+  cat >"$data/config.yaml" <<YAML
+model:
+  provider: custom
+  base_url: http://127.0.0.1:19131/v1
+  default: fake-model
+  context_length: 128000
+  # The scripted model reads the images it is sent: no description by an auxiliary model in their place.
+  supports_vision: true
+agent:
+  api_max_retries: 1
+telemetry:
+  shared_metrics:
+    enabled: false
+    send: false
+    offer_version: 2
+webapp:
+  enabled: true
+  host: 127.0.0.1
+  port: 19130
+YAML
+  printf 'OPENAI_API_KEY=sk-fake\n' >"$data/.env"
+}
+
+case "${1:-up}" in
+  up)
+    home
+    docker compose up -d
+    printf 'Waiting for %s' "$origin"
+    for _ in $(seq 1 90); do
+      if [ -s "$data/webapp/session-token" ] && curl -sf -o /dev/null "$origin/api/status" -H "X-Hermes-Session-Token: $(cat "$data/webapp/session-token")"; then
+        printf '\nReady: %s\n' "$origin"
+        exit 0
+      fi
+      printf .
+      sleep 2
+    done
+    printf '\nNot answering after 3 min: dev/hermes/gateway.sh logs\n' >&2
+    exit 1
+    ;;
+  token) cat "$data/webapp/session-token" ;;
+  test)
+    shift
+    # The scenarios with this gateway's address and token, in a test file git and the usual `nsh test` leave out; a
+    # slow link to it (throttle.py, 300 KB/s up) and heavy photos for them.
+    tests="$data-tests"
+    mkdir -p "$tests"
+    [ -f "$tests/photos/photo3.png" ] || python3 photos.py "$tests/photos" 3 700
+    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", token: "%s", photos: "%s" });\n' \
+      "$origin" "$slow" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
+    python3 throttle.py 19133 19130 300000 &
+    throttle=$!
+    trap 'kill $throttle 2>/dev/null' EXIT
+    cd ../..
+    nsh test .nsh/hermes-tests "$@"
+    ;;
+  logs) docker compose logs -f gateway ;;
+  down) docker compose down ;;
+  reset) docker compose down && rm -rf "$data" ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
+esac

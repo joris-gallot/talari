@@ -132,7 +132,9 @@ ext/             talari-native, the app's Rust (an nshm): Secrets, the system's 
                  compiler checking a skin's shaders (the views only log what it refuses), and Picture, a sprite's flat
                  background made clear as its skin is kept, and a photo attached (HEIC...) drawn again as a JPEG by
                  macOS' ImageIO; in a browser Secrets refuses and Picture keys and draws nothing
-dev/             mock-gateway.py, a fake gateway for UI work
+dev/             mock-gateway.py, a fake gateway for UI work; hermes/, a real Hermes gateway in Docker for tests
+                 (Testing against a real gateway, below): gateway.sh drives it, compose.yml, fake-model.py (the
+                 scripted model behind it), scenarios.tsx (the tests), throttle.py (a slow link), photos.py
 demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
                  `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),
                  horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it),
@@ -230,6 +232,25 @@ showing each skin's picture in dots, fades from Ciel's to Rivage's with it. The 
 (`--unread-inbox` keeps the Inbox to two runs). It needs uv, ffmpeg, swiftc, the mock's port free and the terminal
 allowed to record the screen; the window opens on the screen in front, a Retina one for a sharp film. Turn on Do Not
 Disturb and leave the Mac alone for the minute it takes.
+
+## Testing against a real gateway
+
+The mock answers as Talari expects; a real Hermes gateway answers as Hermes does. `dev/hermes/gateway.sh` runs one in
+Docker (OrbStack, whose host networking reaches the Mac's loopback), `nousresearch/hermes-agent:v1.1.2` or the image
+`HERMES_IMAGE` names, on a throwaway home in `.nsh/hermes` and a scripted model (`fake-model.py`, its keywords at its
+top): no key, no real model, no data of the user's.
+
+```sh
+dev/hermes/gateway.sh up      # http://127.0.0.1:19130, ready in about 20 s
+dev/hermes/gateway.sh test    # dev/hermes/scenarios.tsx against it, headless (more `nsh test` arguments after)
+dev/hermes/gateway.sh reset   # a fresh home next time
+```
+
+`test` writes the scenarios' test file under `.nsh/hermes-tests`, with the gateway's address and token, so the usual
+`nsh test` and CI never run them. It also opens a slow link to the gateway (`throttle.py`, 300 KB/s up, on 19133) and
+writes heavy photos, for what only shows on a slow uplink. A bug that depends on what Hermes does (what it stores and
+when, how it orders requests, its refusals) gets a scenario there first, failing, then the fix. Keep its ports clear
+of 19120: a tunnel to the user's own gateway listens there.
 
 ## The web demo
 

@@ -1,0 +1,21 @@
+# A real Hermes gateway for Talari's tests, on a throwaway home, with a scripted model (fake-model.py): driven by
+# dev/hermes/gateway.sh. Host networking, which OrbStack forwards to the Mac's loopback: the Webapp stays on
+# 127.0.0.1, where Hermes asks for no sign-in.
+name: talari-hermes
+services:
+  model:
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:v1.1.2}
+    network_mode: host
+    entrypoint: ["/opt/hermes/.venv/bin/python", "/fake-model.py", "19131"]
+    volumes:
+      - ./fake-model.py:/fake-model.py:ro
+  gateway:
+    image: ${HERMES_IMAGE:-nousresearch/hermes-agent:v1.1.2}
+    network_mode: host
+    command: ["gateway", "run"]
+    depends_on: [model]
+    environment:
+      - HERMES_UID=${HERMES_UID:-10000}
+      - HERMES_GID=${HERMES_GID:-10000}
+    volumes:
+      - ${HERMES_DATA:?run through gateway.sh}:/opt/data
