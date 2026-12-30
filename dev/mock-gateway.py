@@ -22,6 +22,9 @@ agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with sno
 those dunes again, whose night variant's effect does not compile (the card's check refuses it); with "living", a
 lantern that follows the pointer, swells while the user types and the reply streams, and rings as it ends; with "sprite",
 the dunes with a fox walking across them, a bird floating and grass swaying (SPRITE_PNGS, keyed out of magenta).
+A message with "what can you do" in it gets what an agent can do, ending on skins; one with "lighthouse" gets Rivage
+(skins/rivage) in a talari-skin block, its pictures on the agent's machine (RIVAGE_PICTURES). Both are
+scripts/demo-video.sh's, as is `--unread-inbox`, which lists only the runs unread as the mock starts.
 A message with "draw" in it writes a call first (tool.generating), runs image_generate through tool_call, pauses as a
 model thinking without sending its thoughts, then answers in two pieces 3 s apart.
 Each conversation keeps the turns run in it, read back by session.resume, a running one's reply so far as its
@@ -108,6 +111,7 @@ SINGLE_PROFILE = "--single-profile" in sys.argv
 SLOW_LOADS = 2.0 if "--slow-loads" in sys.argv else 0
 FAILING_LOADS = "--failing-loads" in sys.argv
 NO_INBOX = "--no-inbox" in sys.argv
+UNREAD_INBOX = "--unread-inbox" in sys.argv
 FAILED_ONCE = set()
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 # The keys the canonical gateway's params take (tui_gateway/contracts/canonical_sessions.py); others are refused.
@@ -211,6 +215,8 @@ INBOX = {
          "running": False, "prompt": "Summarize the mail that came in since yesterday and what needs a reply."},
     ],
 }
+# `--unread-inbox` lists these only, the runs a run ending later does not join.
+UNREAD_AT_START = {item["session_id"] for items in INBOX.values() for item in items if item["unread"]}
 BACKUPS_DONE = "Last night's backups all completed. I restored /etc/nginx/nginx.conf from host1's snapshot and it matches the live file."
 RUN_ENDS_AT = NOW + 40
 # Every open socket, for what the gateway broadcasts (sessions.changed).
@@ -1210,6 +1216,10 @@ def turn(conn, text, images=()):
         return schedule_turn(conn, text)
     if "sudo" in text.lower():
         return sudo_turn(conn, text)
+    if "what can you do" in text.lower():
+        return abilities_turn(conn, text)
+    if "lighthouse" in text.lower():
+        return lighthouse_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
@@ -1602,6 +1612,70 @@ def finish(conn, choice):
     event(conn, "message.complete", {"turn_id": "t9", "status": "complete"})
     report_usage(conn)
     suggest(conn, "t9", "Run the backup now to check the new key" if choice != "deny" else "Show me the current key's age")
+
+
+def streamed(conn, turn_id, kind, text, pause):
+    """`text` sent word by word, `pause` seconds apart, as a model streams it."""
+    words = text.split(" ")
+    for i, word in enumerate(words):
+        event(conn, kind, {"turn_id": turn_id, "text": word + (" " if i + 1 < len(words) else "")})
+        time.sleep(pause)
+
+
+def abilities_turn(conn, text, turn_id="t21"):
+    """What an agent can do, ending on the skins it makes: scripts/demo-video.sh's first question."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    time.sleep(0.8)
+    streamed(conn, turn_id, "message.delta", "Quite a lot, from your home server. I can run commands and fix what breaks, keep an eye on "
+             "your backups, write your morning brief, and run tasks on a schedule that report to your Inbox.\n\n"
+             "I can also change how Talari looks: describe a place or a mood, and I will make you a skin for it.", 0.045)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
+
+
+# Rivage (skins/rivage), as an agent writes it in a reply: its pictures on the agent's machine, its effect read from
+# the shipped skin's source.
+RIVAGE_PICTURES = {f"/home/hermes/.hermes/cache/images/rivage-{name}.webp": Path(__file__).resolve().parent.parent / "skins/rivage" / f"{name}.webp"
+                   for name in ("day", "morning", "evening", "night")}
+
+
+def lighthouse_skin():
+    source = (Path(__file__).resolve().parent.parent / "skins/rivage/index.ts").read_text()
+    effect = source.split("const effect = /* wgsl */ `", 1)[1].split("`;", 1)[0]
+    picture = lambda name: f"/home/hermes/.hermes/cache/images/rivage-{name}.webp"  # noqa: E731
+    return {
+        "format": "talari-skin/1", "id": "rivage-by-atlas", "name": "Rivage", "author": "Atlas",
+        "description": "A lighthouse on a pixel art coast, from morning to night",
+        "palette": {
+            "light": {"background": "#eaf3fb", "foreground": "#12304d", "primary": "#c4382f", "muted-foreground": "#587089"},
+            "dark": {"background": "#0a1230", "foreground": "#e4ebf7", "primary": "#ffc857", "muted-foreground": "#8c9ac0"},
+        },
+        "background": {"kind": "image", "src": picture("day"), "color": "#2aa8ea", "veil": 0, "frameRate": 20, "effect": effect,
+                       "halftone": True, "fade": [0.3, 0.88]},
+        "variants": [
+            {"when": {"day": "morning"}, "palette": {"light": {"background": "#f1f1f6", "primary": "#b8474a"}, "dark": {"background": "#1a2238"}},
+             "background": {"src": picture("morning"), "color": "#c5cbdc"}},
+            {"when": {"day": "evening"}, "palette": {
+                "light": {"background": "#fcefe4", "foreground": "#3a1c33", "primary": "#d2541f", "muted-foreground": "#85606a"},
+                "dark": {"background": "#1f1330", "primary": "#ff9a4d"}},
+             "background": {"src": picture("evening"), "color": "#d8683a"}},
+            {"when": {"day": "night"}, "background": {"src": picture("night"), "color": "#0a1230"}},
+        ],
+    }
+
+
+def lighthouse_turn(conn, text, turn_id="t22"):
+    """scripts/demo-video.sh's skin: Rivage, written in a reply as an agent makes one."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    time.sleep(0.6)
+    streamed(conn, turn_id, "message.delta", "Here is Rivage, a lighthouse on a pixel art coast that follows your day:", 0.045)
+    block = "\n\n```talari-skin\n" + json.dumps(lighthouse_skin(), indent=2) + "\n```\n\n"
+    for at in range(0, len(block), 160):
+        event(conn, "message.delta", {"turn_id": turn_id, "text": block[at:at + 160]})
+        time.sleep(0.05)
+    streamed(conn, turn_id, "message.delta", "Apply it from the card.", 0.045)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 SCHEDULE_JOBS = [{"index": 1, "name": "Morning brief", "summary": "Every weekday at 7:00, to the inbox"},
@@ -2132,11 +2206,14 @@ def handle(conn):
             return reply(conn, 401, {"detail": "Unauthorized"})
         path = parse_qs(urlparse(url).query).get("path", [""])[0]
         data = STORED_PNG if path == STORED_IMAGE else GENERATED_PNG if path == GENERATED_IMAGE else SPRITE_PNGS.get(path) or UPLOADS.get(path)
+        mime = "image/png"
+        if path in RIVAGE_PICTURES:
+            data, mime = RIVAGE_PICTURES[path].read_bytes(), "image/webp"
         if data is None:
             return reply(conn, 404, {"detail": "File not found"})
         time.sleep(0.4)
         url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
-        return reply(conn, 200, {url_key: "data:image/png;base64," + base64.b64encode(data).decode()})
+        return reply(conn, 200, {url_key: f"data:{mime};base64," + base64.b64encode(data).decode()})
     if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
@@ -2242,7 +2319,8 @@ def handle(conn):
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "Method not found"}})))
                 continue
             with LOCK:
-                items = sorted((inbox_item(i) for i in INBOX.get(params.get("profile") or "default", [])), key=lambda i: -i["delivered_at"])
+                items = sorted((inbox_item(i) for i in INBOX.get(params.get("profile") or "default", [])
+                                if i["session_id"] in UNREAD_AT_START or not UNREAD_INBOX), key=lambda i: -i["delivered_at"])
             result = {"items": items[:params.get("limit", 50)], "unread_count": sum(i["unread"] for i in items)}
         elif method == "inbox.read":
             run = inbox_run(params.get("session_id"))

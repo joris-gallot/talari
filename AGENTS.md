@@ -114,7 +114,8 @@ demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, 
                  host.js (nsh.json `web.host`: the page framing the demo, over postMessage, and its query as `host.params`)
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, and talari.dev's
-                 posters and link preview, captured against the mock
+                 posters and link preview, captured against the mock; demo-video.sh: a demo video of the app, filmed on
+                 this Mac against the mock, with its helpers in demo/
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
@@ -191,6 +192,14 @@ the app's storage so the window draws no system material (`compose.py` blurs the
 flag also shows the dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a
 shipped skin changes (a new shipped skin also needs its posters: add it to the list in `scripts/hero.sh`), and keep
 the scene's conversations and agents in the mock.
+
+`scripts/demo-video.sh [output.mp4]` films a demo video for posting (1920x1080, no sound, by default in
+`.nsh/demo-video/`): the real app on this Mac, under Ciel by day, asks Atlas what it can do, then for a skin, and
+applies the Rivage Atlas writes; the desktop around the window, a borderless window of `scripts/demo/backdrop.swift`
+showing each skin's picture in dots, fades from Ciel's to Rivage's with it. The mock plays those turns
+(`--unread-inbox` keeps the Inbox to two runs). It needs uv, ffmpeg, swiftc, the mock's port free and the terminal
+allowed to record the screen; the window opens on the screen in front, a Retina one for a sharp film. Turn on Do Not
+Disturb and leave the Mac alone for the minute it takes.
 
 ## The web demo
 
