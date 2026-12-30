@@ -1,4 +1,4 @@
-// The menu bar, laid out as a Mac app's (DESIGN.md, App menu and updates).
+// The menu bar, laid out as a Mac app's (DESIGN.md, App menu and updates), its shortcuts the user's (store/shortcuts).
 import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
@@ -12,6 +12,7 @@ import { profileList } from "./store/profiles";
 import { profileFilter, setProfileFilter } from "./store/sessions";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
+import { menuShortcut } from "./store/shortcuts";
 import { searchConversations, showMainWindow, sidebarShown, toggleSidebar } from "./store/workspace";
 
 const repository = "https://github.com/joris-gallot/talari";
@@ -42,7 +43,7 @@ export function setAppMenu(): void {
 function profileMenu(profiles: readonly ProfileRow[], filter: string | null): MenuItem[] {
   if (!profiles.length) return [];
   const current = profiles.some((row) => row.name === filter) ? filter : null;
-  const edit: MenuItem = { label: "Agent Settings", shortcut: "shift+mod+a", onSelect: () => openAgents() };
+  const edit: MenuItem = { label: "Agent Settings", shortcut: menuShortcut("agentSettings"), onSelect: () => openAgents() };
   if (profiles.length < 2) return [{ label: "Agent", submenu: [edit] }];
   const submenu: MenuItem[] = [
     { label: "All Agents", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
@@ -65,8 +66,8 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
       label: "Talari",
       submenu: [
         { role: "about" },
-        { label: "Settings", shortcut: "mod+,", disabled: !workspace, onSelect: () => openSettings() },
-        { label: "Check for Updates", onSelect: checkForUpdates },
+        { label: "Settings", shortcut: menuShortcut("settings"), disabled: !workspace, onSelect: () => openSettings() },
+        { label: "Check for Updates", shortcut: menuShortcut("checkForUpdates"), onSelect: checkForUpdates },
         separator,
         { role: "hide" },
         { role: "hideOthers" },
@@ -78,9 +79,9 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
     {
       label: "File",
       submenu: [
-        { label: "New Conversation", shortcut: "mod+n", disabled: !workspace, onSelect: inWindow(newConversation) },
+        { label: "New Conversation", shortcut: menuShortcut("newConversation"), disabled: !workspace, onSelect: inWindow(newConversation) },
         separator,
-        { label: "Export as Markdown", shortcut: "shift+mod+e", disabled: !workspace || !last.export, onSelect: () => void exportConversation() },
+        { label: "Export as Markdown", shortcut: menuShortcut("exportConversation"), disabled: !workspace || !last.export, onSelect: () => void exportConversation() },
       ],
     },
     {
@@ -94,16 +95,16 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
         { role: "paste" },
         { role: "selectAll" },
         separator,
-        { label: "Search Conversations", shortcut: "mod+k", disabled: !workspace, onSelect: inWindow(searchConversations) },
+        { label: "Search Conversations", shortcut: menuShortcut("searchConversations"), disabled: !workspace, onSelect: inWindow(searchConversations) },
       ],
     },
     {
       label: "Conversation",
       submenu: [
-        { label: "Retry Last Message", shortcut: "mod+r", disabled: !workspace || !last.retry, onSelect: inWindow(() => void retryLastTurn()) },
-        { label: "Undo Last Message", disabled: !workspace || !last.undo, onSelect: inWindow(() => void undoLastTurn()) },
+        { label: "Retry Last Message", shortcut: menuShortcut("retryLastMessage"), disabled: !workspace || !last.retry, onSelect: inWindow(() => void retryLastTurn()) },
+        { label: "Undo Last Message", shortcut: menuShortcut("undoLastMessage"), disabled: !workspace || !last.undo, onSelect: inWindow(() => void undoLastTurn()) },
         ...(dictation
-          ? [separator, { label: dictation.on ? "Stop Dictation" : "Dictate", shortcut: "shift+mod+d", disabled: !workspace, onSelect: inWindow(toggleDictation) }]
+          ? [separator, { label: dictation.on ? "Stop Dictation" : "Dictate", shortcut: menuShortcut("dictate"), disabled: !workspace, onSelect: inWindow(toggleDictation) }]
           : []),
       ],
     },
@@ -111,14 +112,14 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
     {
       label: "View",
       submenu: [
-        { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: "mod+b", disabled: !workspace, onSelect: inWindow(toggleSidebar) },
+        { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: menuShortcut("toggleSidebar"), disabled: !workspace, onSelect: inWindow(toggleSidebar) },
         separator,
         { role: "toggleFullScreen" },
       ],
     },
     {
       label: "Window",
-      submenu: [{ role: "minimize" }, { role: "zoom" }, separator, { label: "Talari", shortcut: "mod+0", onSelect: showMainWindow }, separator, { role: "close" }],
+      submenu: [{ role: "minimize" }, { role: "zoom" }, separator, { label: "Talari", shortcut: menuShortcut("mainWindow"), onSelect: showMainWindow }, separator, { role: "close" }],
     },
     {
       label: "Help",

@@ -656,12 +656,13 @@ the run. Runs that ended before the app connected do not notify.
 Task: choose how Talari looks and what it tells you, and look after the gateway it uses.
 Object: the app's preferences and the connection. Always available: closing the window (Escape, its close button). States: each page, each appearance, the shortcut refused, opening at login unavailable or refused, notifications not
 yet allowed, allowed, refused in System Settings or unavailable (development builds), connected, connecting,
-reconnecting, token refused, a new token being checked, refused or not saved, saved.
+reconnecting, token refused, a new token being checked, refused or not saved, saved, a shortcut being recorded,
+one refused, one changed from its default.
 
 A window of its own (Settings ⌘, in the Talari menu, or the Settings row across the foot of the sidebar), 800 by 540 (three theme tiles to a line, filling it), centered on
 the main window, above it and closing with it, not resizable. Opening it again brings it to the front on the page it
 shows, unless a page was asked for. A 200 wide sidebar on the `sidebar` surface lists the pages with their icons
-(General, Appearance, Notifications, Voice, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
+(General, Appearance, Notifications, Voice, Shortcuts, Gateway), then, after a gap, an Agents row whose trailing arrow says it opens another window:
 it brings Agent Settings to the front on the agent it showed, Settings staying open, and its tooltip names the window
 and its shortcut (Agent Settings ⇧⌘A). It shows only while the gateway lists agents, as the Agent menu does; the detail carries the page's title in its bar and a centered column (560 at most) of
 inset-grouped cards: `card` surfaces with a border, rows 40 high or more split by inset hairlines, a muted footnote
@@ -674,6 +675,22 @@ first time.
   ⌥Space: pick another one."). Startup: a card of one switch, Open at login, read from the system each time the page
   shows (the user may change it in System Settings); where the app cannot open at login (a development build), the
   switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
+
+- **Shortcuts.** The app's commands with a keyboard shortcut, a card for each menu of the menu bar that has some, in
+  its order (Talari: Settings, Check for Updates; File: New Conversation, Export as Markdown; Edit: Search
+  Conversations; Conversation: Retry Last Message, Undo Last Message, Dictate; Agent: Agent Settings; View: Show or
+  Hide Sidebar; Window: Main Window). Each row: the command, and at its end its shortcut in a field 120 wide (the
+  keys as the menu shows them, `⇧⌘E`, or "None", muted), then Reset (a rotating arrow, its tooltip "Reset to ⌘N")
+  while it differs from its default. Pressing the field records: it takes a `primary` ring and reads "Type a
+  shortcut", then takes the next key pressed with its modifiers; Escape stops without a change, Delete or Backspace
+  leaves the command without a shortcut, a click elsewhere stops. A shortcut needs ⌘ or ⌃ (or is a function key), so
+  that it types nothing in a field; one macOS or the Edit menu keeps (⌘Q, ⌘H, ⌘M, ⌘W, ⌃⌘F, ⌘Z, ⇧⌘Z, ⌘X, ⌘C, ⌘V,
+  ⌘A, ⌘Tab, ⌘Space, ⌘`), the Agent menu's ⌃⌘0 to ⌃⌘9, another command's, or the shortcut that shows Talari from any
+  app is refused, and the row says by what under its label, in `destructive` ("⌘K is taken by Search Conversations."),
+  while it records. A shortcut takes effect at once, in the menu bar, the workspace's keys and the tooltips and
+  hints that name it, and is kept between launches. After the menus, a card with Show Talari from any app, whose
+  General button opens the page where that shortcut is set; under it, Reset All to Defaults (ghost) while one
+  differs. The page is the Mac app's: the web leaves it out.
 
 - **Appearance.** Theme: a card of tiles, three to a row in equal columns (a preview at 7:4), Talari (the default), Hermes Skin, then the Talari skins
   (Ciel, Rivage and Plume ship with the app), each a small window in that theme's colors (its sidebar's rows, a
@@ -753,6 +770,7 @@ refused says the same here as on the connect page.
 | Appearance picked | The segment's fill moves to it, `instant`; every window takes the new colors at once |
 | Theme picked, or the open conversation's agent has another skin | The `primary` border moves to the tile, `instant`; every window takes the theme's colors at the next frame, no fade |
 | Pointer over a tile | Its border turns `foreground/15`, `instant` |
+| Shortcut field records | Its `primary` ring fades in (`duration.fast`) |
 | Skin file dragged over the Theme card | The card takes a `primary` ring at once; it goes when the drag leaves or drops |
 | Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
 | Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |

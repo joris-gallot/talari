@@ -1,15 +1,17 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
-import { keymap, platform, signal, Text, View } from "nsh";
+import { platform, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { openAgents } from "../store/agents";
 import { connectionSettings } from "../store/connection";
 import { profileList } from "../store/profiles";
+import { shortcutLabelOf } from "../store/shortcuts";
 import { closeSettings, type SettingsPage, settingsPage, settingsPages, settingsShown, settingsWindowId, showSettingsPage } from "../store/settings";
 import { type IconName, SettingsNavRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
 import { AppearancePage } from "./settings/AppearancePage";
 import { GatewayPage } from "./settings/GatewayPage";
 import { GeneralPage } from "./settings/GeneralPage";
 import { NotificationsPage } from "./settings/NotificationsPage";
+import { ShortcutsPage } from "./settings/ShortcutsPage";
 import { VoicePage } from "./settings/VoicePage";
 
 const pageNav: Record<SettingsPage, { label: string; icon: IconName }> = {
@@ -17,6 +19,7 @@ const pageNav: Record<SettingsPage, { label: string; icon: IconName }> = {
   appearance: { label: "Appearance", icon: "palette" },
   notifications: { label: "Notifications", icon: "bell" },
   voice: { label: "Voice", icon: "mic" },
+  shortcuts: { label: "Shortcuts", icon: "keyboard" },
   gateway: { label: "Gateway", icon: "server" },
 };
 const pages = settingsPages.map((id) => ({ id, ...pageNav[id] }));
@@ -50,7 +53,7 @@ export function SettingsWindow() {
               icon="users"
               label="Agents"
               selected={false}
-              opensWindow={`Agent Settings  ${keymap.label("shift+mod+a")}`}
+              opensWindow={shortcutLabelOf("agentSettings") ? `Agent Settings  ${shortcutLabelOf("agentSettings")}` : "Agent Settings"}
               onPress={() => openAgents()}
             />
           </View>
@@ -73,6 +76,9 @@ export function SettingsWindow() {
         </If>
         <If when={settingsPage() === "voice"}>
           <VoicePage />
+        </If>
+        <If when={settingsPage() === "shortcuts"}>
+          <ShortcutsPage />
         </If>
         <If when={settingsPage() === "gateway"}>
           <GatewayPage />

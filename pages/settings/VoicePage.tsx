@@ -5,6 +5,7 @@ import { connectionSettings } from "../../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../../store/dictation";
 import { profileList } from "../../store/profiles";
 import { currentPreferences, setPreference } from "../../store/settings";
+import { shortcutLabelOf } from "../../store/shortcuts";
 import { Button, PageColumn, Select, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Switch } from "../../ui";
 
 export function VoicePage() {
@@ -16,7 +17,7 @@ export function VoicePage() {
         title="Dictation"
         footnote={dictationAvailable() ? undefined : <SettingsNote>{platform.os === "web" ? "Dictation is in the Mac app." : "Dictation is not available in this build of Talari."}</SettingsNote>}
       >
-        <SettingsRow label="Language" detail="The language you speak when you dictate a message (⇧⌘D). Automatic is your Mac's.">
+        <SettingsRow label="Language" detail={`The language you speak when you dictate a message${shortcutLabelOf("dictate") ? ` (${shortcutLabelOf("dictate")})` : ""}. Automatic is your Mac's.`}>
           <Select
             label="Dictation language"
             value={chosen() ?? automaticLanguage}

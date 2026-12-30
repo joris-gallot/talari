@@ -14,7 +14,7 @@ A desktop client for Hermes Agent gateways, written in TSX on Native Shell (NSH)
 ```text
 App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
-pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each),
+pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each, Shortcuts among them),
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
@@ -50,6 +50,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  notifications (chimes, and the system's notifications while the app is not in front),
                  quickaccess (Talari from any app: its menu bar icon and menu, the global shortcut, opening at login),
                  settings (the preferences, kept between launches, and which Settings page shows),
+                 shortcuts (the menu bar's commands and their keyboard shortcuts: the defaults, the user's changes kept
+                 between launches, the ones refused, and `bindCommand`, a command's keys bound in a window),
                  appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
                  skins (the Talari skins offered, shipped or added by the user and kept in the app's data, and the moment they
                  follow: hour, season, what the agent is doing),
@@ -117,7 +119,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped; sprites keyed as kept),
                  skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
-ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share
+ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share;
+                 keystroke.ts, a key press as a keystroke (`shift+mod+e`), read by ShortcutField, the field recording one
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app: Ciel, Rivage and Plume, a folder each with its WebP pictures;
                  wgsl.ts, Talari's own WGSL for skins (`treatment`, the dots and fade it draws a background through,

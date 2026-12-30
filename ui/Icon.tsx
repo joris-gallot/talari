@@ -35,6 +35,7 @@ import hand from "./icons/hand.svg";
 import history from "./icons/history.svg";
 import image from "./icons/image.svg";
 import info from "./icons/info.svg";
+import keyboard from "./icons/keyboard.svg";
 import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
 import loaderCircle from "./icons/loader-circle.svg";
@@ -103,6 +104,7 @@ const icons = {
   "history": history,
   "image": image,
   "info": info,
+  "keyboard": keyboard,
   "layers": layers,
   "list-checks": listChecks,
   "loader-circle": loaderCircle,

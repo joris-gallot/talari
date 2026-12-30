@@ -57,6 +57,7 @@ import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { typed } from "../store/stir";
 import { dropQuoteOffer } from "../store/thread";
 import { provideComposer } from "../store/workspace";
+import { shortcutLabelOf } from "../store/shortcuts";
 import { queuedLine } from "../gateway/queue";
 import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, QueueCard, RequestCard, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
@@ -282,7 +283,7 @@ export function Composer(props: { onSend: () => void }) {
             <IconButton
               icon="mic"
               label={dictating() ? "Stop Dictation" : "Dictate"}
-              shortcut={keymap.label("shift+mod+d")}
+              shortcut={shortcutLabelOf("dictate") ?? undefined}
               selected={dictating()}
               round
               tooltipPlacement="top"

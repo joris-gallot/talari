@@ -15,6 +15,7 @@ import { watchInbox } from "./store/inbox";
 import { watchAttention } from "./store/notifications";
 import { watchQuickAccess } from "./store/quickaccess";
 import { restorePreferences } from "./store/settings";
+import { restoreShortcuts } from "./store/shortcuts";
 import { restoreSkins, watchSkinClock } from "./store/skins";
 import { watchReplies } from "./store/speech";
 import { watchSubagents } from "./store/subagents";
@@ -59,6 +60,7 @@ if (web) {
   void import("./demo/start").then(({ startDemo }) => startDemo()).then(bridgeReady);
 } else void restoreConnection();
 void restoreSkins();
+void restoreShortcuts();
 void restoreCaptureMode();
 if (!web) {
   watchForUpdates();

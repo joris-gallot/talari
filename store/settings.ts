@@ -43,7 +43,7 @@ export interface Preferences {
   shortcut: string | null;
 }
 
-export type SettingsPage = "general" | "appearance" | "notifications" | "voice" | "gateway";
+export type SettingsPage = "general" | "appearance" | "notifications" | "voice" | "shortcuts" | "gateway";
 
 const storageKey = "talari.preferences";
 const defaults: Preferences = {
@@ -67,9 +67,9 @@ export const settingsWindowId = "settings";
 
 const preferences = signal<Preferences>(defaults);
 const shown = signal(false);
-// General's rows (the menu bar icon, the shortcut, opening at login) are the desktop's: the web leaves the page out.
+// General's rows (the menu bar icon, the shortcut, opening at login) and Shortcuts' menu bar are the desktop's: the web leaves them out.
 export const settingsPages: readonly SettingsPage[] =
-  platform.os === "web" ? ["appearance", "notifications", "voice", "gateway"] : ["general", "appearance", "notifications", "voice", "gateway"];
+  platform.os === "web" ? ["appearance", "notifications", "voice", "gateway"] : ["general", "appearance", "notifications", "voice", "shortcuts", "gateway"];
 const page = signal<SettingsPage>(settingsPages[0]);
 
 /** The preferences (tracked where they are read). */

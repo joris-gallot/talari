@@ -1,6 +1,6 @@
 // The conversations of the gateway, grouped by when they were last active, the runs of its scheduled tasks above
 // them, and the search over all of them.
-import { cleanup, computed, keymap, List, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, List, signal, Text, untracked, View } from "nsh";
 import type { SessionSummary } from "../gateway/protocol";
 import { ageLabel, lastActive, resultRows, sessionGroupLabel, sessionTitle, sidebarRows } from "../gateway/sessions";
 import type { InboxRun } from "../gateway/inbox";
@@ -33,6 +33,7 @@ import {
   undoArchive,
 } from "../store/sessions";
 import { profilesShown } from "../store/profiles";
+import { shortcutLabelOf } from "../store/shortcuts";
 import { openSettings } from "../store/settings";
 import { provideSearchField } from "../store/workspace";
 import {
@@ -105,7 +106,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
           value={searchQuery()}
           onChange={setSearchQuery}
           label="Search conversations"
-          placeholder={`Search  ${keymap.label("mod+k")}`}
+          placeholder={shortcutLabelOf("searchConversations") ? `Search  ${shortcutLabelOf("searchConversations")}` : "Search"}
           busy={sessionSearchState() === "searching"}
         />
       </View>

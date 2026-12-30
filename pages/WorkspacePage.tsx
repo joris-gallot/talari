@@ -1,5 +1,5 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
-import { keymap, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { Updates } from "../components/Updates";
@@ -13,6 +13,7 @@ import { chatTitle, currentSessionId, newConversation, turnRunning } from "../st
 import { sessionTitle } from "../gateway/sessions";
 import { exportable, exportConversation } from "../store/export";
 import { findSession } from "../store/sessions";
+import { bindCommand, shortcutLabelOf } from "../store/shortcuts";
 import { movePointer } from "../store/stir";
 import {
   resizeSidebar,
@@ -27,10 +28,10 @@ import {
 import { IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
 export function WorkspacePage() {
-  // The menu bar shows the same shortcuts; these bindings come before its items.
-  keymap.bind("mod+b", toggleSidebar);
-  keymap.bind("mod+n", newConversation);
-  keymap.bind("mod+k", searchConversations);
+  // The menu bar shows the same shortcuts; these bindings come before its items, and serve the web, which has no menu bar.
+  bindCommand("toggleSidebar", toggleSidebar);
+  bindCommand("newConversation", newConversation);
+  bindCommand("searchConversations", searchConversations);
   const rename = signal<RenameDraft | null>(null);
   // The bar floats across the window: the sidebar starts under it, the conversation keeps its height clear above the
   // first message.
@@ -76,10 +77,10 @@ export function WorkspacePage() {
               <IconButton
                 icon="panel-left"
                 label={sidebarShown() ? "Hide sidebar" : "Show sidebar"}
-                shortcut={keymap.label("mod+b")}
+                shortcut={shortcutLabelOf("toggleSidebar") ?? undefined}
                 onPress={toggleSidebar}
               />
-              <IconButton icon="plus" label="New conversation" shortcut={keymap.label("mod+n")} onPress={newConversation} />
+              <IconButton icon="plus" label="New conversation" shortcut={shortcutLabelOf("newConversation") ?? undefined} onPress={newConversation} />
             </>
           }
           leadingWidth={sidebarWidth()}

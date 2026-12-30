@@ -444,3 +444,54 @@ test("dictation writes what is said after the draft, and stops when the user typ
   await app.waitFor("label:Dictate");
   expect(app.value("label:Message")).toBe("Check the logs and the timer.");
 });
+
+test("Settings, Shortcuts records a command's shortcut by pressing it, refuses one taken, and keeps it between launches", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", { platform: "macos", storage: { "talari.connection": JSON.stringify({ origin }) }, modules: store.modules });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.press("label:Shortcuts");
+  await app.waitFor("Show or Hide Sidebar");
+  const field = "id:shortcut-toggleSidebar";
+  expect(app.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌘B");
+
+  // Recording takes the next keys before the menus: ⌘K is Search Conversations', so it is refused and recording goes on.
+  await app.press(field);
+  await app.waitFor("Type a shortcut");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("⌘K is taken by Search Conversations.");
+  await app.keyboard.press("alt+s");
+  await app.waitFor("Hold ⌘ or ⌃ with the key, or use a function key, so it types nothing in a field.");
+  await app.keyboard.press("Escape");
+  expect(app.count("text:Hold ⌘ or ⌃ with the key, or use a function key, so it types nothing in a field.")).toBe(0);
+  await app.press(field);
+  await app.keyboard.press("ctrl+mod+s");
+  expect(app.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌃⌘S");
+  expect(app.count("text:⌘K is taken by Search Conversations.")).toBe(0);
+  expect(JSON.parse(app.storage()["talari.shortcuts"]!)).toEqual({ toggleSidebar: "ctrl+mod+s" });
+
+  // Escape stops without a change; Delete leaves the command without one; Reset brings the default back.
+  await app.press(field);
+  await app.keyboard.press("Escape");
+  expect(app.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌃⌘S");
+  await app.press("id:shortcut-dictate");
+  await app.keyboard.press("Backspace");
+  expect(app.accessibility("id:shortcut-dictate")?.label).toBe("Dictate: no shortcut");
+  await app.press("role:button[Reset to ⇧⌘D]");
+  expect(app.accessibility("id:shortcut-dictate")?.label).toBe("Dictate: ⇧⌘D");
+
+  const next = await open("./App.tsx", { platform: "macos", storage: { "talari.connection": JSON.stringify({ origin }), "talari.shortcuts": app.storage()["talari.shortcuts"]! }, modules: store.modules });
+  await next.waitFor("label:Hide sidebar");
+  // The workspace's keys follow: ⌘B no longer hides the sidebar, ⌃⌘S does.
+  await next.keyboard.press("mod+b");
+  await next.wait(50);
+  expect(next.count("label:Hide sidebar")).toBe(1);
+  await next.keyboard.press("ctrl+mod+s");
+  await next.waitFor("label:Show sidebar");
+  await next.keyboard.press("mod+,");
+  await next.press("label:Shortcuts");
+  expect(next.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌃⌘S");
+  await next.press("role:button[Reset All to Defaults]");
+  expect(next.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌘B");
+  expect(JSON.parse(next.storage()["talari.shortcuts"]!)).toEqual({});
+});

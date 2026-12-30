@@ -34,6 +34,7 @@ export { ThemePreview, type ThemeSwatch, themeSwatch, ThemeTiles } from "./Theme
 export { Slider } from "./Slider";
 export { ToneSwatches } from "./ToneSwatches";
 export { SelectionAction } from "./SelectionAction";
+export { ShortcutField } from "./ShortcutField";
 export { type FileDrop, savedFlash, SettingsCell, SettingsDivider, SettingsGroup, SettingsList, SettingsNavRow, SettingsNavSubRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";
 export { SidebarSplit } from "./SidebarSplit";
