@@ -300,7 +300,9 @@ speech, `/api/audio/speak`, as set up on the agent: Edge's free voices unless an
 are left out, and it is read in pieces of whole paragraphs or sentences, about 600 characters each, the next asked for
 while one plays, so the reading starts after the first piece. While the first is being made the speaker is a spinner;
 while it plays, a square, Stop Reading. One reply reads at a time: another's Read Aloud stops the first. Opening
-another conversation stops it too. A voice the agent does not have, or one that fails, shows in the error line above
+another conversation stops it too. With Read Replies Aloud on (Settings, Voice), each reply of the open conversation is
+read the same way as its turn ends, its speaker turning into the spinner, then the square, as if pressed; a reply that
+ends in another conversation is not read. A voice the agent does not have, or one that fails, shows in the error line above
 the composer, until the draft changes. Dictate, a microphone before Send (only where the system can
 recognize speech, and on macOS in a packaged app: `nsh run`'s host has no Info.plist to ask with), writes what the user says into the draft as they speak, with the system's own recognition (macOS
 asks once for the microphone and for speech recognition), in the language picked in Settings, Voice (the Mac's
@@ -626,8 +628,10 @@ first time.
 - **Voice.** Dictation: Language, the language the user speaks when dictating, a select (as Agent Settings' voice) on
   Automatic (the Mac's language, named after it) unless one was picked, its list with Automatic first, then the Mac's
   preferred languages and all the others, each group under its header; while this build cannot dictate, the footnote
-  says so. Then, while the gateway lists agents, Reading Aloud: Voices, its detail saying each agent reads with its own
-  voice, picked in Agent Settings, and Agent Settings (`sm`), which opens that window on General.
+  says so. Then, while the gateway lists agents, Reading Aloud: Read replies aloud, a switch (off at first) whose
+  detail says each reply in the open conversation is read by its agent's voice as it ends, then a divider and Voices,
+  its detail saying each agent reads with its own voice, picked in Agent Settings, and Agent Settings (`sm`), which
+  opens that window on General.
 - **Gateway.** The address and the connection's state, as the workspace's header says it (Connecting, Connected,
   Reconnecting with Retry, Token refused), without Working; a new session token, checked against
   the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
@@ -638,7 +642,8 @@ In a browser, which has one surface, the window is a panel over the main one at 
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out
 (what it sets is the desktop's) and the panel opens on Appearance; Background keeps only its veil, over a skin's
 background (no picture is kept), and a skin added lasts the visit; Notifications keeps only its sounds (a browser
-tab does not notify); Voice says dictation is in the Mac app; Gateway shows where it is connected, In your browser,
+tab does not notify); Voice says dictation is in the Mac app and leaves out Read replies aloud (the demo's agents have
+no voice); Gateway shows where it is connected, In your browser,
 and the state only, its footnote saying the gateway is scripted in the browser.
 
 A refused token says so in the workspace's header with Update Token, which opens this page. A token or a connection

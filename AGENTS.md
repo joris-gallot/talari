@@ -34,7 +34,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments), media (stored images read back from the gateway),
                  dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its
-                 agent's voice, piece by piece, from files in the app's data),
+                 agent's voice, piece by piece, from files in the app's data, and as a preference each reply of the open
+                 conversation as its turn ends),
                  voice (each agent's voice, read from its config, an Edge voice picked, and heard),
                  activity (what each conversation the window follows is doing, for the sidebar and the Dock),
                  notifications (chimes, and the system's notifications while the app is not in front),

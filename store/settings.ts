@@ -33,6 +33,8 @@ export interface Preferences {
   needsYou: boolean;
   /** Chime and notify when a turn ends or fails. */
   replies: boolean;
+  /** Each reply of the open conversation read aloud by its agent's voice as its turn ends. */
+  readReplies: boolean;
   /** The language dictation hears, a BCP 47 tag; `null` for the user's own. */
   dictationLanguage: string | null;
   /** Talari's icon in the menu bar. */
@@ -56,6 +58,7 @@ const defaults: Preferences = {
   sounds: true,
   needsYou: true,
   replies: true,
+  readReplies: false,
   dictationLanguage: null,
   menuBar: true,
   shortcut: "alt+space",

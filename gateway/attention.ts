@@ -26,7 +26,7 @@ export function attentionFor(event: GatewayEvent, items: readonly ChatItem[]): A
       // Stopped by the user, who knows already.
       if (event.status === "interrupted" || event.final === "silent") return null;
       if (event.status === "error") return { kind: "failed", body: shorten(event.error.trim()) || "The turn ended with an error." };
-      return { kind: "reply", body: plainText(lastReply(items)) || "Replied." };
+      return { kind: "reply", body: plainText(lastReply(items)?.text ?? "") || "Replied." };
     }
     default:
       return null;
@@ -44,14 +44,14 @@ export function plainText(markdown: string): string {
   return shorten(text);
 }
 
-/** The text of the turn's last reply that has some, not looking past the user's message. */
-function lastReply(items: readonly ChatItem[]): string {
+/** The turn's last reply that has some text, not looking past the user's message; `null` when it wrote none. */
+export function lastReply(items: readonly ChatItem[]): Extract<ChatItem, { kind: "assistant" }> | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item.kind === "user" && !item.steer) break;
-    if (item.kind === "assistant" && item.text.trim()) return item.text;
+    if (item.kind === "assistant" && item.text.trim()) return item;
   }
-  return "";
+  return null;
 }
 
 function shorten(text: string): string {

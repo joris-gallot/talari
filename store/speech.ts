@@ -1,12 +1,17 @@
 // Replies read aloud by their agent's voice: one at a time, piece by piece, each piece asked of the gateway while the
-// one before plays, played from a file in the app's data.
+// one before plays, played from a file in the app's data. As a preference, each reply of the open conversation is read
+// as its turn ends.
 import fs from "fs/promises";
-import { AudioPlayer, signal } from "nsh";
+import { AudioPlayer, signal, untracked } from "nsh";
 import process from "process";
 import { pathToFileURL } from "url";
+import { lastReply } from "../gateway/attention";
 import { refusalClause } from "../gateway/errors";
 import { spokenAudioOf, speechPieces, spokenText } from "../gateway/speech";
+import { chatItems, chatProfile, currentSessionId } from "./chat";
 import { gatewayApi, onGatewayForgotten } from "./connection";
+import { onConversationEvent } from "./following";
+import { currentPreferences } from "./settings";
 
 /** Where a reading stands: its audio being made, or playing. */
 export type ReadingState = "loading" | "playing";
@@ -46,6 +51,10 @@ export function toggleReading(profile: string | null, id: string, markdown: stri
     stopReading();
     return;
   }
+  startReading(profile, id, markdown, failure);
+}
+
+function startReading(profile: string | null, id: string, markdown: string, failure?: string) {
   stopReading();
   const pieces = speechPieces(spokenText(markdown));
   if (!pieces.length) return;
@@ -117,6 +126,19 @@ function fail(mine: number, refusal: { id: string; message: string; shown: boole
   if (mine !== token) return;
   reading.set(null);
   refused.set(refusal);
+}
+
+/** Reads each reply of the open conversation aloud as its turn ends, while the preference asks for it. Call it once, from a
+ * component. */
+export function watchReplies(): void {
+  onConversationEvent(({ sessionId, attention }) => {
+    if (attention?.kind !== "reply") return;
+    untracked(() => {
+      if (!currentPreferences().readReplies || sessionId !== currentSessionId()) return;
+      const reply = lastReply(chatItems());
+      if (reply && reading()?.id !== reply.id) startReading(chatProfile(), reply.id, reply.text);
+    });
+  });
 }
 
 /** Clears a reading's refusal (the user moved on). */

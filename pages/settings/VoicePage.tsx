@@ -1,11 +1,11 @@
-// Settings, Voice: the language dictation hears, and where each agent's voice is picked.
+// Settings, Voice: the language dictation hears, replies read aloud as they end, and where each agent's voice is picked.
 import { locale, localeSettings, platform } from "nsh";
 import { openAgents, showAgentSection, shownAgent } from "../../store/agents";
 import { connectionSettings } from "../../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../../store/dictation";
 import { profileList } from "../../store/profiles";
 import { currentPreferences, setPreference } from "../../store/settings";
-import { Button, PageColumn, Select, SettingsGroup, SettingsNote, SettingsRow } from "../../ui";
+import { Button, PageColumn, Select, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Switch } from "../../ui";
 
 export function VoicePage() {
   const choices = () => dictationLanguageChoices(locale(), localeSettings().languages);
@@ -29,6 +29,19 @@ export function VoicePage() {
       </SettingsGroup>
       <If when={connectionSettings() && profileList().length}>
         <SettingsGroup title="Reading Aloud">
+          {/* The web demo's agents have no voice. */}
+          <If when={platform.os !== "web"}>
+            <SettingsCell>
+              <Switch
+                label="Read replies aloud"
+                detail="Each reply in the open conversation is read by its agent's voice as it ends."
+                checked={currentPreferences().readReplies}
+                onChange={(on) => setPreference("readReplies", on)}
+                testID="setting-read-replies"
+              />
+            </SettingsCell>
+            <SettingsDivider />
+          </If>
           <SettingsRow label="Voices" detail="Each agent reads its replies with its own voice, picked in Agent Settings, General.">
             <Button label="Agent Settings" size="sm" onPress={() => openAgentVoice()} />
           </SettingsRow>
