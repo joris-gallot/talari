@@ -1,8 +1,8 @@
 {
   "name": "Talari",
   "id": "dev.jorisgallot.talari.dev",
-  "version": "0.17.0",
-  "build": 17,
+  "version": "0.18.0",
+  "build": 18,
   "icon": {
     "macos": "brand/Talari.icon",
     "windows": "brand/talari-icon.svg",
