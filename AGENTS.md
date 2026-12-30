@@ -113,14 +113,15 @@ demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, 
                  horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it),
                  host.js (nsh.json `web.host`: the page framing the demo, over postMessage, and its query as `host.params`)
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
-scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, captured against the mock
+scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, and talari.dev's
+                 posters and link preview, captured against the mock
 brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
-                 `treatment`); public/posters/ holds the window under each skin, light by day and dark at dusk, shown
+                 `treatment`); public/posters/ holds the window under each theme, light by day and dark at dusk, shown
                  on phones and until the live app, framed over them on a computer (src/lib/demo.ts), runs; public/demo/
                  is that app, packaged by scripts/demo.sh and kept out of git; public/og.png, the link preview, is drawn
-                 by scripts/og.sh
+                 by scripts/og.sh from the Ciel poster
 ```
 
 ## Rules
@@ -179,13 +180,17 @@ to read that item, even after "Always Allow". A macOS test stuck on the connecti
 usually waiting on that prompt: ask the user to answer it rather than debugging the app.
 
 The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
-`scripts/hero.sh` (needs uv and the mock's port free). The hero plays a scene against a fresh mock for each
+`scripts/hero.sh readme`, talari.dev's posters (`website/public/posters/`) and its `og.png` by `scripts/hero.sh site`,
+both by `scripts/hero.sh` (needs uv, the mock's port free, and `website/node_modules` for `og.png`). The hero plays a scene against a fresh mock for each
 appearance, under Ciel with replies in bubbles, by day in light and at dusk in dark: a skin's hour comes from the
 time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and
-Plume. `compose.py` lays the captures on a background it draws in Ciel's colors. Each capture sets `talari.capture` in
+Plume. `compose.py` lays the captures on a background it draws in Ciel's colors. The posters show the conversation the
+demo opens under Talari's own look and each shipped skin, by day in light and at dusk in dark; `posters.py` clears the
+shadow macOS bakes into their corners. Each capture sets `talari.capture` in
 the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that
 flag also shows the dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a
-shipped skin changes, and keep the scene's conversations and agents in the mock.
+shipped skin changes (a new shipped skin also needs its posters: add it to the list in `scripts/hero.sh`), and keep
+the scene's conversations and agents in the mock.
 
 ## The web demo
 

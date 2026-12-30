@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
-# Draws the README's pictures in .github/assets: the hero (readme-hero-light.png and -dark.png) and the skins (readme-skins.png).
+# Draws the pictures of the app captured against dev/mock-gateway.py:
 #
-# The hero, for each appearance, plays a scene on a fresh dev/mock-gateway.py (one conversation planning a fix, and in the
-# sidebar the Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by
-# day in light, at dusk in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look
-# with Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the captures on
-# a background it draws in Ciel's colors, blurring it under Frosted Glass as macOS would.
+#   scripts/hero.sh readme   the README's, in .github/assets: the hero (readme-hero-light.png and -dark.png) and the
+#                            skins (readme-skins.png)
+#   scripts/hero.sh site     talari.dev's, in website/public: the window under each theme (posters/<theme>-light.webp
+#                            and -dark.webp), then the link preview (og.png, by website/scripts/og.sh, from Ciel's)
+#   scripts/hero.sh          both
+#
+# The hero, for each appearance, plays a scene on a fresh mock (one conversation planning a fix, and in the sidebar the
+# Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by day in
+# light, at dusk in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look with
+# Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the captures on a
+# background it draws in Ciel's colors, blurring it under Frosted Glass as macOS would.
+#
+# The posters show the stored conversation the demo opens, replies in bubbles, under Talari's own look and each shipped
+# skin, by day in light and at dusk in dark; scripts/hero/posters.py clears the shadow macOS bakes into their corners.
 #
 # The hour a skin shows comes from the app's time zone: each capture runs in a zone where it is that hour now.
 #
-# Needs uv, and the mock's port (19777) free. The captures open real windows on this Mac for about 20 s each.
-# The open conversation shows a check (done since last seen): the app under test never comes to the front.
+# Needs uv, the mock's port (19777) free, and website/node_modules for og.png's font. The captures open real windows
+# on this Mac for about 20 s each. In the hero, the open conversation shows a check (done since last seen): the app
+# under test never comes to the front.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+readonly WHAT=${1:-all}
+case "$WHAT" in
+  readme | site | all) ;;
+  *) echo "usage: scripts/hero.sh [readme|site]" >&2; exit 2 ;;
+esac
 
 readonly PORT=19777
 readonly ORIGIN="http://127.0.0.1:$PORT"
@@ -135,26 +151,71 @@ $(storage "$3")
 EOF
 }
 
-# Ciel by day in light, at dusk in dark.
-for scheme in light dark; do
-  # The mock keeps what each run did: every appearance starts from a fresh one.
-  start_mock "$scheme"
-  scene "$scheme" >"$WORK/hero-$scheme.test.tsx"
-  hour=14
-  [[ "$scheme" == dark ]] && hour=19
-  TZ=$(zone_at "$hour") nsh test "$WORK/hero-$scheme.test.tsx" --target macos
+readme() {
+  # Ciel by day in light, at dusk in dark.
+  for scheme in light dark; do
+    # The mock keeps what each run did: every appearance starts from a fresh one.
+    start_mock "$scheme"
+    scene "$scheme" >"$WORK/hero-$scheme.test.tsx"
+    hour=14
+    [[ "$scheme" == dark ]] && hour=19
+    TZ=$(zone_at "$hour") nsh test "$WORK/hero-$scheme.test.tsx" --target macos
+    stop_mock
+  done
+
+  start_mock skins
+  tile talari light '{ glass: true }' session-s2 >"$WORK/skin-talari.test.tsx"
+  tile rivage light '{ theme: "skin:rivage", replyStyle: "bubble" }' session-s2 >"$WORK/skin-rivage.test.tsx"
+  tile plume dark '{ theme: "skin:plume" }' >"$WORK/skin-plume.test.tsx"
+  for name in talari rivage plume; do
+    TZ=$(zone_at 14) nsh test "$WORK/skin-$name.test.tsx" --target macos
+  done
   stop_mock
-done
 
-start_mock skins
-tile talari light '{ glass: true }' session-s2 >"$WORK/skin-talari.test.tsx"
-tile rivage light '{ theme: "skin:rivage", replyStyle: "bubble" }' session-s2 >"$WORK/skin-rivage.test.tsx"
-tile plume dark '{ theme: "skin:plume" }' >"$WORK/skin-plume.test.tsx"
-for name in talari rivage plume; do
-  TZ=$(zone_at 14) nsh test "$WORK/skin-$name.test.tsx" --target macos
-done
-stop_mock
+  uv run scripts/hero/compose.py "$WORK" .github/assets
+  echo "wrote .github/assets/readme-hero-light.png, readme-hero-dark.png and readme-skins.png"
+}
 
-uv run scripts/hero/compose.py "$WORK" .github/assets
+# A poster per theme in an appearance ($1): the stored conversation the demo opens, replies in bubbles.
+posters() {
+  cat <<EOF
+import { open, test } from "nsh/test";
+
+for (const [id, theme] of [["talari", "talari"], ["ciel", "skin:ciel"], ["rivage", "skin:rivage"], ["plume", "skin:plume"]]) {
+  test(\`poster \${id} $1\`, async () => {
+    const app = await open("../../App.tsx", {
+      platform: "macos",
+      network: "live",
+      colorScheme: "$1",
+      width: 960,
+      height: 680,
+$(storage '{ theme, replyStyle: "bubble" }' | sed 's/^/  /')
+    });
+    await app.waitFor("id:session-s2", { timeout: 20000 });
+    await app.press("id:session-s2");
+    await app.hover("text:Connected");
+    await app.wait(2500);
+    await app.window("main").screenshot(\`$PWD/$WORK/poster-\${id}-$1.png\`);
+  }, 60000);
+}
+EOF
+}
+
+site() {
+  start_mock site
+  for scheme in light dark; do
+    posters "$scheme" >"$WORK/posters-$scheme.test.tsx"
+    hour=14
+    [[ "$scheme" == dark ]] && hour=19
+    TZ=$(zone_at "$hour") nsh test "$WORK/posters-$scheme.test.tsx" --target macos
+  done
+  stop_mock
+  uv run scripts/hero/posters.py "$WORK" website/public/posters
+  website/scripts/og.sh
+  echo "wrote website/public/posters/*.webp and website/public/og.png"
+}
+
+[[ "$WHAT" == site ]] || readme
+[[ "$WHAT" == readme ]] || site
 rm -rf "$WORK"
-echo "wrote .github/assets/readme-hero-light.png, readme-hero-dark.png and readme-skins.png"
+
