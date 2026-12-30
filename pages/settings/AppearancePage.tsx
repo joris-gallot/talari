@@ -1,6 +1,6 @@
 // Settings, Appearance: the theme (Talari's, the Hermes skin, or a Talari skin, added and removed here), light or dark,
 // and the main window's background with its veil.
-import { Image, platform, signal, Text, View } from "nsh";
+import { computed, Image, platform, signal, Text, View } from "nsh";
 import { SkinGround } from "../../components/Backdrop";
 import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../../store/agents";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../../store/appearance";
@@ -50,12 +50,22 @@ const themeOptions = (askRemoval: (id: string) => void) => [
       label: skin.name,
       detail: skin.description ?? `By ${skin.author ?? "its author"}`,
       swatch: themeSwatch(tokens),
-      ground: ground ? <SkinGround background={ground} paper={tokens.background} still onRefused={() => refuseSkinGround(skin.id)} /> : undefined,
       veil: ground?.veil ?? undefined,
       menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,
     };
   }),
 ];
+
+/** A Talari skin's ground on its tile: kept while the skin has one, its moment followed (Talari's and Hermes' have none). */
+function skinTileGround(value: ThemeSource) {
+  if (!value.startsWith("skin:")) return undefined;
+  const id = value.slice("skin:".length);
+  const ground = computed(() => {
+    const skin = findSkin(id);
+    return skin ? talariSkinNow(skin).background : null;
+  });
+  return <If when={ground()}>{(background) => <SkinGround background={background()} paper={themeTokens(value).background} still onRefused={() => refuseSkinGround(id)} />}</If>;
+}
 
 /** What the Theme group's footnote says: whom Hermes Skin follows, and what was done to the skin shown. */
 function skinNote(): string {
@@ -142,7 +152,7 @@ function ThemeGroup() {
         testID="setting-theme-group"
       >
         <View class="p-3">
-          <ThemeTiles label="Theme" options={themeOptions(askRemoval)} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+          <ThemeTiles label="Theme" options={themeOptions(askRemoval)} ground={skinTileGround} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
         </View>
         <If when={picked()}>
           {(skin) => (

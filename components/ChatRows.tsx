@@ -221,7 +221,8 @@ const textPart = (part: ReplyPart) => (part.kind === "text" ? part.text : "");
 
 /** A reply's Markdown, or a passage of it between skins; the caret follows the `last` while it streams. */
 function ReplyText(props: { item: Of<"assistant">; markdown: string; last: boolean }) {
-  const streaming = () => props.item().streaming && props.last;
+  // A computed, so the caret is made once per turn, not at each token that changes the item.
+  const streaming = computed(() => props.item().streaming && props.last);
   return (
     <View class={bubbled() ? `max-w-full self-start rounded-(--radius-bubble) rounded-bl-sm ${backing} px-4 py-3` : ""}>
       <Markdown

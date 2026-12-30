@@ -31,16 +31,19 @@ export const themeSwatch = (tokens: Record<string, string>): ThemeSwatch => ({
 /** One theme among a few, three to a line filling it, each a small window in its colors over its name; the picked one takes a `primary` border. */
 export function ThemeTiles<T extends string>(props: {
   label: string;
-  /** `ground`: what a theme draws behind its conversations, under `veil` (0 to 1) of its background; `menu`: its context menu's items. */
-  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch; ground?: JSX.Element; veil?: number; menu?: JSX.Element }[];
+  /** `veil`: how much of its background (0 to 1) covers its ground; `menu`: its context menu's items. */
+  options: readonly { value: T; label: string; detail: string; swatch: ThemeSwatch; veil?: number; menu?: JSX.Element }[];
+  /** What a theme draws behind its conversations, made once for its tile and following its theme from there. */
+  ground?: (value: T) => JSX.Element;
   value: T;
   onChange: (value: T) => void;
   testID?: string;
 }) {
   return (
     <ToggleGroup axis="horizontal" accessibilityLabel={props.label} testID={props.testID} class="-mx-1.5 flex-row flex-wrap gap-y-3">
-      <Each of={props.options}>
+      <Each of={props.options} key={(option) => option.value}>
         {(option) => {
+          const ground = props.ground?.(option().value);
           const tile = (
             <Toggle
               pressed={props.value === option().value}
@@ -53,7 +56,7 @@ export function ThemeTiles<T extends string>(props: {
                 style={{ aspectRatio: 7 / 4 }}
                 class="flex-row overflow-hidden rounded-lg border-2 border-foreground/10 transition-colors duration-120 group-hover:border-foreground/15 group-aria-pressed:border-primary motion-reduce:transition-none"
               >
-                <ThemePreview swatch={option().swatch} ground={option().ground} veil={option().veil} />
+                <ThemePreview swatch={option().swatch} ground={ground} veil={option().veil} />
               </View>
               <View class="px-0.5">
                 <Text class="text-sm text-foreground">{option().label}</Text>

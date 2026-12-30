@@ -164,6 +164,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
 - Stores keep their signals private and export readers and commands. Pages read the store; they do not reach into
   each other.
 - Per-item state of a `List` row lives in data keyed by id, never in a signal created in the row.
+- A JSX ternary is made again each time a signal it reads changes, its branch included: a component with its own
+  motion or state (`Spinner`, `IconSwap`, `SkinGround`, a field) is chosen with `If` instead, or with a `computed`
+  condition when what it reads changes often (a streaming item, a polled status).
 - The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's
   `tui_gateway/contracts/` and `apps/shared/src/json-rpc-gateway.ts`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest

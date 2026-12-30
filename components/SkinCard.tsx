@@ -104,7 +104,9 @@ function SkinFound(props: { card: string; code: string; reading: { skin: TalariS
           <ThemePreview
             swatch={themeSwatch(skinTokens(props.reading.skin))}
             ground={
-              ground() ? <SkinGround background={ground()!} paper={skinTokens(props.reading.skin).background} onRefused={(why) => refusals.set(props.card, `The GPU refused its shader: ${why}`)} /> : undefined
+              <If when={ground()}>
+                {(background) => <SkinGround background={background()} paper={skinTokens(props.reading.skin).background} onRefused={(why) => refusals.set(props.card, `The GPU refused its shader: ${why}`)} />}
+              </If>
             }
             veil={ground()?.veil ?? undefined}
           />
