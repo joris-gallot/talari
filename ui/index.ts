@@ -16,7 +16,7 @@ export { LoadFailed } from "./LoadFailed";
 export { LoadState } from "./LoadState";
 export { Markdown, type MarkdownTone, type TextSelection } from "./Markdown";
 export { type Level, LevelTrack } from "./LevelTrack";
-export { Meter } from "./Meter";
+export { Meter, type MeterShade, MeterSwatch } from "./Meter";
 export { Ring } from "./Ring";
 export { animateLayout, duration } from "./motion";
 export { PageColumn } from "./PageColumn";

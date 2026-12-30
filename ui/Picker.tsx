@@ -227,14 +227,17 @@ function PickerStatus(props: { failed: boolean; onRetry: () => void }) {
 }
 
 /** A small button that opens details above it (the usage): `children` is its face, `content` the popup's. */
-export function DetailsButton(props: { name: string; children: JSX.Element; content: JSX.Element; testID?: string }) {
+export function DetailsButton(props: { name: string; children: JSX.Element; content: JSX.Element; onOpen?: () => void; testID?: string }) {
   const open = signal(false);
   return (
     <Popover
       {...popup}
       popupClass={`w-64 ${popup.popupClass} p-3`}
       open={open()}
-      onOpenChange={(event) => open.set(event.open)}
+      onOpenChange={(event) => {
+        open.set(event.open);
+        if (event.open) props.onOpen?.();
+      }}
       placement="top"
       align="end"
       offset={6}

@@ -1,8 +1,10 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
 import { computed, signal, Text, View } from "nsh";
-import { contextPercent, costlyLevels, defaultEffort, levelName, modelName, normalizeEffort, usageLines } from "../gateway/models";
+import { type ContextPartId, partShares } from "../gateway/context";
+import { contextPercent, costlyLevels, defaultEffort, levelName, modelName, normalizeEffort, tokens, usageLines } from "../gateway/models";
 import { type FolderChoice, folderName, folderPath, isDefaultFolder, parentFolder, resolveFolder } from "../gateway/workdir";
 import { changeWorkdir, chatPolicy, setChatEffort, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
+import { contextBreakdown, readContextBreakdown } from "../store/context";
 import {
   cancelModelSwitch,
   chooseModel,
@@ -16,7 +18,7 @@ import {
   modelPickerAsks,
   modelSwitchToConfirm,
 } from "../store/models";
-import { DetailsButton, FolderMenu, LevelTrack, Meter, Ring, Switch } from "../ui";
+import { DetailsButton, FolderMenu, LevelTrack, Meter, type MeterShade, MeterSwatch, Ring, Switch } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -85,7 +87,22 @@ export function ModelPicker() {
   );
 }
 
-/** How full the context is; opens the conversation's usage. Hidden until the gateway reports one. */
+// The conversation, the part that grows, in the whole color; what Hermes sends with each turn in fainter ones.
+const partShade: Record<ContextPartId, MeterShade> = {
+  conversation: 0,
+  system_prompt: 1,
+  tool_definitions: 2,
+  rules: 3,
+  skills: 4,
+  mcp: 5,
+  subagent_definitions: 6,
+  memory: 7,
+};
+
+/**
+ * How full the context is; opens the conversation's usage, with what fills its context read again as it opens. Hidden
+ * until the gateway reports one.
+ */
 export function UsageButton() {
   const percent = () => contextPercent(chatUsage());
   const lines = computed(() => {
@@ -95,11 +112,20 @@ export function UsageButton() {
   // The context's counts go under its meter rather than in the list.
   const context = () => lines().find((line) => line.label === "Context")?.value ?? "";
   const rest = () => lines().filter((line) => line.label !== "Context" || percent() === null);
+  const parts = () => {
+    const breakdown = contextBreakdown();
+    return breakdown?.state === "ready" ? breakdown.parts : [];
+  };
+  const shares = computed(() => {
+    const share = partShares(parts());
+    return parts().map((part, index) => ({ share: share[index], shade: partShade[part.id] }));
+  });
   return (
     <If when={chatUsage() && (percent() !== null || lines().length)}>
       <DetailsButton
         name={percent() !== null ? `Usage: context ${percent()}% full` : "Usage"}
         testID="usage"
+        onOpen={readContextBreakdown}
         content={
           <View class="gap-3">
             <Text role="header" class="text-xs font-medium text-muted-foreground">
@@ -107,11 +133,24 @@ export function UsageButton() {
             </Text>
             <If when={percent() !== null}>
               <View class="gap-1.5">
-                <Meter value={percent() ?? 0} class="w-full" />
+                <Meter value={percent() ?? 0} parts={shares()} tall class="w-full" />
                 <View class="flex-row items-center justify-between gap-3">
                   <Text class="text-xs text-muted-foreground">{`Context ${percent()}% full`}</Text>
                   <Text class="font-mono text-xs text-muted-foreground tabular-nums">{context()}</Text>
                 </View>
+                <If when={parts().length}>
+                  <View class="gap-1 pt-1" testID="context-parts">
+                    <Each of={parts()} key={(part) => part.id}>
+                      {(part) => (
+                        <View class="flex-row items-center gap-2" accessible accessibilityLabel={`${part().name}, about ${tokens(part().tokens)} tokens`}>
+                          <MeterSwatch shade={partShade[part().id]} value={percent() ?? 0} />
+                          <Text class="flex-1 text-xs text-muted-foreground">{part().name}</Text>
+                          <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`~${tokens(part().tokens)}`}</Text>
+                        </View>
+                      )}
+                    </Each>
+                  </View>
+                </If>
               </View>
             </If>
             <View class="gap-1">

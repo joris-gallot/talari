@@ -207,6 +207,10 @@ export class DemoGateway implements Transport {
       }
       case "session.mutate":
         return this.mutate(this.live(params), params);
+      case "session.context_breakdown": {
+        const live = this.live(params);
+        return contextOf(live.turns, live.model);
+      }
       case "approval.respond":
       case "clarify.respond":
         return { status: "resolved", prompt_id: params.prompt_id };
@@ -730,6 +734,26 @@ function pieces(text: string, size: number): string[] {
     at = end;
   }
   return out;
+}
+
+/** What fills the context `usageOf` reports, by part, as `session.context_breakdown` answers. */
+function contextOf(turns: number, model: string) {
+  const usage = usageOf(Math.max(1, turns), model);
+  const fixed: [string, number][] = [
+    ["system_prompt", 6_100],
+    ["tool_definitions", 7_400],
+    ["skills", 2_300],
+    ["memory", 500],
+  ];
+  const conversation = usage.context_used - fixed.reduce((sum, [, tokens]) => sum + tokens, 0);
+  return {
+    categories: [...fixed, ["conversation", conversation] as const].map(([id, tokens]) => ({ id, label: id, tokens })),
+    estimated_total: usage.context_used,
+    context_used: usage.context_used,
+    context_max: usage.context_max,
+    context_percent: usage.context_percent,
+    model,
+  };
 }
 
 function usageOf(turns: number, model: string) {

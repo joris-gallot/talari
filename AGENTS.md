@@ -57,6 +57,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  hub (Hermes' skills hub for each agent: what it offers, a search of its sources, a skill's details and
                  scan, and installs and removals followed until Hermes is done),
                  usage (each agent's usage over the period Agent Settings shows, read from the gateway),
+                 context (what fills the open conversation's context window, read as its usage details open),
                  schedules (each agent's scheduled tasks: read, paused, run now, made, changed and removed on the gateway),
                  memory (each agent's memory, about the user and its notes: read, each entry changed or removed, or all forgotten),
                  eventlog (the gateway's raw events of the open conversation, written to the app's data for debugging, only
@@ -91,6 +92,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
+                 context.ts (what fills a conversation's context window, by part, as Hermes estimates it),
                  speech.ts (what of a reply is read aloud, in which pieces, and the audio the gateway sends back),
                  voice.ts (an agent's voice in its config: the provider, the Edge voices offered, and Listen's sentence),
                  schedules.ts (an agent's scheduled tasks, Hermes' cron jobs: their state, next run, and what an edit sends),

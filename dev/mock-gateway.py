@@ -2,7 +2,8 @@
 conversations, search, fenced rename, archive and delete), the handshake, a resume and one streamed turn. Deleting "Locked deploy" is refused as busy, to see a rollback.
 
 The composer's model list comes from /api/model/options; switching to "claude-opus-5-5" asks for a confirmation first.
-Turns report their usage, and model or effort changes come back as session.info.
+Turns report their usage, and model or effort changes come back as session.info; session.context_breakdown splits the
+context they report into its parts.
 
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
@@ -135,6 +136,7 @@ STRICT_PARAMS = {
     "inbox.list": {"profile", "limit"},
     "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
     "inbox.read": {"profile", "session_id", "read"},
+    "session.context_breakdown": {"profile", "session_id"},
     "subagent.interrupt": {"profile", "session_id", "subagent_id"},
     "subagent.steer": {"profile", "session_id", "subagent_id", "text"},
     "subagent.tail": {"profile", "session_id", "subagent_id"},
@@ -645,6 +647,19 @@ def usage_of(turns):
             "total": used + 400 * turns, "calls": 2 + 3 * turns, "context_used": used, "context_max": 200_000,
             "context_percent": round(used / 2_000), "cache_hit_pct": 62.0, "cost_usd": 0.042 + 0.031 * turns,
             "cost_status": "estimated"}
+
+
+def context_breakdown(conn):
+    """session.context_breakdown (gateway/session_tui_reads.py): the parts of usage_of's context, Hermes' colors kept."""
+    turns = POLICY.get(conn, {}).get("turns", 1)
+    fixed = [("system_prompt", "System prompt", "#8b5cf6", 6_100), ("tool_definitions", "Tool definitions", "#3b82f6", 7_400),
+             ("rules", "Rules", "#14b8a6", 900), ("skills", "Skills", "#22c55e", 2_300), ("mcp", "MCP tools", "#f59e0b", 1_200),
+             ("memory", "Memory", "#ec4899", 500)]
+    conversation = usage_of(turns)["context_used"] - sum(tokens for *_, tokens in fixed)
+    categories = [{"id": id_, "label": label, "color": color, "tokens": tokens} for id_, label, color, tokens in fixed]
+    categories.append({"id": "conversation", "label": "Conversation", "color": "#64748b", "tokens": conversation})
+    return {"categories": categories, "estimated_total": usage_of(turns)["context_used"], **{
+        key: value for key, value in usage_of(turns).items() if key.startswith("context_")}, "context_source": "provider_usage"}
 
 
 # The gateway machine's folders, for the working folder's picker; each repository's branch.
@@ -2430,6 +2445,8 @@ def handle(conn):
                 result = {"status": "queued", "text": params.get("text", "")}
             else:
                 result = {"status": "rejected", "text": params.get("text", "")}
+        elif method == "session.context_breakdown":
+            result = context_breakdown(conn)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
             result = subagent_control(method, params)
         elif method == "session.interrupt":

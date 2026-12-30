@@ -265,7 +265,12 @@ for the first message. When the gateway asks before a switch (a costly model, a 
 and switches only on Switch; for a model picked before the first message, the dialog comes once it is sent and the
 switch applies from the next turn. The usage shows how full the context is as a small ring (`primary`, `destructive` past 85%) and a percentage; it opens
 the details: the context's meter and counts, tokens in, out and for reasoning, cache hits, calls and the cost when the
-gateway knows it.
+gateway knows it. As they open, what fills the context is read again (`session.context_breakdown`, Hermes' estimate):
+the meter, taller there, splits its fill into those parts, one px apart, and lists them under its counts, one line each,
+a dot of the part's shade, its name and about how many tokens (`~12.4k`, muted, monospace). The shades are the meter's
+color (`primary`, `destructive` past 85%), whole for the conversation, the part that grows, and fainter for what each
+turn sends with it (the system prompt, tools, rules, skills, MCP servers, subagents, memory). Until the parts are read,
+or when the gateway does not say, the meter fills whole as before; read again, the last parts stay until the new ones come.
 
 Each conversation keeps its draft: what is written in the composer, and the files attached, stay with the
 conversation when another one opens, and come back with it, until it is sent; a new conversation keeps one too. Drafts
@@ -479,6 +484,7 @@ shows the check once its turn ended meanwhile.
 | Switch confirmation | The dialog's motion |
 | Usage changes | The meter's fill and the percentage change in place, width `base` ease-out; no motion under reduced motion |
 | Usage details open | Menu motion, from the usage pill |
+| Context parts read | The meter's single fill is replaced by its parts and their lines come under it, at once; read again, they change in place |
 | Attachment added | Its tile fades in and grows from 0.9 at the end of the row, `base` ease-out; the frame grows with `LayoutAnimation`, `base`, for the first one |
 | Attachment removed | Its tile leaves fading, `fast`, and the others close the gap: `LayoutAnimation`, `base` |
 | Files dragged over the conversation | The drop zone fades in, `fast`, and out when they leave or drop |

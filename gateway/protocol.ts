@@ -447,6 +447,8 @@ export interface RpcMethods {
     };
     result: MutationReceipt;
   };
+  /** What fills the conversation's context window, by part (gateway/context.ts reads it): an estimate, read only. */
+  "session.context_breakdown": { params: { session_id: string }; result: unknown };
   /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */
   "subagent.interrupt": { params: { session_id: string; subagent_id: string }; result: { found?: boolean } };
   /** A message for one subagent: `queued`, read at its next step, or `rejected`. */
