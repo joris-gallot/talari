@@ -15,17 +15,18 @@ export interface OutgoingAttachment {
  * Hands the attachments to the session for its next turn: images staged as images, other files staged in its
  * workspace (their `@file:` refs come back for the prompt). A canonical gateway joins only the images the prompt
  * names (a client that announces itself manages them), an older one the images it queued: the prompt names them
- * either way. One refused takes the queued images back out, and throws naming it.
+ * either way. One refused takes the queued images back out, and throws naming it. `onStaged` hears how many are there.
  */
 export async function stageAttachments(
   client: ProfileRequests,
   session: string,
   attachments: readonly OutgoingAttachment[],
+  onStaged?: (done: number) => void,
 ): Promise<{ refs: string[]; images: PromptAttachment[] }> {
   const refs: string[] = [];
   const images: PromptAttachment[] = [];
   const queued: string[] = [];
-  for (const attachment of attachments) {
+  for (const [index, attachment] of attachments.entries()) {
     const data = Buffer.from(attachment.bytes).toString("base64");
     try {
       if (attachment.kind === "image") {
@@ -46,6 +47,7 @@ export async function stageAttachments(
       const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
       throw new Error(`${attachment.name} was not attached${reason}`);
     }
+    onStaged?.(index + 1);
   }
   return { refs, images };
 }

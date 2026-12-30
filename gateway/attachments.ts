@@ -52,6 +52,11 @@ function extensionOf(name: string): string {
   return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
 }
 
+/** The line under a message whose attachments are on their way: the one being sent is counted. */
+export function sendingLine(sent: number, total: number): string {
+  return total === 1 ? "Sending the attachment" : `Sending ${Math.min(sent + 1, total)} of ${total} attachments`;
+}
+
 /** A size as the composer writes it: "820 KB", "3.4 MB". */
 export function fileSize(bytes: number): string {
   if (bytes < 1000) return `${bytes} B`;

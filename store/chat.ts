@@ -56,6 +56,8 @@ const running = signal(false);
 const drafting = signal<string | null>(null);
 const load = signal<ChatLoad>("empty");
 const chatFailure = signal<string | null>(null);
+/** The attachments of messages being sent, by the message's item: how many are on the gateway, of how many. */
+const uploads = signal<Record<string, { sent: number; total: number }>>({});
 const policy = signal<ChatPolicy>(noPolicy);
 // A pick the gateway keeps for the next turn, or made before the conversation exists: shown over `policy` until it
 // says so itself.
@@ -177,6 +179,26 @@ export const chatShowsMessages = () => load() !== "loading" && load() !== "faile
 /** Why the last action on the conversation failed (a send, a pick, a branch, a rewind), until the next one (tracked where it is read). */
 export const chatError = () => chatFailure();
 
+/** How far the attachments of the message `id` are on their way to the gateway; `null` once there (tracked). */
+export const chatUpload = (id: string): { sent: number; total: number } | null => uploads()[id] ?? null;
+
+/** Counts a message's attachments as they reach the gateway; the returned function ends the count. */
+function countUpload(id: string, total: number): { staged: (sent: number) => void; done: () => void } {
+  const set = (sent: number | null) =>
+    uploads.update((now) => {
+      const { [id]: _, ...rest } = now;
+      return sent === null ? rest : { ...rest, [id]: { sent, total } };
+    });
+  if (!total) return { staged: () => {}, done: () => {} };
+  set(0);
+  return {
+    staged: (sent) => {
+      if (sent < total) set(sent);
+    },
+    done: () => set(null),
+  };
+}
+
 /** The open conversation's message lost as the gateway restarted, `null` when none (tracked where it is read). */
 export const chatLostTurn = () => lostTurn();
 
@@ -286,6 +308,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     chatFailure.set(null);
     lostTurn.set(null);
     queue.set(emptyQueue);
+    uploads.set({});
     compacting.set(false);
     suggestion.set(noSuggestion);
     resetPlan();
@@ -370,7 +393,8 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     } else live = await revived(client, live);
     let target = live;
     const id = storedId();
-    const { refs, images } = await stageAttachments(client, target, attachments);
+    const upload = countUpload(pendingId, attachments.length);
+    const { refs, images } = await stageAttachments(client, target, attachments, upload.staged).finally(upload.done);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request("prompt.submit", {
         session_id: target,
@@ -591,7 +615,8 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   });
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
-    const { refs, images } = await stageAttachments(client, live, attachments);
+    const upload = countUpload(pendingId, attachments.length);
+    const { refs, images } = await stageAttachments(client, live, attachments, upload.staged).finally(upload.done);
     const result = await fenced(mine, (at) =>
       client.request("session.steer", {
         session_id: live,

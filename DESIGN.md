@@ -347,7 +347,10 @@ waits as an image named `.jpg`; one the system cannot read stays a file. A file 
 attached: the error line above the composer says which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
-gateway (a muted tile with an image icon until they arrive, and if they do not).
+gateway (a muted tile with an image icon until they arrive, and if they do not). While its attachments go to the
+gateway, one after the other, before the message itself, a line under the dimmed bubble counts them, the one on its way
+included: "Sending 3 of 20 attachments" ("Sending the attachment" for one), muted `text-xs` as the steer's caption; it
+goes once the last one is there.
 
 While a turn runs, the composer stays open: a message sent then reaches Hermes in the turn (the gateway's steer),
 without stopping it. It shows at the end of the flow, dimmed, under "Noa reads it after this step" (the agent's name), while the turn
@@ -533,6 +536,7 @@ shows the check once its turn ended meanwhile.
 | Send and stop swap | One button: the arrow shrinks to 0.6 and fades as the square grows in from 0.6, `base` ease-out, and back; its fill changes color `fast` |
 | Typing while a turn runs | The send button grows in from 0.6 and fades in beside Stop, `base` ease-out; it goes at once once the field is empty or the turn ends |
 | Message sent during a turn | Rises in at the end as a sent message does, dimmed with its caption; the reply goes on above it |
+| Attachments on their way | The count under the dimmed message changes in place as each arrives; the line leaves with no motion once the last is there |
 | Message queued (Option-Return) | The field empties at once; the queue card comes in above the composer with `LayoutAnimation`, `base`, or its new line does |
 | Pointer over a queued message | Its actions fade in at its end, `fast`, and out when the pointer leaves |
 | Queued message removed, edited, sent or started | Its line leaves and the others close up: `LayoutAnimation`, `base`; the card leaves the same way with its last line |
@@ -660,7 +664,7 @@ first time.
   cards, in a bubble of `background` at 85%, `radius-bubble` with its bottom left corner `sm`, left-aligned, so a busy
   ground stays behind it), a segmented control as Colors. In Bubble, the rest of what the conversation writes straight
   on the ground takes the same `background` at 85%: a pill under a line (the "Worked for" line, Working, a reply's
-  actions, Stopped, a command's line, "reads it after this step", Reasoning closed), the bubble's shape under
+  actions, Stopped, a command's line, "reads it after this step", the attachments being sent, Reasoning closed), the bubble's shape under
   Reasoning opened and an error,
   and the card's own shape under a tool's card and a command's output.
   Background: Picture, behind the main window's conversations, with Choose Image (the system's image picker; the image

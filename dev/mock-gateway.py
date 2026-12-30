@@ -97,6 +97,8 @@ POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of abou
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
 Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only.
 
+A file attached whose name starts with "slow" takes 1.5 s to arrive, as over a slow link; "refuse" is refused.
+
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
 one out, prompt.steer_queued marks it steering until the turn ends, prompt.send_queued_next puts it first and stops a
@@ -2632,6 +2634,8 @@ def handle(conn):
             if name.startswith("refuse"):
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": 5028, "message": "disk full"}})))
                 continue
+            if name.startswith("slow"):
+                time.sleep(1.5)
             ref = "uploads/" + name
             result = {"attached": True, "name": name, "path": "/home/hermes/work/" + ref, "ref_path": ref,
                       "ref_text": "@file:" + (f"`{ref}`" if " " in ref else ref), "uploaded": True}

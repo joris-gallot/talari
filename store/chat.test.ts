@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, chatCompacting, chatQueue, editQueued, onQueuedEdit, queueMessage, removeQueued, steerQueued, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, chatCompacting, chatQueue, chatUpload, editQueued, onQueuedEdit, queueMessage, removeQueued, steerQueued, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
@@ -68,6 +68,7 @@ const gateway = new ScriptedGateway((method, params) => {
   if (method === "prompt.cancel" && (params as { admission_id: string }).admission_id === "stuck") {
     return { error: { code: 4009, message: "admission already started", data: { reason: "admission_started" } } };
   }
+  if (method === "file.attach") return { result: { attached: true, ref_text: `@file:${(params as { name: string }).name}` } };
   if (method === "prompt.btw") return { result: { task_id: "side-1" } };
   return { result: {} };
 });
@@ -456,4 +457,23 @@ test("a queued message is steered, edited or removed, and comes back with the re
   expect(await removeQueued("stuck")).toBe(false);
   expect(chatQueue().messages.map((m) => m.admission)).toEqual(["q1", "stuck"]);
   expect(chatError()).toBe("The message was not removed: admission already started.");
+});
+
+test("a message's attachments are counted under it as each reaches the gateway", async () => {
+  await openConversation("s2");
+  const notes = [1, 2, 3].map((n) => ({ id: `d${n}`, kind: "file" as const, name: `note${n}.txt`, path: null, preview: null, size: 1, type: "text/plain", bytes: new Uint8Array([n]) }));
+  hold("file.attach");
+  const sending = sendMessage("Three notes", notes);
+  const sent = () => {
+    const item = chatItems().find((each) => each.kind === "user" && each.text === "Three notes");
+    return item ? chatUpload(item.id)?.sent : undefined;
+  };
+  await waitFor(() => sent() === 0);
+  await release("file.attach", { result: { attached: true, ref_text: "@file:note1.txt" } });
+  hold("file.attach");
+  await waitFor(() => sent() === 1);
+  await release("file.attach", { result: { attached: true, ref_text: "@file:note2.txt" } });
+  expect(await sending).toBe(true);
+  expect(sent()).toBe(undefined);
+  expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ text: "@file:note1.txt\n@file:note2.txt\n@file:note3.txt\n\nThree notes" });
 });

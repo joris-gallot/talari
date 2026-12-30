@@ -1,14 +1,14 @@
 // One row of the conversation per item kind. Rows are List cells: they read the item where it is used and keep
 // per-item state in data keyed by id, never in a signal of their own.
 import { Clipboard, computed, createMotion, effect, signal, Text, untracked, View } from "nsh";
-import { fileSize, type ShownAttachment } from "../gateway/attachments";
+import { fileSize, sendingLine, type ShownAttachment } from "../gateway/attachments";
 import { bridgeTool } from "../gateway/bridge";
 import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
 import { ownReaction, quickReactions, type Reaction } from "../gateway/reactions";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
 import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { changeSubagentDraft, steerSubagent, stopSubagent, subagentDraft, subagentNote, subagentSending, subagentStopFailure, subagentStopping, subagentTranscript, transcriptsOffered } from "../store/subagents";
@@ -61,6 +61,7 @@ export function UserRow(props: { item: Of<"user"> }) {
     return !!turn?.resendable && turn.message === props.item().id;
   };
   const id = computed(() => props.item().id);
+  const upload = () => chatUpload(id());
   effect(() => {
     const now = id();
     rise.reset();
@@ -99,6 +100,11 @@ export function UserRow(props: { item: Of<"user"> }) {
             <Text class="text-(length:--text-chat) leading-6 text-background">{props.item().text}</Text>
           </View>
         </View>
+      </If>
+      <If when={upload()}>
+        <Text class={`text-xs text-muted-foreground ${bubbled() ? `rounded-full ${backing} px-2.5 py-1` : "px-1"}`}>
+          {sendingLine(upload()?.sent ?? 0, upload()?.total ?? 0)}
+        </Text>
       </If>
       <If when={props.item().reactions?.length}>
         <Reactions item={props.item} />

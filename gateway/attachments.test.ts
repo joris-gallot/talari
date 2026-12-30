@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { attachmentKind, fileSize, jpegName, previewText, promptText, redrawnAsJpeg, splitAttachments } from "./attachments";
+import { attachmentKind, fileSize, jpegName, previewText, promptText, redrawnAsJpeg, sendingLine, splitAttachments } from "./attachments";
 
 test("images the gateway shows the model are images; anything else is a file", () => {
   expect(attachmentKind("Shot.PNG", "")).toBe("image");
@@ -66,4 +66,10 @@ test("photos the gateway takes only as files are sent as JPEGs, named so", () =>
   expect(redrawnAsJpeg("notes.pdf", "application/pdf")).toBe(false);
   expect(jpegName("IMG_0153.HEIC")).toBe("IMG_0153.jpg");
   expect(jpegName("scan")).toBe("scan.jpg");
+});
+
+test("a message's attachments on their way count the one being sent", () => {
+  expect(sendingLine(0, 20)).toBe("Sending 1 of 20 attachments");
+  expect(sendingLine(2, 20)).toBe("Sending 3 of 20 attachments");
+  expect(sendingLine(0, 1)).toBe("Sending the attachment");
 });
