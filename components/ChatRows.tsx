@@ -10,9 +10,10 @@ import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuratio
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
 import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
+import { changeSubagentDraft, steerSubagent, stopSubagent, subagentDraft, subagentNote, subagentSending, subagentStopFailure, subagentStopping, subagentTranscript, transcriptsOffered } from "../store/subagents";
 import { storedImage } from "../store/media";
 import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
-import { animateLayout, AttachmentTile, Button, type ButtonVariant, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, ToolCall, type ToolSubagent } from "../ui";
+import { animateLayout, AttachmentTile, Button, type ButtonVariant, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, type SubagentControl, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -268,7 +269,24 @@ function shownSubagent(subagent: Subagent): ToolSubagent {
       : subagent.status === "running" && subagent.toolCount
         ? `${subagent.toolCount} ${subagent.toolCount === 1 ? "tool" : "tools"}`
         : "";
-  return { goal: subagent.goal, status: subagent.status, line: subagentLine(subagent), meta };
+  return { goal: subagent.goal, status: subagent.status, line: subagentLine(subagent), meta, control: subagentControl(subagent) };
+}
+
+/** What the reader can do with a subagent at work that Hermes names (tracked where it is read). */
+function subagentControl({ id, status }: Subagent): SubagentControl | undefined {
+  if (status !== "running" || !id) return undefined;
+  const transcript = subagentTranscript(id);
+  return {
+    stopping: subagentStopping(id),
+    stopFailure: subagentStopFailure(id),
+    ...(transcriptsOffered() ? { transcript: transcript ? transcript.lines : null } : {}),
+    draft: subagentDraft(id),
+    sending: subagentSending(id),
+    note: subagentNote(id),
+    onStop: () => void stopSubagent(id),
+    onDraft: (text) => changeSubagentDraft(id, text),
+    onSend: () => void steerSubagent(id),
+  };
 }
 
 /** The end of a reply being written: a dot breathing until the turn ends (still under reduced motion). */

@@ -13,6 +13,8 @@ export type SubagentStatus = "queued" | "running" | "completed" | "failed" | "in
 export interface Subagent {
   /** Its task's place in the call. */
   index: number;
+  /** Hermes' id for it, which its controls name (`subagent.interrupt`, `.steer`, `.tail`); empty until an event says it. */
+  id: string;
   goal: string;
   status: SubagentStatus;
   /** What it is doing: its last tool and what that acted on, or its last thought. */
@@ -28,6 +30,7 @@ export interface Subagent {
 export interface SubagentUpdate {
   phase: "queued" | "start" | "thinking" | "tool" | "complete";
   index: number;
+  id: string;
   count: number;
   goal: string;
   /** A subagent's own child: its card is its parent's, which Talari does not show. */
@@ -59,6 +62,7 @@ export function subagentUpdate(type: string, payload: Record<string, unknown>): 
   return {
     phase,
     index: Math.max(0, Math.trunc(finite(payload.task_index) ?? 0)),
+    id: text(payload.subagent_id),
     count: Math.max(1, Math.trunc(finite(payload.task_count) ?? 1)),
     goal: text(payload.goal).trim(),
     nested: (finite(payload.depth) ?? 0) > 0 || !!text(payload.parent_id),
@@ -107,7 +111,7 @@ function delegateGoals(args: unknown): string[] {
   return goal ? [goal] : [];
 }
 
-const blank = (index: number, goal = ""): Subagent => ({ index, goal, status: "queued", activity: "", toolCount: 0, summary: "", model: "", durationS: null });
+const blank = (index: number, goal = ""): Subagent => ({ index, id: "", goal, status: "queued", activity: "", toolCount: 0, summary: "", model: "", durationS: null });
 
 /**
  * The subagents a call describes on its own: its goals, and how each went once its result is in (`results`, one entry
@@ -147,7 +151,7 @@ export function withSubagentUpdate(list: readonly Subagent[], update: SubagentUp
   const next = list.slice();
   for (let index = next.length; index < Math.max(update.count, update.index + 1); index++) next.push(blank(index));
   const was = next[update.index];
-  const known = { goal: was.goal || update.goal, model: update.model || was.model, toolCount: update.toolCount ?? was.toolCount };
+  const known = { id: update.id || was.id, goal: was.goal || update.goal, model: update.model || was.model, toolCount: update.toolCount ?? was.toolCount };
   switch (update.phase) {
     case "queued":
       next[update.index] = { ...was, ...known };
@@ -221,3 +225,16 @@ export function subagentLine(subagent: Subagent): string {
       return subagent.summary || (subagent.status === "interrupted" ? "Stopped" : "");
   }
 }
+
+/** The end of a subagent's live transcript (agent/subagents/live_log.py): its last `count` event lines, past its header. */
+export function transcriptLines(transcript: string, truncated: boolean, count = 8): string[] {
+  let lines = transcript.split("\n");
+  const header = lines.findIndex((line) => /^={20,}$/.test(line));
+  // A cut read starts mid-line; a whole one opens on its header.
+  if (header >= 0) lines = lines.slice(header + 1);
+  else if (truncated) lines = lines.slice(1);
+  return lines.map((line) => line.trimEnd()).filter(Boolean).slice(-count);
+}
+
+/** What `subagent.steer` answers: read at its next step, or not taken (it ended, or takes no more). */
+export const steerTaken = (result: unknown) => record(result).status === "queued";

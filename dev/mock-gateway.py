@@ -16,6 +16,8 @@ A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "s
 same turn, after a message.interim that seals the answer, as the gateway runs a late steer (gateway/run_turn.py). Stop (session.interrupt) ends the turn and drops what it had not read.
 With no turn running, session.steer answers "rejected".
 A message with "think" in it thinks for 3 s before a call that runs 3 s, then answers.
+A message with "delegate" in it hands three audits to subagents; host2's works for about 8 s, and takes a Stop
+(subagent.interrupt) and messages (subagent.steer) meanwhile; each one's live transcript is read with subagent.tail.
 A message with "theme" in it gets a reply with a Talari skin in a talari-skin block (Aurora, a shader); with "broken"
 too, the skin carries a file, which a reply's skin cannot; with "picture", it shows a picture image_generate left on the
 agent's machine (GENERATED_IMAGE, read back from /api/fs/read-data-url) with snow falling over it; with "storm",
@@ -101,7 +103,7 @@ that Try again brings it.
 
 Run `python3 dev/mock-gateway.py [port] [--single-profile] [--slow-loads] [--failing-loads] [--no-inbox]` (default 19777), then connect Talari to http://127.0.0.1:19777 with any token.
 """
-import base64, datetime, hashlib, json, math, posixpath, re, socket, struct, sys, threading, time, zlib
+import base64, datetime, hashlib, json, math, posixpath, re, socket, struct, sys, threading, time, uuid, zlib
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -133,6 +135,9 @@ STRICT_PARAMS = {
     "inbox.list": {"profile", "limit"},
     "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
     "inbox.read": {"profile", "session_id", "read"},
+    "subagent.interrupt": {"profile", "session_id", "subagent_id"},
+    "subagent.steer": {"profile", "session_id", "subagent_id", "text"},
+    "subagent.tail": {"profile", "session_id", "subagent_id"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
 STRICT_PARAMS.update({
@@ -1452,51 +1457,109 @@ HOSTS = [("Audit the disks of host1", "claude-haiku-5-5"), ("Audit the disks of 
          ("Audit the disks of host3", "claude-haiku-5-5")]
 
 
+# The subagents at work, by id: their live transcript, the messages handed to them, and whether one asked them to stop.
+SUBAGENTS = {}
+
+
 def delegate_turn(conn, text, turn_id="t12"):
     """A turn that hands three audits to subagents (delegate_task), two at a time: their subagent.* events, as
-    tui_gateway/tool_progress.py relays them, then the call's result (agent/subagents/batch.py). host2 times out."""
+    tui_gateway/tool_progress.py relays them, then the call's result (agent/subagents/batch.py). host2 works for about
+    8 s and times out, unless stopped (subagent.interrupt); a message for it (subagent.steer) shows as its thought, and
+    each one's live transcript is read with subagent.tail."""
     event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
     event(conn, "message.delta", {"turn_id": turn_id, "text": "I will audit the three hosts in parallel."})
     args = {"tasks": [{"goal": goal} for goal, _ in HOSTS]}
     call = f"{turn_id}d1"
+    run = uuid.uuid4().hex[:6]
+    ids = [f"sa-{run}-{i}" for i in range(len(HOSTS))]
     event(conn, "tool.start", {"tool_id": call, "name": "delegate_task", "preview": "3 tasks", "args": args})
 
     def sub(type_, index, **payload):
         goal, model = HOSTS[index]
-        event(conn, type_, {"goal": goal, "task_count": len(HOSTS), "task_index": index, "subagent_id": f"sa-{index}",
+        state = SUBAGENTS.setdefault(ids[index], {"log": [f"{clock()} user     | kickoff: {goal}"], "steers": [], "stop": False})
+        if type_ == "subagent.tool":
+            state["log"].append(f"{clock()} tool     | -> {payload['tool_name']}({payload['tool_preview']})")
+        elif type_ == "subagent.thinking":
+            state["log"].append(f"{clock()} think    | {payload['text']}")
+        elif type_ == "subagent.complete":
+            state["log"].append(f"{clock()} final    | status={payload['status']} summary: {payload['summary']}")
+            state["done"] = True
+        event(conn, type_, {"goal": goal, "task_count": len(HOSTS), "task_index": index, "subagent_id": ids[index],
                             "depth": 0, "model": model, "delegation_id": "deleg-7f3a", **payload})
+
+    host2 = {"summary": "Timed out after 8s: host2 did not answer over SSH.", "status": "timeout"}
+
+    def wait(seconds):
+        """Sleeps, host2 reading its messages and its stop meanwhile."""
+        for _ in range(int(seconds / 0.2)):
+            time.sleep(0.2)
+            state = SUBAGENTS.get(ids[1], {})
+            if state.get("done"):
+                continue
+            for steer in state.get("steers", []):
+                sub("subagent.thinking", 1, text=f"Told: {steer}. Trying it.")
+            state["steers"] = []
+            if state.get("stop"):
+                host2.update(summary="Stopped before host2 answered.", status="interrupted")
+                sub("subagent.complete", 1, status="interrupted", summary=host2["summary"], duration_seconds=2.0, tool_count=1)
 
     for i in range(len(HOSTS)):
         sub("subagent.spawn_requested", i, status="queued")
     for i in (0, 1):
         sub("subagent.start", i, status="running")
-    time.sleep(0.6)
+    wait(0.6)
     sub("subagent.tool", 0, tool_name="terminal", tool_preview="ssh host1 df -h", tool_count=1)
     sub("subagent.tool", 1, tool_name="terminal", tool_preview="ssh host2 df -h", tool_count=1)
-    time.sleep(1.2)
+    wait(1.2)
     sub("subagent.thinking", 0, text="/var is at 91%: look at what grew this week.")
     sub("subagent.tool", 0, tool_name="terminal", tool_preview="ssh host1 du -sh /var/*", tool_count=2)
-    time.sleep(1.2)
+    wait(1.2)
     host1 = "/var is 91% full: /var/log/journal holds 38 GB. Vacuuming the journal to 2 GB would bring it to 54%."
     sub("subagent.complete", 0, status="completed", summary=host1, duration_seconds=3.1, tool_count=2)
     sub("subagent.start", 2, status="running")
-    time.sleep(0.8)
+    wait(0.8)
     sub("subagent.tool", 2, tool_name="terminal", tool_preview="ssh host3 df -h", tool_count=1)
-    time.sleep(1.0)
+    wait(1.0)
     host3 = "Every disk is under 60%; nothing to do."
     sub("subagent.complete", 2, status="completed", summary=host3, duration_seconds=1.9, tool_count=1)
-    host2 = "Timed out after 5s: host2 did not answer over SSH."
-    sub("subagent.complete", 1, status="timeout", summary=host2, duration_seconds=5.0, tool_count=1)
+    wait(3.2)
+    if not SUBAGENTS[ids[1]].get("done"):
+        sub("subagent.complete", 1, status="timeout", summary=host2["summary"], duration_seconds=8.0, tool_count=1)
     results = [{"task_index": 0, "status": "completed", "summary": host1, "model": HOSTS[0][1], "duration_seconds": 3.1},
-               {"task_index": 1, "status": "timeout", "summary": None, "error": host2, "duration_seconds": 5.0},
+               {"task_index": 1, "status": host2["status"], "summary": None, "error": host2["summary"],
+                "duration_seconds": 8.0},
                {"task_index": 2, "status": "completed", "summary": host3, "model": HOSTS[2][1], "duration_seconds": 1.9}]
-    event(conn, "tool.complete", {"tool_id": call, "name": "delegate_task", "summary": "3 tasks", "duration_s": 5.1, "args": args,
-                                  "result": {"results": results, "total_duration_seconds": 5.1, "delegation_id": "deleg-7f3a"}})
-    for chunk in ["host1's journal fills /var; host3 is fine. ", "host2 did not answer: is it up?"]:
+    event(conn, "tool.complete", {"tool_id": call, "name": "delegate_task", "summary": "3 tasks", "duration_s": 8.1, "args": args,
+                                  "result": {"results": results, "total_duration_seconds": 8.1, "delegation_id": "deleg-7f3a"}})
+    stopped = host2["status"] == "interrupted"
+    for chunk in ["host1's journal fills /var; host3 is fine. ", "host2 was stopped." if stopped else "host2 did not answer: is it up?"]:
         event(conn, "message.delta", {"turn_id": turn_id, "text": chunk})
         time.sleep(0.1)
     event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
     report_usage(conn)
+
+
+def clock():
+    return time.strftime("%H:%M:%S")
+
+
+def subagent_control(method, params):
+    """subagent.interrupt, .steer and .tail (gateway/session_ancillary.py) for the delegation turn's subagents."""
+    sid = params.get("subagent_id", "")
+    state = SUBAGENTS.get(sid)
+    if method == "subagent.tail":
+        if not state:
+            return {"subagent_id": sid, "available": False, "text": "", "truncated": False}
+        header = ["=== Hermes subagent live transcript ===", "delegation: deleg-7f3a", "=" * 40]
+        return {"subagent_id": sid, "available": True, "text": "\n".join(header + state["log"]) + "\n", "truncated": False}
+    working = state is not None and not state.get("done")
+    if method == "subagent.interrupt":
+        if working:
+            state["stop"] = True
+        return {"found": working, "subagent_id": sid}
+    if working:
+        state["steers"].append(params.get("text", ""))
+    return {"status": "queued" if working else "rejected", "subagent_id": sid, "text": params.get("text", "")}
 
 
 def index_turn(conn, text, turn_id="t13"):
@@ -2367,6 +2430,8 @@ def handle(conn):
                 result = {"status": "queued", "text": params.get("text", "")}
             else:
                 result = {"status": "rejected", "text": params.get("text", "")}
+        elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
+            result = subagent_control(method, params)
         elif method == "session.interrupt":
             STOPPED.add(conn)
             result = {"status": "interrupted"}

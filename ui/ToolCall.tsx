@@ -1,7 +1,9 @@
 import { type JSX, Text, View } from "nsh";
 import { Button, Collapsible } from "nsh/base";
+import { IconButton } from "./Button";
 import { Chevron } from "./Chevron";
 import { focusRing } from "./classes";
+import { InlineField } from "./Field";
 import { Icon, type IconName, type IconTone } from "./Icon";
 import { rowMotion } from "./motion";
 import { ShimmerText } from "./Shimmer";
@@ -21,6 +23,24 @@ export interface ToolSubagent {
   line: string;
   /** How long it took, or how many tools it used so far. */
   meta: string;
+  /** What the reader can do with it while it works, when Hermes names it. */
+  control?: SubagentControl;
+}
+
+/** A working subagent's Stop, the end of its live transcript, and a message to hand it. */
+export interface SubagentControl {
+  stopping: boolean;
+  /** Why it did not stop. */
+  stopFailure: string;
+  /** Its transcript's last lines: `null` before it writes any, absent when the gateway reads none. */
+  transcript?: readonly string[] | null;
+  draft: string;
+  sending: boolean;
+  /** What became of the last message sent. */
+  note: { text: string; tone: "muted" | "destructive" } | null;
+  onStop: () => void;
+  onDraft: (text: string) => void;
+  onSend: () => void;
 }
 
 const subagentState: Record<ToolSubagent["status"], string> = {
@@ -157,34 +177,89 @@ export function ToolCall(props: {
   );
 }
 
-/** A subagent: its state, its goal, how long it took, and under them what it does or replied (whole while `open`). */
+/**
+ * A subagent: its state, its goal, how long it took, and under them what it does or replied (whole while `open`); one
+ * at work it can act on has Stop, and while `open` the end of its transcript and a field to message it.
+ */
 function SubagentRow(props: { subagent: () => ToolSubagent; open: boolean }) {
   const s = () => props.subagent();
+  const control = () => s().control;
   return (
-    <View class="flex-row gap-2 px-3 py-1" accessible accessibilityLabel={`${s().goal}, ${subagentState[s().status]}`}>
-      <View class="h-5 justify-center">
-        <SubagentIcon status={s().status} />
-      </View>
-      <View class="flex-1 gap-0.5">
-        <View class="flex-row items-center gap-2">
-          <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 1 }}>
-            {s().goal || "Subagent"}
-          </Text>
-          <If when={s().meta}>
-            <Text class="font-mono text-xs text-muted-foreground tabular-nums">{s().meta}</Text>
-          </If>
-        </View>
-        <If when={s().line}>
-          <View selectable>
-            <Text
-              class={`text-xs leading-5 ${s().status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
-              style={{ numberOfLines: props.open ? 0 : s().status === "running" ? 1 : 2 }}
-            >
-              {s().line}
-            </Text>
+    <View class="gap-1.5 px-3 py-1">
+      <View class="flex-row items-start gap-2">
+        <View class="flex-1 flex-row gap-2" accessible accessibilityLabel={`${s().goal || "Subagent"}, ${subagentState[s().status]}`}>
+          <View class="h-5 justify-center">
+            <SubagentIcon status={s().status} />
           </View>
+          <View class="flex-1 gap-0.5">
+            <View class="flex-row items-center gap-2">
+              <Text class="flex-1 text-xs text-foreground" style={{ numberOfLines: 1 }}>
+                {s().goal || "Subagent"}
+              </Text>
+              <If when={s().meta}>
+                <Text class="font-mono text-xs text-muted-foreground tabular-nums">{s().meta}</Text>
+              </If>
+            </View>
+            <If when={s().line}>
+              <View selectable>
+                <Text
+                  class={`text-xs leading-5 ${s().status === "failed" ? "text-destructive" : "text-muted-foreground"}`}
+                  style={{ numberOfLines: props.open ? 0 : s().status === "running" ? 1 : 2 }}
+                >
+                  {s().line}
+                </Text>
+              </View>
+            </If>
+          </View>
+        </View>
+        <If when={control()}>
+          <IconButton
+            icon="square"
+            label="Stop subagent"
+            variant="ghost"
+            size="sm"
+            loading={control()!.stopping}
+            disabled={control()!.stopping}
+            onPress={() => control()?.onStop()}
+            class="-my-0.5"
+          />
         </If>
       </View>
+      <If when={control()}>
+        {(c) => (
+          <View class="gap-1.5 pl-6">
+            <If when={c().stopFailure}>
+              <Text class="text-xs text-destructive">{c().stopFailure}</Text>
+            </If>
+            <If when={props.open}>
+              <If when={c().transcript !== undefined}>
+                <If when={c().transcript?.length} else={<Text class="text-xs text-muted-foreground">No output yet</Text>}>
+                  <View selectable class="rounded-sm bg-foreground/5 px-2 py-1.5">
+                    <Text class="font-mono text-xs leading-5 text-muted-foreground" style={{ numberOfLines: 0 }}>
+                      {(c().transcript ?? []).join("\n")}
+                    </Text>
+                  </View>
+                </If>
+              </If>
+              <View class="flex-row items-center gap-2">
+                <InlineField
+                  label="Message this subagent"
+                  placeholder="Message this subagent"
+                  value={c().draft}
+                  onChange={(text) => c().onDraft(text)}
+                  onSubmit={() => c().onSend()}
+                  disabled={c().sending}
+                  testID="subagent-message"
+                />
+                <IconButton icon="arrow-up" label="Send to subagent" size="sm" disabled={!c().draft.trim() || c().sending} loading={c().sending} onPress={() => c().onSend()} />
+              </View>
+              <If when={c().note}>
+                <Text class={`text-xs ${c().note!.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`}>{c().note!.text}</Text>
+              </If>
+            </If>
+          </View>
+        )}
+      </If>
     </View>
   );
 }

@@ -196,7 +196,12 @@ to subagents (`delegate_task`) says how far they are where its detail goes ("1 o
 lists them under its line, one row each, open or closed: a state (a clock while waiting, a spinner, a check, a cross in
 `destructive`, a muted cross when stopped), its goal (one line), how long it took or how many tools it used so far (muted,
 monospace), and under them what it is doing (its last tool or thought, one line), else its reply (two lines; a
-failure's in `destructive`), whole once the card is opened. Its output is not shown: the rows are its reply. Once it ends, a turn that called tools folds them, with
+failure's in `destructive`), whole once the card is opened. A running one Hermes names (its events carry its id) has a
+Stop button at the end of its goal's line (the square, ghost, small), a spinner while it stops; and, the card opened,
+under its line, the end of its live transcript (its last 8 lines, monospace, muted, in a code block; "No output yet"
+before it writes any), read every 2 s while the card stays open and it runs, then a field, "Message this subagent",
+with a send arrow beside it, that hands it a message: a muted "It reads it after its current step." under it, or, refused, the text kept and
+"It no longer takes messages." in `destructive`. A stop refused says why under the line, in `destructive`. Its output is not shown: the rows are its reply. Once it ends, a turn that called tools folds them, with
 the words written between them, under one "Worked for 2m 45s" line above the answer, as the Hermes desktop does; the
 answer, approvals, questions and errors stay in view. The time runs from the user's message to the turn's last row.
 Once a turn ends, its answer has a Copy action under it (the reply's Markdown), always shown, as muted as metadata.
@@ -448,6 +453,7 @@ shows the check once its turn ended meanwhile.
 | A running turn shows nothing moving | After 600 ms, "Working" ("Compacting" while Hermes compacts the context) comes at the end at once, its band sweeping as Thinking's (still under reduced motion); it leaves at once as anything of the turn comes |
 | Tool call progresses | Its bar's fill widens, 240 ms ease-out; at once under reduced motion. The bar leaves with the spinner, `instant` |
 | Subagent moves on | Its state icon and its lines change in place, `instant`; a row's reply grows to its whole length as the card opens |
+| Subagent stopped or messaged | Stop turns to a spinner at once, and leaves with the row's spinner as it ends; a message sent leaves the field at once, its note under it, `instant`; its transcript's lines change in place, `instant` |
 | Tool call opened or closed | Its chevron turns 90°, `fast`; what it holds unfolds, its height springing from zero and back, the rows under it moving with it; at once under reduced motion |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |
 | "Worked for" line opened or closed | Its chevron turns 90°, `fast`; the steps come in or leave with `LayoutAnimation`, `base` |

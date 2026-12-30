@@ -447,6 +447,12 @@ export interface RpcMethods {
     };
     result: MutationReceipt;
   };
+  /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */
+  "subagent.interrupt": { params: { session_id: string; subagent_id: string }; result: { found?: boolean } };
+  /** A message for one subagent: `queued`, read at its next step, or `rejected`. */
+  "subagent.steer": { params: { session_id: string; subagent_id: string; text: string }; result: unknown };
+  /** The end of a subagent's live transcript, its last 16 KB (`truncated` when there was more). */
+  "subagent.tail": { params: { session_id: string; subagent_id: string }; result: { available?: boolean; text?: string; truncated?: boolean } };
   /** A side agent apart from the turn (`/background`, `/btw`): its answer comes as `background.complete` / `btw.complete`. */
   "prompt.background": { params: { session_id: string; text: string }; result: { task_id?: string } };
   "prompt.btw": { params: { session_id: string; text: string }; result: { task_id?: string } };

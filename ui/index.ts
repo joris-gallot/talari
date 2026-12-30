@@ -41,6 +41,6 @@ export { sidebarSurface } from "./surface";
 export { StatusDot, type StatusTone } from "./StatusDot";
 export { Switch } from "./Switch";
 export { TaskCard, TaskRow, type TaskState } from "./Tasks";
-export { ToolCall, type ToolDiffLine, type ToolSubagent } from "./ToolCall";
+export { type SubagentControl, ToolCall, type ToolDiffLine, type ToolSubagent } from "./ToolCall";
 export { WindowBar, type WindowBarSurface } from "./WindowBar";
 export { WindowPanel } from "./WindowPanel";

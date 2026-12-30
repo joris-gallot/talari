@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { type Subagent, subagentLine, subagentsOfCall, subagentsProgress, subagentUpdate, settleSubagents, settledStatus, withSubagentUpdate } from "./subagents";
+import { type Subagent, subagentLine, subagentsOfCall, subagentsProgress, subagentUpdate, settleSubagents, settledStatus, steerTaken, transcriptLines, withSubagentUpdate } from "./subagents";
 
 const tasks = { tasks: [{ goal: "Audit host1" }, { goal: "Audit host2 " }] };
 
@@ -51,11 +51,13 @@ test("a subagent's events move its row: started, at work, done", () => {
   let list: Subagent[] = [];
   list = withSubagentUpdate(list, event("subagent.spawn_requested", { status: "queued", model: "haiku" }));
   expect(list.map((s) => [s.goal, s.status])).toEqual([["", "queued"], ["Audit host2", "queued"]]);
-  list = withSubagentUpdate(list, event("subagent.start", {}));
+  expect(list[1].id).toBe("");
+  list = withSubagentUpdate(list, event("subagent.start", { subagent_id: "sa-7" }));
+  expect(list[1].id).toBe("sa-7");
   list = withSubagentUpdate(list, event("subagent.tool", { tool_name: "terminal", tool_preview: "ssh host2\n  df -h", tool_count: 3 }));
   expect(list[1]).toMatchObject({ status: "running", activity: "terminal ssh host2 df -h", toolCount: 3, model: "haiku" });
   list = withSubagentUpdate(list, event("subagent.thinking", { text: "Disk is fine." }));
-  expect(list[1].activity).toBe("Disk is fine.");
+  expect(list[1]).toMatchObject({ activity: "Disk is fine.", id: "sa-7" });
   list = withSubagentUpdate(list, event("subagent.complete", { status: "completed", summary: "41% used.", duration_seconds: 12 }));
   expect(list[1]).toMatchObject({ status: "completed", summary: "41% used.", durationS: 12, activity: "Disk is fine." });
   // A late tool line does not wake a finished one.
@@ -71,15 +73,15 @@ test("a subagent's own children are not its card's", () => {
 });
 
 test("a result settles what the events said, but a background one leaves them at work", () => {
-  const running: Subagent = { index: 0, goal: "A", status: "running", activity: "terminal ls", toolCount: 2, summary: "", model: "haiku", durationS: null };
+  const running: Subagent = { index: 0, id: "sa-1", goal: "A", status: "running", activity: "terminal ls", toolCount: 2, summary: "", model: "haiku", durationS: null };
   const [done] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { results: [{ task_index: 0, status: "completed", summary: "Done.", duration_seconds: 3 }] }).subagents);
-  expect(done).toMatchObject({ status: "completed", summary: "Done.", durationS: 3, model: "haiku", activity: "terminal ls" });
+  expect(done).toMatchObject({ id: "sa-1", status: "completed", summary: "Done.", durationS: 3, model: "haiku", activity: "terminal ls" });
   const [still] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { status: "dispatched", goals: ["A"] }).subagents);
   expect(still.status).toBe("running");
 });
 
 test("a call's line counts its subagents, and each says what it does", () => {
-  const of = (status: Subagent["status"], extra: Partial<Subagent> = {}): Subagent => ({ index: 0, goal: "", status, activity: "", toolCount: 0, summary: "", model: "", durationS: null, ...extra });
+  const of = (status: Subagent["status"], extra: Partial<Subagent> = {}): Subagent => ({ index: 0, id: "", goal: "", status, activity: "", toolCount: 0, summary: "", model: "", durationS: null, ...extra });
   expect(subagentsProgress([of("completed"), of("running"), of("queued")])).toBe("1 of 3 done");
   expect(subagentsProgress([of("completed"), of("failed")])).toBe("2 subagents");
   expect(subagentsProgress([of("running")])).toBe("1 subagent");
@@ -88,4 +90,29 @@ test("a call's line counts its subagents, and each says what it does", () => {
   expect(subagentLine(of("waiting"))).toBe("Still at work in the background");
   expect(subagentLine(of("completed", { summary: "Found 3." }))).toBe("Found 3.");
   expect(subagentLine(of("interrupted"))).toBe("Stopped");
+});
+
+test("a transcript's end is its last event lines, past its header", () => {
+  const log = [
+    "=== Hermes subagent live transcript ===",
+    "delegation: d1   task: 0",
+    "goal: Audit host1",
+    "=".repeat(40),
+    "10:00:01 user     | kickoff: Audit host1",
+    "10:00:02 tool     | -> terminal(ssh host1 df -h)",
+    "",
+    "10:00:03 result   | terminal ok 0.4s: /var 91%",
+    "",
+  ].join("\n");
+  expect(transcriptLines(log, false)).toEqual(["10:00:01 user     | kickoff: Audit host1", "10:00:02 tool     | -> terminal(ssh host1 df -h)", "10:00:03 result   | terminal ok 0.4s: /var 91%"]);
+  expect(transcriptLines(log, false, 1)).toEqual(["10:00:03 result   | terminal ok 0.4s: /var 91%"]);
+  // A cut read drops its first line, begun before the cut.
+  expect(transcriptLines("ost1 df -h)\n10:00:03 result   | ok", true)).toEqual(["10:00:03 result   | ok"]);
+  expect(transcriptLines("", false)).toEqual([]);
+});
+
+test("a message to a subagent is taken only when queued", () => {
+  expect(steerTaken({ status: "queued", subagent_id: "sa-1", text: "hi" })).toBe(true);
+  expect(steerTaken({ status: "rejected" })).toBe(false);
+  expect(steerTaken(null)).toBe(false);
 });

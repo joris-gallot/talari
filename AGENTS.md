@@ -27,6 +27,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  commands (a `/` line: its completions, run by Talari or the gateway),
                  thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being
                  written, the tasks a schedule card keeps),
+                 subagents (the open conversation's subagents at work: stopped, handed a message, and the end of their live
+                 transcripts read while their card is open),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
@@ -77,7 +79,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
                  bridge.ts (Hermes' `tool_call` bridge: the tool a call runs through it, shown as its own),
-                 subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events),
+                 subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events, and the end of
+                 a subagent's live transcript),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),

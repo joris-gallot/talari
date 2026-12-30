@@ -17,6 +17,7 @@ import { watchQuickAccess } from "./store/quickaccess";
 import { restorePreferences } from "./store/settings";
 import { restoreSkins, watchSkinClock } from "./store/skins";
 import { watchReplies } from "./store/speech";
+import { watchSubagents } from "./store/subagents";
 import { watchEventLog } from "./store/eventlog";
 import { watchStir } from "./store/stir";
 import { watchForUpdates } from "./store/updates";
@@ -31,6 +32,7 @@ function App() {
   watchActivity();
   watchAttention();
   watchReplies();
+  watchSubagents();
   watchInbox();
   return (
     <View class="flex-1">
