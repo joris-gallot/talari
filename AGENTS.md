@@ -221,7 +221,8 @@ Disturb and leave the Mac alone for the minute it takes.
 In a browser (`platform.os === "web"`) Talari is its own demo: App.tsx loads `demo/start.ts` with `import()` instead
 of restoring a connection, and adopts `DemoGateway`, played in the page (no network, no token). Three agents (Atlas,
 Juniper, Scout) with their conversations, Inbox, schedules and usage; any message plays a short turn (reasoning, a
-tool, a reply, a suggestion), one asking for a theme or a skin streams a `talari-skin` block (Horizon, a shader of
+tool, a reply, a suggestion), one queued with Option-Return during a turn waits on the queue card and plays after it,
+one asking for a theme or a skin streams a `talari-skin` block (Horizon, a shader of
 hills under the sky of the hour) whose card applies it. What it does not play answers with empty lists or a refusal.
 The Mac's parts are left out there: the keychain (`Secrets` is never called), the menu bar icon, the shortcut, opening
 at login, updates, notifications, dictation, Frosted Glass, a background picture and Settings' General and Gateway

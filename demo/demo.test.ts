@@ -1,11 +1,14 @@
 // The web demo's gateway behind the stores, as the app runs it in a browser, its turns played at once.
 import { expect, test } from "nsh/test";
+import { GatewayClient } from "../gateway/client";
+import { queuedOf } from "../gateway/queue";
 import { readReplySkin } from "../gateway/skin-blocks";
 import type { ChatItem } from "../gateway/transcript";
 import { chatItems, chatLoad, chatSuggestion, chatTitle, newConversation, sendMessage, turnRunning } from "../store/chat";
 import { inboxRuns } from "../store/inbox";
 import { profileList } from "../store/profiles";
 import { allSessions, refreshSessions } from "../store/sessions";
+import { DemoGateway } from "./gateway";
 import { startDemo } from "./start";
 
 await startDemo({ pace: 0 });
@@ -55,4 +58,30 @@ test("asking for a theme streams a reply whose skin block reads as a skin", asyn
   if ("error" in reading) throw new Error(reading.error);
   expect(reading.skin.id).toBe("horizon");
   expect(reading.skin.background?.kind).toBe("shader");
+});
+
+test("a message queued during a turn waits in the queue, then runs as its own turn; one handed to the turn is read in it", async () => {
+  // A demo of its own, paced so its turn is still running when the messages are queued.
+  const client = await GatewayClient.over(new DemoGateway({ pace: 0.01 }));
+  const starts: string[] = [];
+  const queues: string[][] = [];
+  let reply = "";
+  client.onEvent((event) => {
+    if (event.type === "message.start") starts.push(event.userText);
+    if (event.type === "message.delta") reply += event.text;
+    const queued = event.type === "session.info" ? queuedOf(event.info.pending) : undefined;
+    if (queued) queues.push(queued.map((m) => `${m.text}${m.steering ? " (steering)" : ""}`));
+  });
+  const { session_id } = await client.request("session.create", { request_id: "q1", source: "gui" });
+  await client.request("prompt.submit", { session_id, text: "What can you do?", submission_id: "m1" });
+  const later = await client.request("prompt.submit", { session_id, text: "Then check the disk", submission_id: "m2", queued: true });
+  const now = await client.request("prompt.submit", { session_id, text: "And the logs", submission_id: "m3", queued: true });
+  expect(later.status).toBe("queued");
+  await client.request("prompt.steer_queued", { session_id, admission_id: now.admission_id! });
+  await waitFor(() => starts.length === 2);
+  expect(starts).toEqual(["What can you do?", "Then check the disk"]);
+  expect(queues).toContainEqual(["Then check the disk", "And the logs (steering)"]);
+  expect(queues.at(-1)).toEqual([]);
+  expect(reply).toContain("Noted: And the logs");
+  await client.close();
 });

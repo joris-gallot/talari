@@ -64,6 +64,8 @@ interface Live {
   effort: string;
   turns: number;
   running: { stop: boolean; steered: string[]; answer: string } | null;
+  /** Messages queued with Option-Return, oldest first: each runs as its own turn once the running one ends. */
+  queued: { admission: string; sequence: number; text: string; steering?: boolean }[];
 }
 
 /** `pace` scales every pause of a turn: 1 as a real agent streams, 0 at once (tests). */
@@ -192,8 +194,17 @@ export class DemoGateway implements Transport {
         return { session_id: params.session_id, subscription_id: params.subscription_id, detached: true };
       case "session.close":
         throw new Refused(-32601, "Method not found");
-      case "prompt.submit":
-        return this.submit(this.live(params), String(params.text ?? ""));
+      case "prompt.submit": {
+        const live = this.live(params);
+        if (params.queued && live.running) return this.enqueue(live, String(params.text ?? ""));
+        return this.submit(live, String(params.text ?? ""));
+      }
+      case "prompt.cancel":
+      case "prompt.steer_queued":
+      case "prompt.send_queued_next":
+        return this.onQueued(this.live(params), method, String(params.admission_id ?? ""));
+      case "prompt.resume_queue":
+        return { status: "resumed" };
       case "session.steer": {
         const live = this.live(params);
         if (!live.running) return { status: "rejected", text: params.text };
@@ -351,7 +362,7 @@ export class DemoGateway implements Transport {
     let live = this.lives.get(id);
     if (!live) {
       const agent = this.profiles.find((row) => row.name === held.profile) ?? this.profiles[0];
-      live = { id, stored: held.id, model: agent.model, provider: agent.provider, effort: "medium", turns: held.rows.length ? 1 : 0, running: null };
+      live = { id, stored: held.id, model: agent.model, provider: agent.provider, effort: "medium", turns: held.rows.length ? 1 : 0, running: null, queued: [] };
       this.lives.set(id, live);
     }
     return live;
@@ -447,6 +458,57 @@ export class DemoGateway implements Transport {
 
   // A turn, streamed as the gateway streams one: its message, thoughts, calls, plan and answer, then its end.
 
+  private admissions = 0;
+
+  /** A message queued while a turn runs, as Hermes' session FIFO holds it. */
+  private enqueue(live: Live, text: string) {
+    const admission = `adm-${++this.admissions}`;
+    live.queued.push({ admission, sequence: this.admissions, text });
+    this.publishQueue(live);
+    return { admission_id: admission, status: "queued", execution_generation: null };
+  }
+
+  private onQueued(live: Live, method: string, admission: string) {
+    const found = live.queued.find((each) => each.admission === admission);
+    if (!found) throw new Refused(4040, "no such queued message", "not_found");
+    if (method === "prompt.cancel") live.queued.splice(live.queued.indexOf(found), 1);
+    else if (method === "prompt.steer_queued") {
+      if (!live.running) throw new Refused(4009, "no turn is running", "session_idle");
+      found.steering = true;
+      live.running.steered.push(found.text);
+    } else {
+      // Stop and send now: it goes first, and the running turn stops.
+      live.queued.splice(live.queued.indexOf(found), 1);
+      live.queued.unshift(found);
+      if (live.running) live.running.stop = true;
+    }
+    this.publishQueue(live);
+    return { admission_id: admission, status: "queued", execution_generation: null };
+  }
+
+  /** The queue as `session.info`'s `pending`, a moment after the request that changed it is answered. */
+  private publishQueue(live: Live) {
+    const pending = live.queued.map((each) => ({
+      admission_id: each.admission,
+      sequence: each.sequence,
+      text: each.text,
+      status: each.steering ? "started" : "queued",
+      ...(each.steering ? { steering: true } : {}),
+      controls: ["steer", "send_next", "replace"],
+    }));
+    setTimeout(() => this.event("session.info", live.id, { ...this.info(live), pending, queue_held: false }), 0);
+  }
+
+  /** At a turn's end: a message handed to it was read; the next one queued starts its own turn. */
+  private async runQueued(live: Live) {
+    live.queued = live.queued.filter((each) => !each.steering);
+    const next = live.queued.shift();
+    this.publishQueue(live);
+    if (!next) return;
+    await this.pause(400);
+    if (!live.running) this.submit(live, next.text);
+  }
+
   private async play(live: Live, text: string, turn: Turn) {
     const held = this.held.get(live.stored)!;
     const turnId = `t${Date.now().toString(36)}`;
@@ -508,6 +570,10 @@ export class DemoGateway implements Transport {
       }
       // A message sent during the turn is read after the step that was running.
       const read = running.steered.splice(0);
+      if (read.length && live.queued.some((each) => each.steering)) {
+        live.queued = live.queued.filter((each) => !each.steering);
+        this.publishQueue(live);
+      }
       if (read.length) {
         const noted = `\n\nNoted: ${read.join(" ")}\n\n`;
         running.answer += noted;
@@ -529,6 +595,7 @@ export class DemoGateway implements Transport {
       held.title = titleOf(text);
       this.event("session.title", session, { title: held.title });
     }
+    if (live.queued.length) return this.runQueued(live);
     if (turn.suggestion && !stopped) {
       await this.pause(500);
       this.event("prompt.suggestion", session, { turn_id: turnId, text: turn.suggestion });
