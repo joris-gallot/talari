@@ -5,7 +5,7 @@ import { createAnimatedValue, Easing, effect, Image, type JSX, reduceMotion, Sha
 import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
-import { backdropDotted, backdropFailed, backdropSource, drawnUntreated, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
+import { backdropDotted, backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
 import { chatProfile } from "../store/chat";
 import { defaultProfile, profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
@@ -143,9 +143,8 @@ export function SkinGround(props: { background: SkinBackground; still?: boolean;
     return Object.fromEntries(Object.entries(all).filter(([name]) => declared.has(name)));
   };
   const paused = () => props.still || still();
-  const untreated = () => drawnUntreated(props.background);
-  const halftone = () => (untreated() ? null : props.background.halftone);
-  const fade = () => (untreated() ? null : props.background.fade);
+  const halftone = () => props.background.halftone;
+  const fade = () => props.background.fade;
   const treated = () => !!(halftone() || fade());
   // What it draws through moves with what is under it; over a still picture it draws only when that loads or changes.
   const moving = () => !paused() && (kind() !== "image" || !!props.background.effect || props.background.sprites.length > 0);

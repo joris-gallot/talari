@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-nsh-core = { version = "0.11.0", features = ["shader"] }
+nsh-core = { version = "0.12.0", features = ["shader"] }
 
 # The web demo has no credential store and keys no sprite: the browser's runtime goes without them.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

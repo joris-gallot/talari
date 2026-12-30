@@ -84,13 +84,6 @@ export const skinGroundRefused = () => {
 export const refuseSkinGround = (id: string) => refused.update((ids) => new Set([...ids, id]));
 
 /**
- * Whether a skin's shader, or its picture's effect, shows without the dots and fade it asks for: a browser draws a
- * Shader or a ShaderEffect inside a ShaderEffect black (NSH's web backend).
- */
-export const drawnUntreated = (ground: SkinBackground) =>
-  platform.os === "web" && (ground.kind === "shader" || !!ground.effect) && !!(ground.halftone || ground.fade);
-
-/**
  * How much of the theme's background covers the ground, 0 to 90 (%), following its slider as it is dragged: the
  * user's, else the skin's own under no picture, else 40 over the glass, 5 over a picture in dots and 60 over another
  * (tracked where it is read).
@@ -99,8 +92,6 @@ export const veilPercent = () => {
   const ground = skinGround();
   const skinVeil = ground?.veil;
   const own = skinVeil !== undefined && skinVeil !== null ? Math.round(skinVeil * 100) : windowGlass() ? 40 : backdropDotted() ? 5 : 60;
-  // Without its dots, a skin's shader keeps text readable as a picture does.
-  if (ground && drawnUntreated(ground)) return draggedVeil() ?? currentPreferences().veil ?? Math.max(own, 60);
   return draggedVeil() ?? currentPreferences().veil ?? own;
 };
 

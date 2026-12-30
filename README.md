@@ -73,7 +73,7 @@ Hermes can write you one. Install the Talari Skins skill on the agent (Agent Set
 
 TSX on [Native Shell](https://nsh.dev), with a small Rust module in `ext/` for the system's credential store.
 
-Needs the [`nsh` CLI](https://nsh.dev), 0.11 or later, and a [Rust toolchain](https://rustup.rs). No Node.
+Needs the [`nsh` CLI](https://nsh.dev), 0.12 or later, and a [Rust toolchain](https://rustup.rs). No Node.
 
 ```sh
 nsh run                     # the app, with hot reload
