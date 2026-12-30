@@ -133,7 +133,9 @@ conversation's title, as a path: its avatar (20), its name (muted), a chevron, t
 are a button (a wash under the pointer, the name in the text's color, the tooltip "Settings for" and its name) that opens Agent
 Settings on that agent. The title truncates
 first; the agent's name keeps its width up to 160. A new conversation's bar reads "New conversation"
-alone, as the composer's button names its agent. With one agent, no filter, no avatars, no agent button and no agent
+alone, as the composer's button names its agent. The sidebar lists it as its first message is sent, before its
+attachments are on the gateway, at the top of Today with that message as its preview; a first message that does not go
+takes it back out. With one agent, no filter, no avatars, no agent button and no agent
 in the bar show.
 
 A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
@@ -246,7 +248,7 @@ side agents (`prompt.background`, `prompt.btw`) without touching the turn: their
 (`background.complete`, `btw.complete`), which fills its code block; an answer to a row this window did not start
 comes as a row of its own. A skill sends its message, the bubble reading the
 command; a draft it gives back (`/undo`) returns to the composer. On a new conversation the command first creates its
-session, as a first message would (the sidebar lists it once a message is sent). Models read by name, as the Hermes
+session, as a first message would (the sidebar lists it once a message is sent, from the moment it goes). Models read by name, as the Hermes
 app writes them ("Opus 5.5", "GPT-5.5", "Gemini 3.5 Pro"), a variant as a muted tag after it (Fast, Flash, Preview); a
 search also finds the raw id. The button opens one popup: a row of provider tabs (each its logo, the current model's
 provider selected), a search field, the tab's models with their context window, the current one checked on the same wash as the row under the pointer
@@ -472,6 +474,7 @@ shows the check once its turn ended meanwhile.
 | Undo notice | Comes in above the sidebar's foot, fading `base` (`LayoutAnimation`, opacity); leaves fading the same way after 8 s, on Undo, or replaced by the next archive's notice |
 | Archive undone | The notice leaves; the row takes its place among the dated groups as an unarchived one does |
 | Conversation renamed | The title changes in place (the user typed it: nothing to explain) |
+| New conversation's first message sent | Its row joins the top of Today at once, as the rows below move down: `LayoutAnimation`, `base`; a message that does not go takes it out the same way |
 | A row's state changes | Its end swaps age and icons in place: the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out (the icon swap). At once under reduced motion; the spinner rests as a still ring |
 | Row hovered | The row takes the hover wash, `instant`, and its title the text's color at once; the end's age or icon fades out and the Archive button fades in over it, `fast`; back when the pointer leaves |
 | Action failed | The row comes back with the same `LayoutAnimation`; an error line appears above the list, color only |

@@ -6,7 +6,7 @@ import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { answerApproval, chatCompacting, chatQueue, chatUpload, editQueued, onQueuedEdit, queueMessage, removeQueued, steerQueued, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
-import { deleteSession } from "./sessions";
+import { allSessions, deleteSession } from "./sessions";
 import { answerAsk, openAsks } from "./asks";
 
 type Reply = { result?: unknown; error?: unknown };
@@ -476,4 +476,21 @@ test("a message's attachments are counted under it as each reaches the gateway",
   expect(await sending).toBe(true);
   expect(sent()).toBe(undefined);
   expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ text: "@file:note1.txt\n@file:note2.txt\n@file:note3.txt\n\nThree notes" });
+});
+
+test("a new conversation is listed as its first message starts on its way, and taken back if it does not go", async () => {
+  const note = { id: "d9", kind: "file" as const, name: "notes.txt", path: null, preview: null, size: 1, type: "text/plain", bytes: new Uint8Array([1]) };
+  newConversation();
+  hold("file.attach");
+  const sending = sendMessage("Sum these up", [note]);
+  await waitFor(() => allSessions().some((s) => s.id === "s9"));
+  expect(allSessions().find((s) => s.id === "s9")).toMatchObject({ preview: "Sum these up", title: null });
+  await release("file.attach", { error: { code: 5028, message: "disk full" } });
+  expect(await sending).toBe(false);
+  expect(allSessions().some((s) => s.id === "s9")).toBe(false);
+
+  // Sent: it stays.
+  newConversation();
+  expect(await sendMessage("Hello again")).toBe(true);
+  expect(allSessions().some((s) => s.id === "s9")).toBe(true);
 });

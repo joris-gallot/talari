@@ -210,7 +210,15 @@ export function addSession(session: SessionSummary) {
   const only = filter();
   if (only && session.profile && session.profile !== only) return;
   unlisted.set(session.id, session);
+  animateLayout();
   sessions.update((list) => [session, ...list.filter((s) => s.id !== session.id)]);
+}
+
+/** Takes back a conversation put at the top whose first message did not go: the gateway does not list it. */
+export function dropAddedSession(id: string) {
+  if (!unlisted.delete(id)) return;
+  animateLayout();
+  sessions.update((list) => list.filter((s) => s.id !== id));
 }
 
 /** Searches as the user types: the listed conversations at once, the gateway's whole store a moment later. */

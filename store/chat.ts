@@ -23,7 +23,7 @@ import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
-import { addSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
+import { addSession, dropAddedSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
 import { animateLayout } from "../ui/motion";
 
@@ -83,8 +83,6 @@ const compacting = signal(false);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
-// The conversation created for a first message the gateway has not admitted yet: not in the sidebar until it is.
-let unlisted: string | null = null;
 // The open conversation when it began as a new one in this window, until another one opens.
 let created: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
@@ -384,15 +382,21 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     running.set(true);
     chatFailure.set(null);
   });
+  // The new conversation this message starts: listed at once, taken back if the message does not go.
+  let added: string | null = null;
+  const unlist = () => {
+    if (added) dropAddedSession(added);
+  };
   try {
     let live = liveId();
     if (!live) {
       mine = ++opening;
       live = await createLive(client, mine, true);
       if (!live) return false;
+      added = storedId();
+      if (added) addSession({ id: added, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
     } else live = await revived(client, live);
     let target = live;
-    const id = storedId();
     const upload = countUpload(pendingId, attachments.length);
     const { refs, images } = await stageAttachments(client, target, attachments, upload.staged).finally(upload.done);
     const submit = (named: readonly PromptAttachment[]) =>
@@ -419,6 +423,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       })
       .finally(() => (submitting = false));
     if (admission.status === "cancelled") {
+      unlist();
       if (mine === opening)
         batch(() => {
           running.set(false);
@@ -427,11 +432,6 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
         });
       return false;
     }
-    // Listed once its first message is in: the gateway does not list one whose first send failed.
-    if (unlisted && unlisted === id) {
-      addSession({ id: unlisted, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
-      unlisted = null;
-    }
     // The user went to another conversation meanwhile: this one's turn is followed in the background.
     if (mine !== opening) return true;
     generation = Math.max(generation, admission.execution_generation ?? 0);
@@ -439,9 +439,13 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     if (admission.admission_id && running()) awaited = { admission: admission.admission_id, item: pendingId };
     return true;
   } catch (error) {
-    if (mine !== opening) return false;
+    if (mine !== opening) {
+      unlist();
+      return false;
+    }
     // Admitted or not, the gateway did not say: the conversation as it stores it tells.
     if (codeOf(error) === "timeout" && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
+    unlist();
     if (mine !== opening) return false;
     batch(() => {
       running.set(false);
@@ -471,7 +475,7 @@ async function createLive(client: ProfileRequests, mine: number, turn: boolean):
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   batch(() => {
     liveId.set(snapshot.session_id);
-    unlisted = created = snapshot.stored_session_id ?? snapshot.session_id;
+    created = snapshot.stored_session_id ?? snapshot.session_id;
     profileOf.set(created, on);
     lastProfile.set(on);
     storedId.set(created);
@@ -1324,7 +1328,6 @@ onGatewayReady(() => {
 onGatewayForgotten(() => {
   subscriptions.clear();
   newConversation();
-  unlisted = null;
   profileOf.clear();
   lastProfile.set(null);
 });
