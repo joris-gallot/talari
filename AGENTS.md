@@ -24,7 +24,7 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
-                 the reactions left on its messages),
+                 the reactions left on its messages, the messages queued after its turn),
                  reactions (whether each agent sees the user's reactions and reacts itself, its config's `display.message_reactions`),
                  commands (a `/` line: its completions, run by Talari or the gateway),
                  thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being
@@ -79,6 +79,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
                  admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
+                 queue.ts (the messages queued with Option-Return during a turn, to run as their own turns after it, and what each offers),
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),

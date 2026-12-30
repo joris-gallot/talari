@@ -47,6 +47,8 @@ export function PromptInput(props: {
   onDismissCompletions?: () => void;
   /** The messages sent before: Up brings back an older one while `older`, Down a newer one while `newer`. */
   recall?: { older: boolean; newer: boolean; onOlder: () => void; onNewer: () => void };
+  /** Option-Return's send, when it has one (a queued message while a turn runs); otherwise it breaks the line. */
+  onAltSubmit?: () => void;
 }) {
   // 20pt is one line at the composer's 15/20 type; it grows to five lines, then scrolls.
   const contentHeight = signal(20);
@@ -81,6 +83,11 @@ export function PromptInput(props: {
     if (recall.older) keys.up = () => recall.onOlder();
     if (recall.newer) keys.down = () => recall.onNewer();
     return keymap.bind(keys, { when: "always", overFocused: true });
+  });
+  effect(() => {
+    const send = props.onAltSubmit;
+    if (!focused() || offered().length || !send) return;
+    return keymap.bind("alt+enter", () => send(), { when: "always", overFocused: true });
   });
   // The rows by completion id, so the highlighted one scrolls into view as the keys move it.
   const rows = new Map<string, ViewRef>();

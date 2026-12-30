@@ -357,6 +357,21 @@ read this message already: send it again once this turn ends if not."), rather t
 refuses says why in the error line ("Noa did not stop: …"). The send button shows beside Stop while there is something
 to send.
 
+Option-Return, while a turn runs, queues the message instead: Hermes keeps it and runs it as its own turn once the
+running one ends, the next ones after it in the order sent (the gateway's queue; Return keeps steering, and the
+placeholder says "Message Noa while it works, ⌥↩ to queue"). A queued message stays out of the conversation until its turn starts, where it comes in as
+any message does. Until then it waits in a card above the composer, under the plan's place, on the same glass: a
+`clock` icon, "Queued" and how many, then one line per message, oldest first, its text on one line (its attachments
+counted after it). The messages other windows or the terminal queued on the conversation show there too, as Hermes
+lists them. Over a line (or with the focus in it), its actions fade in at its end, each where Hermes serves it: Send
+in This Turn (`corner-left-up`, the running turn reads it after its current step, the line then reading "Sending in
+this turn", muted, without actions, until its turn takes it, or back in its place if the turn never read it), Stop
+and Send Now (`play`, the running turn stops and this message runs next, ahead of the others), Edit (`pencil`, out of
+the queue and into the composer, after what is written there) and Remove (`x`). Hermes cannot reorder its queue:
+Stop and Send Now is the one way to jump it. A queue a Stop held elsewhere says "Held after a Stop" in the header,
+with Resume. An action the gateway refuses puts the line back and says why in the error line. The card goes with
+the last message.
+
 After a turn, Hermes may suggest what to say next (the gateway's prompt suggestion): the empty composer shows it in
 place of its placeholder, in muted text, with a "Tab" key cap before the microphone. Tab or the right arrow puts it in the
 field, to send as it is or to edit; Escape hides it until the next turn. Typing, a turn starting or another
@@ -516,6 +531,9 @@ shows the check once its turn ended meanwhile.
 | Send and stop swap | One button: the arrow shrinks to 0.6 and fades as the square grows in from 0.6, `base` ease-out, and back; its fill changes color `fast` |
 | Typing while a turn runs | The send button grows in from 0.6 and fades in beside Stop, `base` ease-out; it goes at once once the field is empty or the turn ends |
 | Message sent during a turn | Rises in at the end as a sent message does, dimmed with its caption; the reply goes on above it |
+| Message queued (Option-Return) | The field empties at once; the queue card comes in above the composer with `LayoutAnimation`, `base`, or its new line does |
+| Pointer over a queued message | Its actions fade in at its end, `fast`, and out when the pointer leaves |
+| Queued message removed, edited, sent or started | Its line leaves and the others close up: `LayoutAnimation`, `base`; the card leaves the same way with its last line |
 | Message read by Hermes | The caption goes and the bubble takes full opacity, `base`; the turn's next steps come under it |
 | Message dropped by Stop | It leaves at once and its text is back in the composer |
 | Suggestion offered | The placeholder becomes the suggestion at once (a native placeholder); the "Tab" key cap fades in, `fast` |

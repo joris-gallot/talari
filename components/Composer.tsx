@@ -11,14 +11,22 @@ import {
   chatLostTurn,
   chatProfile,
   chatProfileOpen,
+  chatQueue,
   chatSuggestion,
   createdHere,
   currentSessionId,
   discardLostTurn,
   dismissChatSuggestion,
+  editQueued,
   onDraftReturned,
+  onQueuedEdit,
+  queueMessage,
+  removeQueued,
+  resumeQueue,
   retryLostTurn,
   sendMessage,
+  sendQueuedNow,
+  steerQueued,
   stopTurn,
   turnRunning,
 } from "../store/chat";
@@ -49,7 +57,8 @@ import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { typed } from "../store/stir";
 import { dropQuoteOffer } from "../store/thread";
 import { provideComposer } from "../store/workspace";
-import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, RequestCard, TaskCard, TaskRow } from "../ui";
+import { queuedLine } from "../gateway/queue";
+import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, QueueCard, RequestCard, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
@@ -116,6 +125,27 @@ export function Composer(props: { onSend: () => void }) {
     void allowNotifications();
   };
 
+  // Option-Return while a turn runs: Hermes runs it after this turn, as its own.
+  const queueDraft = async () => {
+    if (!canSend() || (!draftAttachments().length && slashCommandOf(draftText().trim()))) return;
+    stopDictation();
+    const draft = takeDraft();
+    if (!(await queueMessage(draft.text, draft.attachments))) {
+      restoreDraft(draft);
+      return;
+    }
+    void rememberSent(chatProfile(), draft.text);
+  };
+
+  // A queued message taken out to be edited joins what is written.
+  cleanup(
+    onQueuedEdit((text) => {
+      const now = draftText().trimEnd();
+      setDraftText(now ? `${now}\n\n${text}` : text);
+      toDraftEnd();
+    }),
+  );
+
   // What a stopped turn had not read yet comes back to be sent again.
   cleanup(
     onDraftReturned((text) => {
@@ -176,6 +206,9 @@ export function Composer(props: { onSend: () => void }) {
         </RequestCard>
       )}
     </If>
+    <If when={chatQueue().messages.length}>
+      <Queued />
+    </If>
     <If when={chatPlan().length}>
       <Plan />
     </If>
@@ -192,8 +225,15 @@ export function Composer(props: { onSend: () => void }) {
         forgetReadingError();
       }}
       onSubmit={() => void send()}
+      onAltSubmit={working() ? () => void queueDraft() : undefined}
       placeholder={
-        !online() ? "Waiting for the gateway" : readOnly() ? "This scheduled task is still running: reply once it ends" : turnRunning() ? `Message ${chatAgentName()} while it works` : `Message ${chatAgentName()}`
+        !online()
+          ? "Waiting for the gateway"
+          : readOnly()
+            ? "This scheduled task is still running: reply once it ends"
+            : turnRunning()
+              ? `Message ${chatAgentName()} while it works, ${keymap.label("alt+enter")} to queue`
+              : `Message ${chatAgentName()}`
       }
       label="Message"
       suggestion={online() ? chatSuggestion(!!draftText().trim() || draftAttachments().length > 0) : null}
@@ -281,6 +321,25 @@ export function Composer(props: { onSend: () => void }) {
     />
       <ModelSwitchDialog />
     </>
+  );
+}
+
+/** The messages queued to run after the running turn, above the composer. */
+function Queued() {
+  return (
+    <QueueCard
+      testID="queue"
+      lines={chatQueue().messages.map((message) => ({
+        id: message.admission,
+        text: queuedLine(message),
+        steering: message.steering,
+        ...(message.steer ? { onSteer: () => void steerQueued(message.admission) } : {}),
+        ...(message.sendNow ? { onSendNow: () => void sendQueuedNow(message.admission) } : {}),
+        ...(message.edit ? { onEdit: () => void editQueued(message.admission) } : {}),
+        onRemove: () => void removeQueued(message.admission),
+      }))}
+      onResume={chatQueue().held ? () => void resumeQueue() : undefined}
+    />
   );
 }
 

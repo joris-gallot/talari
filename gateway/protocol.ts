@@ -231,8 +231,10 @@ export interface SessionSnapshot {
   inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
   /** The gateway's requests to its windows still unanswered (a sudo password, a secret): the window delivers them again. */
   open_requests?: { id?: unknown; method?: unknown; params?: unknown }[] | null;
-  /** The messages admitted and not settled, as the session authority lists them (read by `lostTurnOf`). */
+  /** The messages admitted and not settled, as the session authority lists them (read by `lostTurnOf` and `queuedOf`). */
   pending?: unknown;
+  /** A Stop holds the queued messages until `prompt.resume_queue`. */
+  queue_held?: boolean;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */
@@ -249,8 +251,10 @@ export interface SessionInfo {
   branch?: string | null;
   /** Whether a turn runs: `false` is the edge a turn settles on. */
   running?: boolean;
-  /** The messages admitted and not settled, when the session authority publishes them (read by `lostTurnOf`). */
+  /** The messages admitted and not settled, when the session authority publishes them (read by `lostTurnOf` and `queuedOf`). */
   pending?: unknown;
+  /** A Stop holds the queued messages until `prompt.resume_queue`. */
+  queue_held?: boolean;
 }
 
 /** A session's usage as the status bar reads it (`session.usage` event's `usage`). Counts are tokens. */
@@ -471,10 +475,19 @@ export interface RpcMethods {
   "prompt.btw": { params: { session_id: string; text: string }; result: { task_id?: string } };
   /** Lets a turn lost across a gateway restart go: the messages behind it go on. It never sends it again. */
   "prompt.resolve_unknown": { params: { session_id: string; admission_id: string; execution_generation: number }; result: AdmissionStatus };
+  /** `queued`: held in the conversation's queue while a turn runs, to run as its own turn after it (never steered). */
   "prompt.submit": {
-    params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[]; goal_resume?: string };
+    params: { session_id: string; text: string; submission_id: string; attachments?: readonly PromptAttachment[]; goal_resume?: string; queued?: boolean };
     result: AdmissionStatus;
   };
+  /** Takes a queued message out of the queue. */
+  "prompt.cancel": { params: { session_id: string; admission_id: string }; result: AdmissionStatus };
+  /** Hands a queued message to the running turn, which reads it after its current step; back in the queue if it never does. */
+  "prompt.steer_queued": { params: { session_id: string; admission_id: string }; result: AdmissionStatus };
+  /** Stops the running turn and runs a queued message next, ahead of the others. */
+  "prompt.send_queued_next": { params: { session_id: string; admission_id: string }; result: AdmissionStatus };
+  /** Lets the queue a Stop held run. */
+  "prompt.resume_queue": { params: { session_id: string }; result: unknown };
   /** `include`: the jobs kept, required by an allow of a card that lists `jobs`. */
   "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice; include?: number[] }; result: unknown };
   "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };

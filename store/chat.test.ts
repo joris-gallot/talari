@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import type { ChatItem } from "../gateway/transcript";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { answerApproval, chatCompacting, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
+import { answerApproval, chatCompacting, chatQueue, editQueued, onQueuedEdit, queueMessage, removeQueued, steerQueued, chatLostTurn, discardLostTurn, retryLostTurn, onDraftReturned, changeWorkdir, chatDrafting, chatItems, chatWorksUnseen, chatLoad, chatError, chatTitle, chatWorkdir, newConversation, openConversation, runCommand, sendMessage, stopTurn, turnRunning } from "./chat";
 import { approvalKeeps, toggleApprovalJob } from "./thread";
 import { adoptGateway } from "./connection";
 import { deleteSession } from "./sessions";
@@ -36,6 +36,18 @@ const snapshots: Record<string, SessionSnapshot> = {
       { admission_id: "adm-next", status: "queued", text: "Then tell me" },
     ],
   },
+  s6: {
+    session_id: "live-6",
+    stored_session_id: "s6",
+    running: true,
+    info: { title: "Queued" },
+    queue_held: true,
+    pending: [
+      { admission_id: "q2", status: "queued", sequence: 2, text: "Then deploy", controls: ["steer", "send_next", "replace"] },
+      { admission_id: "q1", status: "queued", sequence: 1, text: "Check the logs", controls: ["steer", "send_next", "replace"] },
+      { admission_id: "stuck", status: "queued", sequence: 3, text: "Kept", controls: ["steer", "send_next", "replace"] },
+    ],
+  },
 };
 
 const gateway = new ScriptedGateway((method, params) => {
@@ -53,6 +65,9 @@ const gateway = new ScriptedGateway((method, params) => {
   if (method === "command.dispatch") return { error: { code: 4018, message: `not a quick/plugin/bundle/skill command: /${name}` } };
   if (method === "session.create") return { result: { session_id: "live-9", stored_session_id: "s9" } };
   if (method === "prompt.submit") return { result: { admission_id: "adm-1", status: "queued" } };
+  if (method === "prompt.cancel" && (params as { admission_id: string }).admission_id === "stuck") {
+    return { error: { code: 4009, message: "admission already started", data: { reason: "admission_started" } } };
+  }
   if (method === "prompt.btw") return { result: { task_id: "side-1" } };
   return { result: {} };
 });
@@ -401,4 +416,44 @@ test("leaving an idle conversation lets go of its subscription; opening it again
   gateway.event("session.replay_gap", "live-3");
   await waitFor(() => gateway.sent.slice(replayed).some((m) => m.method === "session.resume"));
   expect(gateway.sent.slice(replayed).some((m) => m.method === "session.detach")).toBe(false);
+});
+
+test("Option-Return during a turn queues the message, which shows until Hermes lists the queue without it", async () => {
+  await openConversation("s1");
+  expect(chatQueue()).toEqual({ messages: [], held: false });
+  expect(await queueMessage("Then deploy")).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ session_id: "live-1", text: "Then deploy", queued: true });
+  expect(chatQueue().messages.map((m) => [m.admission, m.text])).toEqual([["adm-1", "Then deploy"]]);
+  // Its turn started: the list Hermes publishes no longer has it.
+  gateway.event("session.info", "live-1", { pending: [] });
+  await waitFor(() => chatQueue().messages.length === 0);
+});
+
+test("with no turn running, a queued message is sent as any other", async () => {
+  await openConversation("s2");
+  expect(await queueMessage("Hello")).toBe(true);
+  expect((gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params as { queued?: boolean }).queued).toBe(undefined);
+  expect(chatQueue().messages).toEqual([]);
+});
+
+test("a queued message is steered, edited or removed, and comes back with the refusal when Hermes keeps it", async () => {
+  await openConversation("s6");
+  expect(chatQueue().held).toBe(true);
+  expect(chatQueue().messages.map((m) => m.admission)).toEqual(["q1", "q2", "stuck"]);
+
+  expect(await steerQueued("q1")).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "prompt.steer_queued").slice(-1)[0]?.params).toMatchObject({ session_id: "live-6", admission_id: "q1" });
+  expect(chatQueue().messages[0]).toMatchObject({ admission: "q1", steering: true, edit: false });
+
+  const edited: string[] = [];
+  const stop = onQueuedEdit((text) => edited.push(text));
+  await editQueued("q2");
+  stop();
+  expect(edited).toEqual(["Then deploy"]);
+  expect(gateway.sent.filter((m) => m.method === "prompt.cancel").slice(-1)[0]?.params).toMatchObject({ admission_id: "q2" });
+  expect(chatQueue().messages.map((m) => m.admission)).toEqual(["q1", "stuck"]);
+
+  expect(await removeQueued("stuck")).toBe(false);
+  expect(chatQueue().messages.map((m) => m.admission)).toEqual(["q1", "stuck"]);
+  expect(chatError()).toBe("The message was not removed: admission already started.");
 });

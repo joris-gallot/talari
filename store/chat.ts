@@ -9,6 +9,7 @@ import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
 import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import { admittedMessage, emptyQueue, type Queue, queuedOf, withQueued } from "../gateway/queue";
 import { pressReaction, reactionSent, reactionsOf } from "../gateway/reactions";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
@@ -73,6 +74,8 @@ const chosenProfile = signal<string | null>(null);
 const lastProfile = signal<string | null>(null);
 /** The message whose turn the gateway lost as it restarted, holding the later ones back. */
 const lostTurn = signal<LostTurn | null>(null);
+/** The messages Hermes queued on the conversation, to run after the running turn. */
+const queue = signal<Queue>(emptyQueue);
 /** Hermes compacts the open conversation's context, as its last status line said. */
 const compacting = signal(false);
 let generation = 0;
@@ -177,6 +180,9 @@ export const chatError = () => chatFailure();
 /** The open conversation's message lost as the gateway restarted, `null` when none (tracked where it is read). */
 export const chatLostTurn = () => lostTurn();
 
+/** The open conversation's queued messages, oldest first, and whether a Stop holds them (tracked where it is read). */
+export const chatQueue = () => queue();
+
 /** The open conversation's model and effort, picks not yet applied included (tracked where it is read). */
 export const chatPolicy = (): ChatPolicy => ({ ...policy(), ...picked() });
 
@@ -279,6 +285,7 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     load.set(next ? "loading" : "empty");
     chatFailure.set(null);
     lostTurn.set(null);
+    queue.set(emptyQueue);
     compacting.set(false);
     suggestion.set(noSuggestion);
     resetPlan();
@@ -296,7 +303,7 @@ function detachLeft() {
   const subscription = live ? subscriptions.get(live) : undefined;
   const client = requests();
   const waiting = items().some((item) => (item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open"));
-  if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn()) return;
+  if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn() || queue().messages.length) return;
   subscriptions.delete(live);
   unfollow(id);
   void client.request("session.detach", { session_id: live, subscription_id: subscription }).catch(() => {});
@@ -766,6 +773,106 @@ export async function reactToMessage(id: string, emoji: string) {
   }
 }
 
+/**
+ * Queues a message while a turn runs (Option-Return): Hermes runs it as its own turn once the running one ends. A turn
+ * that ended meanwhile takes it as an ordinary message.
+ */
+export async function queueMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
+  const prompt = text.trim();
+  const client = requests();
+  const live = liveId();
+  if ((!prompt && !attachments.length) || !client) return false;
+  if (!running() || !live) return sendMessage(text, attachments);
+  const mine = opening;
+  chatFailure.set(null);
+  try {
+    const { refs, images } = await stageAttachments(client, live, attachments);
+    const admission = await client.request("prompt.submit", {
+      session_id: live,
+      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
+      submission_id: crypto.randomUUID(),
+      queued: true,
+      ...(images.length ? { attachments: images } : {}),
+    });
+    if (mine !== opening) return true;
+    if (admission.status === "queued" && admission.admission_id) {
+      animateLayout();
+      queue.update((now) => withQueued(now, admittedMessage(admission.admission_id!, prompt, attachments.length)));
+    }
+    return true;
+  } catch (error) {
+    if (mine === opening) chatFailure.set(refusalText(error, "The message was not queued."));
+    return false;
+  }
+}
+
+type QueueAction = "prompt.cancel" | "prompt.steer_queued" | "prompt.send_queued_next";
+
+const queueFailure: Record<QueueAction, string> = {
+  "prompt.cancel": "The message was not removed",
+  "prompt.steer_queued": "The message was not sent in this turn",
+  "prompt.send_queued_next": "The message was not sent now",
+};
+
+/** Runs an action on a queued message: its line moves at once, and comes back with the refusal if the gateway keeps it. */
+async function onQueued(admission: string, method: QueueAction, shown: (now: Queue) => Queue): Promise<boolean> {
+  const client = requests();
+  const live = liveId();
+  if (!client || !live) return false;
+  const before = queue();
+  animateLayout();
+  queue.set(shown(before));
+  chatFailure.set(null);
+  try {
+    await client.request(method, { session_id: live, admission_id: admission });
+    return true;
+  } catch (error) {
+    if (live !== liveId()) return false;
+    animateLayout();
+    queue.set(before);
+    chatFailure.set(`${queueFailure[method]}: ${refusalClause(error, "the gateway did not take it")}.`);
+    return false;
+  }
+}
+
+const without = (admission: string) => (now: Queue): Queue => ({ ...now, messages: now.messages.filter((m) => m.admission !== admission) });
+
+/** Takes a queued message out of the queue. */
+export const removeQueued = (admission: string) => onQueued(admission, "prompt.cancel", without(admission));
+
+/** Hands a queued message to the running turn, which reads it after its current step. */
+export const steerQueued = (admission: string) =>
+  onQueued(admission, "prompt.steer_queued", (now) => ({
+    ...now,
+    messages: now.messages.map((m) => (m.admission === admission ? { ...m, steering: true, steer: false, sendNow: false, edit: false } : m)),
+  }));
+
+/** Stops the running turn and runs a queued message next, ahead of the others. */
+export const sendQueuedNow = (admission: string) => onQueued(admission, "prompt.send_queued_next", without(admission));
+
+const queuedEdited = emitter<[text: string]>();
+
+/** Hears the text of a queued message taken out to be edited, for the composer. */
+export const onQueuedEdit = (listener: (text: string) => void) => queuedEdited.on(listener);
+
+/** Takes a queued message out of the queue and hands its text to the composer. */
+export async function editQueued(admission: string) {
+  const message = queue().messages.find((m) => m.admission === admission);
+  if (message && (await removeQueued(admission))) queuedEdited.emit(message.text);
+}
+
+/** Lets the queue a Stop held run. */
+export async function resumeQueue() {
+  const client = requests();
+  const live = liveId();
+  if (!client || !live) return;
+  try {
+    await client.request("prompt.resume_queue", { session_id: live });
+  } catch (error) {
+    if (live === liveId()) chatFailure.set(`The queue did not resume: ${refusalClause(error, "the gateway did not take it")}.`);
+  }
+}
+
 function settleQuestion(promptId: string, state: "open" | "answered" | "skipped" | "closed", shown = "") {
   animateLayout();
   items.update((list) => withClarifyState(list, promptId, state, shown));
@@ -983,8 +1090,20 @@ function adoptInfo(info: SessionInfo | null | undefined) {
     if (info.usage) usage.set(info.usage);
     const lost = lostTurnOf(info.pending);
     if (lost !== undefined) lostTurn.set(lost);
+    adoptQueue(info.pending, info.queue_held);
     if (info.cwd) workdir.set({ cwd: info.cwd, branch: info.branch || null });
   });
+}
+
+/** The queue as Hermes lists it now, when the list is there; its moves close up the card. */
+function adoptQueue(pending: unknown, held: boolean | undefined) {
+  const messages = queuedOf(pending);
+  if (!messages) return;
+  const now = queue();
+  const same = messages.length === now.messages.length && messages.every((message, i) => message.admission === now.messages[i]?.admission && message.steering === now.messages[i]?.steering);
+  if (same && !!held === now.held) return;
+  animateLayout();
+  queue.set({ messages, held: !!held });
 }
 
 /** Asks again what the gateway still waits on from its windows (a sudo password, a secret), lost with a socket. */
@@ -1004,6 +1123,8 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   batch(() => {
     liveId.set(snapshot.session_id);
     lostTurn.set(lostTurnOf(snapshot.pending) ?? null);
+    queue.set(emptyQueue);
+    adoptQueue(snapshot.pending, snapshot.queue_held);
     const stored = fromRows(snapshot.messages ?? []);
     items.set(withPrompts(snapshot.running ? withInflight(stored, snapshot.inflight) : stored, snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);

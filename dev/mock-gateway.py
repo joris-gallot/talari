@@ -97,6 +97,11 @@ POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of abou
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
 Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only.
 
+prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
+session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
+one out, prompt.steer_queued marks it steering until the turn ends, prompt.send_queued_next puts it first and stops a
+"slow" turn.
+
 message.react leaves the user's Tapback on a row (one per author, the same emoji or null takes it off), kept in the
 row's display_metadata; "Why is the backup timer failing" reads back with reactions on its last two messages. A message
 with "thanks" in it gets the agent's heart live (message.reaction) when default has reactions on.
@@ -148,6 +153,10 @@ STRICT_PARAMS = {
     "subagent.steer": {"profile", "session_id", "subagent_id", "text"},
     "subagent.tail": {"profile", "session_id", "subagent_id"},
     "message.react": {"profile", "session_id", "row_id", "newest_role", "emoji", "author"},
+    "prompt.cancel": {"profile", "session_id", "admission_id", "input_id", "admission_ids", "input_ids"},
+    "prompt.steer_queued": {"profile", "session_id", "admission_id"},
+    "prompt.send_queued_next": {"profile", "session_id", "admission_id"},
+    "prompt.resume_queue": {"profile", "session_id"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
 STRICT_PARAMS.update({
@@ -835,6 +844,64 @@ def report_usage(conn):
     if deferred:
         policy.update(deferred)
         event(conn, "session.info", info(conn))
+    run_queued(conn, getattr(CURRENT, "session", "live1"))
+
+
+# Each live session's queued messages (gateway/session_queue_hold.py's FIFO), oldest first.
+FIFO = {}
+ADMISSIONS = iter(range(1, 10**9))
+
+
+def publish_queue(conn, session):
+    rows = [{"admission_id": q["admission_id"], "input_id": q["admission_id"], "sequence": q["sequence"], "text": q["text"],
+             "status": "started" if q.get("steering") else "queued", "outcome": None, "authority_epoch": 1,
+             "execution_generation": None, "controls": ["steer", "send_next", "replace"],
+             **({"steering": True} if q.get("steering") else {})} for q in FIFO.get(session, [])]
+    event(conn, "session.info", {**info(conn), "pending": rows, "queue_held": False}, session=session)
+
+
+def queue_prompt(conn, session, text):
+    number = next(ADMISSIONS)
+    FIFO.setdefault(session, []).append({"admission_id": f"adm-q{number}", "sequence": number, "text": text})
+    threading.Thread(target=lambda: (time.sleep(0.05), publish_queue(conn, session)), daemon=True).start()
+    return {"admission_id": f"adm-q{number}", "status": "queued", "outcome": None, "execution_generation": None}
+
+
+def queue_control(conn, method, params):
+    """prompt.cancel, .steer_queued, .send_queued_next and .resume_queue on the session's FIFO."""
+    session, admission = params.get("session_id", ""), params.get("admission_id")
+    queued = FIFO.get(session, [])
+    found = next((q for q in queued if q["admission_id"] == admission), None)
+    if method != "prompt.resume_queue" and found is None:
+        raise Refused(4040, "not_found", "no such queued admission")
+    if method == "prompt.cancel":
+        queued.remove(found)
+    elif method == "prompt.steer_queued":
+        if conn not in RUNNING:
+            raise Refused(4009, "session_idle", "no turn is running")
+        found["steering"] = True
+        STEERS.setdefault(conn, []).append(found["text"])
+    elif method == "prompt.send_queued_next":
+        queued.remove(found)
+        queued.insert(0, found)
+        STOPPED.add(conn)
+    threading.Thread(target=lambda: (time.sleep(0.05), publish_queue(conn, session)), daemon=True).start()
+    return {"admission_id": admission or "", "status": "queued", "outcome": None, "execution_generation": None}
+
+
+def run_queued(conn, session):
+    """At a turn's end: a steered message was read in it; the next queued one starts its own turn."""
+    queued = FIFO.get(session, [])
+    queued[:] = [q for q in queued if not q.get("steering")]
+    if not queued:
+        return
+    following = queued.pop(0)
+    publish_queue(conn, session)
+
+    def start():
+        time.sleep(0.4)
+        in_session(session, turn, conn, following["text"], ())
+    threading.Thread(target=start, daemon=True).start()
 
 
 def mutate(conn, params):
@@ -2423,6 +2490,7 @@ def handle(conn):
             POLICY[conn].update({"model": own["model"], "provider": own["provider"], "cwd": folder_of(params.get("cwd") or "") or HOME})
             CWDS["s0"] = POLICY[conn]["cwd"]
             HISTORY["s0"] = []
+            FIFO.pop("live1", None)
             result = {"session_id": "live1", "stored_session_id": "s0", "messages": [], "execution_generation": 1, "revision": 1,
                       "subscription_id": "sub-s0",
                       "info": {**info(conn), "usage": None}}
@@ -2567,6 +2635,16 @@ def handle(conn):
             ref = "uploads/" + name
             result = {"attached": True, "name": name, "path": "/home/hermes/work/" + ref, "ref_path": ref,
                       "ref_text": "@file:" + (f"`{ref}`" if " " in ref else ref), "uploaded": True}
+        elif method == "prompt.submit" and params.get("queued") and conn in RUNNING:
+            result = queue_prompt(conn, params["session_id"], params["text"])
+        elif method in ("prompt.cancel", "prompt.steer_queued", "prompt.send_queued_next", "prompt.resume_queue"):
+            try:
+                with LOCK:
+                    result = queue_control(conn, method, params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": refused.code, "message": str(refused), "data": {"reason": refused.reason}}})))
+                continue
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
             images = [a["path"] for a in params.get("attachments") or [] if a.get("path") in UPLOADS]
