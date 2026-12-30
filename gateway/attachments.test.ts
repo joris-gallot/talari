@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { attachmentKind, fileSize, previewText, promptText, splitAttachments } from "./attachments";
+import { attachmentKind, fileSize, jpegName, previewText, promptText, redrawnAsJpeg, splitAttachments } from "./attachments";
 
 test("images the gateway shows the model are images; anything else is a file", () => {
   expect(attachmentKind("Shot.PNG", "")).toBe("image");
@@ -57,4 +57,13 @@ test("a conversation's preview drops the refs it starts with, and names the file
   expect(previewText("@image:/home/hermes/.hermes/images/upload_1.png What do you see in this image?")).toBe("upload_1.png");
   expect(previewText("Email me @file:notes.md later")).toBe("Email me @file:notes.md later");
   expect(previewText("")).toBe("");
+});
+
+test("photos the gateway takes only as files are sent as JPEGs, named so", () => {
+  expect(redrawnAsJpeg("IMG_0153.HEIC", "")).toBe(true);
+  expect(redrawnAsJpeg("scan", "image/tiff")).toBe(true);
+  expect(redrawnAsJpeg("photo.jpg", "image/jpeg")).toBe(false);
+  expect(redrawnAsJpeg("notes.pdf", "application/pdf")).toBe(false);
+  expect(jpegName("IMG_0153.HEIC")).toBe("IMG_0153.jpg");
+  expect(jpegName("scan")).toBe("scan.jpg");
 });

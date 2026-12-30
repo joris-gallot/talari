@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
-import { asQuote, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
+import { asQuote, attachDropped, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
   expect(asQuote("  The timer fires.  \r\n\n\n\nRotate the key.\n")).toBe("> The timer fires.\n>\n> Rotate the key.");
@@ -74,4 +74,35 @@ test("disconnecting drops every draft: they were written to that gateway's conve
   expect(draftText()).toBe("");
   showDraftOf("d2");
   expect(draftText()).toBe("");
+});
+
+/** An uncompressed gray TIFF, as a scanner writes it: ImageIO reads it as it reads a HEIC. */
+function tiff(width: number, height: number): Uint8Array {
+  const ifd = 8;
+  const count = 9;
+  const pixels = ifd + 2 + count * 12 + 4;
+  // Tag, type (3 short, 4 long), value: one sample of 8 bits per pixel, one strip.
+  const entries = [[256, 3, width], [257, 3, height], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, pixels], [277, 3, 1], [278, 3, height], [279, 4, width * height]];
+  const bytes = new Uint8Array(pixels + width * height).fill(160, pixels);
+  const view = new DataView(bytes.buffer);
+  bytes.set([0x49, 0x49, 42, 0]);
+  view.setUint32(4, ifd, true);
+  view.setUint16(ifd, count, true);
+  entries.forEach(([tag, type, value], i) => {
+    const at = ifd + 2 + i * 12;
+    view.setUint16(at, tag, true);
+    view.setUint16(at + 2, type, true);
+    view.setUint32(at + 4, 1, true);
+    if (type === 3) view.setUint16(at + 8, value, true);
+    else view.setUint32(at + 8, value, true);
+  });
+  return bytes;
+}
+
+test("a photo the gateway would take only as a file is attached as a JPEG image", async () => {
+  showDraftOf("p1");
+  await attachDropped([], [{ file: new File([tiff(4096, 8)], "scan.tiff", { type: "image/tiff" }), name: "scan.tiff", type: "image/tiff", size: 4096 * 8 + 200 }]);
+  const [attached] = takeDraft().attachments;
+  expect(attached).toMatchObject({ kind: "image", name: "scan.jpg", type: "image/jpeg" });
+  expect([...attached.bytes.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
 });

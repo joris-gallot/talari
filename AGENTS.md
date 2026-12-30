@@ -119,7 +119,8 @@ skills/          talari-skins, the Hermes skill that teaches an agent to theme T
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's
                  compiler checking a skin's shaders (the views only log what it refuses), and Picture, a sprite's flat
-                 background made clear as its skin is kept; in a browser Secrets refuses and Picture keys nothing
+                 background made clear as its skin is kept, and a photo attached (HEIC...) drawn again as a JPEG by
+                 macOS' ImageIO; in a browser Secrets refuses and Picture keys and draws nothing
 dev/             mock-gateway.py, a fake gateway for UI work
 demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
                  `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),

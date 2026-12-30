@@ -2,7 +2,8 @@
 import { readFile, stat } from "fs/promises";
 import { batch, Picker, signal } from "nsh";
 import { fileURLToPath } from "url";
-import { attachmentKind, attachmentMaxBytes, fileSize, type ShownAttachment } from "../gateway/attachments";
+import { Picture } from "talari-native";
+import { attachmentKind, attachmentMaxBytes, fileSize, jpegName, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
 import { onGatewayForgotten } from "./connection";
 import { animateLayout } from "../ui/motion";
 
@@ -160,23 +161,24 @@ async function offeredPath(uri: string): Promise<Offered> {
 
 async function attach(offered: readonly Offered[]) {
   if (!offered.length) return;
-  const added: DraftAttachment[] = [];
-  const tooLarge: string[] = [];
+  const tooLarge = offered.filter((file) => file.size > attachmentMaxBytes).map((file) => file.name);
   const unread: string[] = [];
-  for (const file of offered) {
-    if (file.size > attachmentMaxBytes) {
-      tooLarge.push(file.name);
-      continue;
-    }
-    const bytes = await Promise.resolve(file.read()).catch(() => null);
-    if (!bytes) {
+  // Read and drawn again side by side: twenty photos are as quick as a few.
+  const prepared = await Promise.all(offered.filter((file) => file.size <= attachmentMaxBytes).map(async (file) => {
+    const read = await Promise.resolve(file.read()).catch(() => null);
+    if (!read) {
       unread.push(file.name);
-      continue;
+      return null;
     }
-    const kind = attachmentKind(file.name, file.type);
-    const preview = kind === "image" ? URL.createObjectURL(new Blob([bytes], { type: file.type || "image/png" })) : null;
-    added.push({ id: `draft:${ids++}`, kind, name: file.name, path: null, preview, size: bytes.byteLength, type: file.type, bytes });
-  }
+    // A photo the system cannot draw again stays a file, for the agent's tools.
+    const jpeg = redrawnAsJpeg(file.name, file.type) ? await Promise.resolve().then(() => Picture.jpeg(read, redrawnMaxSide)).catch(() => null) : null;
+    return jpeg ? { name: jpegName(file.name), type: "image/jpeg", bytes: jpeg } : { name: file.name, type: file.type, bytes: read };
+  }));
+  const added: DraftAttachment[] = prepared.filter((file) => !!file).map(({ name, type, bytes }) => {
+    const kind = attachmentKind(name, type);
+    const preview = kind === "image" ? URL.createObjectURL(new Blob([bytes], { type: type || "image/png" })) : null;
+    return { id: `draft:${ids++}`, kind, name, path: null, preview, size: bytes.byteLength, type, bytes };
+  });
   const reasons = [
     tooLarge.length ? `${list(tooLarge)} ${tooLarge.length > 1 ? "are" : "is"} over ${fileSize(attachmentMaxBytes)}.` : "",
     unread.length ? `${list(unread)} could not be read.` : "",

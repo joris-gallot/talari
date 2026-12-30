@@ -24,8 +24,29 @@ const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
 const imageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
 
 export function attachmentKind(name: string, type: string): AttachmentKind {
-  const extension = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
-  return imageExtensions.has(extension) || imageTypes.has(type.toLowerCase()) ? "image" : "file";
+  return imageExtensions.has(extensionOf(name)) || imageTypes.has(type.toLowerCase()) ? "image" : "file";
+}
+
+// Photos the gateway takes only as files, which the Mac draws again as JPEGs (`Picture.jpeg`): iPhone photos are HEIC.
+const redrawnExtensions = new Set(["heic", "heif", "avif", "tif", "tiff"]);
+const redrawnTypes = new Set(["image/heic", "image/heif", "image/avif", "image/tiff"]);
+
+/** Whether a file is a photo sent as a JPEG, so the model sees it rather than its tools opening it. */
+export function redrawnAsJpeg(name: string, type: string): boolean {
+  return redrawnExtensions.has(extensionOf(name)) || redrawnTypes.has(type.toLowerCase());
+}
+
+/** The longer side of a photo drawn again, in pixels: more than a vision model reads. */
+export const redrawnMaxSide = 2048;
+
+/** A photo's name once it is a JPEG: `IMG_0153.HEIC` becomes `IMG_0153.jpg`. */
+export function jpegName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${dot > 0 ? name.slice(0, dot) : name}.jpg`;
+}
+
+function extensionOf(name: string): string {
+  return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
 }
 
 /** A size as the composer writes it: "820 KB", "3.4 MB". */

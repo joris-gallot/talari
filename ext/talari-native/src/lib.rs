@@ -39,6 +39,55 @@ impl Picture {
     pub async fn key(bytes: Vec<u8>, key: String) -> Option<Vec<u8>> {
         blocking(move || keyed(&bytes, &key)).await.ok().flatten()
     }
+
+    /// The picture in `bytes`, in any format the system reads (HEIC, AVIF, TIFF...), as a JPEG turned upright, its
+    /// longer side at most `max_side` pixels. `null` when the system does not read it, or on a system that cannot.
+    pub async fn jpeg(bytes: Vec<u8>, max_side: u32) -> Option<Vec<u8>> {
+        blocking(move || jpeg::encode(&bytes, max_side)).await.ok().flatten()
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod jpeg {
+    pub fn encode(_bytes: &[u8], _max_side: u32) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod jpeg {
+    use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFMutableData, CFNumber, CFString, CFType};
+    use objc2_image_io::{
+        CGImageDestination, CGImageSource, kCGImageDestinationLossyCompressionQuality, kCGImageSourceCreateThumbnailFromImageAlways,
+        kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize,
+    };
+
+    // What a photo is encoded at: hardly told from the original, about a tenth of its size.
+    const QUALITY: f64 = 0.85;
+
+    pub fn encode(bytes: &[u8], max_side: u32) -> Option<Vec<u8>> {
+        let source = unsafe { CGImageSource::with_data(&CFData::from_bytes(bytes), None) }?;
+        if unsafe { source.count() } == 0 {
+            return None;
+        }
+        // A thumbnail drawn from the full picture, never from one the file embeds: scaled, and turned by its orientation.
+        let side = CFNumber::new_i64(i64::from(max_side.max(1)));
+        let yes = CFBoolean::new(true);
+        let keys: [&CFString; 3] = unsafe { [kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize] };
+        let values: [&CFType; 3] = [yes.as_ref(), yes.as_ref(), side.as_ref()];
+        let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+        let picture = unsafe { source.thumbnail_at_index(0, Some(options.as_ref())) }?;
+        let out = CFMutableData::new(None, 0)?;
+        let destination = unsafe { CGImageDestination::with_data(&out, &CFString::from_static_str("public.jpeg"), 1, None) }?;
+        let quality = CFNumber::new_f64(QUALITY);
+        let properties = CFDictionary::<CFString, CFType>::from_slices(&[unsafe { kCGImageDestinationLossyCompressionQuality }], &[quality.as_ref()]);
+        unsafe { destination.add_image(&picture, Some(properties.as_ref())) };
+        if !unsafe { destination.finalize() } {
+            return None;
+        }
+        let encoded = out.to_vec();
+        (!encoded.is_empty()).then_some(encoded)
+    }
 }
 
 // The browser keys no picture: its window keys a sprite as it draws it.
@@ -110,7 +159,21 @@ fn hex_color(text: &str) -> Option<[f32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compile_error, keyed};
+    use super::{compile_error, jpeg, keyed};
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_picture_the_system_reads_becomes_a_jpeg_no_larger_than_asked() {
+        // A TIFF stands in for a HEIC: the image crate here writes neither, and ImageIO reads both.
+        let mut tiff = Vec::new();
+        let picture = image::RgbImage::from_pixel(400, 100, image::Rgb([214, 112, 46]));
+        picture.write_to(&mut std::io::Cursor::new(&mut tiff), image::ImageFormat::Tiff).unwrap();
+        let encoded = jpeg::encode(&tiff, 200).expect("encoded");
+        assert_eq!(&encoded[..3], &[0xff, 0xd8, 0xff]);
+        let decoded = image::load_from_memory_with_format(&encoded, image::ImageFormat::Jpeg).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (200, 50));
+        assert_eq!(jpeg::encode(b"not a picture", 200), None);
+    }
 
     #[test]
     fn an_effect_compiles_and_a_missing_name_is_placed() {
