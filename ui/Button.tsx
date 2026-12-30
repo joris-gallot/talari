@@ -135,14 +135,19 @@ export function IconButton(props: {
       }
       class={`items-center justify-center ${square[size()]} ${variant() === "floating" || props.round ? "rounded-full" : squareRadius[size()]} ${surface[variant()]} ${focusRing} ${iconControlMotion} disabled:opacity-40 selected:bg-foreground/10 ${props.class ?? ""}`}
     >
-      {props.children ??
-        (props.loading ? (
+      {/* If, not a ternary: a spinner or a swap made again at each change of a prop would restart its motion. */}
+      {props.children ?? (
+        <If
+          when={props.loading}
+          else={
+            <If when={props.swap} else={<Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />}>
+              {(among) => <IconSwap name={props.icon} among={among()} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />}
+            </If>
+          }
+        >
           <Spinner size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
-        ) : props.swap ? (
-          <IconSwap name={props.icon} among={props.swap} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
-        ) : (
-          <Icon name={props.icon} size={size() === "sm" ? "sm" : "md"} tone={iconTone[variant()]} />
-        ))}
+        </If>
+      )}
       <If when={props.badge !== undefined}>
         <View
           class={`absolute right-0 top-0 size-2.5 rounded-full border-2 border-popover bg-primary transition-opacity duration-180 motion-reduce:transition-none ${props.badge ? "opacity-100" : "opacity-0"}`}

@@ -90,13 +90,24 @@ export function UpdateRow(props: {
         </Text>
         {props.children}
       </View>
-      {props.state === "updating" ? (
+      {/* If, not a ternary: the spinner would be made again, its turn started over, at each poll of the update. */}
+      <If
+        when={props.state === "updating"}
+        else={
+          <If
+            when={props.state === "done"}
+            else={
+              <If when={props.action}>
+                {(action) => <Button label={action().label} name={`${action().label} ${props.title}`} size="sm" variant="secondary" onPress={() => action().onPress()} />}
+              </If>
+            }
+          >
+            <Icon name="circle-check" size="sm" tone="success" />
+          </If>
+        }
+      >
         <Spinner size="sm" tone="muted" />
-      ) : props.state === "done" ? (
-        <Icon name="circle-check" size="sm" tone="success" />
-      ) : props.action ? (
-        <Button label={props.action.label} name={`${props.action.label} ${props.title}`} size="sm" variant="secondary" onPress={props.action.onPress} />
-      ) : null}
+      </If>
     </View>
   );
 }
