@@ -91,6 +91,20 @@ let closedByArchive: string | null = null;
 let awaited: { admission: string; item: string } | null = null;
 /** A submit is on its way: the gateway can say it is idle before it admits the message. */
 let submitting = false;
+/**
+ * The messages on their way with their attachments, by conversation: what opening one shows again before its message
+ * goes (`view`, the epoch showing it). A new conversation is not stored until then: the gateway would show it empty.
+ */
+interface Outgoing {
+  item: ChatItem;
+  live: string;
+  profile: string | null;
+  fresh: boolean;
+  view: number;
+  policy: ChatPolicy;
+  workdir: Workdir | null;
+}
+const outgoing = new Map<string, Outgoing>();
 let settling: ReturnType<typeof setTimeout> | null = null;
 /** The open conversation's live session once Hermes reclaimed it: resumed before anything else is sent to it. */
 let reclaimed: string | null = null;
@@ -306,7 +320,6 @@ function switchConversation(next: { id: string; profile: string | null } | null)
     chatFailure.set(null);
     lostTurn.set(null);
     queue.set(emptyQueue);
-    uploads.set({});
     compacting.set(false);
     suggestion.set(noSuggestion);
     resetPlan();
@@ -341,14 +354,39 @@ export async function openConversation(sessionId: string, profile?: string | nul
   const client = gateway()?.forProfile(on);
   if (!client) return;
   profileOf.set(sessionId, on);
+  const sending = outgoing.get(sessionId);
+  if (sending?.fresh) return showOutgoing(sessionId, sending);
   const mine = switchConversation({ id: sessionId, profile: on });
   try {
     const snapshot = await client.request("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
     adoptSnapshot(snapshot);
+    // Its message is still on its way: it shows after the messages stored, as it did.
+    const still = outgoing.get(sessionId);
+    if (still) {
+      still.view = mine;
+      batch(() => {
+        items.update((list) => (list.some((item) => item.id === still.item.id) ? list : [...list, still.item]));
+        running.set(true);
+      });
+    }
   } catch {
     if (mine === opening) load.set("failed");
   }
+}
+
+/** Shows again a new conversation whose first message is on its way, as it was left: the gateway has nothing of it yet. */
+function showOutgoing(id: string, sending: Outgoing) {
+  sending.view = switchConversation({ id, profile: sending.profile });
+  created = id;
+  batch(() => {
+    liveId.set(sending.live);
+    items.set([sending.item]);
+    running.set(true);
+    policy.set(sending.policy);
+    workdir.set(sending.workdir);
+    load.set("ready");
+  });
 }
 
 const shownOf = (attachments: readonly DraftAttachment[]) =>
@@ -387,6 +425,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   const unlist = () => {
     if (added) dropAddedSession(added);
   };
+  let sending: Outgoing | null = null;
+  // Whether the window shows this conversation: it may leave and come back while the attachments go.
+  const inView = () => (sending ? sending.view : mine) === opening;
   try {
     let live = liveId();
     if (!live) {
@@ -397,6 +438,12 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       if (added) addSession({ id: added, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
     } else live = await revived(client, live);
     let target = live;
+    const id = storedId();
+    const pending = items().find((entry) => entry.id === pendingId);
+    if (id && pending && attachments.length && mine === opening) {
+      sending = { item: pending, live, profile: on, fresh: !!added, view: mine, policy: policy(), workdir: workdir() };
+      outgoing.set(id, sending);
+    }
     const upload = countUpload(pendingId, attachments.length);
     const { refs, images } = await stageAttachments(client, target, attachments, upload.staged).finally(upload.done);
     const submit = (named: readonly PromptAttachment[]) =>
@@ -416,7 +463,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       })
       .catch(async (error: unknown) => {
         // Reclaimed without its event reaching here (4001): resumed, a message without files goes once more.
-        if (codeOf(error) !== 4001 || attachments.length || mine !== opening) throw error;
+        if (codeOf(error) !== 4001 || attachments.length || !inView()) throw error;
         reclaimed = target;
         target = await revived(client, target);
         return submit([]);
@@ -424,7 +471,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       .finally(() => (submitting = false));
     if (admission.status === "cancelled") {
       unlist();
-      if (mine === opening)
+      if (inView())
         batch(() => {
           running.set(false);
           items.update((list) => list.filter((item) => item.id !== pendingId));
@@ -433,26 +480,28 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       return false;
     }
     // The user went to another conversation meanwhile: this one's turn is followed in the background.
-    if (mine !== opening) return true;
+    if (!inView()) return true;
     generation = Math.max(generation, admission.execution_generation ?? 0);
     items.update((list) => settlePrompt(list, pendingId));
     if (admission.admission_id && running()) awaited = { admission: admission.admission_id, item: pendingId };
     return true;
   } catch (error) {
-    if (mine !== opening) {
+    if (!inView()) {
       unlist();
       return false;
     }
     // Admitted or not, the gateway did not say: the conversation as it stores it tells.
     if (codeOf(error) === "timeout" && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
     unlist();
-    if (mine !== opening) return false;
+    if (!inView()) return false;
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
       chatFailure.set(refusalText(error, "The message was not sent."));
     });
     return false;
+  } finally {
+    for (const [key, value] of outgoing) if (value === sending) outgoing.delete(key);
   }
 }
 

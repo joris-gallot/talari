@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
+import { Picture } from "talari-native";
 import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
@@ -105,6 +106,19 @@ test("a photo the gateway would take only as a file is attached as a JPEG image"
   const [attached] = takeDraft().attachments;
   expect(attached).toMatchObject({ kind: "image", name: "scan.jpg", type: "image/jpeg" });
   expect([...attached.bytes.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+});
+
+test("a camera's JPEG too heavy to send as it is goes drawn again, smaller", async () => {
+  // Noise, which a JPEG cannot squeeze: 3000 by 1000 pixels weigh megabytes.
+  const noise = tiff(3000, 1000);
+  for (let i = noise.length - 3000 * 1000; i < noise.length; i++) noise[i] = Math.floor(Math.random() * 256);
+  const photo = (await Picture.jpeg(noise, 3000))!;
+  expect(photo.byteLength).toBeGreaterThan(1_500_000);
+  showDraftOf("p2");
+  await attachDropped([], [{ file: new File([photo], "IMG_0153.JPG", { type: "image/jpeg" }), name: "IMG_0153.JPG", type: "image/jpeg", size: photo.byteLength }]);
+  const [attached] = takeDraft().attachments;
+  expect(attached).toMatchObject({ kind: "image", name: "IMG_0153.jpg", type: "image/jpeg" });
+  expect(attached.bytes.byteLength).toBeLessThan(photo.byteLength / 1.5);
 });
 
 test("a message that failed after the user left its conversation goes back to that conversation's draft", async () => {

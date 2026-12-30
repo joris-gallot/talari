@@ -63,6 +63,11 @@ test("photos the gateway takes only as files are sent as JPEGs, named so", () =>
   expect(redrawnAsJpeg("IMG_0153.HEIC", "")).toBe(true);
   expect(redrawnAsJpeg("scan", "image/tiff")).toBe(true);
   expect(redrawnAsJpeg("photo.jpg", "image/jpeg")).toBe(false);
+  // A camera's JPEG too heavy to send as it is is drawn again; a light one, or a heavy PNG, goes as it is.
+  expect(redrawnAsJpeg("IMG_0153.JPG", "", 4_000_000)).toBe(true);
+  expect(redrawnAsJpeg("photo", "image/jpeg", 2_000_000)).toBe(true);
+  expect(redrawnAsJpeg("photo.jpg", "image/jpeg", 900_000)).toBe(false);
+  expect(redrawnAsJpeg("screen.png", "image/png", 4_000_000)).toBe(false);
   expect(redrawnAsJpeg("notes.pdf", "application/pdf")).toBe(false);
   expect(jpegName("IMG_0153.HEIC")).toBe("IMG_0153.jpg");
   expect(jpegName("scan")).toBe("scan.jpg");

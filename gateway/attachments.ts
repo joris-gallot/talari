@@ -34,9 +34,17 @@ export function attachmentKind(name: string, type: string): AttachmentKind {
 const redrawnExtensions = new Set(["heic", "heif", "avif", "tif", "tiff"]);
 const redrawnTypes = new Set(["image/heic", "image/heif", "image/avif", "image/tiff"]);
 
-/** Whether a file is a photo sent as a JPEG, so the model sees it rather than its tools opening it. */
-export function redrawnAsJpeg(name: string, type: string): boolean {
-  return redrawnExtensions.has(extensionOf(name)) || redrawnTypes.has(type.toLowerCase());
+/** A JPEG heavier than this is drawn again too: a camera's photo, slow to send for pixels no model reads. */
+export const redrawnFromBytes = 1_500_000;
+
+/**
+ * Whether a file is a photo sent as a JPEG drawn again: one the model would not see as an image (HEIC...), or a JPEG
+ * of `size` bytes too heavy to send as it is.
+ */
+export function redrawnAsJpeg(name: string, type: string, size = 0): boolean {
+  if (redrawnExtensions.has(extensionOf(name)) || redrawnTypes.has(type.toLowerCase())) return true;
+  const jpeg = ["jpg", "jpeg"].includes(extensionOf(name)) || type.toLowerCase() === "image/jpeg";
+  return jpeg && size > redrawnFromBytes;
 }
 
 /** The longer side of a photo drawn again, in pixels: more than a vision model reads. */

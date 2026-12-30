@@ -494,3 +494,32 @@ test("a new conversation is listed as its first message starts on its way, and t
   expect(await sendMessage("Hello again")).toBe(true);
   expect(allSessions().some((s) => s.id === "s9")).toBe(true);
 });
+
+test("a new conversation left while its attachments go shows its message and their count again, without asking the gateway", async () => {
+  const notes = [1, 2].map((n) => ({ id: `e${n}`, kind: "file" as const, name: `photo${n}.txt`, path: null, preview: null, size: 1, type: "text/plain", bytes: new Uint8Array([n]) }));
+  newConversation();
+  hold("file.attach");
+  const sending = sendMessage("Look at these", notes);
+  await waitFor(() => allSessions().some((s) => s.id === "s9"));
+  const message = () => chatItems().find((each) => each.kind === "user" && each.text === "Look at these");
+  await waitFor(() => !!message() && chatUpload(message()!.id)?.sent === 0);
+
+  await openConversation("s2");
+  expect(message()).toBe(undefined);
+  const resumes = gateway.sent.filter((m) => m.method === "session.resume").length;
+  await openConversation("s9");
+  // Hermes stores it with its message: until then, the window shows it as it was left.
+  expect(gateway.sent.filter((m) => m.method === "session.resume").length).toBe(resumes);
+  expect(chatLoad()).toBe("ready");
+  expect(turnRunning()).toBe(true);
+  expect(chatUpload(message()!.id)).toEqual({ sent: 0, total: 2 });
+
+  await release("file.attach", { result: { attached: true, ref_text: "@file:photo1.txt" } });
+  expect(await sending).toBe(true);
+  expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ session_id: "live-9" });
+  expect(chatUpload(message()!.id)).toBe(null);
+  // Sent, it opens from the gateway again.
+  await openConversation("s2");
+  await openConversation("s9");
+  expect(gateway.sent.filter((m) => m.method === "session.resume").length).toBe(resumes + 2);
+});

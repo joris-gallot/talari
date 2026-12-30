@@ -197,8 +197,9 @@ async function attach(offered: readonly Offered[]) {
       unread.push(file.name);
       return null;
     }
-    // A photo the system cannot draw again stays a file, for the agent's tools.
-    const jpeg = redrawnAsJpeg(file.name, file.type) ? await Promise.resolve().then(() => Picture.jpeg(read, redrawnMaxSide)).catch(() => null) : null;
+    // A photo the system cannot draw again stays a file, for the agent's tools; a JPEG drawn again only goes when lighter.
+    const redrawn = redrawnAsJpeg(file.name, file.type, read.byteLength) ? await Promise.resolve().then(() => Picture.jpeg(read, redrawnMaxSide)).catch(() => null) : null;
+    const jpeg = redrawn && (attachmentKind(file.name, file.type) !== "image" || redrawn.byteLength < read.byteLength) ? redrawn : null;
     if ((jpeg ?? read).byteLength > attachmentMaxBytes) {
       tooLarge.push(file.name);
       return null;

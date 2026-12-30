@@ -344,15 +344,17 @@ They wait in the composer's frame, above the field, in one row that scrolls side
 thumbnail, any other file as a chip (a file icon, its name, its size, muted), each with a remove button in its corner.
 Send needs text or an attachment. Images reach the model as images; other files are staged in the conversation's
 workspace on the gateway, which the agent reads with its tools. A photo the gateway takes only as a file (HEIC, as
-iPhones take them, HEIF, AVIF, TIFF) is drawn again as a JPEG as it is attached, its longer side at most 2048 px, and
-waits as an image named `.jpg`; one the system cannot read stays a file. A file over 6 MB (what the socket carries in one message), or one that cannot be read, is not
+iPhones take them, HEIF, AVIF, TIFF), or a JPEG over 1.5 MB (a camera's), is drawn again as a JPEG as it is
+attached, upright, its longer side at most 2048 px, and waits as an image named `.jpg` (a JPEG drawn again only when
+that makes it lighter); one the system cannot read stays a file. A file over 6 MB (what the socket carries in one message), or one that cannot be read, is not
 attached: the error line above the composer says which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
 gateway (a muted tile with an image icon until they arrive, and if they do not). While its attachments go to the
 gateway, one after the other, before the message itself, a line under the dimmed bubble counts them, the one on its way
 included: "Sending 3 of 20 attachments" ("Sending the attachment" for one), muted `text-xs` as the steer's caption; it
-goes once the last one is there.
+goes once the last one is there. Left meanwhile and opened again, the conversation shows that bubble and its count as
+they are, at once: a new one is not on the gateway until its message is.
 
 While a turn runs, the composer stays open: a message sent then reaches Hermes in the turn (the gateway's steer),
 without stopping it. It shows at the end of the flow, dimmed, under "Noa reads it after this step" (the agent's name), while the turn
