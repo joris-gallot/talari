@@ -263,6 +263,27 @@ export class GatewayRest {
     return this.action(hubPath("update"), {});
   }
 
+  /** Whether the Hermes the gateway runs is behind, and how it can update; `force` asks GitHub again over Hermes' cache (read with `hermesCheckOf`). */
+  hermesUpdateCheck(force = false): Promise<unknown> {
+    return this.call("GET", `/api/hermes/update/check${force ? "?force=true" : ""}`, { scoped: false, long: true });
+  }
+
+  /** Starts `hermes update` on the gateway's machine, or with `escalate` stops the work it waits for (read with `hermesStartOf`). */
+  startHermesUpdate(options: { escalate?: boolean; actionId?: string | null } = {}): Promise<unknown> {
+    const body = { ...(options.escalate ? { escalate: true } : {}), ...(options.actionId ? { action_id: options.actionId } : {}) };
+    return this.call("POST", "/api/hermes/update", { body, scoped: false });
+  }
+
+  /** Cancels Hermes' update while it waits, before it changes any file. */
+  cancelHermesUpdate(actionId: string | null): Promise<unknown> {
+    return this.call("POST", "/api/hermes/update/cancel", { body: actionId ? { action_id: actionId } : {}, scoped: false });
+  }
+
+  /** The `hermes-update` action's state, with what it waits for (read with `hermesUpdateStatusOf`). */
+  hermesUpdateStatus(actionId: string | null): Promise<unknown> {
+    return this.call("GET", `/api/actions/hermes-update/status?lines=40${actionId ? `&${query({ action_id: actionId })}` : ""}`, { scoped: false });
+  }
+
   /** A background action's state and the end of its log (`hermes_cli/web_routers/actions.py`, read with `actionStatusOf`). */
   actionStatus(name: string, lines = 200): Promise<unknown> {
     return this.call("GET", `/api/actions/${encodeURIComponent(name)}/status?lines=${lines}`);

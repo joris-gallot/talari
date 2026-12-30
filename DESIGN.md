@@ -571,22 +571,32 @@ gateway that lists agents), View
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first.
 
-Updates gather in one place, the window bar's Updates button, left of the connection's status: Talari itself, and on
-each agent the skills with a newer version, the talari-skins skill the app ships and those it took from Hermes' skills
+Updates gather in one place, the window bar's Updates button, left of the connection's status: Talari itself, Hermes
+on the gateway's machine, and on each agent the skills with a newer version, the talari-skins skill the app ships and those it took from Hermes' skills
 hub. Task: bring them up to date. Object: what has a newer version. States: nothing to update (no button), some
 (the button: a circle with an arrow down and how many), checking, an agent's skills updating, updated (and the skills
 Hermes kept, edited on the gateway), failed, a check that failed, opened from the menu with nothing to update.
 The button opens a popover under it (320 wide): "Updates", with Update All on the right when two things or more
 can update, then a row each: Talari first (the app's icon, "Talari", its version and the new one, `0.18.0 → 0.19.0`),
-then each agent in the gateway's order (its avatar, its name, the skills to update, three named at most, "and 2
+then Hermes (its own app icon, light or dark as the window shows, "Hermes", its version and how far behind, `0.14.2, 4 new commits`), then
+each agent in the gateway's order (its avatar, its name, the skills to update, three named at most, "and 2
 more"), each with Update on the right. An agent's Update runs Hermes' update of its hub skills and writes the app's
 talari-skins over its old copy; the row says "Updating…" by a spinner, then "Updated" by a check (with the skills
 Hermes kept as they were edited on the gateway, muted, not offered again until the next launch), or the refusal in red
 and Retry; an updated row goes as the popover closes. Talari's Update opens NSH's
 update window, with the version's notes, the download and Install and Relaunch. A footer says when it last checked
 ("Checked just now", "Checked 5 min ago", "Checking…"), the agents that could not be checked, and Check Again.
+Hermes' Update asks first ("Update Hermes?": it updates on the gateway's machine, then restarts the gateway, every
+agent going offline for a moment, here and on its other apps and chats; work running now finishes first). Its row then
+says "Updating…", or "Waiting for 2 running tasks to finish (30 min left)" with Cancel (while Hermes can still cancel)
+and Update Now, which asks again ("Stop the running work and update now?") and stops that work; then "Restarting the
+gateway…" while it does not answer (four minutes at most, else "The gateway did not come back. Check the machine it
+runs on."), then "Updated to 0.14.3" by a check. A cancelled update goes back to Update; a refused one says why in red,
+with Retry. Hermes installed otherwise than from git cannot update from Talari: its row gives the command that updates
+it where it runs, and Copy Command. Update All leaves Hermes out: it restarts the gateway, so it asks on its own row.
 Opened from Check for Updates with nothing to update, it says "Everything is up to date." Hub updates run one at a
-time (Hermes runs them as one action of the gateway), so Update All runs the agents in turn, Talari last.
+time (Hermes runs them as one action of the gateway), so Update All runs the agents in turn, Talari last. Check
+Again and Check for Updates ask GitHub about Hermes again; the quiet checks take Hermes' own answer, kept a day.
 Checks run when the gateway is ready, at most once an hour, every six hours, and from Check for Updates, which opens
 the popover; on the connect page, Check for Updates opens NSH's window as before. Talari's version comes from the
 GitHub releases, signed; a version skipped in NSH's window does not show, and when the user let updates install by

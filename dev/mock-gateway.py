@@ -58,6 +58,9 @@ a few skills of other sources; "slow" in the text makes LobeHub time out, "broke
 dangerous, page-watch cautioned), and install and uninstall, background actions that end after three seconds at
 /api/actions/{name}/status: env-sync's install is blocked by the scan, and removing a skill not from the hub fails.
 updates lists default's weather as having a newer version, and update (one action) brings it up to date.
+Hermes itself (/api/hermes/update/*) is a git install four commits behind: its update waits six seconds for two running
+tasks (stopped at once with escalate, or cancelled), applies, then its status answers 502 for three seconds as the
+gateway restarts, and it ends on 0.14.3.
 A toolset's providers (/api/tools/toolsets/{name}/config, hermes_cli/web_routers/tools.py): web (DuckDuckGo, keyless,
 and Firecrawl, which needs its key) and image_gen (a subscription that needs a sign-in, FAL that needs its key,
 OpenRouter whose key every profile has, and a local one whose setup is an install, a background action of three
@@ -2177,6 +2180,75 @@ def tools_route(conn, method, path, query, body):
     return reply(conn, 405, {"detail": "Method Not Allowed"})
 
 
+# Hermes on the gateway's machine, a git install four commits behind; its update waits six seconds for two running
+# tasks (unless stopped), applies for two, then the gateway "restarts": its status answers 502 for three seconds.
+HERMES = {"version": "0.14.2", "behind": 4, "update": None}
+
+
+def hermes_update_phase(update):
+    t = time.time() - update["started"]
+    waited = 0 if update["escalated"] else 6
+    if update["cancelled"]:
+        return "cancelled", t
+    if t < waited:
+        return "waiting", t
+    if t < waited + 2:
+        return "updating", t
+    if t < waited + 5:
+        return "restarting", t
+    return "done", t
+
+
+def hermes_update_route(conn, method, path, body):
+    """/api/hermes/update[/check|/cancel] and /api/actions/hermes-update/status (hermes_cli/web_routers/actions.py)."""
+    update = HERMES["update"]
+    if method == "GET" and path == "/api/hermes/update/check":
+        time.sleep(0.4)
+        behind = HERMES["behind"]
+        return reply(conn, 200, {"install_method": "git", "current_version": HERMES["version"], "behind": behind,
+                                 "update_available": behind > 0, "can_apply": True, "channel_selectable": True,
+                                 "update_command": "hermes update", "message": None if behind else "You're on the latest version."})
+    if method == "POST" and path == "/api/hermes/update":
+        if body.get("escalate"):
+            if not update or hermes_update_phase(update)[0] != "waiting":
+                return reply(conn, 409, {"detail": "Update is no longer waiting for active work."})
+            update["escalated"] = True
+            return reply(conn, 200, {"ok": True, "pid": 4243, "name": "hermes-update", "already_running": True, "forced": True, "action_id": update["id"]})
+        if update and hermes_update_phase(update)[0] in ("waiting", "updating", "restarting"):
+            return reply(conn, 200, {"ok": True, "pid": 4243, "name": "hermes-update", "already_running": True, "action_id": update["id"]})
+        HERMES["update"] = {"id": uuid.uuid4().hex, "started": time.time(), "escalated": False, "cancelled": False}
+        return reply(conn, 200, {"ok": True, "pid": 4243, "name": "hermes-update", "action_id": HERMES["update"]["id"]})
+    if method == "POST" and path == "/api/hermes/update/cancel":
+        if not update or hermes_update_phase(update)[0] != "waiting":
+            return reply(conn, 409, {"detail": "Update has already begun modifying files and can no longer be cancelled safely."})
+        update["cancelled"] = True
+        return reply(conn, 200, {"ok": True, "cancelled": True, "pending_exit": False})
+    if method == "GET" and path == "/api/actions/hermes-update/status":
+        if not update:
+            return reply(conn, 404, {"detail": "Unknown action: hermes-update"})
+        phase, t = hermes_update_phase(update)
+        if phase == "restarting":
+            return reply(conn, 502, {"detail": "Bad Gateway"})
+        header = f"=== hermes-update started {update['id']} ==="
+        if phase == "cancelled":
+            HERMES["update"] = None
+            return reply(conn, 200, {"name": "hermes-update", "running": False, "exit_code": 1, "action_id": update["id"], "cancelled": True, "lines": [header, "Update cancelled."]})
+        if phase == "done":
+            if HERMES["behind"]:
+                HERMES["version"], HERMES["behind"] = "0.14.3", 0
+            return reply(conn, 200, {"name": "hermes-update", "running": False, "exit_code": 0, "action_id": update["id"],
+                                     "lines": [header, "▶ Restarted paused gateway(s)", f"=== hermes-update completed {update['id']} ==="],
+                                     "receipt": {"outcome": "success", "action_id": update["id"], "post_version": HERMES["version"]}})
+        waiting = phase == "waiting"
+        work = [{"kind": "turn", "title": "Release checklist for the 2.4 launch", "profile": "default"},
+                {"kind": "cron", "title": "Morning brief", "profile": "work"}] if waiting else []
+        return reply(conn, 200, {"name": "hermes-update", "running": True, "exit_code": None, "action_id": update["id"],
+                                 "waiting_for_idle": waiting, "can_cancel": waiting, "cancelling": False, "cancelled": False,
+                                 "wait_remaining_s": max(0, 1800 - t) if waiting else None, "active_work": work,
+                                 "lines": [header, "Waiting for active work to finish" if waiting else "Pulling 4 commits"]})
+    return reply(conn, 405, {"detail": "Method Not Allowed"})
+
+
 def hub_route(conn, method, path, query, body):
     """/api/skills/hub/* (hermes_cli/web_routers/skills.py) and /api/actions/{name}/status (actions.py)."""
     profile = body.get("profile") or query.get("profile") or "default"
@@ -2333,6 +2405,8 @@ def sessions_route(conn, method, url, body):
         return memory_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/cron/"):
         return cron_route(conn, method, path, query, json.loads(body or b"{}") if method in ("POST", "PUT") else {})
+    if path.startswith("/api/hermes/update") or path.startswith("/api/actions/hermes-update/"):
+        return hermes_update_route(conn, method, path, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith(("/api/skills/hub/", "/api/actions/")):
         return hub_route(conn, method, path, query, json.loads(body or b"{}") if method != "GET" else {})
     if path.startswith("/api/tools/"):
@@ -2435,7 +2509,7 @@ def handle(conn):
         time.sleep(0.4)
         url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
         return reply(conn, 200, {url_key: f"data:{mime};base64," + base64.b64encode(data).decode()})
-    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/")):
+    if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/", "/api/hermes/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         length = int(next((l.split(b":", 1)[1] for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")), b"0"))

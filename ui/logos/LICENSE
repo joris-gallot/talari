@@ -24,3 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The logos themselves are trademarks of their owners; Talari shows them only to name each provider.
+
+hermes.png and hermes-dark.png are Hermes Agent's app icon (apps/desktop/assets/icon.png and icon-dark.png of
+https://github.com/NousResearch/hermes-agent, MIT License, Copyright (c) 2025 Nous Research), scaled to 112 px; Talari
+shows it only to name Hermes.

@@ -17,7 +17,7 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each),
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
-                 Updates (the window bar's button and popover: Talari and each agent's skills to update),
+                 Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
@@ -35,8 +35,9 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
-                 updates (what has a newer version, in the window's Updates: the app, from the GitHub releases, and
-                 each agent's talari-skins and hub skills, checked and updated), workspace (the sidebar's width and visibility, kept
+                 updates (what has a newer version, in the window's Updates: the app, from the GitHub releases, Hermes
+                 on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
+                 checked and updated), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
@@ -101,6 +102,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
                  hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with,
                  the skills with a newer version),
+                 hermes-update.ts (Hermes updating itself on the gateway's machine: its check, its update's wait for the
+                 running work and the gateway's restart, and how it ended),
                  updates.ts (what the window's Updates says: the skills to update, those Hermes kept, when it checked,
                  and the choices NSH's update window keeps),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
@@ -150,8 +153,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
 - Colors come from `theme.json` tokens (`bg-primary`, `text-muted-foreground`, `bg-foreground/5`). No hex, rgb or
   palette classes in components. A missing role is added to the theme first.
 - Features never import controls from `nsh/base` and never style controls: add a variant to `ui/` instead.
-- Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons. Model providers' logos are
-  the one exception: `ui/ProviderLogo` (LobeHub SVGs in `ui/logos/`, brand colors kept, black ones tinted).
+- Icons go through `ui/Icon` (Lucide SVGs in `ui/icons/`). No text glyphs or emoji as icons. Two pictures are the
+  exceptions: model providers' logos, `ui/ProviderLogo` (LobeHub SVGs in `ui/logos/`, brand colors kept, black ones
+  tinted), and Hermes' own app icon, `ui/HermesIcon` (in `ui/logos/` too, its light or dark one by the appearance).
 - A Hermes profile is an "agent" in everything the user reads (labels, menus, accessibility names); the code and the
   protocol keep Hermes' word, `profile`.
 - Stores keep their signals private and export readers and commands. Pages read the store; they do not reach into

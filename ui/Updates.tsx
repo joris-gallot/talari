@@ -1,8 +1,10 @@
 // The window's Updates: its button in the window bar, how many things can update, and the popover's rows.
-import { createMotion, type JSX, reduceMotion, Text, View } from "nsh";
+import { colorScheme, createMotion, Image, type JSX, reduceMotion, Text, View } from "nsh";
 import { Button as BaseButton, Popover } from "nsh/base";
 import { Button, TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
+import hermesLight from "./logos/hermes.png";
+import hermesDark from "./logos/hermes-dark.png";
 import { duration, iconControlMotion } from "./motion";
 import { Spinner } from "./Spinner";
 import { focusRing, popupSurface, wash } from "./classes";
@@ -45,6 +47,21 @@ export function UpdatesButton(props: { count: number; open: boolean; onOpenChang
   );
 }
 
+/** Hermes' own app icon, light or dark as the window shows: the picture of its row. */
+export function HermesIcon() {
+  // A hairline keeps the light icon's white square apart from the popover.
+  return (
+    <View accessibilityElementsHidden class="size-7 overflow-hidden rounded-[7px] border border-border">
+      <Image src={colorScheme() === "dark" ? hermesDark : hermesLight} class="absolute -inset-px" />
+    </View>
+  );
+}
+
+/** The commands under a row's line, small and quiet: an update's Cancel and Update Now. */
+export function UpdateRowCommands(props: { children: JSX.Element }) {
+  return <View class="-ml-2 mt-1 flex-row flex-wrap items-center gap-1">{props.children}</View>;
+}
+
 /** What a row of Updates is at: offered, updating, or done. */
 export type UpdateRowState = "offered" | "updating" | "done";
 
@@ -57,6 +74,8 @@ export function UpdateRow(props: {
   state: UpdateRowState;
   /** The command offered (Update, Retry); none once done or while it updates. */
   action?: { label: string; onPress: () => void } | null;
+  /** What shows under the line: the commands of an update under way. */
+  children?: JSX.Element;
   testID?: string;
 }) {
   return (
@@ -69,6 +88,7 @@ export function UpdateRow(props: {
         <Text class={`text-xs ${props.tone === "destructive" ? "text-destructive" : "text-muted-foreground"}`} style={{ numberOfLines: 3 }}>
           {props.line}
         </Text>
+        {props.children}
       </View>
       {props.state === "updating" ? (
         <Spinner size="sm" tone="muted" />

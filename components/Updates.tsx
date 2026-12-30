@@ -1,19 +1,28 @@
 // The window's Updates: Talari and each agent's skills with a newer version, updated from one popover.
-import { cleanup, Image, signal, Text, View } from "nsh";
+import { cleanup, Clipboard, Image, signal, Text, View } from "nsh";
 import appIcon from "../brand/talari-icon-small.svg";
+import { hermesLine, waitingLine } from "../gateway/hermes-update";
 import { checkedLine, skillsLine, uncheckedLine, updatedLine } from "../gateway/updates";
 import { agentName } from "../store/profiles";
 import {
   type AgentUpdateWork,
   type AppVersion,
-  canUpdate,
+  askHermesUpdate,
+  askStopForHermes,
+  cancelHermesUpdate,
   checkUpdates,
+  closeHermesConfirmation,
+  type HermesWork,
+  hermesConfirmation,
+  inUpdateAll,
   provideUpdates,
   setUpdatesOpen,
+  stopForHermes,
   updateAgent,
   updateAll,
   updateApp,
   updateCount,
+  updateHermes,
   updateItems,
   updatesChecking,
   updatesCheckedAt,
@@ -21,18 +30,40 @@ import {
   type UpdateItem,
   updatesUnchecked,
 } from "../store/updates";
-import { Button, ProfileAvatar, UpdateRow, type UpdateRowState, UpdatesButton } from "../ui";
+import type { HermesCheck } from "../gateway/hermes-update";
+import { Button, ConfirmDialog, HermesIcon, ProfileAvatar, UpdateRow, UpdateRowCommands, type UpdateRowState, UpdatesButton } from "../ui";
 import { itemOf } from "./ProfilePickers";
 
 /** The Updates button, while something can update or its popover shows. */
 export function Updates() {
   cleanup(provideUpdates());
+  const confirm = () => hermesConfirmation();
   return (
-    <If when={updateItems().length > 0 || updatesOpen()}>
-      <UpdatesButton count={updateCount()} open={updatesOpen()} onOpenChange={setUpdatesOpen}>
-        <UpdatesPanel />
-      </UpdatesButton>
-    </If>
+    <>
+      <If when={updateItems().length > 0 || updatesOpen()}>
+        <UpdatesButton count={updateCount()} open={updatesOpen()} onOpenChange={setUpdatesOpen}>
+          <UpdatesPanel />
+        </UpdatesButton>
+      </If>
+      <ConfirmDialog
+        open={confirm()?.kind === "update"}
+        title="Update Hermes?"
+        description="Hermes updates on the gateway's machine, then restarts the gateway: every agent goes offline for a moment, here and on its other apps and chats. Work running now finishes first."
+        confirmLabel="Update"
+        onConfirm={() => void updateHermes()}
+        onClose={closeHermesConfirmation}
+        testID="confirm-hermes-update"
+      />
+      <ConfirmDialog
+        open={confirm()?.kind === "stop"}
+        title="Stop the running work and update now?"
+        description={stopLine(confirm())}
+        confirmLabel="Stop and Update"
+        onConfirm={() => void stopForHermes()}
+        onClose={closeHermesConfirmation}
+        testID="confirm-hermes-stop"
+      />
+    </>
   );
 }
 
@@ -48,7 +79,7 @@ function UpdatesPanel() {
         <Text role="header" class="flex-1 text-sm font-semibold text-popover-foreground">
           Updates
         </Text>
-        <If when={items().filter(canUpdate).length > 1}>
+        <If when={items().filter(inUpdateAll).length > 1}>
           <Button label="Update All" size="sm" variant="primary" onPress={() => void updateAll()} />
         </If>
       </View>
@@ -57,10 +88,12 @@ function UpdatesPanel() {
         else={<Text class="px-3 pb-3 pt-1 text-sm text-muted-foreground">{updatesChecking() ? "Checking…" : "Everything is up to date."}</Text>}
       >
         <View class="pb-1">
-          <Each of={items()} key={(item) => (item.kind === "app" ? "app" : item.agent)}>
+          <Each of={items()} key={(item) => (item.kind === "agent" ? item.agent : item.kind)}>
             {(item) =>
               item().kind === "app" ? (
                 <AppRow version={appOf(item()).version} />
+              ) : item().kind === "hermes" ? (
+                <HermesRow check={hermesOf(item()).check} work={hermesOf(item()).work} />
               ) : (
                 <AgentRow agent={agentOf(item()).agent} skills={agentOf(item()).skills} work={agentOf(item()).work} />
               )
@@ -81,6 +114,7 @@ function UpdatesPanel() {
 
 // A row's item keeps its kind: its key names it.
 const appOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "app" }>;
+const hermesOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "hermes" }>;
 const agentOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "agent" }>;
 
 function AppRow(props: { version: AppVersion }) {
@@ -93,6 +127,67 @@ function AppRow(props: { version: AppVersion }) {
       action={{ label: "Update", onPress: updateApp }}
       testID="update-app"
     />
+  );
+}
+
+function stopLine(confirm: ReturnType<typeof hermesConfirmation>): string {
+  const count = confirm?.kind === "stop" ? confirm.activeWork : 0;
+  const what = count ? `${count} running task${count === 1 ? "" : "s"}` : "the running work";
+  return `This stops ${what} so the gateway can restart with the update now.`;
+}
+
+const hermesState: Record<HermesWork["phase"] | "offered", UpdateRowState> = {
+  offered: "offered",
+  starting: "updating",
+  waiting: "updating",
+  updating: "updating",
+  restarting: "updating",
+  done: "done",
+  failed: "offered",
+};
+
+function hermesWorkLine(check: HermesCheck, work: HermesWork | null): string {
+  if (!work) return check.canApply ? hermesLine(check) : `${hermesLine(check)}. Update it where it runs: ${check.command ?? "hermes update"}`;
+  if (work.phase === "starting" || work.phase === "updating") return "Updating…";
+  if (work.phase === "waiting") return work.stopping ? "Stopping the running work…" : waitingLine(work.activeWork, work.waitLeft);
+  if (work.phase === "restarting") return "Restarting the gateway…";
+  if (work.phase === "done") return work.version ? `Updated to ${work.version}` : "Updated";
+  return work.message;
+}
+
+function HermesRow(props: { check: HermesCheck; work: HermesWork | null }) {
+  const waiting = () => (props.work?.phase === "waiting" ? props.work : null);
+  const action = () => {
+    if (props.work && props.work.phase !== "failed") return null;
+    if (!props.check.canApply) return props.check.command ? { label: "Copy Command", onPress: () => void Clipboard.writeText(props.check.command!) } : null;
+    return { label: props.work ? "Retry" : "Update", onPress: askHermesUpdate };
+  };
+  return (
+    <UpdateRow
+      leading={<HermesIcon />}
+      title="Hermes"
+      line={hermesWorkLine(props.check, props.work)}
+      tone={props.work?.phase === "failed" ? "destructive" : "muted"}
+      state={hermesState[props.work?.phase ?? "offered"]}
+      action={action()}
+      testID="update-hermes"
+    >
+      <If when={waiting()}>
+        {(now) => (
+          <>
+            <If when={now().note}>{(note) => <Text class="text-xs text-destructive">{note()}</Text>}</If>
+            <If when={!now().stopping}>
+              <UpdateRowCommands>
+                <If when={now().canCancel}>
+                  <Button label="Cancel" name="Cancel the update" size="sm" variant="ghost" onPress={() => void cancelHermesUpdate()} />
+                </If>
+                <Button label="Update Now" name="Stop the running work and update now" size="sm" variant="ghost" onPress={askStopForHermes} />
+              </UpdateRowCommands>
+            </If>
+          </>
+        )}
+      </If>
+    </UpdateRow>
   );
 }
 
