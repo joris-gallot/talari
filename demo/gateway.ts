@@ -211,6 +211,8 @@ export class DemoGateway implements Transport {
         const live = this.live(params);
         return contextOf(live.turns, live.model);
       }
+      case "message.react":
+        return this.react(this.live(params), params);
       case "approval.respond":
       case "clarify.respond":
         return { status: "resolved", prompt_id: params.prompt_id };
@@ -533,6 +535,21 @@ export class DemoGateway implements Transport {
     }
   }
 
+  /** The user's reaction on a row, Hermes' Tapback: one per author, the same emoji or `null` takes it off. */
+  private react(live: Live, params: Json) {
+    const held = this.held.get(live.stored);
+    const rows = held?.rows ?? [];
+    const target = typeof params.row_id === "number" ? params.row_id : rows.findLast((row) => row.role === params.newest_role)?.row_id;
+    const row = rows.find((each) => each.row_id === target && (each.role === "user" || each.role === "assistant"));
+    if (!row) throw new Refused(4040, "message not found in this session");
+    const kept = ((row.display_metadata as { reactions?: Json[] } | undefined)?.reactions ?? []) as Json[];
+    const mine = kept.find((reaction) => reaction.author === "user");
+    const reactions = kept.filter((reaction) => reaction.author !== "user");
+    if (typeof params.emoji === "string" && mine?.emoji !== params.emoji) reactions.push({ emoji: params.emoji, author: "user", at: Date.now() / 1000 });
+    row.display_metadata = { reactions };
+    return { row_id: row.row_id, reactions };
+  }
+
   /** Keeps a row of the conversation, which becomes the most recently active, and returns its id. */
   private store(held: Held, row: Json): number {
     const id = Math.max(0, ...held.rows.map((r) => r.row_id)) + 1;
@@ -583,7 +600,7 @@ export class DemoGateway implements Transport {
     if (session) return this.sessionRoute(method, session[1], !!session[2], query, body);
     if (path === "/api/config") {
       if (method === "PUT") return { ok: true };
-      return { tts: { provider: "edge", edge: { voice: "en-US-AriaNeural" } }, model_context_length: 0 };
+      return { tts: { provider: "edge", edge: { voice: "en-US-AriaNeural" } }, display: { message_reactions: true }, model_context_length: 0 };
     }
     if (method === "POST" && path === "/api/audio/speak") throw new RouteError(400, "Reading aloud is not part of the demo.");
     if (path === "/api/cron/jobs" && get) return (schedules[profile] ?? []).map((job) => this.job(job));

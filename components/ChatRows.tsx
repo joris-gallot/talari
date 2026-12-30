@@ -5,15 +5,16 @@ import { fileSize, type ShownAttachment } from "../gateway/attachments";
 import { bridgeTool } from "../gateway/bridge";
 import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
+import { ownReaction, quickReactions, type Reaction } from "../gateway/reactions";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
 import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { changeSubagentDraft, steerSubagent, stopSubagent, subagentDraft, subagentNote, subagentSending, subagentStopFailure, subagentStopping, subagentTranscript, transcriptsOffered } from "../store/subagents";
 import { storedImage } from "../store/media";
 import { approvalKeeps, changeClarifyDraft, clarifyDraft, isOpen, quoteReply, selectIn, setOpen, toggleApprovalJob } from "../store/thread";
-import { animateLayout, AttachmentTile, Button, type ButtonVariant, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, RequestCard, ShimmerText, Spinner, type SubagentControl, ToolCall, type ToolSubagent } from "../ui";
+import { animateLayout, AttachmentTile, Button, type ButtonVariant, ChoiceRow, CodeBlock, Disclosure, DisclosureToggle, duration, Icon, IconButton, InlineField, Markdown, type ReactionChip, ReactionChips, ReactionPicker, RequestCard, ShimmerText, Spinner, type SubagentControl, ToolCall, type ToolSubagent } from "../ui";
 import { SkinCard } from "./SkinCard";
 import { chatAgentName } from "./ProfilePickers";
 
@@ -84,9 +85,14 @@ export function UserRow(props: { item: Of<"user"> }) {
       </If>
       <If when={props.item().text}>
         <View class="w-full flex-row items-center justify-end gap-1">
-          <If when={editable()}>
-            <View class="opacity-0 transition-opacity duration-180 ease-out group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
-              <IconButton icon="pencil" label="Edit message" size="sm" onPress={() => void undoLastTurn()} />
+          <If when={editable() || reactionOffered(props.item())}>
+            <View class="flex-row opacity-0 transition-opacity duration-180 ease-out group-hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none">
+              <If when={reactionOffered(props.item())}>
+                <ReactButton item={props.item} />
+              </If>
+              <If when={editable()}>
+                <IconButton icon="pencil" label="Edit message" size="sm" onPress={() => void undoLastTurn()} />
+              </If>
             </View>
           </If>
           <View selectable class="max-w-[80%] shrink rounded-(--radius-bubble) rounded-br-sm bg-foreground px-3.5 py-2.5">
@@ -94,10 +100,44 @@ export function UserRow(props: { item: Of<"user"> }) {
           </View>
         </View>
       </If>
+      <If when={props.item().reactions?.length}>
+        <Reactions item={props.item} />
+      </If>
       <If when={props.item().steer}>
         <Text class={`text-xs text-muted-foreground ${bubbled() ? `rounded-full ${backing} px-2.5 py-1` : "px-1"}`}>{`${chatAgentName()} reads it after this step`}</Text>
       </If>
     </View>
+  );
+}
+
+type Reacted = () => Extract<ShownItem, { kind: "user" | "assistant" }>;
+
+const chipsOf = (reactions: readonly Reaction[] = []): ReactionChip[] =>
+  reactions.map((reaction) => ({ emoji: reaction.emoji, own: reaction.author === "user", name: reaction.author === "user" ? "You" : chatAgentName() }));
+
+/** React, over a message or under a reply. */
+function ReactButton(props: { item: Reacted }) {
+  return (
+    <ReactionPicker
+      offered={quickReactions}
+      picked={ownReaction(props.item().reactions)}
+      onPick={(emoji) => void reactToMessage(props.item().id, emoji)}
+      testID={`react:${props.item().id}`}
+    />
+  );
+}
+
+/** The reactions left on a message; the user's own goes when pressed. */
+function Reactions(props: { item: Reacted }) {
+  return (
+    <ReactionChips
+      chips={chipsOf(props.item().reactions)}
+      onGround={bubbled()}
+      onRemove={() => {
+        const own = ownReaction(props.item().reactions);
+        if (own) void reactToMessage(props.item().id, own);
+      }}
+    />
   );
 }
 
@@ -159,7 +199,13 @@ export function AssistantRow(props: { item: Of<"assistant"> }) {
       <If when={props.item().status === "interrupted"}>
         <Text class={`text-xs text-muted-foreground ${bubbled() ? `${pill} px-2.5 py-1` : ""}`}>Stopped.</Text>
       </If>
-      <ReplyActions item={props.item} />
+      {/* Out of the flow when it holds nothing: the row's gap would show. */}
+      <View class={`flex-row items-center gap-2 ${props.item().reactions?.length || (props.item().answer && props.item().text) ? "" : "hidden"}`}>
+        <If when={props.item().reactions?.length}>
+          <Reactions item={props.item} />
+        </If>
+        <ReplyActions item={props.item} />
+      </View>
     </View>
   );
 }
@@ -234,6 +280,9 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
         size="sm"
         onPress={() => void copy()}
       />
+      <If when={reactionOffered(props.item())}>
+        <ReactButton item={props.item} />
+      </If>
       <IconButton
         icon={reading() === "playing" ? "square" : "volume-2"}
         swap={["volume-2", "square"]}

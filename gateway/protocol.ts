@@ -186,6 +186,8 @@ export interface TranscriptRow {
   reasoning?: string | null;
   reasoning_content?: string | null;
   display_reasoning?: string | null;
+  /** What Hermes shows of the row besides its text (its `reactions`...): an object, or its JSON. */
+  display_metadata?: unknown;
 }
 
 /** A call an assistant row made, as stored: `arguments` is JSON text. */
@@ -459,6 +461,11 @@ export interface RpcMethods {
   "subagent.steer": { params: { session_id: string; subagent_id: string; text: string }; result: unknown };
   /** The end of a subagent's live transcript, its last 16 KB (`truncated` when there was more). */
   "subagent.tail": { params: { session_id: string; subagent_id: string }; result: { available?: boolean; text?: string; truncated?: boolean } };
+  /** Leaves the user's reaction on a message (`emoji: null` takes it off): its row, else the newest of a role; its reactions now. */
+  "message.react": {
+    params: { session_id: string; emoji: string | null; row_id?: number; newest_role?: "user" | "assistant" };
+    result: { row_id?: number; reactions?: unknown };
+  };
   /** A side agent apart from the turn (`/background`, `/btw`): its answer comes as `background.complete` / `btw.complete`. */
   "prompt.background": { params: { session_id: string; text: string }; result: { task_id?: string } };
   "prompt.btw": { params: { session_id: string; text: string }; result: { task_id?: string } };

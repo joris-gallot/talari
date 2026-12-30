@@ -5,6 +5,7 @@ import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, SessionSnapshot, TranscriptRow } from "./protocol";
+import { type Reaction, storedReactions } from "./reactions";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
 import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
@@ -25,6 +26,9 @@ export type ChatItem =
       steered?: boolean;
       /** The id it was sent with, which its turn's `message.start` names. */
       submission?: string;
+      /** Its stored row: read back, or named by its turn's `message.complete`. */
+      row?: number;
+      reactions?: Reaction[];
     }
   | {
       id: string;
@@ -38,6 +42,7 @@ export type ChatItem =
       answer?: boolean;
       /** Its stored row, where a branch can end: read back, or named by its turn's `message.complete`. */
       row?: number;
+      reactions?: Reaction[];
     }
   | {
       id: string;
@@ -118,19 +123,21 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
     if (row.role === "assistant") rememberCalls(row.tool_calls, calls);
     if (row.display_kind === "hidden") return;
     const body = rowText(row);
+    // A row a compression folded away is history only: a branch cannot end there, nor a reaction land.
+    const stored = !row.archived && typeof row.row_id === "number" && Number.isInteger(row.row_id) ? { row: row.row_id } : {};
+    const reactions = storedReactions(row.display_metadata);
+    const reacted = reactions.length ? { reactions } : {};
     switch (row.role) {
       case "user":
         // Gateway notices persist as `[System: …]` user rows; Hermes never shows them as the user's.
         if (body && !body.trimStart().startsWith("[System:")) {
           const { text: said, attachments } = splitAttachments(body, id);
-          if (said || attachments.length) items.push({ id, kind: "user", text: said, pending: false, at, ...(attachments.length ? { attachments } : {}) });
+          if (said || attachments.length) items.push({ id, kind: "user", text: said, pending: false, at, ...(attachments.length ? { attachments } : {}), ...stored, ...reacted });
         }
         break;
       case "assistant": {
         const reasoning = text(row.display_reasoning ?? row.reasoning ?? row.reasoning_content);
-        // A row a compression folded away is history only: a branch cannot end there.
-        const stored = !row.archived && typeof row.row_id === "number" && Number.isInteger(row.row_id) ? { row: row.row_id } : {};
-        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at, ...stored });
+        if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at, ...stored, ...reacted });
         break;
       }
       case "tool": {
@@ -392,6 +399,50 @@ function closeStreaming(items: readonly ChatItem[], status: TurnStatus, at?: num
 function withAnswerRow(items: ChatItem[], row: number | null): ChatItem[] {
   const index = row === null ? -1 : turnReply(items);
   return index < 0 ? items : replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "assistant" }>), row: row! });
+}
+
+/** The turn's own message takes the stored row its `message.complete` names (`persisted_turn.user_row_id`). */
+function withMessageRow(items: ChatItem[], row: number | null): ChatItem[] {
+  if (row === null) return items;
+  const index = items.findLastIndex((item) => item.kind === "user" && !item.steer);
+  const item = items[index];
+  return item?.kind === "user" && item.row === undefined ? replaceAt(items, index, { ...item, row }) : items;
+}
+
+type Reactable = Extract<ChatItem, { kind: "user" | "assistant" }>;
+
+/** Whether `item` is a message that can take a reaction once the gateway stored it: not one being sent or written. */
+export const takesReactions = (item: ChatItem | undefined): item is Reactable =>
+  (item?.kind === "user" && !item.pending && !item.steer) || (item?.kind === "assistant" && !item.streaming && !!item.text);
+
+/**
+ * Where `message.react` finds the message `id`: its stored row, else the newest of its kind (a message of this window
+ * the gateway has not named yet, which Hermes reads as its newest row), else nowhere. `running`: a reply of a turn
+ * still running may not be stored yet.
+ */
+export function reactionTarget(items: readonly ChatItem[], id: string, running: boolean): { row_id: number } | { newest_role: "user" | "assistant" } | null {
+  const item = items.find((each) => each.id === id);
+  if (!takesReactions(item)) return null;
+  if (item.row !== undefined) return { row_id: item.row };
+  if (item.kind === "assistant" && running) return null;
+  const newest = items.findLast((each) => each.kind === item.kind && takesReactions(each));
+  return newest?.id === id ? { newest_role: item.kind } : null;
+}
+
+/** The message `id` with these reactions, and the row the gateway named for it. */
+export function withReactions(items: readonly ChatItem[], id: string, reactions: Reaction[], row?: number): ChatItem[] {
+  const index = items.findIndex((item) => item.id === id);
+  const item = items[index];
+  if (item?.kind !== "user" && item?.kind !== "assistant") return items as ChatItem[];
+  return replaceAt(items, index, { ...item, reactions, ...(row === undefined ? {} : { row }) });
+}
+
+/** A reaction the agent left: on the message of that row, else on the newest of its kind no row names yet. */
+function withAgentReaction(items: readonly ChatItem[], row: number, role: "user" | "assistant", reactions: Reaction[]): ChatItem[] {
+  const named = items.find((item) => (item.kind === "user" || item.kind === "assistant") && item.row === row);
+  if (named) return withReactions(items, named.id, reactions);
+  const newest = items.findLast((item): item is Reactable => item.kind === role && takesReactions(item));
+  return newest && newest.row === undefined ? withReactions(items, newest.id, reactions, row) : (items as ChatItem[]);
 }
 
 /** The turn's last reply, after its own message; -1 when it wrote none. */
@@ -664,7 +715,7 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       const { status } = event;
       let next = withReasoning(settleReply(items, event, at), event.reasoning);
       next = closeStreaming(next, status, at);
-      next = withAnswerRow(next, event.answerRow);
+      next = withMessageRow(withAnswerRow(next, event.answerRow), event.messageRow);
       // Nothing waits on a prompt once its turn is over.
       next = closePrompts(next, () => true);
       // Stopped, the turn drops what it had not read; otherwise what was due was read, and the rest starts the next turn.
@@ -672,6 +723,8 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       if (status === "error" && event.error) next = insertAtTail(next, { id: `notice:${turn}:${next.length}`, kind: "notice", text: event.error });
       return event.warning ? insertAtTail(next, { id: `notice:${turn}:warning`, kind: "notice", text: event.warning }) : next;
     }
+    case "message.reaction":
+      return event.row === null ? (items as ChatItem[]) : withAgentReaction(items, event.row, event.role, event.reactions);
     case "error":
       return event.message ? [...items, { id: `notice:${items.length}`, kind: "notice", text: event.message }] : (items as ChatItem[]);
     default:

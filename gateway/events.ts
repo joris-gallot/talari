@@ -3,6 +3,7 @@
 import { unbridged } from "./bridge";
 import { integer, record, strings, text } from "./decode";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
+import { type Reaction, reactionsOf } from "./reactions";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
@@ -47,6 +48,8 @@ export type GatewayEvent = {
       text: string;
       error: string;
       answerRow: number | null;
+      /** The stored row of the turn's own message. */
+      messageRow: number | null;
       final: FinalReply;
       /** The turn's last thought, which a provider that does not stream sends here only. */
       reasoning: string;
@@ -72,6 +75,8 @@ export type GatewayEvent = {
       subagents: Subagent[];
       delegationId: string;
     }
+  /** The agent reacted to a message (Hermes' react_to_message tool): that row's reactions now, and its role. */
+  | { type: "message.reaction"; row: number | null; role: "user" | "assistant"; reactions: Reaction[] }
   /** A running call's progress, as an MCP server reports it: `percent` from 0 to 100 when it knows its total. */
   | { type: "tool.progress"; toolId: string; percent: number | null; message: string }
   /** subagent.spawn_requested, .start, .thinking, .tool and .complete. */
@@ -187,10 +192,13 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         text: text(p.text),
         error: text(p.error),
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
+        messageRow: integer(record(p.persisted_turn).user_row_id),
         final: finalOf(p),
         reasoning: text(p.reasoning),
         warning: text(p.warning),
       };
+    case "message.reaction":
+      return { ...envelope, type, row: integer(p.row_id), role: p.role === "assistant" ? "assistant" : "user", reactions: reactionsOf(p.reactions) };
     case "tool.start": {
       const call = unbridged(text(p.name), record(p.args));
       const { subagents } = call.name === delegateTool ? subagentsOfCall(call.args) : noSubagents;

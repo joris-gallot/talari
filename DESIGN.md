@@ -305,6 +305,20 @@ new one, which the gateway titles after it ("Title #2"): it opens at once, its r
 original stays as it was. While a turn runs, its own answer cannot be branched from yet (the error says so); earlier
 answers can.
 
+Reactions. React, a smiling face with a plus beside Copy under any answer, and beside a message's bubble while the
+pointer is over it (with Edit's pencil), opens a row of six emoji above it, Apple's Tapbacks (❤️ 👍 👎 😂 ‼️ ❓), the
+one already left on the selection fill. A press leaves it on the message and closes the row; pressing the one already
+left takes it off. Hermes keeps one reaction per author on a message, the user's and the agent's: a new one replaces
+the user's own. A message's reactions show under it as small round chips, the emoji alone (under a bubble lined up
+with its end, under a reply before its actions), on a faint wash, the user's own on the selection fill and edged
+with a hairline (in Bubble, all on the bubbles' backing); pressing the
+user's takes it off, the agent's only says whose it is ("Atlas reacted with ❤️"). A reaction shows at once and the
+gateway's answer settles it; a refusal puts the old ones back and says why in the error line above the composer. A
+message the gateway has not stored yet (one being sent, one waiting during a turn, a reply still being written) offers
+no React. With Reactions on in Agent Settings, General, the agent reads the reactions left since its last turn with
+the next message, and can react itself (Hermes' react_to_message tool): its reaction comes on the message as it
+reacts. Reactions left before stay shown with the switch off.
+
 Voice. Read Aloud, a speaker beside Copy under any answer, has the agent read it with its own voice (Hermes' text to
 speech, `/api/audio/speak`, as set up on the agent: Edge's free voices unless another is configured, the Edge one picked in Agent Settings, General): its code blocks
 are left out, and it is read in pieces of whole paragraphs or sentences, about 600 characters each, the next asked for
@@ -455,6 +469,8 @@ shows the check once its turn ended meanwhile.
 | Apply or Save pressed | The button shows its spinner while the skin's pictures are copied (at once without any), then becomes Applied or Saved, disabled; Apply: every window takes the skin's colors at the next frame |
 | View JSON pressed | The code opens under the card: `LayoutAnimation`, `base`; closed the same way |
 | Ask for a Fix pressed | The reason is in the composer at once, the caret at its end and the field focused |
+| React opened | Menu motion, from the button (grows from 0.97, fades in, slides 4pt), `fast`; leaves fading, `instant` |
+| Reaction left or taken off | Its chip comes or goes at once under the message, the rows under it moving with `LayoutAnimation`, `base`; the agent's comes the same way as it reacts |
 | Reply copied | Copy's glyph becomes a check, `fast` (shrinks out, grows in from 0.6), and back after 1.5 s |
 | Read Aloud pressed | The speaker turns to a spinner at once while the first piece is made, then to the square, `fast` (shrinks out, grows in from 0.6), as the reading starts, and back to the speaker when it ends or stops |
 | Dictation started or stopped | The microphone takes or leaves the selection fill at once; the draft grows as words are heard, at once |
@@ -763,6 +779,10 @@ is connected; disconnecting closes it.
   Read Aloud does (a spinner while it is made, a square, Stop, while it plays). A voice picked shows at once and stops
   the sample playing; a refusal puts the old one back and shows under the card, as a sample that fails does. While the
   config is read the row holds a small spinner; a failed read says so with Try Again.
+  Then a card of one row, Reactions, a switch (its config's `display.message_reactions`, off unless set, read and
+  written as the voice is), its detail saying the agent sees the emoji the user leaves on messages and can react to
+  them. It moves at once and comes back if the gateway refuses, the refusal under the card; it holds a spinner and a
+  failed read as the voice's row does.
   Last, for any agent but the default one (Hermes keeps it), a card of its own: Delete Agent, its detail saying its
   conversations, personality and settings go with it, and Delete Agent in `danger`, which asks first in the
   confirmation dialog. Delete Agent shows a spinner while the gateway deletes it (it stops what runs for the agent
@@ -923,6 +943,7 @@ is connected; disconnecting closes it.
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Voice list opened | It grows in from 0.97 and slides 4pt from the button, `fast`; it fades out `instant` |
 | Voice picked | The button's label changes at once; it comes back if the gateway refuses, the refusal under the card |
+| Reactions switched | The switch's thumb slides and its track fills, `fast` ease-out; it comes back if the gateway refuses, the refusal under the card |
 | Listen pressed | As Read Aloud: a spinner at once, then the square, `fast`, and back to the speaker when it ends |
 | Delete Agent pressed | The confirmation dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`) |
 | Agent being deleted | Delete Agent keeps its size, a spinner in place of its label, and takes no second press |

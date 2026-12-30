@@ -55,6 +55,7 @@ import server from "./icons/server.svg";
 import settings from "./icons/settings.svg";
 import shieldCheck from "./icons/shield-check.svg";
 import smartphone from "./icons/smartphone.svg";
+import smilePlus from "./icons/smile-plus.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
 import squareTerminal from "./icons/square-terminal.svg";
@@ -121,6 +122,7 @@ const icons = {
   "settings": settings,
   "shield-check": shieldCheck,
   "smartphone": smartphone,
+  "smile-plus": smilePlus,
   "sparkles": sparkles,
   "square": square,
   "square-terminal": squareTerminal,

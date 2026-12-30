@@ -95,7 +95,11 @@ note past 1,200 characters, which the graph cuts.
 POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of about a second per 100 characters, after
 0.8 s; research speaks through ElevenLabs without a key and is refused, as a profile whose TTS provider fails. Each
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
-Edge's default voice, work an English (UK) one.
+Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only.
+
+message.react leaves the user's Tapback on a row (one per author, the same emoji or null takes it off), kept in the
+row's display_metadata; "Why is the backup timer failing" reads back with reactions on its last two messages. A message
+with "thanks" in it gets the agent's heart live (message.reaction) when default has reactions on.
 
 Every session runs in /home/hermes/backup-scripts, on the fix/timer branch (session.info's cwd and branch).
 
@@ -143,6 +147,7 @@ STRICT_PARAMS = {
     "subagent.interrupt": {"profile", "session_id", "subagent_id"},
     "subagent.steer": {"profile", "session_id", "subagent_id", "text"},
     "subagent.tail": {"profile", "session_id", "subagent_id"},
+    "message.react": {"profile", "session_id", "row_id", "newest_role", "emoji", "author"},
 }
 # Turn controls name the execution they act on: the canonical dispatcher refuses one without it.
 STRICT_PARAMS.update({
@@ -431,15 +436,61 @@ def merged(base, change):
     return {**base, **{k: merged(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v for k, v in change.items()}}
 
 
+DISPLAY = {profile: {"message_reactions": profile == "default"} for profile in TTS}
+
+
 def config_route(conn, method, query, body):
-    """GET and PUT /api/config (hermes_cli/web_routers/config_env.py): only `tts` here, merged over by PUT."""
+    """GET and PUT /api/config (hermes_cli/web_routers/config_env.py): only `tts` and `display` here, merged over by PUT."""
     profile = query.get("profile") or "default"
     if profile not in TTS:
         return reply(conn, 404, {"detail": "profile_unknown"})
     if method == "PUT":
-        TTS[profile] = merged(TTS[profile], (body.get("config") or {}).get("tts") or {})
+        change = body.get("config") or {}
+        TTS[profile] = merged(TTS[profile], change.get("tts") or {})
+        DISPLAY[profile] = merged(DISPLAY[profile], change.get("display") or {})
         return reply(conn, 200, {"ok": True})
-    return reply(conn, 200, {"tts": TTS[profile], "model_context_length": 0})
+    return reply(conn, 200, {"tts": TTS[profile], "display": DISPLAY[profile], "model_context_length": 0})
+
+
+def row_reactions(row):
+    metadata = row.get("display_metadata") or {}
+    if isinstance(metadata, str):
+        metadata = json.loads(metadata)
+    return list(metadata.get("reactions") or [])
+
+
+def react(params):
+    """message.react (gateway/session_reactions.py): one reaction per author on a row; the same emoji, or null, takes it off."""
+    rows = history(stored_of(params.get("session_id", "")))
+    target = params.get("row_id")
+    if target is None:
+        target = next((row["row_id"] for row in reversed(rows) if row["role"] == params.get("newest_role")), None)
+    row = next((row for row in rows if row.get("row_id") == target and row["role"] in ("user", "assistant")), None)
+    if row is None:
+        raise Refused(4040, "not_found", "message not found in this session")
+    author, emoji = params.get("author") or "user", params.get("emoji")
+    reactions = row_reactions(row)
+    mine = next((r for r in reactions if r["author"] == author), None)
+    reactions = [r for r in reactions if r["author"] != author]
+    if emoji and (mine is None or mine["emoji"] != emoji):
+        reactions.append({"emoji": emoji, "author": author, "at": time.time()})
+    row["display_metadata"] = {"reactions": reactions}
+    return {"row_id": target, "reactions": reactions}
+
+
+def thanks_turn(conn, text, turn_id="t27"):
+    """A thank-you the agent hearts as it reads it (tools/react_to_message_tool.py), when default has reactions on."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    time.sleep(0.6)
+    if DISPLAY["default"].get("message_reactions"):
+        with LOCK:
+            row = next(row for row in reversed(history(stored_of(CURRENT.session))) if row["role"] == "user")
+        reactions = react({"session_id": CURRENT.session, "row_id": row["row_id"], "emoji": "❤️", "author": "agent"})["reactions"]
+        event(conn, "message.reaction", {"row_id": row["row_id"], "reactions": reactions, "role": "user"})
+        time.sleep(0.4)
+    streamed(conn, turn_id, "message.delta", "Glad it helped. The timer runs again tonight at 02:30.", 0.04)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 def speak_route(conn, query, body):
@@ -533,8 +584,10 @@ MESSAGES = [
         "```sh\nsudo systemctl start backup.service\njournalctl -u backup.service -n 20\n```\n\n"
         "Want me to update the env file for you?",
     },
-    {"role": "user", "content": "Yes, but show me the command first.", "row_id": 8, "timestamp": NOW - 10500},
+    {"role": "user", "content": "Yes, but show me the command first.", "row_id": 8, "timestamp": NOW - 10500,
+     "display_metadata": {"reactions": [{"emoji": "👍", "author": "agent", "at": NOW - 10490}]}},
 ]
+MESSAGES[-2]["display_metadata"] = json.dumps({"reactions": [{"emoji": "❤️", "author": "user", "at": NOW - 10520}]})
 
 
 # A clarify call's stored result (tools/clarify_tool.py), as a reopened conversation reads it back.
@@ -1247,6 +1300,8 @@ def turn(conn, text, images=()):
         return abilities_turn(conn, text)
     if "lighthouse" in text.lower():
         return lighthouse_turn(conn, text)
+    if "thanks" in text.lower():
+        return thanks_turn(conn, text)
     event(conn, "message.start", {"turn_id": "t9", "user_text": text, **({"user_attachment_refs": ["@image:" + p for p in images]} if images else {})})
     event(conn, "reasoning.delta", {"turn_id": "t9", "text": "Show the exact edit before running it."})
     event(conn, "tool.start", {"tool_id": "c8", "name": "terminal", "preview": "cat /etc/backup/env.bak",
@@ -2463,6 +2518,14 @@ def handle(conn):
             result = context_breakdown(conn)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
             result = subagent_control(method, params)
+        elif method == "message.react":
+            try:
+                with LOCK:
+                    result = react(params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": refused.code, "message": str(refused), "data": {"reason": refused.reason}}})))
+                continue
         elif method == "session.interrupt":
             STOPPED.add(conn)
             result = {"status": "interrupted"}

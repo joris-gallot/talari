@@ -22,6 +22,7 @@ export { animateLayout, duration } from "./motion";
 export { PageColumn } from "./PageColumn";
 export { DetailsButton, ModelMenu, type ModelMenuItem, type ModelMenuTab } from "./Picker";
 export { RadioRow } from "./RadioRow";
+export { type ReactionChip, ReactionChips, ReactionPicker } from "./Reactions";
 export { CodeBlock, RequestCard } from "./RequestCard";
 export { ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem, type ProfileMenuPlace } from "./ProfileMenu";
 export { type PromptCompletion, PromptInput } from "./PromptInput";

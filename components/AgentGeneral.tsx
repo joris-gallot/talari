@@ -1,10 +1,11 @@
 // Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model,
-// its voice, and deleting it.
+// its voice, its reactions, and deleting it.
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
 import { profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
+import { agentReactions, loadAgentReactions, setAgentReactions } from "../store/reactions";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import { forgetReadingError, readingErrorOf, readingOf, stopReading } from "../store/speech";
 import { agentVoice, loadVoice, setEdgeVoice, toggleVoiceSample, voiceSampleId } from "../store/voice";
@@ -24,6 +25,7 @@ import {
   SettingsNote,
   SettingsRow,
   savedFlash,
+  Switch,
   ToneSwatches,
 } from "../ui";
 import { ModelChooser, ModelConfirmDialog } from "./ModelChooser";
@@ -162,6 +164,7 @@ export function AgentGeneral(props: { name: string }) {
         </SettingsRow>
       </SettingsGroup>
       <AgentVoice name={props.name} />
+      <AgentReactions name={props.name} />
       <If when={!row()?.is_default && props.name !== "default"}>
         <DeleteAgent name={props.name} />
       </If>
@@ -267,6 +270,54 @@ function AgentVoice(props: { name: string }) {
             </View>
           </SettingsRow>
         )}
+      </If>
+    </SettingsGroup>
+  );
+}
+
+/** Whether the agent sees the emoji the user leaves on messages and reacts itself: a switch, written to its config. */
+function AgentReactions(props: { name: string }) {
+  const error = signal<string | null>(null);
+  untracked(() => void loadAgentReactions(props.name));
+  const read = () => agentReactions(props.name);
+  const on = () => {
+    const now = read();
+    return now?.state === "ready" && now.on;
+  };
+  const label = "Reactions";
+  return (
+    <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID="agent-reactions">
+      <If
+        when={read()?.state === "ready"}
+        else={
+          <If
+            when={read()?.state === "failed"}
+            else={
+              <SettingsRow label={label}>
+                <LoadingSpinner label="Reading the agent's reactions" size="sm" />
+              </SettingsRow>
+            }
+          >
+            <SettingsCell>
+              <View class="py-1">
+                <LoadFailed message="Whether the agent reacts could not be read." onRetry={() => void loadAgentReactions(props.name)} />
+              </View>
+            </SettingsCell>
+          </If>
+        }
+      >
+        <SettingsCell>
+          <Switch
+            label={label}
+            detail="It sees the emoji you leave on messages, and can react to yours."
+            checked={on()}
+            onChange={async (on) => {
+              error.set(null);
+              error.set(await setAgentReactions(props.name, on));
+            }}
+            testID="agent-reactions-switch"
+          />
+        </SettingsCell>
       </If>
     </SettingsGroup>
   );

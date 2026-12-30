@@ -4,17 +4,18 @@ import { type LostTurn, lostTurnOf } from "../gateway/admissions";
 import { promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "../gateway/errors";
-import { record } from "../gateway/decode";
+import { integer, record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
 import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import { pressReaction, reactionSent, reactionsOf } from "../gateway/reactions";
 import { stageAttachments } from "../gateway/staging";
 import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } from "../gateway/suggestion";
 import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
-import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, resendText, sentPromptId, settlePrompt, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withSteer } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { DraftAttachment } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
@@ -734,6 +735,34 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
     if (live !== liveId()) return;
     settleQuestion(promptId, "open");
     chatFailure.set("The answer was not sent.");
+  }
+}
+
+/** Whether `item` offers React now: a stored message at once, another only while it is the newest of its kind (tracked where it is read). */
+export function reactionOffered(item: ChatItem): boolean {
+  if (!liveId() || !takesReactions(item)) return false;
+  return item.row !== undefined || reactionTarget(items(), item.id, running()) !== null;
+}
+
+/** Leaves the user's reaction `emoji` on the message `id`, or takes it off when it is theirs: shown at once, settled by the gateway, put back on a refusal. */
+export async function reactToMessage(id: string, emoji: string) {
+  const client = requests();
+  const live = liveId();
+  const item = items().find((each) => each.id === id);
+  const target = reactionTarget(items(), id, running());
+  if (!client || !live || !target || (item?.kind !== "user" && item?.kind !== "assistant")) return;
+  const before = item.reactions ?? [];
+  animateLayout();
+  items.update((list) => withReactions(list, id, pressReaction(before, emoji)));
+  try {
+    const result = await client.request("message.react", { session_id: live, emoji: reactionSent(before, emoji), ...target });
+    if (live !== liveId() || !Array.isArray(result?.reactions)) return;
+    items.update((list) => withReactions(list, id, reactionsOf(result.reactions), integer(result.row_id) ?? undefined));
+  } catch (error) {
+    if (live !== liveId()) return;
+    animateLayout();
+    items.update((list) => withReactions(list, id, before));
+    chatFailure.set(`The reaction was not left: ${refusalClause(error, "the gateway did not take it")}.`);
   }
 }
 

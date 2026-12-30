@@ -23,7 +23,9 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
-                 inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns),
+                 inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
+                 the reactions left on its messages),
+                 reactions (whether each agent sees the user's reactions and reacts itself, its config's `display.message_reactions`),
                  commands (a `/` line: its completions, run by Talari or the gateway),
                  thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being
                  written, the tasks a schedule card keeps),
@@ -86,6 +88,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  a subagent's live transcript),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
                  history.ts (the messages Up and Down bring back in the composer, and where the walk stands),
+                 reactions.ts (emoji reactions on messages, Hermes' Tapbacks: one per author, read from rows and events, a press, and the agent's switch),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups, the list's rows),

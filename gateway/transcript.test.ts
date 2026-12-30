@@ -8,16 +8,19 @@ import {
   fromRows,
   lastTurn,
   lastUserRow,
+  reactionTarget,
   resendText,
   sentPromptId,
   settlePrompt,
   type ShownItem,
+  takesReactions,
   toolPreview,
   turnShowsLife,
   withClarifyState,
   withInflight,
   withPendingPrompt,
   withPrompts,
+  withReactions,
   withSteer,
   workDuration,
 } from "./transcript";
@@ -673,4 +676,62 @@ test("a running turn shows life while a reply or a call moves, or a question wai
   const called = play([], [event("tool.start", { tool_id: "c1", name: "terminal" })]);
   expect(turnShowsLife(called)).toBe(true);
   expect(turnShowsLife(applyEvent(called, event("tool.complete", { tool_id: "c1", name: "terminal" })))).toBe(false);
+});
+
+test("stored messages carry their row and reactions; an archived one has no row", () => {
+  const items = fromRows([
+    { role: "user", content: "Old", row_id: 1, archived: true, display_metadata: { reactions: [{ emoji: "👍", author: "agent" }] } },
+    { role: "user", content: "Run it", row_id: 2, display_metadata: JSON.stringify({ reactions: [{ emoji: "❤️", author: "user" }] }) },
+    { role: "assistant", content: "Done.", row_id: 3 },
+  ]);
+  expect(items[0]).toMatchObject({ kind: "user", reactions: [{ emoji: "👍", author: "agent" }] });
+  expect((items[0] as Extract<ChatItem, { kind: "user" }>).row).toBeUndefined();
+  expect(items[1]).toMatchObject({ kind: "user", row: 2, reactions: [{ emoji: "❤️", author: "user" }] });
+  expect(items[2]).toMatchObject({ kind: "assistant", row: 3 });
+  expect((items[2] as Extract<ChatItem, { kind: "assistant" }>).reactions).toBeUndefined();
+});
+
+test("a turn's end names its message's row, and the agent's reaction lands on it", () => {
+  let items = play([], [
+    event("message.start", { turn_id: "t1", user_text: "Thanks!" }),
+    event("message.reaction", { row_id: 21, role: "user", reactions: [{ emoji: "❤️", author: "agent", at: 1 }] }),
+  ]);
+  // Not named yet: the newest message takes it, and its row.
+  expect(items[0]).toMatchObject({ kind: "user", row: 21, reactions: [{ emoji: "❤️", author: "agent" }] });
+  items = play(items, [
+    event("message.delta", { turn_id: "t1", text: "Glad it helped." }),
+    event("message.complete", { turn_id: "t1", status: "complete", persisted_turn: { row_ids: [21, 22], complete: true, user_row_id: 21, final_assistant_row_id: 22 } }),
+    event("message.reaction", { row_id: 22, role: "assistant", reactions: [{ emoji: "👍", author: "agent" }] }),
+  ]);
+  expect(items[1]).toMatchObject({ kind: "assistant", row: 22, reactions: [{ emoji: "👍", author: "agent" }] });
+  // A row no message shows, once all are named: nothing moves.
+  expect(applyEvent(items, event("message.reaction", { row_id: 99, role: "user", reactions: [] }))).toBe(items);
+  const bound = play([], [
+    event("message.start", { turn_id: "t2", user_text: "Hi" }),
+    event("message.delta", { turn_id: "t2", text: "Hello" }),
+    event("message.complete", { turn_id: "t2", status: "complete", persisted_turn: { row_ids: [5, 6], complete: true, user_row_id: 5, final_assistant_row_id: 6 } }),
+  ]);
+  expect(bound[0]).toMatchObject({ kind: "user", row: 5 });
+});
+
+test("React finds a message by its row, else as the newest of its kind, else not at all", () => {
+  const items: ChatItem[] = [
+    { id: "u1", kind: "user", text: "First", pending: false },
+    { id: "a1", kind: "assistant", text: "One", reasoning: "", streaming: false, status: "complete", row: 4 },
+    { id: "u2", kind: "user", text: "Second", pending: false },
+    { id: "a2", kind: "assistant", text: "Two", reasoning: "", streaming: false, status: "complete" },
+    { id: "u3", kind: "user", text: "Sending", pending: true },
+  ];
+  expect(reactionTarget(items, "a1", false)).toEqual({ row_id: 4 });
+  expect(reactionTarget(items, "u2", false)).toEqual({ newest_role: "user" });
+  expect(reactionTarget(items, "a2", false)).toEqual({ newest_role: "assistant" });
+  // While its turn runs, a reply without a row may not be stored yet.
+  expect(reactionTarget(items, "a2", true)).toBeNull();
+  // An older message no row names, and one still being sent.
+  expect(reactionTarget(items, "u1", false)).toBeNull();
+  expect(reactionTarget(items, "u3", false)).toBeNull();
+  expect(takesReactions(items[4])).toBe(false);
+  const reacted = withReactions(items, "u2", [{ emoji: "😂", author: "user" }], 9);
+  expect(reacted[2]).toMatchObject({ row: 9, reactions: [{ emoji: "😂", author: "user" }] });
+  expect(withReactions(items, "missing", [])).toBe(items);
 });
