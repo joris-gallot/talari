@@ -19,7 +19,7 @@ export type Fetch = (url: string, init?: { method?: string; headers?: Record<str
   json(): Promise<unknown>;
 }>;
 
-type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall";
+type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall" | "updates" | "update";
 /** `long`: a route that works on the gateway's side before it answers (a search of the hub, a voice, a profile deleted). */
 type CallOptions = { body?: unknown; scoped?: boolean; long?: boolean };
 
@@ -251,6 +251,16 @@ export class GatewayRest {
   /** Starts the install a provider's setup needs (`hermes tools post-setup <key>`); the action's name follows it. */
   installToolsetSetup(name: string, key: string): Promise<string> {
     return this.action(toolsetPath(name, "post-setup"), { key });
+  }
+
+  /** The profile's hub skills with a newer version at their source, asked over the network (read with `hubUpdatesOf`). */
+  hubUpdates(): Promise<unknown> {
+    return this.call("GET", hubPath("updates"), { long: true });
+  }
+
+  /** Starts updating every hub skill of the profile that has a newer version; Hermes keeps those edited on the gateway. */
+  hubUpdate(): Promise<string> {
+    return this.action(hubPath("update"), {});
   }
 
   /** A background action's state and the end of its log (`hermes_cli/web_routers/actions.py`, read with `actionStatusOf`). */

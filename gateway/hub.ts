@@ -200,6 +200,13 @@ export function hubScanOf(raw: unknown): HubScan | null {
   return { verdict, policy, reason: trimmed(answer.policy_reason), findings };
 }
 
+/** The names of a profile's hub skills with a newer version at their source, from `/api/skills/hub/updates`. */
+export function hubUpdatesOf(raw: unknown): string[] {
+  const rows = record(raw).updates;
+  if (!Array.isArray(rows)) return [];
+  return [...new Set(rows.map((row) => trimmed(record(row).name)).filter(Boolean))];
+}
+
 /** A background action's status; one that names no state reads as still running. */
 export function actionStatusOf(raw: unknown): ActionStatus {
   const answer = record(raw);

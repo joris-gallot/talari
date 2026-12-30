@@ -2,6 +2,7 @@
 import { keymap, signal, Text, View } from "nsh";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
+import { Updates } from "../components/Updates";
 import { Conversation } from "../components/Conversation";
 import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
@@ -97,6 +98,7 @@ export function WorkspacePage() {
               <ConversationMenuItems session={() => openSession()!} commands={commands} onExport={exportable() ? () => void exportConversation() : undefined} />
             </MenuButton>
           </If>
+          <Updates />
           <View class="px-2">
             <ConnectionStatus working={turnRunning()} offerToken />
           </View>

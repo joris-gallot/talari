@@ -57,6 +57,7 @@ default has weather from it), official (a small catalog in four categories), sea
 a few skills of other sources; "slow" in the text makes LobeHub time out, "broken" fails), preview and scan (env-sync is
 dangerous, page-watch cautioned), and install and uninstall, background actions that end after three seconds at
 /api/actions/{name}/status: env-sync's install is blocked by the scan, and removing a skill not from the hub fails.
+updates lists default's weather as having a newer version, and update (one action) brings it up to date.
 A toolset's providers (/api/tools/toolsets/{name}/config, hermes_cli/web_routers/tools.py): web (DuckDuckGo, keyless,
 and Firecrawl, which needs its key) and image_gen (a subscription that needs a sign-in, FAL that needs its key,
 OpenRouter whose key every profile has, and a local one whose setup is an install, a background action of three
@@ -1138,6 +1139,8 @@ HUB_OTHERS = [
 ]
 HUB_INSTALLED = {"default": {"official/productivity/weather": {"name": "weather", "trust_level": "builtin", "scan_verdict": "safe"}}}
 HUB_ACTIONS = {}
+# The hub skills of each profile with a newer version at their source.
+HUB_OUTDATED = {"default": ["official/productivity/weather"]}
 MCP_SERVERS = {
     "default": {"github": {"enabled": True, "transport": "stdio"}, "linear": {"enabled": False, "transport": "http"}},
     "work": {"notion": {"enabled": True, "transport": "http"}, "flaky": {"enabled": False, "transport": "sse"}},
@@ -2229,6 +2232,15 @@ def hub_route(conn, method, path, query, body):
                                  "verdict": "caution" if caution else "safe", "summary": "", "policy": "block" if caution else "allow",
                                  "policy_reason": "Blocked (community source + caution verdict, 1 findings)." if caution else "Allowed (safe verdict).",
                                  "findings": findings, "severity_counts": {"critical": 0, "high": 0, "medium": len(findings), "low": 0}})
+    if method == "GET" and path == "/api/skills/hub/updates":
+        time.sleep(0.8)
+        return reply(conn, 200, {"updates": [{"name": locked[i]["name"], "identifier": i, "source": "official"} for i in HUB_OUTDATED.get(profile, []) if i in locked]})
+    if method == "POST" and path == "/api/skills/hub/update":
+        names = [locked[i]["name"] for i in HUB_OUTDATED.get(profile, []) if i in locked]
+        def updated(profile=profile):
+            HUB_OUTDATED.pop(profile, None)
+        lines = [*(f"Updating: {n}" for n in names), f"Updated {len(names)} skill(s)." if names else "No updates available."]
+        return reply(conn, 200, hub_action("update", profile, (0, lines, updated)))
     if method == "POST" and path == "/api/skills/hub/install":
         identifier = body.get("identifier", "")
         skill = hub_skill(identifier)

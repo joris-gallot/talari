@@ -14,6 +14,7 @@ import chevronRight from "./icons/chevron-right.svg";
 import chevronsUpDown from "./icons/chevrons-up-down.svg";
 import circle from "./icons/circle.svg";
 import circleAlert from "./icons/circle-alert.svg";
+import circleArrowDown from "./icons/circle-arrow-down.svg";
 import circleCheck from "./icons/circle-check.svg";
 import circleDot from "./icons/circle-dot.svg";
 import circleX from "./icons/circle-x.svg";
@@ -81,6 +82,7 @@ const icons = {
   "chevrons-up-down": chevronsUpDown,
   "circle": circle,
   "circle-alert": circleAlert,
+  "circle-arrow-down": circleArrowDown,
   "circle-check": circleCheck,
   "circle-dot": circleDot,
   "circle-x": circleX,

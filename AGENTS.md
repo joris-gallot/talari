@@ -17,6 +17,7 @@ menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each),
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+                 Updates (the window bar's button and popover: Talari and each agent's skills to update),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
@@ -34,7 +35,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
-                 updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
+                 updates (what has a newer version, in the window's Updates: the app, from the GitHub releases, and
+                 each agent's talari-skins and hub skills, checked and updated), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
                  composer (the next message's attachments),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
@@ -97,7 +99,10 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  export.ts (a conversation as Markdown: its messages, replies and their tools, and the file's name),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),
                  tools.ts (an agent's skills, toolsets and MCP servers as Agent Settings shows them),
-                 hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with),
+                 hub.ts (Hermes' skills hub: its skills, a search's answer, a skill's preview and scan, what an action ended with,
+                 the skills with a newer version),
+                 updates.ts (what the window's Updates says: the skills to update, those Hermes kept, when it checked,
+                 and the choices NSH's update window keeps),
                  usage.ts (an agent's usage over a period: totals, each day, its models and tools),
                  context.ts (what fills a conversation's context window, by part, as Hermes estimates it),
                  speech.ts (what of a reply is read aloud, in which pieces, and the audio the gateway sends back),

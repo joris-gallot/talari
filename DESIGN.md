@@ -569,10 +569,29 @@ Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice
 gateway that lists agents), View
 (Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
-the sidebar hidden shows it first. Updates come from the GitHub releases, signed: a quiet check at startup and once a
-day shows NSH's update window only when a newer version is out (the user can skip it, or let it install as the app
-quits), and Check for Updates also says when Talari is up to date or the check failed. That window is NSH's own, in its
-fixed look; development runs never see it.
+the sidebar hidden shows it first.
+
+Updates gather in one place, the window bar's Updates button, left of the connection's status: Talari itself, and on
+each agent the skills with a newer version, the talari-skins skill the app ships and those it took from Hermes' skills
+hub. Task: bring them up to date. Object: what has a newer version. States: nothing to update (no button), some
+(the button: a circle with an arrow down and how many), checking, an agent's skills updating, updated (and the skills
+Hermes kept, edited on the gateway), failed, a check that failed, opened from the menu with nothing to update.
+The button opens a popover under it (320 wide): "Updates", with Update All on the right when two things or more
+can update, then a row each: Talari first (the app's icon, "Talari", its version and the new one, `0.18.0 → 0.19.0`),
+then each agent in the gateway's order (its avatar, its name, the skills to update, three named at most, "and 2
+more"), each with Update on the right. An agent's Update runs Hermes' update of its hub skills and writes the app's
+talari-skins over its old copy; the row says "Updating…" by a spinner, then "Updated" by a check (with the skills
+Hermes kept as they were edited on the gateway, muted, not offered again until the next launch), or the refusal in red
+and Retry; an updated row goes as the popover closes. Talari's Update opens NSH's
+update window, with the version's notes, the download and Install and Relaunch. A footer says when it last checked
+("Checked just now", "Checked 5 min ago", "Checking…"), the agents that could not be checked, and Check Again.
+Opened from Check for Updates with nothing to update, it says "Everything is up to date." Hub updates run one at a
+time (Hermes runs them as one action of the gateway), so Update All runs the agents in turn, Talari last.
+Checks run when the gateway is ready, at most once an hour, every six hours, and from Check for Updates, which opens
+the popover; on the connect page, Check for Updates opens NSH's window as before. Talari's version comes from the
+GitHub releases, signed; a version skipped in NSH's window does not show, and when the user let updates install by
+themselves there, the update installs as the app quits without a row. Development runs and the web demo never offer
+Talari. Agent Settings keeps its own talari-skins line.
 
 Closing the window (its close button, ⌘W) hides it as a Mac app's: Talari stays in the Dock, still following its
 conversations (chimes, notifications, the Dock's count), and the Dock's icon, a notification, Window > Talari or a
@@ -581,6 +600,9 @@ full screen leaves it first. Quit (⌘Q) ends the app.
 
 | Change | Motion |
 |---|---|
+| Updates button appears | Fades in (`duration.base`); it goes at once |
+| Updates popover | Opens from under the button: fades and grows from 97% (`duration.base`); closes faster |
+| A row updated | Its spinner turns to a check; the row goes as the popover closes, or at the next check |
 | Window closed | The system hides it (its own animation); a full screen window first leaves full screen |
 | Window brought back | The system shows it, as it was left |
 
