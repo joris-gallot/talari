@@ -191,7 +191,8 @@ The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme
 both by `scripts/hero.sh` (needs uv, the mock's port free, and `website/node_modules` for `og.png`). The hero plays a scene against a fresh mock for each
 appearance, under Ciel with replies in bubbles, by day in light and at dusk in dark: a skin's hour comes from the
 time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and
-Plume. `compose.py` lays the captures on a background it draws in Ciel's colors. The posters show the conversation the
+Plume. `compose.py` lays the hero on Ciel's sky in dots, fading as the skin does (`scripts/demo/wallpaper.py`), and the
+skins on a background it draws in Ciel's colors. The posters show the conversation the
 demo opens under Talari's own look and each shipped skin, by day in light and at dusk in dark; `posters.py` clears the
 shadow macOS bakes into their corners. Each capture sets `talari.capture` in
 the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that

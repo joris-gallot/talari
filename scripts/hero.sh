@@ -10,8 +10,9 @@
 # The hero, for each appearance, plays a scene on a fresh mock (one conversation planning a fix, and in the sidebar the
 # Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by day in
 # light, at dusk in dark. The skins are three windows on a stored conversation, or a new one: Talari's own look with
-# Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the captures on a
-# background it draws in Ciel's colors, blurring it under Frosted Glass as macOS would.
+# Frosted Glass in light, Rivage by day in light, and Plume in dark. scripts/hero/compose.py lays the hero on Ciel's
+# sky in dots (scripts/demo/wallpaper.py), and the skins on a background it draws in Ciel's colors, blurring it under
+# Frosted Glass as macOS would.
 #
 # The posters show the stored conversation the demo opens, replies in bubbles, under Talari's own look and each shipped
 # skin, by day in light and at dusk in dark; scripts/hero/posters.py clears the shadow macOS bakes into their corners.
@@ -172,6 +173,9 @@ readme() {
   done
   stop_mock
 
+  # The hero's ground: Ciel's sky in dots, fading into its background as the window wears it.
+  uv run scripts/demo/wallpaper.py ciel "$WORK/ground-light.png" day light 2200 1560 14 0.3 0.88
+  uv run scripts/demo/wallpaper.py ciel "$WORK/ground-dark.png" evening dark 2200 1560 14 0.3 0.88
   uv run scripts/hero/compose.py "$WORK" .github/assets
   echo "wrote .github/assets/readme-hero-light.png, readme-hero-dark.png and readme-skins.png"
 }

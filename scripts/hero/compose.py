@@ -4,7 +4,9 @@
 # ///
 """Lays the window captures of scripts/hero.sh on a background, with a soft shadow: the README's hero and its skins.
 
-The background is drawn here in Ciel's colors, a gradient with dots in its corners that fade toward the window.
+The hero's background is Ciel's sky in dots, as the window wears it (scripts/demo/wallpaper.py, run by scripts/hero.sh
+into ground-light.png and ground-dark.png): by day in light, at dusk in dark. The skins' is drawn here in Ciel's colors,
+a gradient with dots in its corners that fade toward the windows.
 A window with Frosted Glass is captured without the system's material: its ground is see-through, and the background
 is blurred and tinted under it, as macOS draws the desktop behind the window. A skin's window covers it.
 
@@ -18,11 +20,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 SIZE = (2200, 1560)
-# The background in each appearance, from Ciel's palettes: the gradient's top and bottom, and the dots' ink and opacity.
-GROUND = {
-    "light": ((222, 233, 246), (252, 226, 213), (58, 36, 48), 0.11),
-    "dark": ((51, 32, 42), (28, 20, 34), (251, 233, 216), 0.12),
-}
+# The skins' background, from Ciel's light palette: the gradient's top and bottom, and the dots' ink and opacity.
+GROUND = ((222, 233, 246), (252, 226, 213), (58, 36, 48), 0.11)
 CELL = 18
 # A darker shadow in dark mode, where a light one would not show against the window.
 SHADOW = {"light": 80, "dark": 150}
@@ -53,9 +52,9 @@ def lay(ground: Image.Image, window: Image.Image, x: int, y: int, scheme: str, s
     return laid
 
 
-def ground(scheme: str, size: tuple[int, int]) -> Image.Image:
-    """The background: a gradient down the picture, and dots in a halftone that grow toward its corners."""
-    top, bottom, ink, opacity = GROUND[scheme]
+def ground(size: tuple[int, int]) -> Image.Image:
+    """The skins' background: a gradient down the picture, and dots in a halftone that grow toward its corners."""
+    top, bottom, ink, opacity = GROUND
     width, height = size
     y, x = np.mgrid[0:height, 0:width].astype(np.float32)
     along = np.clip(y / height * 0.8 + x / width * 0.2, 0, 1)[..., None]
@@ -83,7 +82,8 @@ def main(captures: Path, output: Path) -> None:
     for scheme in SHADOW:
         window = Image.open(captures / f"hero-{scheme}.png").convert("RGBA")
         x, y = (width - window.width) // 2, (height - window.height) // 2
-        lay(ground(scheme, SIZE), window, x, y, scheme).convert("RGB").save(output / f"readme-hero-{scheme}.png", optimize=True)
+        sky = Image.open(captures / f"ground-{scheme}.png").convert("RGBA")
+        lay(sky, window, x, y, scheme).convert("RGB").save(output / f"readme-hero-{scheme}.png", optimize=True)
 
     tile_width = (width - GAP * (len(SKINS) + 1)) // len(SKINS)
     windows = []
@@ -92,7 +92,7 @@ def main(captures: Path, output: Path) -> None:
         scale = tile_width / window.width
         windows.append((window.resize((tile_width, round(window.height * scale)), Image.LANCZOS), scheme, scale))
     band = max(window.height for window, _, _ in windows) + GAP * 2
-    picture = ground("light", (width, band))
+    picture = ground((width, band))
     for index, (window, scheme, scale) in enumerate(windows):
         x = GAP + index * (tile_width + GAP)
         picture = lay(picture, window, x, (band - window.height) // 2, scheme, scale)
