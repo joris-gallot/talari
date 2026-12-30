@@ -3,7 +3,8 @@ conversations, search, fenced rename, archive and delete), the handshake, a resu
 
 The composer's model list comes from /api/model/options; switching to "claude-opus-5-5" asks for a confirmation first.
 Turns report their usage, and model or effort changes come back as session.info; session.context_breakdown splits the
-context they report into its parts.
+context they report into its parts. prompt.history.list answers a few prompts typed in the CLI, and
+prompt.history.add puts each message sent first.
 
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
@@ -137,6 +138,8 @@ STRICT_PARAMS = {
     "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
     "inbox.read": {"profile", "session_id", "read"},
     "session.context_breakdown": {"profile", "session_id"},
+    "prompt.history.list": {"profile"},
+    "prompt.history.add": {"profile", "text"},
     "subagent.interrupt": {"profile", "session_id", "subagent_id"},
     "subagent.steer": {"profile", "session_id", "subagent_id", "text"},
     "subagent.tail": {"profile", "session_id", "subagent_id"},
@@ -647,6 +650,10 @@ def usage_of(turns):
             "total": used + 400 * turns, "calls": 2 + 3 * turns, "context_used": used, "context_max": 200_000,
             "context_percent": round(used / 2_000), "cache_hit_pct": 62.0, "cost_usd": 0.042 + 0.031 * turns,
             "cost_status": "estimated"}
+
+
+# The profile's prompt history (`.hermes_history`), newest first, as the CLI and the TUI left it.
+PROMPT_HISTORY = ["Check the disk usage on host2", "Summarize yesterday's failed jobs", "/model claude-sonnet-5-5"]
 
 
 def context_breakdown(conn):
@@ -2445,6 +2452,13 @@ def handle(conn):
                 result = {"status": "queued", "text": params.get("text", "")}
             else:
                 result = {"status": "rejected", "text": params.get("text", "")}
+        elif method == "prompt.history.list":
+            result = {"entries": list(PROMPT_HISTORY)}
+        elif method == "prompt.history.add":
+            text = params.get("text", "").strip()
+            if text and (not PROMPT_HISTORY or PROMPT_HISTORY[0] != text):
+                PROMPT_HISTORY.insert(0, text)
+            result = {"ok": True, "remembered": bool(text)}
         elif method == "session.context_breakdown":
             result = context_breakdown(conn)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):

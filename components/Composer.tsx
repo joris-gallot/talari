@@ -9,6 +9,7 @@ import { openAsks } from "../store/asks";
 import {
   chatError,
   chatLostTurn,
+  chatProfile,
   chatProfileOpen,
   chatSuggestion,
   createdHere,
@@ -22,6 +23,7 @@ import {
   turnRunning,
 } from "../store/chat";
 import { runSlashLine, slashChoices } from "../store/commands";
+import { bringBackNewer, bringBackOlder, canBringBackNewer, canBringBackOlder, forgetRecall, readHistory, rememberSent } from "../store/history";
 import {
   attachDropped,
   attachmentError,
@@ -99,6 +101,7 @@ export function Composer(props: { onSend: () => void }) {
       const line = takeDraft().text.trim();
       found.set([]);
       props.onSend();
+      void rememberSent(chatProfile(), line);
       await runSlashLine(line);
       return;
     }
@@ -108,6 +111,7 @@ export function Composer(props: { onSend: () => void }) {
       restoreDraft(draft);
       return;
     }
+    void rememberSent(chatProfile(), draft.text);
     // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
     void allowNotifications();
   };
@@ -129,9 +133,23 @@ export function Composer(props: { onSend: () => void }) {
       forgetReadingError();
       showDraftOf(id, createdHere(id));
       dropQuoteOffer();
+      forgetRecall();
       toDraftEnd();
     });
   });
+
+  // The agent's messages sent before, for Up: read as its conversations open, and as a new one changes agent.
+  effect(() => {
+    void currentSessionId();
+    const profile = chatProfile();
+    if (online()) untracked(() => void readHistory(profile));
+  });
+
+  const bringBack = (text: string | null) => {
+    if (text === null) return;
+    setDraftText(text);
+    queueMicrotask(() => composer?.setSelection(text.length));
+  };
 
   // A quote joined the draft: the composer takes it up.
   effect(() => {
@@ -182,6 +200,12 @@ export function Composer(props: { onSend: () => void }) {
       onDismissSuggestion={dismissChatSuggestion}
       completions={completions()}
       onDismissCompletions={() => completionsClosed.set(true)}
+      recall={{
+        older: !draftAttachments().length && canBringBackOlder(draftText()),
+        newer: canBringBackNewer(draftText()),
+        onOlder: () => bringBack(bringBackOlder(draftText())),
+        onNewer: () => bringBack(bringBackNewer(draftText())),
+      }}
       pasteMaxSize={attachmentMaxBytes}
       onPasteFiles={(e) => {
         refuseTooLarge(e.tooLarge.map((file) => file.name));

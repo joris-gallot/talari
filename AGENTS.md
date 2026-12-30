@@ -34,7 +34,9 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
                  updates (checks against the GitHub releases), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
-                 composer (the next message's attachments), media (stored images read back from the gateway),
+                 composer (the next message's attachments),
+                 history (the messages sent before, brought back with Up and Down: the open conversation's, then its
+                 agent's prompt history on the gateway, which each message sent joins), media (stored images read back from the gateway),
                  dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its
                  agent's voice, piece by piece, from files in the app's data, and as a preference each reply of the open
                  conversation as its turn ends),
@@ -83,6 +85,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events, and the end of
                  a subagent's live transcript),
                  suggestion.ts (the message Hermes expects next, offered in the empty composer),
+                 history.ts (the messages Up and Down bring back in the composer, and where the walk stands),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
                  sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups, the list's rows),

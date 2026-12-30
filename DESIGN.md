@@ -348,6 +348,13 @@ place of its placeholder, in muted text, with a "Tab" key cap before the microph
 field, to send as it is or to edit; Escape hides it until the next turn. Typing, a turn starting or another
 conversation hides it too. It is never sent for the user.
 
+Up in the empty composer brings back the last message sent, and each press an older one: first the open
+conversation's, newest first, then the other messages sent to its agent, from Talari or Hermes' own CLI and TUI (the
+profile's prompt history, `prompt.history.list`, read as a conversation opens and kept a minute), each once. Down walks
+back to the newer ones, then to what was written before the first Up. A message brought back fills the field, the caret
+at its end, to send as it is or to edit; once edited, Up and Down move the caret again, and so do they in a draft the
+user wrote, or while the slash completions are open. Each message sent joins the agent's history (`prompt.history.add`).
+
 The window's bar runs across the whole window, over the sidebar and the conversation, the same glass as the composer.
 At its start, after the window's buttons, Hide or Show Sidebar and New Conversation keep their place whether the
 sidebar shows or not; the conversation's title starts where the conversation does (by the sidebar's edge, or after
@@ -496,6 +503,7 @@ shows the check once its turn ended meanwhile.
 | Message read by Hermes | The caption goes and the bubble takes full opacity, `base`; the turn's next steps come under it |
 | Message dropped by Stop | It leaves at once and its text is back in the composer |
 | Suggestion offered | The placeholder becomes the suggestion at once (a native placeholder); the "Tab" key cap fades in, `fast` |
+| Message brought back (Up, Down) | The field's text is replaced at once, the caret at its end; the card grows or shrinks to it as when typing |
 | Suggestion taken or hidden | Taken, its text is the field's at once, the caret at its end; the key cap fades out, `fast` |
 | Plan appears | The card fades in and grows up out of the composer: `LayoutAnimation`, `base`; a conversation at its end keeps its newest lines in view above the card |
 | Task progresses | Its icon swaps in place (the new one grows in from 0.6 as the old shrinks and fades, `base` ease-out); its text changes color `fast`; the count changes in place |

@@ -447,6 +447,10 @@ export interface RpcMethods {
     };
     result: MutationReceipt;
   };
+  /** The agent's prompts from every surface (CLI, TUI, apps), newest first; only the machine's owner reads them. */
+  "prompt.history.list": { params: Record<string, never>; result: unknown };
+  /** Adds a prompt sent here; `remembered: false` for one Hermes leaves out (a credential's shape). */
+  "prompt.history.add": { params: { text: string }; result: { ok?: boolean; remembered?: boolean } };
   /** What fills the conversation's context window, by part (gateway/context.ts reads it): an estimate, read only. */
   "session.context_breakdown": { params: { session_id: string }; result: unknown };
   /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */

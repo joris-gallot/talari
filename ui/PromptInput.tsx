@@ -45,6 +45,8 @@ export function PromptInput(props: {
    */
   completions?: readonly PromptCompletion[];
   onDismissCompletions?: () => void;
+  /** The messages sent before: Up brings back an older one while `older`, Down a newer one while `newer`. */
+  recall?: { older: boolean; newer: boolean; onOlder: () => void; onNewer: () => void };
 }) {
   // 20pt is one line at the composer's 15/20 type; it grows to five lines, then scrolls.
   const contentHeight = signal(20);
@@ -71,6 +73,15 @@ export function PromptInput(props: {
   // A new list starts on its first completion.
   const highlighted = linkedSignal(() => (void props.completions, 0));
   const offered = () => (focused() ? (props.completions ?? []) : []);
+  // Up and Down bring back the messages sent before, unless the completions take them or the caret has a draft to move in.
+  effect(() => {
+    const recall = props.recall;
+    if (!focused() || offered().length || !recall || !(recall.older || recall.newer)) return;
+    const keys: Record<string, () => void> = {};
+    if (recall.older) keys.up = () => recall.onOlder();
+    if (recall.newer) keys.down = () => recall.onNewer();
+    return keymap.bind(keys, { when: "always", overFocused: true });
+  });
   // The rows by completion id, so the highlighted one scrolls into view as the keys move it.
   const rows = new Map<string, ViewRef>();
   effect(() => {
