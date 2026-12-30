@@ -1,18 +1,18 @@
 // The skin cards of a reply: Talari keeps a skin only on a press, and a refused one asks Hermes for a fix.
 import { expect, open, test } from "nsh/test";
 
-// The app's data folder in memory: what keeping a skin writes there.
+// What keeping a skin writes in the app's data folder, held in memory by the path under it.
 function dataFolder() {
   const files = new Map<string, string>();
+  const under = (path: string) => path.slice(path.indexOf("/skins/"));
   return {
     files,
     modules: {
-      process: { "default.dataDir": "/data" },
       "fs/promises": {
         mkdir: async () => {},
-        writeFile: async (path: string, data: string) => void files.set(path, data),
+        writeFile: async (path: string, data: string) => void files.set(under(path), data),
         readdir: async () => [],
-        unlink: async (path: string) => void files.delete(path),
+        unlink: async (path: string) => void files.delete(under(path)),
         rmdir: async () => {},
       },
       // nsh-core's WGSL check, as it says an identifier is missing.
@@ -42,7 +42,7 @@ test("a skin's card keeps it on Save, picks it on Apply, and shows its JSON", as
   expect(app.texts("id:theme")[0]).toBe("talari");
   const kept = [...data.files.keys()];
   expect(kept.length).toBe(1);
-  expect(kept[0]).toMatch(/^\/data\/skins\/tide-\d+\/skin\.json$/);
+  expect(kept[0]).toMatch(/^\/skins\/tide-\d+\/skin\.json$/);
 
   await app.press("id:tide >> role:button[Apply]");
   await app.waitFor("id:tide >> role:button[Applied]");
@@ -75,10 +75,10 @@ test("a skin showing pictures on the agent's machine keeps a copy of them, its s
   expect(app.texts("id:theme")[0]).toBe("skin:painted");
   const kept = [...data.files.keys()].map((path) => path.replace(/painted-\d+/, "painted")).sort();
   expect(kept).toEqual([
-    "/data/skins/painted/assets/file-1.png",
-    "/data/skins/painted/assets/keyed-1.png",
-    "/data/skins/painted/skin.json",
-    "/data/skins/painted/source.json",
+    "/skins/painted/assets/file-1.png",
+    "/skins/painted/assets/keyed-1.png",
+    "/skins/painted/skin.json",
+    "/skins/painted/source.json",
   ]);
   const json = JSON.parse([...data.files.entries()].find(([path]) => path.endsWith("/skin.json"))![1]);
   expect(json.background.src).toBe("assets/file-1.png");

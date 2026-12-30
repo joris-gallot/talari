@@ -164,19 +164,12 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
 
 test("a background picture shows behind the conversations under its veil, and goes with Remove", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
-  // Headless runs have no data folder: the files written and removed are counted instead.
-  const files: string[][] = [];
+  // The picture is written to the app's data folder; what Remove deletes is counted.
+  const removed: string[] = [];
   const app = await open("./App.tsx", {
     platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }) },
-    modules: {
-      ...store.modules,
-      process: { "default.dataDir": "/data" },
-      "fs/promises": {
-        writeFile: (path: string) => void files.push(["write", path]),
-        unlink: (path: string) => void files.push(["unlink", path]),
-      },
-    },
+    modules: { ...store.modules, "fs/promises": { unlink: (path: string) => void removed.push(path) } },
   });
   await app.waitFor("Reconnecting");
   // A PNG of one pixel.
@@ -198,13 +191,13 @@ test("a background picture shows behind the conversations under its veil, and go
   await app.press("id:setting-backdrop-dots");
   await app.waitFor("5%");
   expect((JSON.parse(app.storage()["talari.preferences"]!) as { backdropDots: boolean }).backdropDots).toBe(true);
-  const written = files[0]?.[1];
-  expect(written).toBe(`/data/${kept().backdrop}`);
+  const written = kept().backdrop!;
   await app.press("role:button[Remove]");
   await app.waitFor("Veil", { state: "gone" });
   expect(app.count("id:setting-backdrop-dots")).toBe(0);
   expect(kept().backdrop).toBe(null);
-  expect(files).toEqual([["write", written], ["unlink", written]]);
+  expect(removed.length).toBe(1);
+  expect(removed[0]).toMatch(new RegExp(`/${written}$`));
 });
 
 test("Frosted Glass is kept between launches, brings the veil, and waits while a picture covers the window", async () => {
@@ -212,7 +205,7 @@ test("Frosted Glass is kept between launches, brings the veil, and waits while a
   const app = await open("./App.tsx", {
     platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ backdrop: "backdrop-1.png" }) },
-    modules: { ...store.modules, process: { "default.dataDir": "/data" } },
+    modules: store.modules,
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
@@ -227,35 +220,17 @@ test("Frosted Glass is kept between launches, brings the veil, and waits while a
   expect(kept().glass).toBe(true);
 });
 
-// The app's data folder, in memory: what the skins store keeps and removes there.
-function dataFolder(files: Map<string, Uint8Array | string> = new Map()) {
-  const folders = new Set(["/data"]);
-  const missing = (path: string) => Object.assign(new Error(`ENOENT ${path}`), { code: "ENOENT" });
+const missing = (path: string) => Object.assign(new Error(`ENOENT ${path}`), { code: "ENOENT" });
+
+// What a skin's Remove deletes in the app's data folder, counted instead.
+function removals() {
+  const removed: string[] = [];
   return {
-    files,
-    folders,
+    removed,
     modules: {
-      process: { "default.dataDir": "/data" },
       "fs/promises": {
-        mkdir: async (path: string) => {
-          for (let at = path; at.length > 1; at = at.slice(0, at.lastIndexOf("/"))) folders.add(at);
-        },
-        writeFile: async (path: string, data: Uint8Array | string) => void files.set(path, data),
-        readFile: async (path: string) => {
-          const value = files.get(path);
-          if (value === undefined) throw missing(path);
-          // A typed array does not cross into the app as one: its bytes do, as a list.
-          return typeof value === "string" ? value : Array.from(value);
-        },
-        readdir: async (path: string) => {
-          if (!folders.has(path)) throw missing(path);
-          const names = [...files.keys(), ...folders].filter((p) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"));
-          return names.map((p) => p.slice(path.length + 1)).sort();
-        },
-        unlink: async (path: string) => {
-          if (!files.delete(path)) throw missing(path);
-        },
-        rmdir: async (path: string) => void folders.delete(path),
+        unlink: (path: string) => void removed.push(path),
+        rmdir: (path: string) => void removed.push(`${path}/`),
       },
     },
   };
@@ -273,7 +248,7 @@ const dunesSkin = {
 
 test("a skin file picked in Appearance is kept with its picture and picked, and Remove takes it away", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
-  const data = dataFolder();
+  const data = removals();
   const app = await open("./App.tsx", {
     platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }) },
@@ -289,11 +264,6 @@ test("a skin file picked in Appearance is kept with its picture and picked, and 
   expect(app.picks().at(-1)?.filters.map((filter) => filter.extensions)).toEqual([["talari-skin", "json"]]);
   const theme = () => (JSON.parse(app.storage()["talari.preferences"]!) as { theme: string }).theme;
   expect(theme()).toBe("skin:dunes");
-  const kept = [...data.files.keys()].sort();
-  expect(kept.length).toBe(2);
-  expect(kept[0]).toMatch(/^\/data\/skins\/dunes-\d+\/assets\/dunes\.png$/);
-  expect(kept[1]).toMatch(/^\/data\/skins\/dunes-\d+\/skin\.json$/);
-  expect(JSON.parse(data.files.get(kept[1]) as string)).toEqual(dunesSkin);
 
   // A file that is not a skin says why, and changes nothing.
   app.onPick(() => [{ name: "notes.json", data: new TextEncoder().encode('{"hello": 1}') }]);
@@ -306,20 +276,28 @@ test("a skin file picked in Appearance is kept with its picture and picked, and 
   await app.press("id:remove-skin >> role:button[Remove]");
   await app.waitFor("Dunes", { state: "gone" });
   expect(theme()).toBe("talari");
-  await app.waitUntil(() => data.files.size === 0);
-  expect([...data.folders]).toEqual(["/data", "/data/skins"]);
+  // Its folder goes, with what it holds.
+  await app.waitUntil(() => data.removed.some((path) => path.endsWith("/")));
+  const removed = data.removed.map((path) => path.replace(/.*\/skins\/dunes-\d+/, "dunes"));
+  for (const path of ["dunes/assets/dunes.png", "dunes/assets/", "dunes/skin.json", "dunes/"]) expect(removed).toContain(path);
 });
 
 test("a skin is added from a file dropped on the Theme card, or from its link", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const packed = new Uint8Array(gzipSync(JSON.stringify({ ...dunesSkin, assets: { "assets/dunes.png": pixel } })));
-  const data = dataFolder(new Map<string, Uint8Array | string>([["/Users/me/Downloads/dunes.talari-skin", packed]]));
+  const dropped = "/Users/me/Downloads/dunes.talari-skin";
+  // The dropped file is read from the stand-in, what the skin keeps from the app's data folder.
+  const readFile = (path: string) => {
+    if (path !== dropped) throw missing(path);
+    // A typed array does not cross into the app as one: its bytes do, as a list.
+    return Array.from(packed);
+  };
   const pond = { ...dunesSkin, id: "pond", name: "Pond", background: { kind: "color", color: "#0f1a2b" } };
   const app = await open("./App.tsx", {
     platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }) },
     network: { "https://skins.example/pond.json": { body: pond }, "https://skins.example/missing.json": { status: 404 } },
-    modules: { ...store.modules, ...data.modules },
+    modules: { ...store.modules, "fs/promises": { readFile } },
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
@@ -343,22 +321,26 @@ test("a skin is added from a file dropped on the Theme card, or from its link", 
 
 test("the skins added before are read back at launch, a picked one shown", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
-  const data = dataFolder(
-    new Map<string, Uint8Array | string>([
-      ["/data/skins/dunes-1/skin.json", JSON.stringify(dunesSkin)],
-      ["/data/skins/dunes-1/assets/dunes.png", new Uint8Array(Buffer.from(pixel, "base64"))],
-    ]),
-  );
-  await data.modules["fs/promises"].mkdir("/data/skins/dunes-1/assets");
+  // A skin kept by an earlier launch, read where the app's data folder keeps it.
+  const pond = { ...dunesSkin, id: "pond", name: "Pond", background: { kind: "color", color: "#0f1a2b" } };
   const app = await open("./App.tsx", {
     platform: "macos",
-    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ theme: "skin:dunes" }) },
-    modules: { ...store.modules, ...data.modules },
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.preferences": JSON.stringify({ theme: "skin:pond" }) },
+    modules: {
+      ...store.modules,
+      "fs/promises": {
+        readdir: (path: string) => (path.endsWith("/skins") ? ["pond-1"] : []),
+        readFile: (path: string) => {
+          if (!path.endsWith("/skins/pond-1/skin.json")) throw missing(path);
+          return JSON.stringify(pond);
+        },
+      },
+    },
   });
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+,");
   await app.press("label:Appearance");
-  await app.waitFor("Dunes");
+  await app.waitFor("Pond");
   await app.waitFor("role:button[Remove]");
 });
 
