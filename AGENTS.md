@@ -168,7 +168,7 @@ sounds/          the chimes (a reply, an approval or a question, a failure), dra
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, and talari.dev's
                  posters and link preview, captured against the mock; demo-video.sh: a demo video of the app, filmed on
                  this Mac against the mock, with its helpers in demo/
-brand/           the logo, the app icon (Talari.icon) and the DMG's background, all drawn by brand/make.py
+brand/           the logo, the app icon (Talari.icon), the DMG's background and talari.dev's icons, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
                  `treatment`); public/posters/ holds the window under each theme, light by day and dark at dusk, shown

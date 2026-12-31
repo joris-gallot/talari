@@ -13,6 +13,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site)
 const image = new URL('/og.png', Astro.site)
 const imageAlt = 'Talari\'s window under the Ciel skin, on its sky drawn in dots'
 const isProd = import.meta.env.MODE === 'production'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 // Only the colors, for the script that applies them before the first paint.
 const colors = Object.fromEntries(siteThemes.map(theme => [theme.id, Object.fromEntries(
   (['light', 'dark'] as const).map(scheme => [scheme, { ...theme.looks[scheme][posterPhase[scheme]], ground: undefined }]),
@@ -26,7 +27,10 @@ const colors = Object.fromEntries(siteThemes.map(theme => [theme.id, Object.from
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`} type="image/svg+xml" />
+    <link rel="icon" href={`${base}/favicon.ico`} sizes="48x48" />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+    <link rel="manifest" href={`${base}/site.webmanifest`} />
     {robots && <meta name="robots" content={robots} />}
     <link rel="canonical" href={canonical} />
     <meta property="og:site_name" content="Talari" />

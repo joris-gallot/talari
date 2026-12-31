@@ -1,20 +1,24 @@
 """Draws Talari's logo: three lines of a message, cut like feathers into a wing (the talaria, Hermes' winged sandals).
 
-Run from the repo root: python3 brand/make.py
-Writes the SVG masters in brand/, the Icon Composer layer in brand/Talari.icon/Assets and the DMG window's background
-in scripts/dmg (drawn by brand/dmg.swift, in the system font Finder uses).
+Run from the repo root: uv run --with resvg-py python brand/make.py
+Writes the SVG masters in brand/, the Icon Composer layer in brand/Talari.icon/Assets, the website's icons in
+website/public and the DMG window's background in scripts/dmg (drawn by brand/dmg.swift, in the system font Finder uses).
 The mark is three bars on a 256 grid, round at the start like a line of text and cut at 30 degrees at the end, their
 tips on one 30-degree edge; the wordmark is Geist SemiBold, outlined once into brand/wordmark.path.
 """
 
 import json
 import math
+import struct
 import subprocess
 from pathlib import Path
+
+import resvg_py
 
 ROOT = Path(__file__).resolve().parent.parent
 BRAND = ROOT / "brand"
 ICON = BRAND / "Talari.icon/Assets"
+PUBLIC = ROOT / "website/public"
 
 # Graphite, as the app's primary (theme.json): ink on paper, and paper on night in dark mode.
 INK = "#241E1A"
@@ -80,6 +84,16 @@ def light_tile(small=False):
 
 def dark_tile(small=False):
     return tile(NIGHT_TOP, NIGHT_BOTTOM, symbol(PAPER, small), 0.86 if small else 0.74, "night")
+
+
+def full_bleed(scale):
+    """The tile's paper edge to edge, for icons the platform rounds or crops itself (iOS, Android)."""
+    t = f"translate(128 128) scale({scale}) translate(-128 -128)"
+    return (
+        f'<defs><linearGradient id="bleed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{PAPER_TOP}"/>'
+        f'<stop offset="1" stop-color="{PAPER_BOTTOM}"/></linearGradient></defs>'
+        f'<rect width="256" height="256" fill="url(#bleed)"/><g transform="{t}">{symbol(INK)}</g>'
+    )
 
 
 # Wordmark: "Talari" in Geist SemiBold, outlined into brand/wordmark.path (font units, baseline 0).
@@ -161,10 +175,48 @@ def icon_json():
     }
 
 
-def write(path, text):
+def write(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content)
     print(path.relative_to(ROOT))
+
+
+def png(svg_text, size):
+    return bytes(resvg_py.svg_to_bytes(svg_string=svg_text, width=size, height=size))
+
+
+def ico(png_data, size):
+    """A one-image .ico holding a PNG, which every current browser reads."""
+    header = struct.pack("<HHH", 0, 1, 1)
+    entry = struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(png_data), 6 + 16)
+    return header + entry + png_data
+
+
+def manifest():
+    icons = [
+        {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+        {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+        {"src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    ]
+    return {"name": "Talari", "short_name": "Talari", "icons": icons, "theme_color": PAPER_TOP,
+            "background_color": PAPER_TOP, "display": "browser"}
+
+
+def website():
+    """The site's icons: the small icon in tabs, the icon on home screens, iOS and Android rounding their own."""
+    small = svg((256, 256), light_tile(small=True), "Talari")
+    icon = svg((256, 256), light_tile(), "Talari")
+    write(PUBLIC / "favicon.svg", small)
+    write(PUBLIC / "favicon.ico", ico(png(small, 48), 48))
+    write(PUBLIC / "icon-192.png", png(icon, 192))
+    write(PUBLIC / "icon-512.png", png(icon, 512))
+    # The wing as large on iOS' rounded square as on the tile; Android crops maskable icons to a circle 80% wide.
+    write(PUBLIC / "apple-touch-icon.png", png(svg((256, 256), full_bleed(0.79), "Talari"), 180))
+    write(PUBLIC / "maskable-512.png", png(svg((256, 256), full_bleed(0.7), "Talari"), 512))
+    write(PUBLIC / "site.webmanifest", json.dumps(manifest(), indent=2) + "\n")
 
 
 def main():
@@ -178,6 +230,7 @@ def main():
     write(BRAND / "talari-wordmark-white.svg", svg(WORDMARK_SIZE, wordmark("#fff"), "Talari"))
     write(BRAND / "talari-logo.svg", svg((LOCKUP_WIDTH, 256), lockup(INK, light_tile()), "Talari"))
     write(BRAND / "talari-logo-white.svg", svg((LOCKUP_WIDTH, 256), lockup("#fff", dark_tile()), "Talari"))
+    website()
     write(ICON / "wing.svg", icon_layer(symbol("#000")))
     write(ICON.parent / "icon.json", json.dumps(icon_json(), indent=2) + "\n")
     # The icon as macOS draws it, glass included, for the README and press.

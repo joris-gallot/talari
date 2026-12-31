@@ -4,8 +4,9 @@ The mark is a wing of three feathers, cut from three lines of a message: round a
 30 degrees at the end, their tips on one edge. Talari comes from the talaria, the winged sandals of Hermes, the
 messenger.
 
-`python3 brand/make.py` draws every file here and the app icon (`Talari.icon`, Icon Composer's format, which `nsh.json`
-names for macOS) from the same geometry: change the drawing there, never in the SVGs. It also exports
+`uv run --with resvg-py python brand/make.py` draws every file here, the website's icons (`website/public`: the
+favicons, the iOS and Android icons and the manifest naming them) and the app icon (`Talari.icon`, Icon Composer's
+format, which `nsh.json` names for macOS) from the same geometry: change the drawing there, never in the SVGs. It also exports
 `talari-icon-macos.png` and `talari-icon-macos-dark.png`, the icon as macOS draws it, glass included, with Xcode's
 `ictool`, and the DMG window's background (`scripts/dmg/background.png` and its @2x), which `dmg.swift` draws in the
 system font.
