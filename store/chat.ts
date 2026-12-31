@@ -3,6 +3,7 @@ import { batch, computed, effect, signal, untracked } from "nsh";
 import { type LostTurn, lostTurnOf } from "../gateway/admissions";
 import { messageImageLimit, promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
+import type { GatewayRest } from "../gateway/rest";
 import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "../gateway/errors";
 import { integer, record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
@@ -141,8 +142,10 @@ export function setChatProfile(name: string) {
   });
 }
 
-/** The requests of the open conversation, on its profile; `null` while offline. */
-const requests = (): ProfileRequests | null => gateway()?.forProfile(chatProfile()) ?? null;
+/** The open conversation's requests over the socket, on its agent; `null` while offline. */
+export const chatRequests = (): ProfileRequests | null => gateway()?.forProfile(chatProfile()) ?? null;
+/** The open conversation's agent's REST routes; `null` while offline. */
+export const chatApi = (): GatewayRest | null => gatewayApi(chatProfile());
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
@@ -233,7 +236,7 @@ export const chatWorkdirChangeable = () => !running() && (!!liveId() || chatProf
 /** Reads the folder a new conversation will run in, its agent's default, for the line under the composer. Call it once, from a component. */
 export function watchDraftWorkdir(): void {
   effect(() => {
-    const client = requests();
+    const client = chatRequests();
     if (!client || !chatProfileOpen() || workdirPicked() || workdir()) return;
     const on = chatProfile();
     const mine = untracked(() => opening);
@@ -249,7 +252,7 @@ export function watchDraftWorkdir(): void {
 
 /** The folders under the folder `query` names (relative to the open conversation's), as the gateway lists them. */
 export async function workdirFolders(query: string): Promise<FolderChoice[]> {
-  const client = requests();
+  const client = chatRequests();
   if (!client) return [];
   const base = workdir()?.cwd ?? null;
   const word = completionWord(query, base);
@@ -263,7 +266,7 @@ export async function workdirFolders(query: string): Promise<FolderChoice[]> {
  * Resolves to why the gateway refused, `null` once moved.
  */
 export async function changeWorkdir(cwd: string): Promise<string | null> {
-  const client = requests();
+  const client = chatRequests();
   if (!client) return offlineLine;
   if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"), agentName(chatProfile()));
   const mine = opening;
@@ -336,7 +339,7 @@ function detachLeft() {
   const live = liveId();
   const id = storedId();
   const subscription = live ? subscriptions.get(live) : undefined;
-  const client = requests();
+  const client = chatRequests();
   const waiting = items().some((item) => (item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open"));
   if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn() || queue().messages.length) return;
   subscriptions.delete(live);
@@ -393,7 +396,7 @@ async function resync() {
   const id = storedId();
   if (!id) return;
   if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation(id);
-  const client = requests();
+  const client = chatRequests();
   const mine = opening;
   if (!client) return;
   try {
@@ -443,7 +446,7 @@ const shownOf = (attachments: readonly DraftAttachment[]) =>
 export async function sendMessage(text: string, attachments: readonly DraftAttachment[] = [], shown?: string, goalResume?: string): Promise<boolean> {
   const prompt = text.trim();
   const bubble = shown?.trim() || prompt;
-  const client = requests();
+  const client = chatRequests();
   if ((!prompt && !attachments.length) || !client || !takesMessages() || tooManyImages(attachments)) return false;
   const socket = sockets;
   let mine = opening;
@@ -596,7 +599,7 @@ export function noteCommand(line: string, output: string, failed = false) {
  */
 export async function runCommand(line: string, depth = 0): Promise<boolean> {
   const command = slashCommandOf(line.trim());
-  const client = requests();
+  const client = chatRequests();
   if (!command || !client || !takesMessages()) return false;
   let mine = opening;
   const id = `command:${pendingIds++}`;
@@ -721,7 +724,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, { onStaged: upload.staged, early: earlyOf(attachments, chatProfile()) }).finally(upload.done);
+    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { onStaged: upload.staged, early: earlyOf(attachments, chatProfile()) }).finally(upload.done);
     const result = await fenced(mine, (at) =>
       client.request("session.steer", {
         session_id: live,
@@ -807,7 +810,7 @@ async function settled(): Promise<boolean> {
 /** Reads the open conversation back from the gateway, whose turn ended without its end arriving here; whether it is idle now. */
 async function caughtUp(): Promise<boolean> {
   const id = storedId();
-  const client = gateway()?.forProfile(chatProfile());
+  const client = chatRequests();
   const mine = opening;
   if (!id || !client) return false;
   try {
@@ -828,7 +831,7 @@ const stopRefusal: Record<string, string> = {
 
 /** Stops the running turn; a refusal says so under the conversation. */
 export async function stopTurn() {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if (!client || !live || !running()) return;
   const mine = opening;
@@ -842,7 +845,7 @@ export async function stopTurn() {
 
 /** Lets the lost message go, so the ones behind it go on; whether the gateway took it. A refusal says so. */
 export async function discardLostTurn(): Promise<boolean> {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   const lost = lostTurn();
   if (!client || !live || !lost) return false;
@@ -865,7 +868,7 @@ export async function retryLostTurn() {
 
 /** Answers an approval card; an allow of a schedule card names the tasks kept. A refusal says why under the conversation. */
 export async function answerApproval(promptId: string, choice: ApprovalChoice) {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if (!client || !live) return;
   const item = items().find((i): i is Extract<ChatItem, { kind: "approval" }> => i.kind === "approval" && i.promptId === promptId);
@@ -886,7 +889,7 @@ export async function answerApproval(promptId: string, choice: ApprovalChoice) {
 
 /** Answers a question card (`null` skips it). The card shows the answer at once and reopens if it was not sent. */
 export async function answerClarify(promptId: string, reply: { answer: string; shown: string } | null) {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if (!client || !live) return;
   const asked = promptGeneration(promptId);
@@ -914,7 +917,7 @@ export function reactionOffered(item: ChatItem): boolean {
 
 /** Leaves the user's reaction `emoji` on the message `id`, or takes it off when it is theirs: shown at once, settled by the gateway, put back on a refusal. */
 export async function reactToMessage(id: string, emoji: string) {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   const item = items().find((each) => each.id === id);
   const target = reactionTarget(items(), id, running());
@@ -940,14 +943,14 @@ export async function reactToMessage(id: string, emoji: string) {
  */
 export async function queueMessage(text: string, attachments: readonly DraftAttachment[] = []): Promise<boolean> {
   const prompt = text.trim();
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if ((!prompt && !attachments.length) || !client || tooManyImages(attachments)) return false;
   if (!running() || !live) return sendMessage(text, attachments);
   const mine = opening;
   chatFailure.set(null);
   try {
-    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, { early: earlyOf(attachments, chatProfile()) });
+    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { early: earlyOf(attachments, chatProfile()) });
     const admission = await client.request("prompt.submit", {
       session_id: live,
       text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
@@ -977,7 +980,7 @@ const queueFailure: Record<QueueAction, string> = {
 
 /** Runs an action on a queued message: its line moves at once, and comes back with the refusal if the gateway keeps it. */
 async function onQueued(admission: string, method: QueueAction, shown: (now: Queue) => Queue): Promise<boolean> {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if (!client || !live) return false;
   const before = queue();
@@ -1024,7 +1027,7 @@ export async function editQueued(admission: string) {
 
 /** Lets the queue a Stop held run. */
 export async function resumeQueue() {
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   if (!client || !live) return;
   try {
@@ -1175,7 +1178,7 @@ const userText = (id: string) => {
  * conversation is read again. The message it dropped, or null when nothing was taken back.
  */
 async function rewindLastTurn(): Promise<{ content: unknown } | null> {
-  const client = requests();
+  const client = chatRequests();
   const stored = storedId();
   if (!client || !stored || running() || rewinding()) return null;
   batch(() => {
@@ -1205,8 +1208,8 @@ async function rewindLastTurn(): Promise<{ content: unknown } | null> {
 
 /** A fenced change of the open conversation: it names the revision it read, and retries once on the fresh one if it moved. */
 async function mutate(operation: RpcParams<"session.mutate">["operation"], payload: Record<string, unknown>): Promise<MutationReceipt | null> {
-  const client = requests();
-  const api = gatewayApi(chatProfile());
+  const client = chatRequests();
+  const api = chatApi();
   const live = liveId();
   const stored = storedId();
   if (!client || !api || !live || !stored) return null;
@@ -1414,7 +1417,7 @@ onProfilesLoaded((rows) => {
 onSessionLeaving(async (id, reason) => {
   unfollow(id);
   if (storedId() !== id) return;
-  const client = requests();
+  const client = chatRequests();
   const live = liveId();
   const wasRunning = running();
   const turn = generation;

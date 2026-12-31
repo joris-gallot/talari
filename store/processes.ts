@@ -3,8 +3,8 @@
 import { effect, signal, untracked } from "nsh";
 import { refusalText } from "../gateway/errors";
 import { type BackgroundProcess, backgroundProcesses, stopRefusal } from "../gateway/processes";
-import { chatLiveId, chatProfile } from "./chat";
-import { gateway, onGatewayForgotten } from "./connection";
+import { chatLiveId, chatRequests } from "./chat";
+import { onGatewayForgotten } from "./connection";
 import { keyed, load, type Loaded } from "./keyed";
 
 const lists = keyed<Loaded<{ processes: BackgroundProcess[] }>>();
@@ -16,7 +16,7 @@ const stopping = signal<ReadonlySet<string>>(new Set());
 // Why the last stop of a process did not go, by its id, until the next one.
 const stopFailures = signal<Record<string, string>>({});
 
-const client = () => gateway()?.forProfile(chatProfile());
+const client = chatRequests;
 
 /** The open conversation's background processes, once read (tracked where it is read); `null` before it runs live. */
 export function conversationProcesses(): Loaded<{ processes: BackgroundProcess[] }> | null {

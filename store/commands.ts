@@ -1,8 +1,8 @@
 // A `/` line in the composer: the completions offered as it is typed, and running it, by Talari itself (the commands a
 // window runs: new, model, stop, retry, branch, title) or on the gateway, shown in the conversation either way.
 import { isLocalCommand, type LocalCommand, type SlashChoice, slashChoicesOf, slashCommandOf, unavailableCommands } from "../gateway/slash";
-import { branchConversation, chatLiveId, chatProfile, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
-import { gateway, onGatewayEvent, onGatewayReady } from "./connection";
+import { branchConversation, chatLiveId, chatProfile, chatRequests, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
+import { onGatewayEvent, onGatewayReady } from "./connection";
 import { askModelPicker } from "./models";
 import { agentName } from "./profiles";
 import { findSession, renameSession } from "./sessions";
@@ -12,7 +12,7 @@ const unavailableByProfile = new Map<string, Promise<Set<string>>>();
 
 /** The completions of the `/` line `line`, for the open conversation's agent: the ones a window cannot run left out. */
 export async function slashChoices(line: string): Promise<SlashChoice[]> {
-  const client = gateway()?.forProfile(chatProfile());
+  const client = chatRequests();
   if (!client) return [];
   const key = chatProfile() ?? "";
   let unavailable = unavailableByProfile.get(key);

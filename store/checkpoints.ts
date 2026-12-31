@@ -4,9 +4,8 @@ import { signal } from "nsh";
 import { checkpointsChange, checkpointsOn, type SessionChanges, sessionChanges } from "../gateway/checkpoints";
 import { refusalText } from "../gateway/errors";
 import { agentScoped } from "./agent-scoped";
-import { chatLiveId, chatProfile } from "./chat";
+import { chatLiveId, chatProfile, chatRequests } from "./chat";
 import { configSwitch } from "./config-switch";
-import { gateway } from "./connection";
 import { agentKey, keyed, load, type Loaded } from "./keyed";
 
 /** Whether each agent keeps checkpoints, its config's `checkpoints.enabled`: new conversations follow it. */
@@ -37,7 +36,7 @@ export const conversationChangesFailure = (): string | null => failures()[key() 
 export async function readConversationChanges(again = false) {
   const at = key();
   const id = chatLiveId();
-  const rpc = gateway()?.forProfile(chatProfile());
+  const rpc = chatRequests();
   if (!at || !id) return;
   await load(
     reads,

@@ -3,8 +3,8 @@
 import { computed, effect, signal, untracked } from "nsh";
 import { codeOf, refusalClause } from "../gateway/errors";
 import { steerTaken, transcriptLines } from "../gateway/subagents";
-import { chatItems, chatLiveId, chatProfile, currentSessionId } from "./chat";
-import { gateway, onGatewayForgotten } from "./connection";
+import { chatItems, chatLiveId, chatRequests, currentSessionId } from "./chat";
+import { onGatewayForgotten } from "./connection";
 import { keyed, type Note } from "./keyed";
 import { isOpen } from "./thread";
 
@@ -34,7 +34,7 @@ export const subagentNote = (id: string) => notes.get(id);
 
 /** The requests of the open conversation's live session, `null` before it has one or while offline. */
 function live() {
-  const client = gateway()?.forProfile(chatProfile());
+  const client = chatRequests();
   const sessionId = chatLiveId();
   return client && sessionId ? { client, sessionId } : null;
 }

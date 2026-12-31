@@ -7,8 +7,7 @@ import { refusalText } from "../gateway/errors";
 import { type FilePreview, type FolderEntry, nameOf } from "../gateway/files";
 import { isDefaultFolder } from "../gateway/workdir";
 import { agentScoped } from "./agent-scoped";
-import { chatProfile, chatWorkdir } from "./chat";
-import { gatewayApi } from "./connection";
+import { chatApi, chatProfile, chatWorkdir } from "./chat";
 import { agentKey, keyed, load, type Loaded } from "./keyed";
 
 /** A folder on the gateway's machine, and its git branch when it is in a repository. */
@@ -28,7 +27,7 @@ const downloadFailures = signal<Record<string, string>>({});
 agentScoped([defaults, folders, previews], [folders, previews]);
 
 const key = (path: string) => agentKey(chatProfile() ?? "", path);
-const api = () => gatewayApi(chatProfile());
+const api = chatApi;
 
 function failed(at: string, error: unknown) {
   failures.update((all) => ({ ...all, [at]: refusalText(error, "The gateway did not answer.") }));
