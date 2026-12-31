@@ -86,7 +86,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  outcome, the requests waiting before it),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
-                 attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
+                 attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed over before the prompt: images uploaded over HTTP beside the socket, else on it, files to the session),
                  admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
                  queue.ts (the messages queued with Option-Return during a turn, to run as their own turns after it, and what each offers),
                  attention.ts (what of a conversation's events is worth a notification),
@@ -138,7 +138,7 @@ ext/             talari-native, the app's Rust (an nshm): Secrets, the system's 
                  macOS' ImageIO; in a browser Secrets refuses and Picture keys and draws nothing
 dev/             mock-gateway.py, a fake gateway for UI work; hermes/, a real Hermes gateway in Docker for tests
                  (Testing against a real gateway, below): gateway.sh drives it, compose.yml, fake-model.py (the
-                 scripted model behind it), scenarios.tsx (the tests), throttle.py (a slow link), photos.py
+                 scripted model behind it), scenarios.tsx (the tests), throttle.py (a slow link, one uplink for all its connections), photos.py
 demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
                  `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),
                  horizon.ts (the skin an agent makes on request), start.ts (loaded on the web only, it connects to it),

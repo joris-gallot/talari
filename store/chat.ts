@@ -452,7 +452,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       outgoing.set(id, sending);
     }
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images } = await stageAttachments(client, target, attachments, upload.staged).finally(upload.done);
+    const { refs, images, queued } = await stageAttachments(client, gatewayApi(on), target, attachments, upload.staged).finally(upload.done);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request("prompt.submit", {
         session_id: target,
@@ -464,9 +464,11 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     // An older gateway refuses the key (4000) and takes the images it queued instead.
     submitting = true;
     const admission = await submit(images)
-      .catch((error: unknown) => {
-        if (images.length && codeOf(error) === 4000 && error instanceof Error && error.message.includes("attachments")) return submit([]);
-        throw error;
+      .catch(async (error: unknown) => {
+        if (!images.length || codeOf(error) !== 4000 || !(error instanceof Error) || !error.message.includes("attachments")) throw error;
+        // Uploaded over HTTP, the images are not queued on the session that gateway reads them from.
+        if (!queued) await stageAttachments(client, null, target, attachments.filter((a) => a.kind === "image"));
+        return submit([]);
       })
       .catch(async (error: unknown) => {
         // Reclaimed without its event reaching here (4001): resumed, a message without files goes once more.
@@ -676,7 +678,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images } = await stageAttachments(client, live, attachments, upload.staged).finally(upload.done);
+    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, upload.staged).finally(upload.done);
     const result = await fenced(mine, (at) =>
       client.request("session.steer", {
         session_id: live,
@@ -871,7 +873,7 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
   const mine = opening;
   chatFailure.set(null);
   try {
-    const { refs, images } = await stageAttachments(client, live, attachments);
+    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments);
     const admission = await client.request("prompt.submit", {
       session_id: live,
       text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),

@@ -44,7 +44,7 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`text:${words}`);
   }, 60000);
 
-  test("on a slow link, a new conversation left while its photos go shows them going when opened again, then its reply", async () => {
+  test("on a slow link, photos go beside the socket: another conversation opens as quickly as without them, and the one left shows them going", async () => {
     const talari = await opened(gateway, gateway.slowOrigin);
     const stamp = Date.now();
     await talari.waitFor("text:Connected", { timeout: 20000 });
@@ -52,6 +52,14 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.type("label:Message", `Before the photos ${stamp}`);
     await talari.keyboard.press("enter");
     await talari.waitFor(`text:You said: Before the photos ${stamp}`, { timeout: 30000 });
+
+    // Opened once without photos on their way: what that takes, the gateway holding it loaded since.
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    let started = Date.now();
+    await talari.press(`text:Before the photos ${stamp}`);
+    await talari.waitFor(`text:You said: Before the photos ${stamp}`, { timeout: 30000 });
+    const idle = Date.now() - started;
 
     await talari.press("label:New conversation");
     await talari.waitFor("text:What should Hermes do?");
@@ -62,16 +70,18 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.keyboard.press("enter");
     await talari.waitFor("text:/Sending [12] of 3 attachments/", { timeout: 10000 });
 
-    // To the other conversation and back while the photos go: the message and its count show again at once.
-    let started = Date.now();
+    // Opened again while the photos go: on the socket, it waited behind the photo on its way (6.6 s on this link); now
+    // within a second or so of the idle open (what is left is the headless host's).
+    started = Date.now();
     await talari.press(`text:Before the photos ${stamp}`);
     await talari.waitFor(`text:You said: Before the photos ${stamp}`, { timeout: 30000 });
-    console.log(`another conversation opened in ${Date.now() - started} ms while the photos went`);
-    started = Date.now();
+    const during = Date.now() - started;
+    console.log(`another conversation opened in ${idle} ms, and in ${during} ms while the photos went`);
+    expect(during).toBeLessThan(idle + 2500);
+    // Back: the message and its count show again at once.
     await talari.press(`text:Look at these ${stamp}`);
     await talari.waitFor("text:/Sending [123] of 3 attachments/", { timeout: 1000 });
-    console.log(`the conversation came back in ${Date.now() - started} ms`);
-    await talari.waitFor("text:/I see 3 images\./", { timeout: 60000 });
+    await talari.waitFor("text:/I see 3 images\\./", { timeout: 60000 });
   }, 120000);
 
   test("twenty photos dropped keep the ten a message carries, and on a slow link, left twice as they go, the message is answered", async () => {

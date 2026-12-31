@@ -303,3 +303,19 @@ test("each route is described as it ends, without its query, with its status whe
     { via: "http", method: "GET /api/sessions/search", profile: "work", outcome: "500" },
   ]);
 });
+
+test("an image goes up as a multipart file on the conversation's profile, and comes back as where the gateway keeps it", async () => {
+  const gateway = scripted(() => [200, { ok: true, path: "/opt/data/cache/images/dashboard_1_photo.png", name: "dashboard_1_photo.png", bytes: 3, mime_type: "image/png" }]);
+  const records: RequestRecord[] = [];
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch, undefined, (record) => records.push(record));
+  expect(await api.uploadImage("photo.png", "image/png", new Uint8Array([1, 2, 3]))).toEqual({ path: "/opt/data/cache/images/dashboard_1_photo.png", mime: "image/png" });
+  const [sent] = gateway.sent;
+  expect(`${sent.method} ${sent.url}`).toBe("POST http://gw/api/chat/image-upload?profile=work");
+  expect(sent.headers["Content-Type"]).toBeUndefined();
+  const file = (sent.body as FormData).get("file") as File;
+  expect([file.name, file.size]).toEqual(["photo.png", 3]);
+  expect(records.map(({ method, bytes }) => ({ method, bytes }))).toEqual([{ method: "POST /api/chat/image-upload", bytes: 3 }]);
+
+  const silent = scripted(() => [200, { ok: true }]);
+  await expect(new GatewayRest("http://gw", "tok", null, silent.fetch).uploadImage("photo.png", "image/png", new Uint8Array([1]))).rejects.toThrow("The gateway did not say where the image is.");
+});

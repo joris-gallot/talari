@@ -1,5 +1,7 @@
 """A slow link to the gateway (stdlib only): relays TCP from LISTEN to TARGET on 127.0.0.1, what the client sends
-held to RATE bytes a second, as a slow uplink holds it; what the gateway sends comes back at once.
+held to RATE bytes a second, as a slow uplink holds it: one uplink for every connection (the socket and each HTTP
+request share it, chunk by chunk as they come), and no credit saved while it is idle. What the gateway sends comes
+back at once.
 
     python3 dev/hermes/throttle.py LISTEN TARGET RATE
 """
@@ -8,16 +10,18 @@ import asyncio
 import sys
 import time
 
+# When the uplink is next free to carry a chunk.
+free_at = 0.0
+
 
 async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rate: float | None) -> None:
-    started, sent = time.monotonic(), 0
+    global free_at
     try:
         while data := await reader.read(16384):
             if rate:
-                sent += len(data)
-                ahead = sent / rate - (time.monotonic() - started)
-                if ahead > 0:
-                    await asyncio.sleep(ahead)
+                now = time.monotonic()
+                free_at = max(now, free_at) + len(data) / rate
+                await asyncio.sleep(free_at - now)
             writer.write(data)
             await writer.drain()
     except ConnectionError:

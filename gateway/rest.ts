@@ -5,7 +5,7 @@
 import { integer, record, records, text } from "./decode";
 import { codeOf, GatewayError } from "./errors";
 import { loggedRoute, type RequestRecord } from "./requestlog";
-import type { ModelOptions, ModelProvider, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
+import type { ModelOptions, ModelProvider, PromptAttachment, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
 /** The most rows `GET /api/sessions` returns at once. */
 export const sessionPageSize = 100;
@@ -14,7 +14,7 @@ export const sessionPageSize = 100;
 export type SessionShelf = "listed" | "archived";
 
 /** The `fetch` the routes go through (tests give a scripted one). */
-export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{
+export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string | FormData; signal?: AbortSignal }) => Promise<{
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
@@ -22,7 +22,8 @@ export type Fetch = (url: string, init?: { method?: string; headers?: Record<str
 
 type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall" | "updates" | "update";
 /** `long`: a route that works on the gateway's side before it answers (a search of the hub, a voice, a profile deleted). */
-type CallOptions = { body?: unknown; scoped?: boolean; long?: boolean };
+/** `form`: a multipart body, files streamed as they are, in place of a JSON `body`. */
+type CallOptions = { body?: unknown; form?: FormData; scoped?: boolean; long?: boolean };
 
 /** How long a route has to answer before the call gives up; a `long` one has four times as long. */
 const restWait = 30_000;
@@ -69,7 +70,7 @@ function detailOf(detail: unknown): { reason: string | null; message: string | n
 const timedOut = () => new GatewayError("The gateway did not answer in time.", "timeout");
 
 // FastAPI's answer for a route it does not have, as opposed to a route's own 404 ("File not found").
-const missingRoute = (error: unknown) => error instanceof GatewayError && error.code === 404 && (error.reason === null || error.reason === "Not Found");
+export const missingRoute = (error: unknown) => error instanceof GatewayError && error.code === 404 && (error.reason === null || error.reason === "Not Found");
 
 // The rows of an answer that have the id they are known by; the rest of each row is read where it is shown.
 const rowsWith = <T>(value: unknown, id: string) => records(value).filter((row) => typeof row[id] === "string" && row[id]) as T[];
@@ -82,6 +83,13 @@ function sessionList(payload: unknown): SessionListResult {
 }
 
 /** A route scoped to `profile`: its sessions, models and files are that profile's. */
+// A multipart body's size as the request log counts it: its files and fields, without the parts' headers.
+function formBytes(form: FormData): number {
+  let size = 0;
+  form.forEach((value) => (size += typeof value === "string" ? new TextEncoder().encode(value).byteLength : value.size));
+  return size;
+}
+
 function withProfile(url: string, profile: string | null): string {
   return profile ? `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(profile)}` : url;
 }
@@ -109,6 +117,20 @@ export class GatewayRest {
     /** Hears each request as it ends, for the request log: what it was and how long it took. */
     private readonly observe?: (record: RequestRecord) => void,
   ) {}
+
+  /**
+   * Puts an image on the gateway's machine for a message to name in `prompt.submit`'s `attachments`
+   * (`POST /api/chat/image-upload`, as Hermes' desktop sends one): its bytes as they are, on a request of their own,
+   * so the socket's other requests do not wait behind them.
+   */
+  async uploadImage(name: string, type: string, bytes: Uint8Array): Promise<PromptAttachment> {
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: type || "image/png" }), name);
+    const receipt = record(await this.call<unknown>("POST", "/api/chat/image-upload", { form, long: true }));
+    const path = text(receipt.path);
+    if (!path) throw malformed("The gateway did not say where the image is.");
+    return { path, mime: text(receipt.mime_type) || type || "image/png" };
+  }
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
     return pageOf(sessionList(await this.call<unknown>("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`)), limit, shelf);
@@ -404,7 +426,7 @@ export class GatewayRest {
   private async call<T>(method: string, path: string, options: CallOptions = {}): Promise<T> {
     if (!this.observe) return this.send<T>(method, path, options);
     const started = Date.now();
-    const sent = options.body === undefined ? 0 : new TextEncoder().encode(JSON.stringify(options.body)).byteLength;
+    const sent = options.form ? formBytes(options.form) : options.body === undefined ? 0 : new TextEncoder().encode(JSON.stringify(options.body)).byteLength;
     const ended = (outcome: string) =>
       this.observe?.({ via: "http", method: `${method} ${loggedRoute(path)}`, profile: options.scoped === false ? null : this.profile, bytes: sent, answerBytes: null, writtenMs: null, ms: Date.now() - started, outcome, waiting: 0 });
     try {
@@ -417,15 +439,15 @@ export class GatewayRest {
     }
   }
 
-  private async send<T>(method: string, path: string, { body, scoped = true, long = false }: CallOptions = {}): Promise<T> {
+  private async send<T>(method: string, path: string, { body, form, scoped = true, long = false }: CallOptions = {}): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (body !== undefined && !form) headers["Content-Type"] = "application/json";
     const url = `${this.origin}${path}`;
     const signal = AbortSignal.timeout(long ? this.wait * 4 : this.wait);
     // Raced as well as passed: a hung answer ends here even where the fetch does not heed the signal.
     const late = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(timedOut())));
     const answer = async () => {
-      const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+      const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)), signal });
       return { response, payload: await response.json().catch(() => null) };
     };
     const { response, payload } = await Promise.race([answer(), late]).catch((error: unknown) => {

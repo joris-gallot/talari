@@ -637,7 +637,7 @@ export class DemoGateway implements Transport {
     const method = init?.method ?? "GET";
     const parsed = new URL(url);
     const query = Object.fromEntries(parsed.searchParams.entries());
-    const body = init?.body ? (JSON.parse(init.body) as Json) : {};
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Json) : {};
     let status = 200;
     let payload: unknown;
     try {

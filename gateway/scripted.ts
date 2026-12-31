@@ -70,7 +70,7 @@ export function scriptedRest(route: (method: string, url: string) => [number, un
   const sent: SentRequest[] = [];
   const fetch: Fetch = async (url, init) => {
     const method = init?.method ?? "GET";
-    sent.push({ method, url, headers: init?.headers ?? {}, body: init?.body ? JSON.parse(init.body) : undefined });
+    sent.push({ method, url, headers: init?.headers ?? {}, body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body });
     const [status, payload] = await route(method, url);
     return { ok: status < 400, status, json: async () => payload };
   };

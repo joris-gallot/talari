@@ -9,9 +9,10 @@ prompt.history.add puts each message sent first.
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
-Attachments go through image.attach_bytes (staged, read back from /api/fs/read-data-url) and file.attach (an @file: ref). As a
+Images go up on POST /api/chat/image-upload (a multipart file, as Hermes' desktop sends them), or on the socket with
+image.attach_bytes, and are read back from /api/fs/read-data-url; other files go through file.attach (an @file: ref). As a
 canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
-`attachments`. "Summarize the open issues" reads back with an image and a file attached.
+`attachments`, ten at most. "Summarize the open issues" reads back with an image and a file attached.
 
 A message with "slow" in it runs a long turn (three calls, 3 s each, 6 s with "stop" in it). A message sent meanwhile is steered
 (session.steer, "queued"): the turn reads it after its current call; one sent after the last call is answered in the
@@ -1988,6 +1989,25 @@ def answered(conn, prompt_id, answer):
 CORS = b"Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE\r\n"
 
 
+def image_upload(conn, head, body):
+    """POST /api/chat/image-upload (hermes_cli/web_routers/files.py): a multipart `file`, kept where a turn finds it."""
+    if b"\r\nx-hermes-session-token: " not in head.lower():
+        return reply(conn, 401, {"detail": "Unauthorized"})
+    headers = {l.split(b":", 1)[0].strip().lower(): l.split(b":", 1)[1].strip() for l in head.split(b"\r\n")[1:] if b":" in l}
+    length = int(headers.get(b"content-length", b"0"))
+    while len(body) < length:
+        body += conn.recv(65536)
+    boundary = headers.get(b"content-type", b"").split(b"boundary=")[-1].strip(b'"')
+    part = next((p for p in body.split(b"--" + boundary) if b'name="file"' in p.split(b"\r\n\r\n", 1)[0]), None)
+    if part is None:
+        return reply(conn, 400, {"detail": "No file"})
+    data = part.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
+    name = f"dashboard_{len(UPLOADS) + 1}.png"
+    path = f"/home/hermes/.hermes/cache/images/{name}"
+    UPLOADS[path] = data
+    return reply(conn, 200, {"ok": True, "path": path, "name": name, "bytes": len(data), "mime_type": "image/png"})
+
+
 def reply(conn, status, payload):
     body = json.dumps(payload).encode()
     conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n" % (status, len(body), CORS) + body)
@@ -2509,6 +2529,8 @@ def handle(conn):
         time.sleep(0.4)
         url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
         return reply(conn, 200, {url_key: f"data:{mime};base64," + base64.b64encode(data).decode()})
+    if method == "POST" and url.startswith("/api/chat/image-upload"):
+        return image_upload(conn, head, body)
     if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/", "/api/hermes/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
@@ -2735,6 +2757,10 @@ def handle(conn):
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
                     "code": refused.code, "message": str(refused), "data": {"reason": refused.reason}}})))
                 continue
+        elif method == "prompt.submit" and len(params.get("attachments") or []) > 10:
+            conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": 4001, "message": "invalid_params", "data": {
+                "reason": "invalid_params", "field": "attachments", "detail": "limit is 10 images per message"}}})))
+            continue
         elif method == "prompt.submit":
             result = {"status": "started", "execution_generation": 1}
             images = [a["path"] for a in params.get("attachments") or [] if a.get("path") in UPLOADS]
