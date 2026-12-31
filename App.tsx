@@ -20,6 +20,7 @@ import { restoreSkins, watchSkinClock } from "./store/skins";
 import { watchReplies } from "./store/speech";
 import { watchSubagents } from "./store/subagents";
 import { watchEventLog } from "./store/eventlog";
+import { watchRequestLog } from "./store/requestlog";
 import { watchStir } from "./store/stir";
 import { watchForUpdates } from "./store/updates";
 import { hideMainWindow, restoreLayout, showMainWindow } from "./store/workspace";
@@ -30,6 +31,7 @@ function App() {
   watchSkinClock();
   watchStir();
   void watchEventLog();
+  void watchRequestLog();
   watchActivity();
   watchAttention();
   watchReplies();

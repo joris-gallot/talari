@@ -4,6 +4,7 @@ import { Secrets, type SecretsModule } from "talari-native";
 import { causeOf, type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
+import type { RequestRecord } from "../gateway/requestlog";
 import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
 
@@ -101,6 +102,7 @@ const gatewayEvents = emitter<[event: GatewayEvent]>();
 const rawGatewayEvents = emitter<[raw: RawEvent]>();
 const gatewayReady = emitter<[]>();
 const gatewayForgotten = emitter<[]>();
+const gatewayRequests = emitter<[record: RequestRecord]>();
 
 // The `fetch` the REST routes go through: a test adopting a scripted gateway gives its own.
 let restFetch: Fetch | undefined;
@@ -117,7 +119,7 @@ export const gateway = () => current();
 /** The gateway's REST routes for `profile`'s conversations (`null`: a gateway without profiles); `null` before the first connection. */
 export function gatewayApi(profile: string | null = null): GatewayRest | null {
   const saved = settings();
-  return saved ? new GatewayRest(saved.origin, saved.token, profile, restFetch) : null;
+  return saved ? new GatewayRest(saved.origin, saved.token, profile, restFetch, undefined, requestsHeard ? gatewayRequests.emit : undefined) : null;
 }
 
 /** Hears every gateway event, across reconnections. */
@@ -128,6 +130,16 @@ export const onRawGatewayEvent = rawGatewayEvents.on;
 
 /** Runs each time a connection becomes ready (the first one and every reconnection). */
 export const onGatewayReady = gatewayReady.on;
+
+// Whether something hears the requests (the request log): until then, they are not described.
+let requestsHeard = false;
+
+/** Hears each request to the gateway as it ends, socket or HTTP, across reconnections (`RequestRecord`). */
+export function onGatewayRequest(listener: (record: RequestRecord) => void): () => void {
+  requestsHeard = true;
+  current()?.onRequest(gatewayRequests.emit);
+  return gatewayRequests.on(listener);
+}
 
 /** Runs once the user disconnected: what a store kept of that gateway goes with it, as the next may be another. */
 export const onGatewayForgotten = gatewayForgotten.on;
@@ -265,6 +277,7 @@ function adopt(client: GatewayClient, next: ConnectionSettings) {
     gatewayEvents.emit(event);
   });
   client.onRawEvent((raw) => rawGatewayEvents.emit(raw));
+  if (requestsHeard) client.onRequest(gatewayRequests.emit);
   client.onClose((cause) => {
     if (mine !== generation) return;
     current.set(null);

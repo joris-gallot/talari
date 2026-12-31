@@ -71,6 +71,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  memory (each agent's memory, about the user and its notes: read, each entry changed or removed, or all forgotten),
                  eventlog (the gateway's raw events of the open conversation, written to the app's data for debugging, only
                  when an `event-log` file there names its agent),
+                 requestlog (each request to the gateway, its method or route, sizes and timings, never its words, written
+                 to the app's data for debugging, only when a `request-log` file is there),
                  keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway: the stores
                  above keep theirs in it), agent-scoped (what a store keeps for each agent: dropped with it and with the
                  gateway, and after a reconnection still shown but read again when next asked for),
@@ -80,6 +82,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
                  decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
+                 requestlog.ts (what the request log keeps of a request: method or route without its query, sizes, timings,
+                 outcome, the requests waiting before it),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
                  attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed to a session),
@@ -302,6 +306,14 @@ launch. The open conversation's raw events, when it belongs to one of those agen
 it, one JSON object per line, the last 4,000 kept, the file started over at each launch. Delete `event-log` to turn it
 off. Events carry the conversation's messages: name only test agents (`sandbox`), never one holding the user's own
 conversations, and never commit or share the log.
+
+To see what is slow (a conversation that takes long to open, a send that hangs), turn on the request log: an empty
+`request-log` file in the app's data, then relaunch. Each request to the gateway, over the socket or HTTP, goes to
+`logs/requests.jsonl` as it ends: its method (`session.resume`) or route without its query (`GET /api/sessions`), its
+profile, the bytes sent and received, how long its frame took to leave (`writtenMs`: the time spent behind a larger
+one) and its answer to come (`ms`), its outcome, and how many requests were still waiting as it was sent (`waiting`).
+The last 4,000 are kept, the file started over at each launch. It holds no message, no search and no file: it can be
+turned on against the user's own gateway, and shared. Delete `request-log` to turn it off.
 
 ## Releases
 

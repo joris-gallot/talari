@@ -3,7 +3,8 @@
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, and deleting a profile.
 import { integer, record, records, text } from "./decode";
-import { GatewayError } from "./errors";
+import { codeOf, GatewayError } from "./errors";
+import { loggedRoute, type RequestRecord } from "./requestlog";
 import type { ModelOptions, ModelProvider, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
 /** The most rows `GET /api/sessions` returns at once. */
@@ -105,6 +106,8 @@ export class GatewayRest {
     private readonly profile: string | null = null,
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
     private readonly wait = restWait,
+    /** Hears each request as it ends, for the request log: what it was and how long it took. */
+    private readonly observe?: (record: RequestRecord) => void,
   ) {}
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
@@ -398,7 +401,23 @@ export class GatewayRest {
     };
   }
 
-  private async call<T>(method: string, path: string, { body, scoped = true, long = false }: CallOptions = {}): Promise<T> {
+  private async call<T>(method: string, path: string, options: CallOptions = {}): Promise<T> {
+    if (!this.observe) return this.send<T>(method, path, options);
+    const started = Date.now();
+    const sent = options.body === undefined ? 0 : new TextEncoder().encode(JSON.stringify(options.body)).byteLength;
+    const ended = (outcome: string) =>
+      this.observe?.({ via: "http", method: `${method} ${loggedRoute(path)}`, profile: options.scoped === false ? null : this.profile, bytes: sent, answerBytes: null, writtenMs: null, ms: Date.now() - started, outcome, waiting: 0 });
+    try {
+      const answer = await this.send<T>(method, path, options);
+      ended("ok");
+      return answer;
+    } catch (error) {
+      ended(String(codeOf(error) ?? "failed"));
+      throw error;
+    }
+  }
+
+  private async send<T>(method: string, path: string, { body, scoped = true, long = false }: CallOptions = {}): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const url = `${this.origin}${path}`;

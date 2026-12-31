@@ -2,6 +2,7 @@ import { appInfo } from "nsh";
 import { expect, test } from "nsh/test";
 import { closeCause, GatewayClient } from "./client";
 import { GatewayError } from "./errors";
+import type { RequestRecord } from "./requestlog";
 import type { GatewayEvent } from "./events";
 import { gatewayReady as ready, ScriptedGateway } from "./scripted";
 
@@ -159,4 +160,26 @@ test("a silent gateway is let go at its heartbeat, unless a file is still on its
   await upload;
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(closed).toBe(true);
+});
+
+test("each request is described as it ends, its sizes, its wait and its outcome, never its words", async () => {
+  const gateway = new ScriptedGateway((method) => (method === "session.interrupt" ? { error: { code: 4001, message: "stale" } } : { result: { ok: true } }));
+  gateway.push(ready(true));
+  const client = await GatewayClient.over(gateway);
+  const records: RequestRecord[] = [];
+  client.onRequest((record) => records.push(record));
+  const work = client.forProfile("work");
+  await Promise.all([
+    work.request("session.resume", { session_id: "s1" }),
+    work.request("session.interrupt", { session_id: "s1", execution_generation: 1 }).catch(() => null),
+  ]);
+  expect(records.map(({ method, profile, outcome, waiting }) => ({ method, profile, outcome, waiting }))).toEqual([
+    { method: "session.resume", profile: "work", outcome: "ok", waiting: 0 },
+    { method: "session.interrupt", profile: "work", outcome: "4001", waiting: 1 },
+  ]);
+  expect(records[0].via).toBe("socket");
+  expect(records[0].bytes).toBeGreaterThan(40);
+  expect(records[0].answerBytes).toBeGreaterThan(10);
+  expect(JSON.stringify(records)).not.toContain("s1");
+  await client.close();
 });

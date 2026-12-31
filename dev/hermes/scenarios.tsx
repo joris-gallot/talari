@@ -1,7 +1,7 @@
 // Talari against a real Hermes gateway (dev/hermes/gateway.sh, a scripted model behind it). Not a test file, so
 // `nsh test` never runs it on its own: `dev/hermes/gateway.sh test` writes one under .nsh/hermes that calls
 // `scenarios` with the gateway's address and token.
-import { open, test } from "nsh/test";
+import { expect, open, test } from "nsh/test";
 
 const app = "../../App.tsx";
 
@@ -14,7 +14,7 @@ export interface GatewayUnderTest {
 }
 
 // The keychain, kept in the test: the token never reaches the machine's own.
-function opened(gateway: GatewayUnderTest, origin = gateway.origin) {
+function opened(gateway: GatewayUnderTest, origin = gateway.origin, modules: Record<string, Record<string, unknown>> = {}) {
   const saved: Record<string, string> = { [`dev.jorisgallot.talari.dev ${origin}`]: gateway.token };
   return open(app, {
     platform: "macos",
@@ -26,6 +26,7 @@ function opened(gateway: GatewayUnderTest, origin = gateway.origin) {
         "Secrets.set": (service: string, account: string, secret: string) => void (saved[`${service} ${account}`] = secret),
         "Secrets.remove": (service: string, account: string) => void delete saved[`${service} ${account}`],
       },
+      ...modules,
     },
   });
 }
@@ -82,5 +83,32 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`text:/^Done\\. You said: Use the tool ${stamp}/`, { timeout: 30000 });
     // Its steps fold under the turn's line as it ends.
     await talari.waitFor("text:/^Worked for/");
+  }, 60000);
+
+  test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {
+    let written = "";
+    const talari = await opened(gateway, gateway.origin, {
+      "fs/promises": {
+        stat: async (path: string) => {
+          if (!path.endsWith("/request-log")) throw new Error("ENOENT");
+          return { isFile: () => true };
+        },
+        mkdir: async () => undefined,
+        writeFile: async (path: string, data: string) => {
+          if (path.endsWith("/logs/requests.jsonl")) written = data;
+        },
+      },
+    });
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Logged ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: Logged ${stamp}`, { timeout: 30000 });
+    await talari.waitUntil(() => written.includes("prompt.submit"), { timeout: 3000 });
+    const lines = written.trim().split("\n").map((line) => JSON.parse(line) as { via: string; method: string; ms: number; outcome: string });
+    expect(lines.some((line) => line.via === "socket" && line.method === "session.create" && line.outcome === "ok")).toBe(true);
+    expect(lines.some((line) => line.via === "http" && line.method.startsWith("GET /api/"))).toBe(true);
+    expect(written).not.toContain(`Logged ${stamp}`);
   }, 60000);
 }

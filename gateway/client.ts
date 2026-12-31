@@ -4,6 +4,7 @@ import { connect } from "websocket";
 import { record } from "./decode";
 import { codeOf, GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
+import type { RequestRecord } from "./requestlog";
 import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
@@ -34,6 +35,8 @@ interface Pending {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   timer: number;
+  /** The answer's size, once it came. */
+  answerBytes?: number;
 }
 
 // Hermes' own clients wait as long (`json-rpc-gateway.ts`): a busy agent answers late, not never.
@@ -65,6 +68,7 @@ export class GatewayClient {
   private listeners = new Set<(event: GatewayEvent) => void>();
   private rawListeners = new Set<(raw: RawEvent) => void>();
   private closeListeners = new Set<(cause: CloseCause) => void>();
+  private requestListeners = new Set<(record: RequestRecord) => void>();
   private ready: { resolve: (payload: ReadyPayload) => void; reject: (error: Error) => void } | null = null;
   private ping: number | undefined;
   private uploads = 0;
@@ -142,20 +146,42 @@ export class GatewayClient {
     const frame = JSON.stringify({ jsonrpc: "2.0", id, method, params });
     const upload = frame.length > uploadChars;
     if (upload) this.uploads++;
+    const started = Date.now();
+    const waiting = this.pending.size;
+    let writtenMs: number | null = null;
+    let entry: Pending | undefined;
     const answered = new Promise<RpcResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new GatewayError(`${method} timed out.`, "timeout"));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
-      this.transport.write(frame).catch((error: Error) => {
-        clearTimeout(timer);
-        this.pending.delete(id);
-        reject(error);
-      });
+      entry = { resolve: resolve as (value: unknown) => void, reject, timer };
+      this.pending.set(id, entry);
+      this.transport.write(frame).then(
+        () => (writtenMs = Date.now() - started),
+        (error: Error) => {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          reject(error);
+        },
+      );
     });
     if (upload) void answered.catch(() => {}).finally(() => this.uploads--);
+    if (this.requestListeners.size) {
+      const profile = "profile" in params && typeof params.profile === "string" ? params.profile : null;
+      const ended = (outcome: string) => {
+        const record: RequestRecord = { via: "socket", method, profile, bytes: byteLength(frame), answerBytes: entry?.answerBytes ?? null, writtenMs, ms: Date.now() - started, outcome, waiting };
+        for (const listener of this.requestListeners) listener(record);
+      };
+      answered.then(() => ended("ok"), (error: unknown) => ended(String(codeOf(error) ?? "failed")));
+    }
     return answered;
+  }
+
+  /** Hears each request as it ends, what it was and how long it took (`RequestRecord`); returns a function that stops listening. */
+  onRequest(listener: (record: RequestRecord) => void): () => void {
+    this.requestListeners.add(listener);
+    return () => this.requestListeners.delete(listener);
   }
 
   /** Listens to the gateway's events as they came, before they are decoded; returns a function that stops listening. */
@@ -262,6 +288,7 @@ export class GatewayClient {
     if (!pending) return;
     this.pending.delete(id);
     clearTimeout(pending.timer);
+    if (this.requestListeners.size) pending.answerBytes = byteLength(frame);
     const error = message.error as { code: number; message: string; data?: { reason?: string } & Record<string, unknown> } | undefined;
     if (error) pending.reject(new GatewayError(error.message, error.code, error.data?.reason ?? null, error.data ?? null));
     else pending.resolve(message.result);
@@ -304,3 +331,7 @@ export class GatewayClient {
     this.listeners.clear();
   }
 }
+
+// A frame's size in bytes as it travels, UTF-8 encoded.
+const encoder = new TextEncoder();
+const byteLength = (text: string) => encoder.encode(text).byteLength;

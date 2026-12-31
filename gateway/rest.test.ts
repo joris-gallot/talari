@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import { GatewayError } from "./errors";
+import type { RequestRecord } from "./requestlog";
 import { GatewayRest } from "./rest";
 import { scriptedRest as scripted } from "./scripted";
 
@@ -289,4 +290,16 @@ test("a refusal whose detail is Hermes' code and sentence, or FastAPI's list, re
   const invalid = await failing({ detail: [{ loc: ["body", "name"], msg: "Field required" }, { msg: "Too long" }] });
   expect(invalid).toMatchObject({ reason: null, message: "Field required; Too long" });
   expect(await failing(null)).toMatchObject({ message: "HTTP 503" });
+});
+
+test("each route is described as it ends, without its query, with its status when refused", async () => {
+  const gateway = scripted((_, url) => (url.includes("/search") ? [500, { detail: "down" }] : [200, { sessions: [], total: 0 }]));
+  const records: RequestRecord[] = [];
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch, undefined, (record) => records.push(record));
+  await api.list(0);
+  await api.search("my tax return").catch(() => null);
+  expect(records.map(({ via, method, profile, outcome }) => ({ via, method, profile, outcome }))).toEqual([
+    { via: "http", method: "GET /api/sessions", profile: "work", outcome: "ok" },
+    { via: "http", method: "GET /api/sessions/search", profile: "work", outcome: "500" },
+  ]);
 });
