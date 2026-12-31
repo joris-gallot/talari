@@ -17,6 +17,9 @@ data="$(cd ../.. && pwd)/.nsh/hermes"
 export HERMES_DATA="$data" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
 origin=http://127.0.0.1:19130
 slow=http://127.0.0.1:19133
+# A link the scenarios cut (throttle.py's CUT): relayed on 19134, it drops once a message holding the word starts a turn.
+cuttable=http://127.0.0.1:19134
+cut=cut-the-link
 
 home() {
   mkdir -p "$data"
@@ -64,7 +67,7 @@ case "${1:-up}" in
   test)
     shift
     # The scenarios with this gateway's address and token, in a test file git and the usual `nsh test` leave out; a
-    # slow link to it (throttle.py, 300 KB/s up), heavy photos and a 10 MB file for them, and a git repository.
+    # slow link to it (throttle.py, 300 KB/s up), a link they cut, heavy photos and a 10 MB file, and a git repository.
     tests="$data-tests"
     mkdir -p "$tests"
     [ -f "$tests/photos/photo3.png" ] || python3 photos.py "$tests/photos" 3 700
@@ -80,11 +83,13 @@ case "${1:-up}" in
     printf 'line one\nline 2\nline three\nline four\n' >"$project/src/app.py"
     rm "$project/old.txt"
     printf 'new\nfile\n' >"$project/notes.md"
-    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", token: "%s", photos: "%s" });\n' \
-      "$origin" "$slow" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
+    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", cuttableOrigin: "%s", cut: "%s", token: "%s", photos: "%s" });\n' \
+      "$origin" "$slow" "$cuttable" "$cut" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &
     throttle=$!
-    trap 'kill $throttle 2>/dev/null' EXIT
+    python3 throttle.py 19134 19130 0 "$cut" &
+    cutter=$!
+    trap 'kill $throttle $cutter 2>/dev/null' EXIT
     cd ../..
     nsh test .nsh/hermes-tests "$@"
     ;;

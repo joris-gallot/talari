@@ -9,8 +9,11 @@ What a turn does follows the last message the user wrote:
 - "background": a terminal call started in the background (a loop that prints a line a second), then a reply;
 - "plan": a todo call with three tasks, then a reply;
 - "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder, then a reply;
+- "danger": a terminal call Hermes asks the user to approve (`rm -rf` of a folder that is not there), then a reply;
+- "wait": a terminal call that takes five seconds, then a reply: a message sent meanwhile is read with its output;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
+A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
 A request without tools is an auxiliary one (a title, a summary): it gets the first words of its last message, so a
 conversation's title is the start of its first message.
 """
@@ -41,11 +44,16 @@ def images_in(content: Any) -> int:
     return sum(1 for part in content if isinstance(part, dict) and part.get("type") in ("image_url", "input_image"))
 
 
+def unmarked(said: str) -> str:
+    """A steered message without the marker lines Hermes wraps it in."""
+    return "\n".join(line for line in said.splitlines() if not line.startswith(("[OUT-OF-BAND USER MESSAGE", "[/OUT-OF-BAND USER MESSAGE"))).strip()
+
+
 def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     """What the model answers now: its turn's step is how many tool results followed the user's last message."""
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
     user = messages[last] if last >= 0 else {}
-    said = text_of(user.get("content")).strip()
+    said = unmarked(text_of(user.get("content")).strip())
     lowered = said.lower()
     step = sum(1 for m in messages[last + 1 :] if m.get("role") == "tool")
     if "fail" in lowered:
@@ -55,6 +63,10 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     if "background" in lowered and step == 0:
         loop = "for i in $(seq 1 600); do echo tick $i; sleep 1; done"
         return {"tool": ("terminal", {"command": loop, "background": True})}
+    if "danger" in lowered and step == 0:
+        return {"tool": ("terminal", {"command": "rm -rf /tmp/talari-scratch-folder"})}
+    if "wait" in lowered and step == 0:
+        return {"tool": ("terminal", {"command": "sleep 5; echo waited"})}
     if "write" in lowered and step == 0:
         number = next((word for word in said.split() if word.isdigit()), "0")
         return {"tool": ("write_file", {"path": f"written-{number}.md", "content": "Written by the agent.\n"})}

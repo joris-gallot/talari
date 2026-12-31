@@ -5,10 +5,13 @@ import { expect, open, test } from "nsh/test";
 
 const app = "../../App.tsx";
 
-/** Where the scenarios find the gateway: its address, the same through a slow link, its token, and photos to send. */
+/** Where the scenarios find the gateway: its address, the same through a slow link and a link they cut, its token, and photos to send. */
 export interface GatewayUnderTest {
   origin: string;
   slowOrigin: string;
+  cuttableOrigin: string;
+  /** A word: a message holding it, sent through `cuttableOrigin`, drops that link a moment after its turn starts. */
+  cut: string;
   token: string;
   /** A folder of three heavy photos, report.bin (10 MB, more than the socket carries), and in many/ twenty lighter photos. */
   photos: string;
@@ -30,6 +33,15 @@ function opened(gateway: GatewayUnderTest, origin = gateway.origin, modules: Rec
       ...modules,
     },
   });
+}
+
+/** Sends `words` in a new conversation, and waits for its turn to run. */
+async function started(talari: Awaited<ReturnType<typeof opened>>, words: string) {
+  await talari.waitFor("text:Connected", { timeout: 20000 });
+  await talari.press("label:New conversation");
+  await talari.type("label:Message", words);
+  await talari.keyboard.press("enter");
+  await talari.waitFor("label:Stop", { timeout: 15000 });
 }
 
 export function scenarios(gateway: GatewayUnderTest) {
@@ -260,15 +272,105 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.press("label:New conversation");
     await talari.type("label:Message", `Please refuse ${stamp}`);
     await talari.keyboard.press("enter");
-    // The session authority puts why in the turn's text, with no `error`.
-    await talari.waitFor("text:/rejected this request/", { timeout: 30000 });
+    // The session authority puts why in the turn's text, with no `error`: its words are Hermes', the notice is Talari's.
+    await talari.waitFor("id:notice", { timeout: 30000 });
     // Hermes' waiting faces (thinking.delta) are no thoughts of the model's.
     expect(talari.count("text:Reasoning")).toBe(0);
     await talari.press("label:New conversation");
     await talari.waitFor("text:What should Hermes do?");
     await talari.press(`text:Please refuse ${stamp}`);
     // Reopened, the failure is the row Hermes stored for it (`failed_turn`), why in its metadata.
-    await talari.waitFor("text:/rejected this request|scripted refusal/", { timeout: 15000 });
+    await talari.waitFor("text:/scripted refusal/", { timeout: 15000 });
+  }, 90000);
+
+  test("a command the agent asks to run waits for the user: allowed, it runs; denied, it does not", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Danger zone ${stamp}`);
+    await talari.waitFor("text:/asks to run a command$/", { timeout: 30000 });
+    await talari.press("label:Allow once");
+    await talari.waitFor(`text:/^Done\\. You said: Danger zone ${stamp}/`, { timeout: 30000 });
+    await talari.type("label:Message", `Danger again ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/asks to run a command$/", { timeout: 30000 });
+    await talari.press("label:Deny");
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 30000 });
+    expect(talari.count("text:/asks to run a command$/")).toBe(0);
+  }, 90000);
+
+  test("Stop ends the turn as its reply streams, and the conversation takes the next message", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Slow story ${stamp}`);
+    await talari.wait(1500);
+    await talari.press("label:Stop");
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    expect(talari.count(`text:You said: Slow story ${stamp}`)).toBe(0);
+    await talari.type("label:Message", `After the stop ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: After the stop ${stamp}`, { timeout: 30000 });
+  }, 60000);
+
+  test("a message sent during a turn is read with its tool's output, and answered once", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Wait for it ${stamp}`);
+    await talari.wait(1000);
+    await talari.type("label:Message", `Also check the logs ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: Also check the logs ${stamp}`, { timeout: 40000 });
+    expect(talari.count(`text:Also check the logs ${stamp}`)).toBe(1);
+    expect(talari.count("id:notice")).toBe(0);
+  }, 90000);
+
+  test("a message queued with Option-Return during a turn runs as its own turn after it", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Slow first ${stamp}`);
+    await talari.type("label:Message", `Queued next ${stamp}`);
+    await talari.keyboard.press("alt+enter");
+    await talari.waitFor(`text:You said: Slow first ${stamp}`, { timeout: 30000 });
+    await talari.waitFor(`text:You said: Queued next ${stamp}`, { timeout: 30000 });
+    expect(talari.count(`text:You said: Slow first ${stamp}`)).toBe(1);
+  }, 90000);
+
+  test("a conversation left while its reply streams, opened again, shows the reply going on and ending once", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Slow reopen ${stamp}`);
+    await talari.wait(1500);
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    await talari.press(`text:Slow reopen ${stamp}`);
+    await talari.waitFor(`text:You said: Slow reopen ${stamp}`, { timeout: 30000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    expect(talari.count(`text:You said: Slow reopen ${stamp}`)).toBe(1);
+  }, 60000);
+
+  test("the network dropping as a reply streams: Talari connects again, and the reply ends once, in place", async () => {
+    let log = "";
+    const talari = await opened(gateway, gateway.cuttableOrigin, {
+      "fs/promises": {
+        stat: async (path: string) => {
+          if (!path.endsWith("/request-log")) throw new Error("ENOENT");
+          return { isFile: () => true };
+        },
+        mkdir: async () => undefined,
+        writeFile: async (path: string, data: string) => {
+          if (path.endsWith("/logs/requests.jsonl")) log = data;
+        },
+      },
+    });
+    const stamp = Date.now();
+    const words = `Slow ${gateway.cut} ${stamp}`;
+    await started(talari, words);
+    await talari.waitFor(`text:You said: ${words}`, { timeout: 40000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    expect(talari.count(`text:You said: ${words}`)).toBe(1);
+    expect(talari.count("id:notice")).toBe(0);
+    // The link did drop: a new conversation is only resumed when its socket comes back.
+    const methods = log.trim().split("\n").map((line) => (JSON.parse(line) as { method: string }).method);
+    expect(methods.indexOf("session.resume")).toBeGreaterThan(methods.indexOf("prompt.submit"));
   }, 90000);
 
   test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {

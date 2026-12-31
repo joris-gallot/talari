@@ -277,7 +277,8 @@ dev/hermes/gateway.sh reset   # a fresh home next time
 
 `test` writes the scenarios' test file under `.nsh/hermes-tests`, with the gateway's address and token, so the usual
 `nsh test` and CI never run them. It also opens a slow link to the gateway (`throttle.py`, 300 KB/s up, on 19133) and
-writes heavy photos, for what only shows on a slow uplink. A bug that depends on what Hermes does (what it stores and
+writes heavy photos, for what only shows on a slow uplink, and a link that drops (`throttle.py` again, on 19134: it
+cuts every connection once a turn's message holds `cut-the-link`). A bug that depends on what Hermes does (what it stores and
 when, how it orders requests, its refusals) gets a scenario there first, failing, then the fix. Keep its ports clear
 of 19120: a tunnel to the user's own gateway listens there.
 

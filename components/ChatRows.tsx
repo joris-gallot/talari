@@ -569,7 +569,7 @@ export function CommandRow(props: { item: Of<"command"> }) {
 
 export function NoticeRow(props: { item: Of<"notice"> }) {
   return (
-    <View class={`flex-row items-start gap-2 py-2 ${bubbled() ? `rounded-(--radius-bubble) ${backing} px-3` : ""}`}>
+    <View testID="notice" class={`flex-row items-start gap-2 py-2 ${bubbled() ? `rounded-(--radius-bubble) ${backing} px-3` : ""}`}>
       <Icon name="circle-alert" size="sm" tone="destructive" class="mt-0.5" />
       <View selectable class="flex-1">
         <Text class="text-sm text-destructive">{props.item().text}</Text>
