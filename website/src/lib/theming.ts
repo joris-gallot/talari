@@ -4,10 +4,11 @@
 // Once the live app runs in the hero it leads: the page wears the theme it shows, at the visitor's hour as the app does,
 // and the picker asks the app for a skin.
 import type { PostedTheme } from './demo'
+import type { Posters } from './posters'
 import type { Ground, Look, Phase, Scheme, SiteTheme } from './themes'
 import { startDemo, tokenOf } from './demo'
 import { drawGround } from './ground'
-import { posterPhase } from './themes'
+import { posterKey, posterPhase } from './themes'
 
 const key = 'talari.site.skin'
 
@@ -32,7 +33,7 @@ export function applyColors(look: Colors) {
   style.setProperty('--muted', look.muted)
 }
 
-export function startTheming(themes: SiteTheme[], fallback: string) {
+export function startTheming(themes: SiteTheme[], posters: Posters, fallback: string) {
   const dark = matchMedia('(prefers-color-scheme: dark)')
   // Each ground with the copy and the stage of its own section.
   const grounds = [...document.querySelectorAll<HTMLCanvasElement>('[data-ground]')].flatMap((canvas) => {
@@ -81,8 +82,11 @@ export function startTheming(themes: SiteTheme[], fallback: string) {
     const phase = posted ? dayPhase(new Date().getHours()) : posterPhase[scheme]
     const { theme, look } = lookOf(themes, posted?.theme ?? picked, scheme, phase)
     wear(theme.id, look, scheme, look.ground, theme.description)
-    if (stage instanceof HTMLImageElement && !posted)
-      stage.src = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${theme.id}-${scheme}.webp`
+    const poster = posters[posterKey(theme.id, scheme)]
+    if (stage instanceof HTMLImageElement && !posted && poster && stage.getAttribute('src') !== poster.src) {
+      stage.srcset = poster.srcset
+      stage.src = poster.src
+    }
   }
 
   const demo = stage?.parentElement

@@ -5,8 +5,12 @@ import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import SkinPicker from '../components/SkinPicker.astro'
 import Base from '../layouts/Base.astro'
+import { loadPosters, posterSizes } from '../lib/posters'
 import { download, releases } from '../lib/site'
-import { defaultTheme, siteThemes } from '../lib/themes'
+import { defaultTheme, posterKey, siteThemes } from '../lib/themes'
+
+const posters = await loadPosters()
+const poster = posters[posterKey(defaultTheme, 'light')]!
 
 
 const features = [
@@ -56,9 +60,12 @@ const steps = [
         <img
           data-poster
           data-ground-stage
-          src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/posters/${defaultTheme}-light.webp`}
+          src={poster.src}
+          srcset={poster.srcset}
+          sizes={posterSizes}
           width="1920"
           height="1360"
+          fetchpriority="high"
           alt="Talari's window: the sidebar of every agent's conversations, and a conversation where Hermes found why a backup timer fails"
           class="w-full drop-shadow-[0_24px_36px_rgb(0_0_0/0.28)]"
         />
@@ -141,10 +148,12 @@ const steps = [
   <SiteFooter />
 
   <script type="application/json" id="site-themes" set:html={JSON.stringify(siteThemes)} />
+  <script type="application/json" id="site-posters" set:html={JSON.stringify(posters)} />
   <script>
 import { defaultTheme } from '../lib/themes'
 import { startTheming } from '../lib/theming'
 
-startTheming(JSON.parse(document.getElementById('site-themes')!.textContent!), defaultTheme)
+const json = (id: string) => JSON.parse(document.getElementById(id)!.textContent!)
+startTheming(json('site-themes'), json('site-posters'), defaultTheme)
 </script>
 </Base>

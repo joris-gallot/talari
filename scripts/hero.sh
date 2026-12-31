@@ -3,8 +3,9 @@
 #
 #   scripts/hero.sh readme   the README's, in .github/assets: the hero (readme-hero-light.png and -dark.png) and the
 #                            skins (readme-skins.png)
-#   scripts/hero.sh site     talari.dev's, in website/public: the window under each theme (posters/<theme>-light.webp
-#                            and -dark.webp), then the link preview (og.png, by website/scripts/og.sh, from Ciel's)
+#   scripts/hero.sh site     talari.dev's: the window under each theme (website/src/assets/posters/<theme>-light.webp
+#                            and -dark.webp, resized at build), then the link preview (website/public/og.png, by
+#                            website/scripts/og.sh, from Ciel's)
 #   scripts/hero.sh          both
 #
 # The hero, for each appearance, plays a scene on a fresh mock (one conversation planning a fix, and in the sidebar the
@@ -214,9 +215,9 @@ site() {
     TZ=$(zone_at "$hour") nsh test "$WORK/posters-$scheme.test.tsx" --target macos
   done
   stop_mock
-  uv run scripts/hero/posters.py "$WORK" website/public/posters
+  uv run scripts/hero/posters.py "$WORK" website/src/assets/posters
   website/scripts/og.sh
-  echo "wrote website/public/posters/*.webp and website/public/og.png"
+  echo "wrote website/src/assets/posters/*.webp and website/public/og.png"
 }
 
 [[ "$WHAT" == site ]] || readme

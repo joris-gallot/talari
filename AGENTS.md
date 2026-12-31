@@ -174,8 +174,9 @@ scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: th
 brand/           the logo, the app icon (Talari.icon), the DMG's background and talari.dev's icons, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
-                 `treatment`); public/posters/ holds the window under each theme, light by day and dark at dusk, shown
-                 on phones and until the live app, framed over them on a computer (src/lib/demo.ts), runs; public/demo/
+                 `treatment`); src/assets/posters/ holds the window under each theme, light by day and dark at dusk,
+                 resized for each screen at build (src/lib/posters.ts), shown on phones and until the live app, framed
+                 over them on a computer (src/lib/demo.ts), runs; public/demo/
                  is that app, packaged by scripts/demo.sh and kept out of git; public/og.png, the link preview, is drawn
                  by scripts/og.sh from the Ciel poster
 ```
@@ -248,7 +249,7 @@ to read that item, even after "Always Allow". A macOS test stuck on the connecti
 usually waiting on that prompt: ask the user to answer it rather than debugging the app.
 
 The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
-`scripts/hero.sh readme`, talari.dev's posters (`website/public/posters/`) and its `og.png` by `scripts/hero.sh site`,
+`scripts/hero.sh readme`, talari.dev's posters (`website/src/assets/posters/`) and its `og.png` by `scripts/hero.sh site`,
 both by `scripts/hero.sh` (needs uv, the mock's port free, and `website/node_modules` for `og.png`). The hero plays a scene against a fresh mock for each
 appearance, under Ciel with replies in bubbles, by day in light and at dusk in dark: a skin's hour comes from the
 time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and

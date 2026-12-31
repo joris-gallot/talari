@@ -13,6 +13,9 @@ export const phases: readonly Phase[] = ['morning', 'day', 'evening', 'night']
 // The live app will bring back the visitor's own hour.
 export const posterPhase: Record<Scheme, Phase> = { light: 'day', dark: 'evening' }
 
+/** A poster's name: its capture's file, `<theme>-<scheme>.webp`. */
+export const posterKey = (theme: string, scheme: Scheme) => `${theme}-${scheme}`
+
 /** What the page's ground draws: a picture through Talari's dots, Plume's glow, or Talari's own quiet corners. */
 export type Ground = { kind: 'picture', src: string, width: number, height: number } | { kind: 'glow' } | { kind: 'corners' }
 
