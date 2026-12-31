@@ -1,12 +1,19 @@
 // The gateway's events, decoded once where they arrive: each type with the fields Talari reads, checked and defaulted.
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
 import { unbridged } from "./bridge";
+import type { HermesEventName } from "./hermes-contract";
 import { integer, record, strings, text } from "./decode";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { type Reaction, reactionsOf } from "./reactions";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
+
+/**
+ * Events the session authority's stream sends that Hermes' contract does not list: its prompts' controls
+ * (`gateway/session_api_turn.py`'s `_CONTROL_EVENTS`) and a replay it could not make (`gateway/session_events.py`).
+ */
+type AuthorityEvent = "approval.request" | "approval.settled" | "clarify.request" | "clarify.settled" | "session.replay_gap";
 
 /** A notification's envelope (`method: "event"`), as it comes. */
 export interface RawEvent {
@@ -152,7 +159,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
   // A prompt names the generation it waits in; the envelope's otherwise.
   const promptGeneration = typeof p.execution_generation === "number" ? p.execution_generation : envelope.generation;
   const at = (generation: number | undefined) => (generation === undefined ? {} : { promptGeneration: generation });
-  const type = text(raw.type);
+  // Typed by Hermes' contract, so a case for an event it no longer sends does not compile.
+  const type = text(raw.type) as HermesEventName | AuthorityEvent;
   // Broadcasts name their session in the payload.
   const named = envelope.sessionId ?? text(p.session_id);
   const broadcast = named ? { ...envelope, sessionId: named } : envelope;

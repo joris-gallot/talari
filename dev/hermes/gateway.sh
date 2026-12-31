@@ -1,7 +1,7 @@
 #!/bin/sh
 # A real Hermes gateway in Docker for Talari's tests: a throwaway home in .nsh/hermes, a scripted model
 # (fake-model.py), the Webapp on http://127.0.0.1:19130. Needs Docker with host networking (OrbStack on a Mac, Linux's own in CI). Its ports
-# (19130, 19131 for the model, 19133 for the slow link) stay clear of the mock's (19777) and of 19120, which a tunnel to a real gateway may hold.
+# (19130, 19131 for the model, 19133 for the slow link, 19134 for one that drops) stay clear of the mock's (19777) and of 19120, which a tunnel to a real gateway may hold.
 #
 #   dev/hermes/gateway.sh up       start it (a fresh home the first time), and wait until it answers
 #   dev/hermes/gateway.sh token    print the session token Talari connects with
@@ -10,7 +10,8 @@
 #   dev/hermes/gateway.sh down     stop it, its home kept
 #   dev/hermes/gateway.sh reset    stop it and drop its home: conversations, profiles, everything
 #
-# HERMES_IMAGE picks another image (nousresearch/hermes-agent:latest, :main...); v1.1.2 by default.
+# HERMES_IMAGE picks another image (nousresearch/hermes-agent:canary...); compose.yml's tag by default, the Hermes
+# version tested, which .github/workflows/hermes-update.yml moves.
 set -eu
 cd "$(dirname "$0")"
 data="$(cd ../.. && pwd)/.nsh/hermes"

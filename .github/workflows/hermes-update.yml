@@ -1,0 +1,218 @@
+name: Hermes Update
+
+# Hermes moves fast, and Talari speaks its gateway's protocol. Every day:
+# - stable: when Hermes publishes a release newer than the one dev/hermes/compose.yml pins, open a pull request that
+#   moves the pin and regenerates gateway/hermes-contract.ts. CI on that pull request decides: the type check against
+#   the new contract, and the scenarios against the new gateway.
+# - canary: run the same checks against Hermes' canary image, its contract at the image's own commit, and keep one
+#   issue open while they fail, to see a break days before it is released.
+on:
+  schedule:
+    # Hermes' canary image is pushed around 06:45 UTC.
+    - cron: '7 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: hermes-update
+  cancel-in-progress: false
+
+env:
+  NSH_VERSION: v0.12.0
+  # Who to tell: the pull request and the issue reach this user through a mention or an assignment.
+  NOTIFY_USER: joris-gallot
+
+jobs:
+  stable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Short-lived token of the talari-bot GitHub App: its pull requests trigger CI, which the default token's do not,
+      # and the main ruleset requires it.
+      - name: Get the talari-bot token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.TALARI_BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TALARI_BOT_APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+
+      # A release counts once its image is on Docker Hub: the scenarios run it.
+      - name: Compare with Hermes' latest release
+        id: version
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          current=$(sed -nE 's/.*hermes-agent:(v[^}]+)}.*/\1/p' dev/hermes/compose.yml | head -1)
+          latest=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+          branch="chore/hermes-$latest"
+          { echo "current=$current"; echo "latest=$latest"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
+          if [ "$current" = "$latest" ]; then
+            echo "Already on Hermes $latest."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          elif ! curl -fsS -o /dev/null "https://hub.docker.com/v2/repositories/nousresearch/hermes-agent/tags/$latest"; then
+            echo "Hermes $latest has no image yet. A later run picks it up."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$(git ls-remote --heads origin "$branch")" ]; then
+            echo "A pull request for Hermes $latest is already open."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Hermes $current -> $latest"
+            echo "update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Move the pin and regenerate the contract
+        if: steps.version.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.version.outputs.current }}
+          LATEST: ${{ steps.version.outputs.latest }}
+        run: |
+          sed -i "s/hermes-agent:$CURRENT}/hermes-agent:$LATEST}/" dev/hermes/compose.yml
+          python3 scripts/hermes-contract.py | tee contract.log
+
+      - name: Open the pull request
+        if: steps.version.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          CURRENT: ${{ steps.version.outputs.current }}
+          LATEST: ${{ steps.version.outputs.latest }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          user_id=$(gh api "/users/$APP_SLUG%5Bbot%5D" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "$user_id+${APP_SLUG}[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add dev/hermes/compose.yml gateway/hermes-contract.ts
+          git commit -m "chore: test against hermes $LATEST"
+          git push --set-upstream origin "$BRANCH"
+          {
+            echo "Hermes $CURRENT -> $LATEST ([release notes](https://github.com/NousResearch/hermes-agent/releases/tag/$LATEST)): the scenarios run against its image, and \`gateway/hermes-contract.ts\` is its contract, as far as Talari speaks it."
+            echo
+            echo "\`\`\`"
+            cat contract.log
+            echo "\`\`\`"
+            echo
+            echo "<details><summary>What changed in the contract, for Talari</summary>"
+            echo
+            echo "\`\`\`diff"
+            git diff HEAD~1 -- gateway/hermes-contract.ts | head -c 50000
+            echo "\`\`\`"
+            echo
+            echo "</details>"
+          } > body.md
+          url=$(gh pr create --title "chore: test against hermes $LATEST" --body-file body.md)
+          gh pr comment "$url" --body "@$NOTIFY_USER Hermes $LATEST is out. A red \`check\` names what Talari sends or reads that Hermes no longer declares, or an exception of gateway/hermes-contract.test.ts it no longer needs; a red \`integration\`, a scenario it breaks."
+
+      - name: Report a failed update
+        if: failure()
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          LATEST: ${{ steps.version.outputs.latest }}
+        run: |
+          if [ -z "$LATEST" ]; then
+            title="Hermes Update cannot run: no talari-bot token, or no answer from GitHub"
+          else
+            title="Hermes $LATEST is out and the automatic update failed"
+          fi
+          body="The Hermes Update workflow failed: $RUN_URL"
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "@$NOTIFY_USER still failing: $RUN_URL"
+          else
+            gh issue create --title "$title" --body "$body" --assignee "$NOTIFY_USER"
+          fi
+
+  canary:
+    runs-on: ubuntu-24.04
+    # The Hermes image weighs 5.5 GB: pulled at each run.
+    timeout-minutes: 45
+    env:
+      HERMES_IMAGE: nousresearch/hermes-agent:canary
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The commit the image was built from, which its contract is read at.
+      - name: Read the canary's version
+        id: canary
+        run: |
+          docker pull -q "$HERMES_IMAGE"
+          revision=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$HERMES_IMAGE")
+          version=$(docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$HERMES_IMAGE")
+          { echo "revision=$revision"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+          echo "Hermes $version ($revision)"
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ext/talari-native
+          cache-on-failure: true
+
+      - name: Install nsh
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/longbridge/nsh/releases/download/$NSH_VERSION/install.sh" | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libdbus-1-dev pkg-config
+
+      # Not the end of the run when it fails: the scenarios still say what the canary breaks.
+      - name: Type check against the canary's contract
+        id: contract
+        continue-on-error: true
+        env:
+          REVISION: ${{ steps.canary.outputs.revision }}
+        run: |
+          python3 scripts/hermes-contract.py "$REVISION"
+          git diff --stat
+          nsh check
+
+      - run: dev/hermes/gateway.sh up
+
+      # Once more on a failure: a real gateway's timings vary.
+      - name: Scenarios against the canary
+        id: scenarios
+        run: dev/hermes/gateway.sh test || dev/hermes/gateway.sh test
+
+      - name: Gateway logs
+        if: failure()
+        working-directory: dev/hermes
+        run: docker compose logs --no-color --tail 300
+
+      # One issue while the canary breaks Talari, commented on each day it still does, closed once it passes.
+      - name: Report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ steps.canary.outputs.version }}
+          CONTRACT: ${{ steps.contract.outcome }}
+          SCENARIOS: ${{ steps.scenarios.outcome }}
+          FAILED: ${{ job.status == 'failure' || steps.contract.outcome == 'failure' }}
+        run: |
+          title="Hermes canary breaks Talari"
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ "$FAILED" = "true" ]; then
+            line="Hermes ${VERSION:-canary}: contract type check $CONTRACT, scenarios $SCENARIOS. $RUN_URL"
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body "$line"
+            else
+              gh issue create --title "$title" --assignee "$NOTIFY_USER" --body "Talari's checks fail against Hermes' canary image: what the next release would break, unless Hermes or Talari changes first.
+
+          $line"
+            fi
+          elif [ -n "$existing" ]; then
+            gh issue close "$existing" --comment "Hermes $VERSION passes again: $RUN_URL"
+          fi
+
+      - name: Fail on the contract
+        if: steps.contract.outcome == 'failure'
+        run: exit 1

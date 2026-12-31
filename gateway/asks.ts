@@ -1,8 +1,10 @@
 // What an agent asks the user for outside its messages: Hermes' server requests for a skill's secret (an environment
 // variable it saves in the agent's .env) and for a sudo password. An answer is `{ value }`, `""` to skip.
 import { trimmed } from "./decode";
+import type { HermesServerRequest } from "./hermes-contract";
 
-export type AskKind = "secret" | "sudo";
+/** Typed by Hermes' contract: a request it no longer sends does not compile. */
+export type AskKind = Extract<HermesServerRequest, "secret" | "sudo">;
 
 /** A request waiting on the user, in the live session `sessionId`. */
 export interface Ask {

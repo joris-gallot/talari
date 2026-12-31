@@ -102,7 +102,7 @@ export async function stageAttachments(
 /** Stages a file in the session, by its bytes or its upload's receipt: its `@file:` ref. */
 async function attachFile(client: ProfileRequests, session: string, name: string, source: { data_url: string } | { staged_upload: StagedUpload }): Promise<string> {
   const result = await client.request("file.attach", { session_id: session, name, ...source }, 120_000);
-  if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
+  if (!result.attached || !result.ref_text) throw new Error("");
   return result.ref_text;
 }
 

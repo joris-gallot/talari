@@ -93,6 +93,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them),
                  bridge (the page around the web demo, its `host`: the theme shown, posted as it changes, and the page's asks)
 gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
+                 hermes-contract.ts (generated: the part of Hermes' own contract Talari speaks, at the version tested,
+                 which hermes-contract.test.ts checks protocol.ts against),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
                  decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
@@ -167,7 +169,8 @@ demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, 
 sounds/          the chimes (a reply, an approval or a question, a failure), drawn by sounds/make.py
 scripts/         release.sh: the signed, notarized DMG of a release; hero.sh: the README's hero and skins, and talari.dev's
                  posters and link preview, captured against the mock; demo-video.sh: a demo video of the app, filmed on
-                 this Mac against the mock, with its helpers in demo/
+                 this Mac against the mock, with its helpers in demo/; hermes-contract.py: gateway/hermes-contract.ts
+                 from the contract hermes-agent generates, at the tag dev/hermes/compose.yml runs
 brand/           the logo, the app icon (Talari.icon), the DMG's background and talari.dev's icons, all drawn by brand/make.py
 website/         talari.dev, an Astro page with its own pnpm lockfile: it reads skins/ and theme.json at build time and
                  wears the skin picked (colors, and the skin's ground drawn in dots by src/lib/ground.ts, a WebGL port of
@@ -194,8 +197,12 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
 - A JSX ternary is made again each time a signal it reads changes, its branch included: a component with its own
   motion or state (`Spinner`, `IconSwap`, `SkinGround`, a field) is chosen with `If` instead, or with a `computed`
   condition when what it reads changes often (a streaming item, a polled status).
-- The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's
-  `tui_gateway/contracts/` and `apps/shared/src/json-rpc-gateway.ts`. Prompts and interrupts use the live session id
+- The gateway protocol subset lives in `gateway/protocol.ts`. The reference is hermes-agent's contract, generated from
+  `tui_gateway/contracts/` into `apps/shared/src/gateway-contract.generated.ts`: `scripts/hermes-contract.py` keeps
+  the part Talari speaks in `gateway/hermes-contract.ts`, and `gateway/hermes-contract.test.ts` fails the type check
+  when protocol.ts sends a param Hermes does not take (it refuses an unknown key) or reads a field it no longer
+  declares, or a `null` it does not expect; `events.ts` and `asks.ts` switch on its names. Run the script again with
+  each new Hermes tested, and after adding a method to `RpcMethods`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
   `execution_generation`. One token socket serves every profile: each conversation has its profile, fixed once created,
   and every session request names it in `profile` (`client.forProfile`, `routedParams`), `default` included; REST
@@ -265,8 +272,8 @@ Disturb and leave the Mac alone for the minute it takes.
 ## Testing against a real gateway
 
 The mock answers as Talari expects; a real Hermes gateway answers as Hermes does. `dev/hermes/gateway.sh` runs one in
-Docker (OrbStack, whose host networking reaches the Mac's loopback; CI's `integration` job runs it on Linux), `nousresearch/hermes-agent:v1.1.2` or the image
-`HERMES_IMAGE` names, on a throwaway home in `.nsh/hermes` and a scripted model (`fake-model.py`, its keywords at its
+Docker (OrbStack, whose host networking reaches the Mac's loopback; CI's `integration` job runs it on Linux), `nousresearch/hermes-agent` at the tag
+`dev/hermes/compose.yml` pins (the Hermes version tested) or the image `HERMES_IMAGE` names, on a throwaway home in `.nsh/hermes` and a scripted model (`fake-model.py`, its keywords at its
 top): no key, no real model, no data of the user's.
 
 ```sh

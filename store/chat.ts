@@ -1257,7 +1257,7 @@ function adoptInfo(info: SessionInfo | null | undefined) {
 }
 
 /** The queue as Hermes lists it now, when the list is there; its moves close up the card. */
-function adoptQueue(pending: unknown, held: boolean | undefined) {
+function adoptQueue(pending: unknown, held: boolean | null | undefined) {
   const messages = queuedOf(pending);
   if (!messages) return;
   const now = queue();

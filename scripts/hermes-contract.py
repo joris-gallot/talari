@@ -1,0 +1,125 @@
+"""Writes gateway/hermes-contract.ts: the part of Hermes' gateway contract Talari speaks, at the Hermes version tested.
+
+Run from the repo root: python3 scripts/hermes-contract.py [tag] [--from path]
+hermes-agent generates its whole contract into apps/shared/src/gateway-contract.generated.ts (from the pydantic models
+of tui_gateway/contracts). This keeps the methods gateway/protocol.ts's RpcMethods names, the types they reach, and the
+names of the events and of the server's requests, so a new Hermes shows here only where it touches Talari. The tag is
+the image dev/hermes/compose.yml runs, unless one is given; --from reads a local copy of the file instead of GitHub's.
+"""
+
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "gateway/hermes-contract.ts"
+SOURCE = "https://raw.githubusercontent.com/NousResearch/hermes-agent/{tag}/apps/shared/src/gateway-contract.generated.ts"
+# Answered by the socket itself (tui_gateway/ws.py), outside the contract.
+TRANSPORT = {"gateway.ping"}
+# Read in both shapes: the session authority's, and the older one of a gateway without it (protocol.ts's TranscriptRow).
+BOTH_SHAPES = {"session.create", "session.resume"}
+
+
+def pinned_tag():
+    compose = (ROOT / "dev/hermes/compose.yml").read_text()
+    return re.search(r"hermes-agent:(v[\w.-]+)", compose).group(1)
+
+
+def talari_methods():
+    protocol = (ROOT / "gateway/protocol.ts").read_text()
+    body = protocol.split("export interface RpcMethods {", 1)[1].split("\n}\n", 1)[0]
+    return re.findall(r'^  "([\w.]+)":', body, re.M)
+
+
+def declarations(source):
+    """Each type of the contract's Types section: its name, its text with its doc comment, the names it uses."""
+    types = source.split("// ── Types ──\n", 1)[1].split("// ── Client→server methods ──", 1)[0]
+    found, doc = {}, []
+    current = None
+    for line in types.splitlines():
+        start = re.match(r"export (?:interface|type) (\w+)", line)
+        if start:
+            current = start.group(1)
+            found[current] = doc + [line]
+            doc = []
+        elif line.startswith("/**") or (doc and not doc[-1].rstrip().endswith("*/")):
+            doc.append(line)
+        elif current:
+            found[current].append(line)
+    return {name: "\n".join(lines) for name, lines in found.items()}
+
+
+def entries(source, interface):
+    """The one-line entries of a map interface: name, then the line as written, its doc comments before it."""
+    body = source.split(f"export interface {interface} {{\n", 1)[1].split("\n}\n", 1)[0]
+    found, doc = {}, []
+    for line in body.splitlines():
+        entry = re.match(r"\s+'?([\w.]+)'?: ", line)
+        if entry and not line.lstrip().startswith(("/**", "*")):
+            found[entry.group(1)] = doc + [line]
+            doc = []
+        else:
+            doc.append(line)
+    return found
+
+
+def method(name, canonical, legacy):
+    """A method's entry: the session authority's shape when it has one; for BOTH_SHAPES its params, and either answer."""
+    if name not in BOTH_SHAPES or name not in canonical or name not in legacy:
+        return canonical.get(name) or legacy[name]
+    shape = r"\{ params: (.+); result: (.+) \}$"
+    params, ours = re.search(shape, canonical[name][-1]).groups()
+    older = re.search(shape, legacy[name][-1]).group(2)
+    result = ours if older == ours else f"{ours} | {older}"
+    return canonical[name][:-1] + [f"  '{name}': {{ params: {params}; result: {result} }}"]
+
+
+def main():
+    args = sys.argv[1:]
+    local = args[args.index("--from") + 1] if "--from" in args else None
+    if local:
+        args = [a for a in args if a not in ("--from", local)]
+    tag = args[0] if args else pinned_tag()
+    pinned = tag == pinned_tag()
+    source = Path(local).read_text() if local else urllib.request.urlopen(SOURCE.format(tag=tag)).read().decode()
+
+    types = declarations(source)
+    canonical = entries(source, "CanonicalRpcMethods")
+    legacy = entries(source, "RpcMethods")
+    wanted = [m for m in talari_methods() if m not in TRANSPORT]
+    # Methods of a newer Hermes, which Talari offers only where the gateway says it has them.
+    ahead = [m for m in wanted if m not in canonical and m not in legacy]
+    methods = [line for m in sorted(wanted) if m not in ahead for line in method(m, canonical, legacy)]
+
+    used, queue = set(), [w for line in methods for w in re.findall(r"\b[A-Z_]\w*\b", line)]
+    while queue:
+        name = queue.pop()
+        if name in types and name not in used:
+            used.add(name)
+            queue += re.findall(r"\b[A-Z_]\w*\b", types[name].split("\n", 1)[-1] if "\n" in types[name] else types[name])
+    events = sorted(entries(source, "BackendGatewayEventMap"))
+    requests = sorted(entries(source, "ServerRequestMap"))
+
+    union = lambda names: "\n".join(f"  | '{n}'" for n in names)
+    text = (
+        f"// GENERATED by scripts/hermes-contract.py from hermes-agent {tag}'s gateway contract: do not edit.\n"
+        "// The methods gateway/protocol.ts's RpcMethods names, as Hermes declares them, and the types they reach;\n"
+        "// gateway/hermes-contract.test.ts checks what Talari sends and reads against them.\n"
+        "/* eslint-disable */\n"
+        + "\n".join(types[name] for name in sorted(used))
+        + "\n\nexport interface HermesMethods {\n" + "\n".join(methods) + "\n}\n"
+        + "\n/** Whether this is the version dev/hermes/compose.yml pins, which Talari is released against. */\n"
+        + f"export type HermesPinned = {'true' if pinned else 'false'}\n"
+        + f"\n/** Methods Talari calls that Hermes {tag} does not have yet. */\nexport type HermesAhead =\n{union(ahead) or '  never'}\n"
+        + f"\n/** Every event Hermes {tag} sends. */\nexport type HermesEventName =\n{union(events)}\n"
+        + f"\n/** Every request Hermes {tag} asks its windows. */\nexport type HermesServerRequest =\n{union(requests)}\n"
+    )
+    OUT.write_text(text)
+    print(f"{OUT.relative_to(ROOT)}: {len(wanted) - len(ahead)} methods, {len(used)} types, Hermes {tag}")
+    if ahead:
+        print(f"Not in Hermes {tag} yet: {', '.join(ahead)}")
+
+
+if __name__ == "__main__":
+    main()

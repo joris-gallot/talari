@@ -1,5 +1,5 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
-// Shapes follow hermes-agent's tui_gateway/contracts; only the fields Talari reads are typed.
+// Shapes follow hermes-agent's contract; only the fields Talari reads are typed, and hermes-contract.test.ts checks them.
 import type { CommandsCatalog, SlashCompletions } from "./slash";
 import type { PathCompletions } from "./workdir";
 
@@ -56,16 +56,16 @@ export interface ProfileCreated {
 export interface ProfileConfigured {
   ok: boolean;
   applied: {
-    ui_meta?: boolean;
-    ui_meta_conflicts?: Record<string, unknown>;
-    soul?: boolean;
-    description?: boolean;
-    model?: boolean;
-    toolsets?: boolean;
-    mcp_servers?: boolean;
-    skills?: boolean;
+    ui_meta?: boolean | null;
+    ui_meta_conflicts?: Record<string, unknown> | null;
+    soul?: boolean | null;
+    description?: boolean | null;
+    model?: boolean | null;
+    toolsets?: boolean | null;
+    mcp_servers?: boolean | null;
+    skills?: boolean | null;
   };
-  confirm_required?: boolean;
+  confirm_required?: boolean | null;
   confirm_message?: string | null;
 }
 
@@ -215,27 +215,29 @@ export interface SessionSnapshot {
   /** The live id: prompts and interrupts go to it. */
   session_id: string;
   /** The stored id: lists and resumes use it. */
-  stored_session_id?: string;
+  stored_session_id?: string | null;
   messages?: TranscriptRow[];
-  running?: boolean;
+  running?: boolean | null;
   execution_generation?: number;
-  info?: SessionInfo;
+  /** Whether a turn runs and its queue are the snapshot's own fields, not its `info`'s. */
+  info?: Omit<SessionInfo, "running" | "pending" | "queue_held">;
   /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
   prompts?: PendingPrompt[];
   /** This connection's subscription to the session (canonical gateways), which `session.detach` drops. */
   subscription_id?: string;
   /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
   todo_state?: unknown;
-  /** The running turn as its owner holds it: the message that started it and every word of its reply so far, stored
-   * or not (its thoughts are not kept). */
-  /** The turn its owner holds: running, or failed out of sight (`error`, kept until the next turn starts). */
-  inflight?: { user?: string; assistant?: string; streaming?: boolean; error?: string; status?: string } | null;
+  /**
+   * The turn its owner holds, from gateways before the session authority: running (the message that started it and
+   * every word of its reply so far), or failed out of sight (`error`). The authority's snapshot has none.
+   */
+  inflight?: { user?: string; assistant?: string; streaming?: boolean; error?: string | null; status?: string | null } | null;
   /** The gateway's requests to its windows still unanswered (a sudo password, a secret): the window delivers them again. */
   open_requests?: { id?: unknown; method?: unknown; params?: unknown }[] | null;
   /** The messages admitted and not settled, as the session authority lists them (read by `lostTurnOf` and `queuedOf`). */
   pending?: unknown;
   /** A Stop holds the queued messages until `prompt.resume_queue`. */
-  queue_held?: boolean;
+  queue_held?: boolean | null;
 }
 
 /** The session's live policy and usage: the snapshot's `info`, and the `session.info` event's payload. */
@@ -327,7 +329,7 @@ export interface AdmissionStatus {
   admission_id?: string;
   /** `cancelled`: a `goal_resume` whose goal was cleared or changed; nothing was sent. */
   status: "queued" | "started" | "unknown" | "terminal" | "cancelled";
-  execution_generation?: number;
+  execution_generation?: number | null;
 }
 
 /** One task of a card that asks to schedule several (`jobs`): an allow names those kept, by `index` (from 1). */
@@ -387,7 +389,6 @@ export interface AttachedFile {
   name?: string;
   path?: string;
   ref_text?: string;
-  message?: string | null;
 }
 
 /** The gateway socket of an origin from `parseAddress`: one socket serves every profile, each request naming its own. */
@@ -419,11 +420,14 @@ type SessionTurn = { session_id: string; execution_generation: number };
 
 /** The requests Talari sends, by method: the params each takes and what the gateway answers (`unknown`: not read). */
 export interface RpcMethods {
-  "client.hello": { params: { capabilities: Record<string, unknown>; watermarks: Record<string, unknown> }; result: unknown };
+  "client.hello": {
+    params: { capabilities: { server_requests: boolean; client: ReturnType<typeof clientIdentity> }; watermarks: Record<string, number> };
+    result: unknown;
+  };
   "client.capabilities": { params: { server_requests: boolean }; result: unknown };
   "gateway.ping": { params: Record<string, never>; result: unknown };
   /** `cwd` with `cwd_explicit`: a folder the user picked, which wins over the profile's `terminal.cwd`. */
-  "session.create": { params: { request_id: string; source: "gui"; cwd?: string; cwd_explicit?: boolean }; result: SessionSnapshot };
+  "session.create": { params: { request_id: string; source: "gui"; cwd?: string; cwd_explicit?: boolean }; result: Omit<SessionSnapshot, "inflight"> };
   /** The folders and files under `word`'s folder that start with its last part (gateway/workdir.ts reads it). */
   "complete.path": { params: { word: string; cwd?: string; session_id?: string; draft?: boolean }; result: PathCompletions };
   /** The completions of a `/` line: commands, then skills; `session_id` binds a conversation's, `profile` a new one's. */
@@ -435,7 +439,7 @@ export interface RpcMethods {
   /** A quick, plugin, bundle or skill command, with or without a conversation: a directive. */
   "command.dispatch": { params: { name: string; arg?: string; session_id?: string }; result: unknown };
   /** With `key` `project`: the folder a new conversation runs in (`cwd` given: that folder, normalized), and its branch. */
-  "config.get": { params: { key: "project"; cwd?: string }; result: { cwd?: string; branch?: string | null } };
+  "config.get": { params: { key: "project"; cwd?: string }; result: { cwd?: string | null; branch?: string | null } };
   /** `omit_messages`: the snapshot without the transcript, for a conversation followed in the background. */
   "session.resume": { params: { session_id: string; omit_messages?: boolean }; result: SessionSnapshot };
   "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
@@ -443,7 +447,7 @@ export interface RpcMethods {
   "session.steer": {
     params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] };
     /** `rejected` with `delivered: false`: nothing live took it, it may go as the next prompt; without it, it may have. */
-    result: { status: string; delivered?: boolean };
+    result: { status: string; delivered?: boolean | null };
   };
   "session.mutate": {
     params: {

@@ -37,7 +37,7 @@ test("images come back as the prompt's attachments, files as their @file: refs",
 test("a refused file takes the images queued before it back out, and says which one it was", async () => {
   const { client, asked } = session((method) => {
     if (method === "image.attach_bytes") return { attached: true, path: "/tmp/photo.png" };
-    if (method === "file.attach") return { attached: false, message: "too large" };
+    if (method === "file.attach") return new GatewayError("too large", 5028, "too large");
     return {};
   });
   await expect(stageAttachments(client, null, "live-1", [photo, notes])).rejects.toThrow("notes.md was not attached: too large");
