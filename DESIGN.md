@@ -601,8 +601,9 @@ rows of 32 with an icon (`md`, muted) and a label in the text's color: its agent
 the full path as a tooltip) and its git branch when it has one. Then "Open", a muted `text-xs` heading, and a row per
 view: an icon, its name, and its key at the end in a muted key cap: Files (F), Changes (C) and Processes (P). A press
 or the key opens
-the view in a new tab, after the others, even one already open: two Files tabs each keep their folders opened and
-their entry selected.
+Files in a new tab, after the others, even when one is open: two Files tabs each keep their folders opened and their
+entry selected. Changes and Processes keep nothing of their own, so a conversation has one of each: opened again, its
+tab is brought to the front.
 
 Files shows the conversation's folder as a tree: its name over it (`text-sm`, medium) with Reload at the end, then a
 row of 28 per entry, indented 14 per level, folders first: a chevron for a folder (turned 90° while open), a folder or
@@ -663,7 +664,7 @@ center; a list that cannot be read shows why and Try Again.
 | Tab closed | It leaves and the others close the gap: `LayoutAnimation`, `base`; the tab before it is selected |
 | Pointer over a tab | Its wash and close button fade in, `instant` |
 | Launcher shown (New tab) | The selected tab's fill goes, `instant`; the launcher replaces its content at once |
-| Launcher's view opened | Opened as a tab is: at the end of the row, selected at once |
+| Launcher's view opened | Opened as a tab is: at the end of the row, selected at once; Changes or Processes already open is selected at once |
 | Last tab closed | The panel slides out as when hidden |
 | Folder opened or closed | Its chevron turns 90°, `fast`; the rows under it come in or leave with the tree's own spring (`reveal`) |
 | Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |

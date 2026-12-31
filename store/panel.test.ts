@@ -60,20 +60,27 @@ test("each conversation keeps its tabs; a new one's stay with it as its first me
   expect(kinds()).toEqual([]);
 });
 
-test("Changes opens in a new tab each time; a file's diff in a tab of its own, once", () => {
+test("Changes opens once, brought to the front after; a file's diff in a tab of its own, once", () => {
   showPanelOf("s6");
   openChanges();
+  openFiles();
   openChanges();
+  expect(selectedTab()?.kind).toBe("changes");
   openDiff("/w", "a.md");
   openDiff("/w", "b.md");
   openDiff("/w", "a.md");
-  expect(panelTabs().map((tab) => (tab.kind === "diff" ? `diff:${tab.path}` : tab.kind))).toEqual(["changes", "changes", "diff:a.md", "diff:b.md"]);
+  expect(panelTabs().map((tab) => (tab.kind === "diff" ? `diff:${tab.path}` : tab.kind))).toEqual(["changes", "files", "diff:a.md", "diff:b.md"]);
   expect(selectedTab()).toMatchObject({ kind: "diff", root: "/w", path: "a.md" });
 });
 
-test("Processes opens in a new tab each time", () => {
+test("Processes opens once, brought to the front after, while Files opens anew each time", () => {
   showPanelOf("s7");
   openProcesses();
+  openFiles();
+  addTab();
   openProcesses();
-  expect(panelTabs().map((tab) => tab.kind)).toEqual(["processes", "processes"]);
+  openFiles();
+  expect(panelTabs().map((tab) => tab.kind)).toEqual(["processes", "files", "files"]);
+  openProcesses();
+  expect(selectedTab()?.kind).toBe("processes");
 });

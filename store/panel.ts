@@ -99,15 +99,19 @@ export function openFiles() {
   append({ id: tabId(), kind: "files", expanded: [], entry: null });
 }
 
-/** Opens Changes in a new tab, after the others. */
-export function openChanges() {
-  append({ id: tabId(), kind: "changes" });
+// Opens the view of `kind` the conversation has once: its tab brought to the front, else a new one after the others. A
+// second would show the same, as these views keep nothing of their own.
+function openSingle(kind: "changes" | "processes") {
+  const open = untracked(current).tabs.find((tab) => tab.kind === kind);
+  if (open) selectTab(open.id);
+  else append({ id: tabId(), kind });
 }
 
-/** Opens Processes in a new tab, after the others. */
-export function openProcesses() {
-  append({ id: tabId(), kind: "processes" });
-}
+/** Opens Changes: its tab when the conversation has one, else a new one. */
+export const openChanges = () => openSingle("changes");
+
+/** Opens Processes: its tab when the conversation has one, else a new one. */
+export const openProcesses = () => openSingle("processes");
 
 /** Opens the diff of `path`, in the repository at `root`, in a tab of its own; one open already is brought to the front. */
 export function openDiff(root: string, path: string) {
