@@ -4,6 +4,7 @@ import { previewText } from "./attachments";
 import { type InboxRun, inboxShown } from "./inbox";
 import { isRecord, text } from "./decode";
 import type { SessionListResult, SessionSearchHit, SessionSummary } from "./protocol";
+import { defaultProfileId } from "./profiles";
 
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
@@ -27,7 +28,7 @@ export const lastActive = (session: SessionSummary) => (session.last_active || s
 /** The profiles a list could not read (their store missing, locked or broken), whose rows it left out. */
 export function unreadProfiles(result: SessionListResult): Set<string> {
   const errors = Array.isArray(result.errors) ? result.errors : [];
-  return new Set(errors.filter(isRecord).map((error) => text(error.profile) || "default"));
+  return new Set(errors.filter(isRecord).map((error) => text(error.profile) || defaultProfileId));
 }
 
 /**
@@ -46,7 +47,7 @@ export function mergeFirstPage(
   const boundary = complete ? 0 : lastActive(page[page.length - 1]);
   const merged = complete ? [...page] : [...page, ...previous.filter((s) => !ids.has(s.id) && lastActive(s) <= boundary)];
   // Older ones are already in, with the pages after it.
-  const kept = previous.filter((s) => !ids.has(s.id) && unread.has(s.profile || "default") && lastActive(s) > boundary);
+  const kept = previous.filter((s) => !ids.has(s.id) && unread.has(s.profile || defaultProfileId) && lastActive(s) > boundary);
   return kept.reduce((list, s) => insertByActivity(list, s, complete), merged);
 }
 

@@ -2,7 +2,7 @@
 // window runs: new, model, stop, retry, branch, title) or on the gateway, shown in the conversation either way.
 import { isLocalCommand, type LocalCommand, type SlashChoice, slashChoicesOf, slashCommandOf, unavailableCommands } from "../gateway/slash";
 import { branchConversation, chatLiveId, chatProfile, chatRequests, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
-import { onGatewayEvent, onGatewayReady } from "./connection";
+import { agentOf, onGatewayEvent, onGatewayReady } from "./connection";
 import { askModelPicker } from "./models";
 import { agentName } from "./profiles";
 import { findSession, renameSession } from "./sessions";
@@ -14,7 +14,7 @@ const unavailableByProfile = new Map<string, Promise<Set<string>>>();
 export async function slashChoices(line: string): Promise<SlashChoice[]> {
   const client = chatRequests();
   if (!client) return [];
-  const key = chatProfile() ?? "";
+  const key = agentOf(chatProfile());
   let unavailable = unavailableByProfile.get(key);
   if (!unavailable) {
     unavailable = client.request("commands.catalog", {}).then(unavailableCommands, () => new Set<string>());

@@ -3,7 +3,7 @@
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
-import { profileTitle } from "../gateway/profiles";
+import { defaultProfileId, profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
 import { agentCheckpoints } from "../store/checkpoints";
 import type { ConfigSwitch } from "../store/config-switch";
@@ -184,7 +184,7 @@ export function AgentGeneral(props: { name: string }) {
         unread="Whether the agent keeps checkpoints could not be read."
         testID="agent-checkpoints"
       />
-      <If when={!row()?.is_default && props.name !== "default"}>
+      <If when={!row()?.is_default && props.name !== defaultProfileId}>
         <DeleteAgent name={props.name} />
       </If>
     </>

@@ -5,7 +5,7 @@ import fs from "fs/promises";
 import process from "process";
 import type { RawEvent } from "../gateway/events";
 import { chatLiveId, chatProfile } from "./chat";
-import { onRawGatewayEvent } from "./connection";
+import { agentOf, onRawGatewayEvent } from "./connection";
 
 const maxLines = 4000;
 let watching = false;
@@ -22,7 +22,7 @@ export async function watchEventLog() {
   const lines: string[] = [];
   let writing: ReturnType<typeof setTimeout> | null = null;
   onRawGatewayEvent((raw: RawEvent) => {
-    const profile = chatProfile() ?? "default";
+    const profile = agentOf(chatProfile());
     if (!profiles.has(profile) || typeof raw.session_id !== "string" || raw.session_id !== chatLiveId()) return;
     lines.push(JSON.stringify({ at: new Date().toISOString(), profile, ...raw }));
     if (lines.length > maxLines) lines.splice(0, lines.length - maxLines);

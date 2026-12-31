@@ -7,6 +7,7 @@ import { agentScoped } from "./agent-scoped";
 import { chatApi, chatProfile } from "./chat";
 import { panelFolder } from "./files";
 import { agentKey, type Keyed, keyed, load, type Loaded } from "./keyed";
+import { agentOf } from "./connection";
 
 const repositories = keyed<Loaded<{ root: string | null }>>();
 const changes = keyed<Loaded<{ files: ChangedFile[] }>>();
@@ -16,7 +17,7 @@ const failures = signal<Record<string, string>>({});
 
 agentScoped([repositories, changes, diffs], [repositories, changes, diffs]);
 
-const key = (thing: string) => agentKey(chatProfile() ?? "", thing);
+const key = (thing: string) => agentKey(agentOf(chatProfile()), thing);
 const api = chatApi;
 
 // Reads `at` into `store`, keeping why it failed beside it.

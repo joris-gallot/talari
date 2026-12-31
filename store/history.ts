@@ -3,7 +3,7 @@
 import { signal, untracked } from "nsh";
 import { canRecallNewer, canRecallOlder, historyEntries, notRecalling, type Recall, recallNewer, recallOlder, recallRing, sentTexts } from "../gateway/history";
 import { chatItems, chatProfile } from "./chat";
-import { gateway, onGatewayForgotten } from "./connection";
+import { agentOf, gateway, onGatewayForgotten } from "./connection";
 import { keyed } from "./keyed";
 
 // Each agent's prompt history, newest first, and when it was read.
@@ -11,7 +11,7 @@ const histories = keyed<{ entries: string[]; readAt: number }>();
 const freshMs = 60_000;
 const recall = signal<Recall>(notRecalling);
 
-const keyOf = (profile: string | null) => profile ?? "";
+const keyOf = agentOf;
 
 /** Reads the agent's prompt history, unless it was read in the last minute. A gateway that does not serve it leaves it empty. */
 export async function readHistory(profile: string | null) {

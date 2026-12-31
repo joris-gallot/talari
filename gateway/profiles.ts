@@ -2,6 +2,9 @@
 import { type Oklch, parseColor } from "./color";
 import type { ProfileRow } from "./protocol";
 
+/** Hermes' id of a gateway's default profile, the one a gateway without profiles serves. */
+export const defaultProfileId = "default";
+
 /** The rows of a `profiles.list` answer Talari can show: named ones, in the gateway's order. */
 export function profileRows(result: unknown): ProfileRow[] {
   const rows = (result as { profiles?: unknown } | null)?.profiles;

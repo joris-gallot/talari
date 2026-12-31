@@ -2,6 +2,7 @@
 // each toolset uses. Pure functions over gateway shapes.
 import { isRecord, record, text, trimmed } from "./decode";
 import type { ProfileDescription, ProfileMcpServer, ProfileSkill, ProfileToolset } from "./protocol";
+import { defaultProfileId } from "./profiles";
 
 /** An agent's tools as `profiles.describe` gave them, the malformed entries left out. */
 export interface AgentToolsList {
@@ -202,4 +203,4 @@ export function toolModelsOf(raw: unknown): { models: ToolModel[]; current: stri
 }
 
 /** The command that runs Hermes' tools picker for an agent, on the gateway's machine (`default` needs no profile). */
-export const toolsCommand = (agent: string) => (agent === "default" ? "hermes tools" : `hermes -p ${agent} tools`);
+export const toolsCommand = (agent: string) => (agent === defaultProfileId ? "hermes tools" : `hermes -p ${agent} tools`);

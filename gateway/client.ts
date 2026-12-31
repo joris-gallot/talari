@@ -6,6 +6,7 @@ import { codeOf, GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
 import type { RequestRecord } from "./requestlog";
 import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
+import { defaultProfileId } from "./profiles";
 
 /** What the client reads and writes frames through; the websocket module's connection is one. */
 export interface Transport {
@@ -118,7 +119,7 @@ export class GatewayClient {
     try {
       const payload = await ready;
       client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
-      client.readySkins = { ...(payload.skin?.name ? { [client.served ?? "default"]: payload.skin } : {}), ...payload.profile_skins };
+      client.readySkins = { ...(payload.skin?.name ? { [client.served ?? defaultProfileId]: payload.skin } : {}), ...payload.profile_skins };
       await client.hello(payload);
       if (payload.heartbeat) client.startHeartbeat(pingMs);
       return client;

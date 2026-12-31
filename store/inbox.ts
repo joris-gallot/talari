@@ -4,7 +4,7 @@ import { computed, effect, signal, Storage, untracked } from "nsh";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
-import { gateway, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { agentOf, gateway, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { emitter } from "./emitter";
 import { keyed } from "./keyed";
 import { onProfilesLoaded, profileList } from "./profiles";
@@ -30,7 +30,7 @@ const settleMs = 1_500;
 // Back in front, the runs are read again unless they just were.
 const frontGapMs = 5_000;
 const openKey = "talari.inbox-open";
-const keyOf = (profile: string | null) => profile ?? "";
+const keyOf = agentOf;
 
 /** Every agent's runs, newest first (tracked where it is read). */
 export const inboxRuns = computed(() => mergeInbox(runsOf.all()));

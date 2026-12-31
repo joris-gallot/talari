@@ -5,6 +5,7 @@ import { causeOf, type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
 import type { RequestRecord } from "../gateway/requestlog";
+import { defaultProfileId } from "../gateway/profiles";
 import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
 
@@ -117,6 +118,12 @@ export const connectionState = () => state();
 export const gateway = () => current();
 
 /** The gateway's REST routes for `profile`'s conversations (`null`: a gateway without profiles); `null` before the first connection. */
+/**
+ * The agent `profile` routes to: itself, else the profile the socket serves (a gateway without profiles, or one whose
+ * list is not read yet). What Talari keeps by agent is keyed by it.
+ */
+export const agentOf = (profile: string | null | undefined): string => profile || gateway()?.profile || defaultProfileId;
+
 export function gatewayApi(profile: string | null = null): GatewayRest | null {
   const saved = settings();
   return saved ? new GatewayRest(saved.origin, saved.token, profile, restFetch, undefined, requestsHeard ? gatewayRequests.emit : undefined) : null;

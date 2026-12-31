@@ -1,5 +1,5 @@
 // Images of stored messages, read back from the gateway once each and kept by profile and path for the app's run.
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { agentOf, gatewayApi, onGatewayForgotten } from "./connection";
 import { keyed, load, type Loaded } from "./keyed";
 
 /** A stored image: loading, a URL an `Image` shows, or failed. */
@@ -11,7 +11,7 @@ const queued = new Set<string>();
 
 /** The image `profile` stored at `path`, reading it the first time it is asked for (tracked where it is read). */
 export function storedImage(profile: string | null, path: string): StoredImage {
-  const key = `${profile ?? ""}\n${path}`;
+  const key = `${agentOf(profile)}\n${path}`;
   const known = images.get(key);
   if (known || queued.has(key)) return known ?? { state: "loading" };
   queued.add(key);

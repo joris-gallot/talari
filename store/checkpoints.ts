@@ -7,6 +7,7 @@ import { agentScoped } from "./agent-scoped";
 import { chatLiveId, chatProfile, chatRequests } from "./chat";
 import { configSwitch } from "./config-switch";
 import { agentKey, keyed, load, type Loaded } from "./keyed";
+import { agentOf } from "./connection";
 
 /** Whether each agent keeps checkpoints, its config's `checkpoints.enabled`: new conversations follow it. */
 export const agentCheckpoints = configSwitch(checkpointsOn, checkpointsChange, "Checkpoints");
@@ -20,7 +21,7 @@ agentScoped([reads], [reads]);
 // The open conversation's key once it runs live: checkpoints are read through its live session.
 const key = () => {
   const id = chatLiveId();
-  return id ? agentKey(chatProfile() ?? "", id) : null;
+  return id ? agentKey(agentOf(chatProfile()), id) : null;
 };
 
 /** What the open conversation's agent changed, once read (tracked where it is read); `null` before it runs live. */

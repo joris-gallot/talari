@@ -7,14 +7,14 @@ import { type SkinTheme, themeFromPalettes, themeFromSkin } from "../gateway/ski
 import { type SkinBackground, skinAt, type TalariSkin } from "../gateway/skin-format";
 import base from "../theme.json";
 import { chatProfile } from "./chat";
-import { gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentOf, gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { currentPreferences, type ThemeSource } from "./settings";
 import { findSkin, skinFile, skinMoment } from "./skins";
 
 const skins = signal<Record<string, HermesSkin>>({});
 
 /** The profile a skin without one is of: the socket's own. */
-const ownProfile = () => gateway()?.profile ?? "default";
+const ownProfile = () => agentOf(null);
 
 onGatewayReady(() => skins.set({ ...(gateway()?.skins ?? {}) }));
 onGatewayEvent((event) => {

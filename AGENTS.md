@@ -208,7 +208,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
   `execution_generation`. One token socket serves every profile: each conversation has its profile, fixed once created,
   and every session request names it in `profile` (`client.forProfile`, `routedParams`), `default` included; REST
   routes take it as `?profile=` (`gatewayApi(profile)`). The sidebar lists `GET /api/profiles/sessions`, whose rows name
-  their profile; search is per profile, so it fans out.
+  their profile; search is per profile, so it fans out. A profile `null` means "send no route" (a gateway without
+  profiles, or before it lists them), never a key: what Talari keeps by agent is keyed by `agentOf(profile)`
+  (store/connection.ts), the profile the socket serves standing for `null`, and Hermes' default is `defaultProfileId`.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and

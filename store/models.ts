@@ -3,7 +3,7 @@ import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { agentScoped } from "./agent-scoped";
 import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatModel } from "./chat";
-import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentOf, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 
 export type CatalogState = "idle" | LoadPhase;
@@ -37,7 +37,7 @@ export const askModelPicker = () => pickerAsks.update((n) => n + 1);
 /** How many times the model popup was asked for: it opens as this moves (tracked where it is read). */
 export const modelPickerAsks = () => pickerAsks();
 
-const keyOf = (profile: string | null) => profile ?? "";
+const keyOf = agentOf;
 const queued = new Set<string>();
 
 /** A profile's catalog, loading it the first time it is asked for (tracked where it is read). */
