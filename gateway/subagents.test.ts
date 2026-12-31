@@ -34,6 +34,24 @@ test("a background call leaves its tasks at work, and a refused one ran none", (
   ]);
 });
 
+test("a message a subagent ended before reading reads apart from its reply, from the result's field or Hermes' note", () => {
+  const note = (steer: string) => `[steer did not land \u2014 the subagent finished before it could be delivered: ${steer}]`;
+  const result = JSON.stringify({
+    results: [
+      { task_index: 0, status: "completed", summary: "All good.", missed_steer: "Check host3 too" },
+      // As gateways before the typed field wrote it.
+      { task_index: 1, status: "completed", summary: `Done.\n\n${note("Skip the logs")}` },
+    ],
+  });
+  const { subagents } = subagentsOfCall(tasks, result);
+  expect(subagents.map((s) => [s.summary, s.missedSteer])).toEqual([
+    ["All good.", "Check host3 too"],
+    ["Done.", "Skip the logs"],
+  ]);
+  const ended = withSubagentUpdate(subagents, subagentUpdate("subagent.complete", { task_index: 0, task_count: 2, status: "failed", summary: note("Retry once"), missed_steer: "Retry once" })!);
+  expect([ended[0].summary, ended[0].missedSteer]).toEqual(["All good.", "Retry once"]);
+});
+
 test("Hermes' status words read as a card's", () => {
   expect(["ok", "completed", "cancelled", "interrupted", "error", "timeout", "waiting_to_resume"].map(settledStatus)).toEqual([
     "completed",
@@ -73,7 +91,7 @@ test("a subagent's own children are not its card's", () => {
 });
 
 test("a result settles what the events said, but a background one leaves them at work", () => {
-  const running: Subagent = { index: 0, id: "sa-1", goal: "A", status: "running", activity: "terminal ls", toolCount: 2, summary: "", model: "haiku", durationS: null };
+  const running: Subagent = { index: 0, id: "sa-1", goal: "A", status: "running", activity: "terminal ls", toolCount: 2, summary: "", missedSteer: "", model: "haiku", durationS: null };
   const [done] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { results: [{ task_index: 0, status: "completed", summary: "Done.", duration_seconds: 3 }] }).subagents);
   expect(done).toMatchObject({ id: "sa-1", status: "completed", summary: "Done.", durationS: 3, model: "haiku", activity: "terminal ls" });
   const [still] = settleSubagents([running], subagentsOfCall({ goal: "A" }, { status: "dispatched", goals: ["A"] }).subagents);
@@ -81,7 +99,7 @@ test("a result settles what the events said, but a background one leaves them at
 });
 
 test("a call's line counts its subagents, and each says what it does", () => {
-  const of = (status: Subagent["status"], extra: Partial<Subagent> = {}): Subagent => ({ index: 0, id: "", goal: "", status, activity: "", toolCount: 0, summary: "", model: "", durationS: null, ...extra });
+  const of = (status: Subagent["status"], extra: Partial<Subagent> = {}): Subagent => ({ index: 0, id: "", goal: "", status, activity: "", toolCount: 0, summary: "", missedSteer: "", model: "", durationS: null, ...extra });
   expect(subagentsProgress([of("completed"), of("running"), of("queued")])).toBe("1 of 3 done");
   expect(subagentsProgress([of("completed"), of("failed")])).toBe("2 subagents");
   expect(subagentsProgress([of("running")])).toBe("1 subagent");

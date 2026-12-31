@@ -517,7 +517,7 @@ shows the check once its turn ended meanwhile.
 | Tool call being written | Its card stands at the end of the conversation as a running one, at once; the call's own card replaces it, `instant`, as it starts, and it leaves at once when anything else comes |
 | A running turn shows nothing moving | After 600 ms, "Working" ("Compacting" while Hermes compacts the context) comes at the end at once, its band sweeping as Thinking's (still under reduced motion); it leaves at once as anything of the turn comes |
 | Tool call progresses | Its bar's fill widens, 240 ms ease-out; at once under reduced motion. The bar leaves with the spinner, `instant` |
-| Subagent moves on | Its state icon and its lines change in place, `instant`; a row's reply grows to its whole length as the card opens |
+| Subagent moves on | Its state icon and its lines change in place, `instant`, a message it ended before reading on a line of its own under them; a row's reply grows to its whole length as the card opens |
 | Subagent stopped or messaged | Stop turns to a spinner at once, and leaves with the row's spinner as it ends; a message sent leaves the field at once, its note under it, `instant`; its transcript's lines change in place, `instant` |
 | Tool call opened or closed | Its chevron turns 90°, `fast`; what it holds unfolds, its height springing from zero and back, the rows under it moving with it; at once under reduced motion |
 | Turn ends (it called tools) | Its steps fold under the "Worked for" line: `LayoutAnimation`, `base`; the answer stays where it is |

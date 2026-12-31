@@ -325,7 +325,7 @@ function shownSubagent(subagent: Subagent): ToolSubagent {
       : subagent.status === "running" && subagent.toolCount
         ? `${subagent.toolCount} ${subagent.toolCount === 1 ? "tool" : "tools"}`
         : "";
-  return { goal: subagent.goal, status: subagent.status, line: subagentLine(subagent), meta, control: subagentControl(subagent) };
+  return { goal: subagent.goal, status: subagent.status, line: subagentLine(subagent), meta, missed: subagent.missedSteer, control: subagentControl(subagent) };
 }
 
 /** What the reader can do with a subagent at work that Hermes names (tracked where it is read). */

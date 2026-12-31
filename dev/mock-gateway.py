@@ -1741,14 +1741,17 @@ def delegate_turn(conn, text, turn_id="t12"):
     sub("subagent.tool", 2, tool_name="terminal", tool_preview="ssh host3 df -h", tool_count=1)
     wait(1.0)
     host3 = "Every disk is under 60%; nothing to do."
-    sub("subagent.complete", 2, status="completed", summary=host3, duration_seconds=1.9, tool_count=1)
+    # A message that reached host3 as it finished: Hermes notes it after the text, and types it beside (steer_notice.py).
+    late = "Check the swap too"
+    note = f"[steer did not land \u2014 the subagent finished before it could be delivered: {late}]"
+    sub("subagent.complete", 2, status="completed", summary=f"{host3}\n\n{note}", missed_steer=late, duration_seconds=1.9, tool_count=1)
     wait(3.2)
     if not SUBAGENTS[ids[1]].get("done"):
         sub("subagent.complete", 1, status="timeout", summary=host2["summary"], duration_seconds=8.0, tool_count=1)
     results = [{"task_index": 0, "status": "completed", "summary": host1, "model": HOSTS[0][1], "duration_seconds": 3.1},
                {"task_index": 1, "status": host2["status"], "summary": None, "error": host2["summary"],
                 "duration_seconds": 8.0},
-               {"task_index": 2, "status": "completed", "summary": host3, "model": HOSTS[2][1], "duration_seconds": 1.9}]
+               {"task_index": 2, "status": "completed", "summary": host3, "missed_steer": late, "model": HOSTS[2][1], "duration_seconds": 1.9}]
     event(conn, "tool.complete", {"tool_id": call, "name": "delegate_task", "summary": "3 tasks", "duration_s": 8.1, "args": args,
                                   "result": {"results": results, "total_duration_seconds": 8.1, "delegation_id": "deleg-7f3a"}})
     stopped = host2["status"] == "interrupted"

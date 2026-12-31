@@ -22,6 +22,8 @@ export interface Subagent {
   toolCount: number;
   /** Its reply once done, or why it stopped. */
   summary: string;
+  /** A message handed to it that it ended before reading; empty for none. */
+  missedSteer: string;
   model: string;
   durationS: number | null;
 }
@@ -44,6 +46,7 @@ export interface SubagentUpdate {
   toolCount: number | null;
   status: SubagentStatus | null;
   summary: string;
+  missedSteer: string;
   durationS: number | null;
 }
 
@@ -72,9 +75,19 @@ export function subagentUpdate(type: string, payload: Record<string, unknown>): 
     toolName: text(payload.tool_name),
     toolCount: finite(payload.tool_count),
     status: phase === "complete" ? settledStatus(text(payload.status)) : null,
-    summary: text(payload.summary).trim(),
+    ...withoutSteerNote(text(payload.summary), text(payload.missed_steer)),
     durationS: finite(payload.duration_seconds),
   };
+}
+
+// The line Hermes adds after a subagent's text for a message it ended before reading
+// (agent/subagents/steer_notice.py's `missed_steer_note`), and spliced into its summary before the typed field.
+const steerNote = /\s*\[steer did not land \u2014 the subagent finished before it could be delivered: ([\s\S]*)\]\s*$/;
+
+/** A subagent's text without Hermes' note of a message it missed, and that message: the typed field's, else the note's. */
+function withoutSteerNote(said: string, typed: string): { summary: string; missedSteer: string } {
+  const note = said.match(steerNote);
+  return { summary: (note ? said.slice(0, note.index) : said).trim(), missedSteer: typed.trim() || note?.[1]?.trim() || "" };
 }
 
 const oneLine = (value: string) => value.split(/\s+/).filter(Boolean).join(" ");
@@ -111,7 +124,7 @@ function delegateGoals(args: unknown): string[] {
   return goal ? [goal] : [];
 }
 
-const blank = (index: number, goal = ""): Subagent => ({ index, id: "", goal, status: "queued", activity: "", toolCount: 0, summary: "", model: "", durationS: null });
+const blank = (index: number, goal = ""): Subagent => ({ index, id: "", goal, status: "queued", activity: "", toolCount: 0, summary: "", missedSteer: "", model: "", durationS: null });
 
 /**
  * The subagents a call describes on its own: its goals, and how each went once its result is in (`results`, one entry
@@ -136,7 +149,7 @@ export function subagentsOfCall(args: unknown, result?: unknown): { subagents: S
     return {
       ...row,
       status: settledStatus(text(entry.status)),
-      summary: (text(entry.summary) || text(entry.error)).trim(),
+      ...withoutSteerNote(text(entry.summary) || text(entry.error), text(entry.missed_steer)),
       model: text(entry.model),
       durationS: finite(entry.duration_seconds),
     };
@@ -171,6 +184,7 @@ export function withSubagentUpdate(list: readonly Subagent[], update: SubagentUp
         ...known,
         status: update.status ?? "completed",
         summary: update.summary || was.summary,
+        missedSteer: update.missedSteer || was.missedSteer,
         durationS: update.durationS ?? was.durationS,
       };
       break;
@@ -196,6 +210,7 @@ export function settleSubagents(live: readonly Subagent[], fromResult: readonly 
       goal: was.goal || now.goal,
       status: now.status,
       summary: now.summary || was.summary,
+      missedSteer: now.missedSteer || was.missedSteer,
       model: now.model || was.model,
       durationS: now.durationS ?? was.durationS,
     };

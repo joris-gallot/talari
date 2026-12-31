@@ -23,6 +23,8 @@ export interface ToolSubagent {
   line: string;
   /** How long it took, or how many tools it used so far. */
   meta: string;
+  /** A message handed to it that it ended before reading. */
+  missed?: string;
   /** What the reader can do with it while it works, when Hermes names it. */
   control?: SubagentControl;
 }
@@ -83,7 +85,7 @@ export function ToolCall(props: {
   onToggle: () => void;
   testID?: string;
 }) {
-  const more = () => !!(props.failure || props.diff?.length || props.input || props.output?.text || props.subagents?.some((s) => s.line));
+  const more = () => !!(props.failure || props.diff?.length || props.input || props.output?.text || props.subagents?.some((s) => s.line || s.missed));
   const percent = () => (props.state === "running" && typeof props.percent === "number" ? props.percent : null);
   // A function: each branch below makes its own.
   const header = () => (
@@ -207,6 +209,13 @@ function SubagentRow(props: { subagent: () => ToolSubagent; open: boolean }) {
                   style={{ numberOfLines: props.open ? 0 : s().status === "running" ? 1 : 2 }}
                 >
                   {s().line}
+                </Text>
+              </View>
+            </If>
+            <If when={s().missed}>
+              <View selectable>
+                <Text class="text-xs leading-5 text-muted-foreground italic" style={{ numberOfLines: props.open ? 0 : 1 }}>
+                  {`Ended before reading your message: ${s().missed}`}
                 </Text>
               </View>
             </If>
