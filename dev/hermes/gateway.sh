@@ -33,6 +33,8 @@ model:
   context_length: 128000
   # The scripted model reads the images it is sent: no description by an auxiliary model in their place.
   supports_vision: true
+  # Every switch of a conversation's model asks to confirm, as one with a large context does: the scenarios see it.
+  switch_context_confirm_tokens: 1
 agent:
   api_max_retries: 1
 telemetry:

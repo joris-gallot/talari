@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { branchConversation, chatError, chatItems, chatPolicy, currentSessionId, onDraftReturned, openConversation, setChatEffort, setChatModel, undoLastTurn } from "./chat";
+import { branchConversation, chatError, chatItems, chatPolicy, currentSessionId, onDraftReturned, onPickToConfirm, openConversation, setChatEffort, setChatModel, undoLastTurn } from "./chat";
 import { adoptGateway } from "./connection";
 
 type Mutate = { operation: string; expected_revision: number; expected_generation: number; payload: Record<string, unknown> };
@@ -38,6 +38,13 @@ adoptGateway(await GatewayClient.over(gateway), "http://gw", rest.fetch);
 
 const mutations = () => gateway.sent.filter((m) => m.method === "session.mutate").map((m) => m.params as Mutate);
 
+async function waitFor(condition: () => boolean) {
+  for (let waited = 0; !condition(); waited += 5) {
+    if (waited > 2_000) throw new Error("timed out");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
 function reset() {
   answers = {};
   rows = [];
@@ -60,6 +67,45 @@ test("a pick the gateway asks to confirm goes back to what was shown, with its t
   answers.model = () => ({ result: { status: "confirmation_required", confirm: "tok", confirm_message: "It costs more." } });
   expect(await setChatModel("opus", "anthropic")).toEqual({ kind: "confirm", token: "tok", message: "It costs more." });
   expect(chatPolicy().model).toBe("sonnet");
+});
+
+// As `gateway/session_deferred_pick.py` publishes them once the turn ends.
+const deferredOutcome = (payload: Record<string, unknown>) => gateway.event("session.updated", "live-s1", { session_id: "s1", ...payload });
+
+test("a model deferred to the turn's end that Hermes refuses goes back to the model kept, and says why", async () => {
+  reset();
+  await openConversation({ id: "s1", profile: null });
+  answers.model = () => ({ result: { status: "deferred" } });
+  await setChatModel("opus", "anthropic");
+  deferredOutcome({ operation: "model", status: "refused", reason: "model_resolution_failed", detail: "No API key for anthropic.", target_model: "opus", model: "sonnet", provider: "anthropic" });
+  await waitFor(() => chatPolicy().model === "sonnet");
+  expect(chatError()).toBe("The model was not changed: no API key for anthropic.");
+});
+
+test("a level deferred to the turn's end that Hermes refuses no longer shows, and says why in words", async () => {
+  reset();
+  await openConversation({ id: "s1", profile: null });
+  answers.reasoning = () => ({ result: { status: "deferred" } });
+  await setChatEffort("high");
+  expect(chatPolicy().effort).toBe("high");
+  deferredOutcome({ operation: "reasoning", status: "refused", reason: "reasoning_resolution_failed" });
+  await waitFor(() => chatPolicy().effort === null);
+  expect(chatError()).toBe("The reasoning effort was not changed: Hermes could not set that level.");
+});
+
+test("a guarded model deferred to the turn's end is asked to confirm, with Hermes' token, the model kept showing", async () => {
+  reset();
+  await openConversation({ id: "s1", profile: null });
+  answers.model = () => ({ result: { status: "deferred" } });
+  await setChatModel("opus", "anthropic");
+  const asked: unknown[] = [];
+  const stop = onPickToConfirm((model, provider, ask) => asked.push({ model, provider, ...ask }));
+  deferredOutcome({ operation: "model", status: "confirmation_required", confirm: "tok", confirm_message: "It costs more.", target_model: "opus", target_provider: "anthropic", committed_model: "sonnet", payload: { model: "opus", provider: "anthropic" } });
+  await waitFor(() => asked.length === 1);
+  stop();
+  expect(asked[0]).toEqual({ model: "opus", provider: "anthropic", token: "tok", message: "It costs more." });
+  expect(chatPolicy().model).toBe("sonnet");
+  expect(chatError()).toBe(null);
 });
 
 test("a change refused for a moved revision is sent again once on the revision the refusal names", async () => {

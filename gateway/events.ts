@@ -12,9 +12,10 @@ import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./
 
 /**
  * Events the session authority's stream sends outside Hermes' generated contract: its prompts' controls and a replay it
- * could not make. Hermes' own apps declare them by hand too (`apps/shared/src/gateway-events.ts`).
+ * could not make, which Hermes' own apps declare by hand (`apps/shared/src/gateway-events.ts`), and `session.updated`,
+ * which they read by casting its name.
  */
-type AuthorityEvent = "approval.request" | "approval.settled" | "clarify.request" | "clarify.settled" | "session.replay_gap";
+type AuthorityEvent = "approval.request" | "approval.settled" | "clarify.request" | "clarify.settled" | "session.replay_gap" | "session.updated";
 
 /** A notification's envelope (`method: "event"`), as it comes. */
 export interface RawEvent {
@@ -111,6 +112,25 @@ export type GatewayEvent = {
   | { type: "prompt.suggestion"; turnId: string; text: string }
   | { type: "session.title"; title: string | null }
   | { type: "session.info"; info: SessionInfo }
+  /**
+   * What became of a model or level picked during a turn, settled as it ended (`gateway/session_deferred_pick.py`):
+   * `refused` (why, and the model kept), or `confirmation_required` (a guarded model: `confirm` applies it, and nothing
+   * changed meanwhile). Other statuses report a change made elsewhere, which `session.info` shows.
+   */
+  | {
+      type: "session.updated";
+      operation: string;
+      status: string;
+      reason: string;
+      detail: string;
+      targetModel: string;
+      targetProvider: string;
+      /** The model the conversation keeps, and its provider. */
+      model: string;
+      provider: string;
+      confirm: string;
+      confirmMessage: string;
+    }
   | { type: "session.usage"; usage: Usage | null }
   | { type: "todo.updated"; plan: TaskPlan | null }
   | { type: "model_catalog.changed" }
@@ -286,6 +306,21 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, turnId, text: text(p.text) };
     case "session.title":
       return { ...envelope, type, title: typeof p.title === "string" ? p.title : null };
+    case "session.updated":
+      return {
+        ...broadcast,
+        type,
+        operation: text(p.operation),
+        status: text(p.status),
+        reason: text(p.reason),
+        detail: text(p.detail),
+        targetModel: text(p.target_model) || text(record(p.payload).model),
+        targetProvider: text(p.target_provider) || text(record(p.payload).provider),
+        model: text(p.model) || text(p.committed_model),
+        provider: text(p.provider) || text(p.committed_provider),
+        confirm: text(p.confirm),
+        confirmMessage: text(p.confirm_message),
+      };
     case "session.info":
       return { ...envelope, type, info: compact(sessionInfoOf(p)) };
     case "session.usage":

@@ -2,7 +2,7 @@
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { agentScoped } from "./agent-scoped";
-import { chatPolicy, chatProfile, currentSessionId, onEarlyPickToConfirm, setChatModel } from "./chat";
+import { chatPolicy, chatProfile, currentSessionId, onPickToConfirm, setChatModel } from "./chat";
 import { agentOf, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 
@@ -146,8 +146,8 @@ onGatewayReady(() => {
   catalogs.clear();
 });
 onGatewayForgotten(() => pendingSwitch.set(null));
-// The first message went out on the previous model; confirming switches from the next turn.
-onEarlyPickToConfirm((model, provider, ask) => {
+// The turn went on with the model it had; confirming switches from the next one.
+onPickToConfirm((model, provider, ask) => {
   const choice = findChoice(modelList(), model, provider);
   if (choice) pendingSwitch.set({ choice, message: ask.message, token: ask.token, sessionId: currentSessionId() });
 });

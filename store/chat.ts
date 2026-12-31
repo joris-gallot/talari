@@ -1101,17 +1101,57 @@ async function pick(change: Partial<ChatPolicy>, operation: "model" | "reasoning
   }
 }
 
-const earlyPickToConfirm = emitter<[model: string, provider: string, ask: { token: string; message: string }]>();
+const pickToConfirm = emitter<[model: string, provider: string, ask: { token: string; message: string }]>();
 
-/** Runs `listener` when a model picked before the conversation existed turns out to need a confirmation. */
-export const onEarlyPickToConfirm = earlyPickToConfirm.on;
+/**
+ * Runs `listener` when a model picked out of sight of the gateway's answer turns out to need a confirmation: before the
+ * conversation existed, or during a turn, asked as it ended.
+ */
+export const onPickToConfirm = pickToConfirm.on;
+
+// Why Hermes did not apply a pick deferred to the turn's end (`gateway/session_deferred_pick.py`).
+const deferredRefusals: Record<string, string> = {
+  provider_reauth_required: "its provider asks you to sign in again",
+  model_resolution_failed: "Hermes could not set that model up",
+  reasoning_resolution_failed: "Hermes could not set that level",
+};
+
+/**
+ * A model or level picked during a turn that Hermes did not apply as it ended: the pick no longer shows, the model kept
+ * does, and the user reads why, or is asked to confirm a guarded model.
+ */
+function settleDeferredPick(event: Extract<GatewayEvent, { type: "session.updated" }>) {
+  const model = event.operation === "model";
+  if ((!model && event.operation !== "reasoning") || (event.status !== "refused" && event.status !== "confirmation_required")) return;
+  batch(() => {
+    picked.update((now) => {
+      const left = { ...now };
+      // A newer pick made since is not this one.
+      if (model && (!event.targetModel || left.model === event.targetModel)) {
+        delete left.model;
+        delete left.provider;
+      }
+      if (!model) delete left.effort;
+      return left;
+    });
+    if (model && event.model) policy.update((now) => ({ ...now, model: event.model, provider: event.provider || now.provider }));
+  });
+  if (event.status === "confirmation_required") {
+    if (model && event.confirm && event.targetModel) pickToConfirm.emit(event.targetModel, event.targetProvider, { token: event.confirm, message: event.confirmMessage });
+    return;
+  }
+  // Hermes' own words when it gives them (the provider's error), else what its reason means.
+  const refusal = new GatewayError(event.detail || event.reason, "refused", event.reason || null);
+  const why = refusalClause(refusal, "Hermes did not take it", event.detail ? {} : deferredRefusals);
+  chatFailure.set(`The ${model ? "model" : "reasoning effort"} was not changed: ${why}.`);
+}
 
 /** The conversation's picks made before it existed, now that it does. */
 async function applyEarlyPicks() {
   const { model, provider, effort } = picked();
   if (model && provider) {
     const outcome = await pick({ model, provider }, "model", { model, provider });
-    if (outcome.kind === "confirm") earlyPickToConfirm.emit(model, provider, outcome);
+    if (outcome.kind === "confirm") pickToConfirm.emit(model, provider, outcome);
   }
   if (effort) await pick({ effort }, "reasoning", { effort });
 }
@@ -1360,6 +1400,7 @@ function onEvent(event: GatewayEvent) {
   });
   if (dropped.length) draftReturned.emit(dropped.join("\n"));
   if (event.type === "session.info") adoptInfo(event.info);
+  if (event.type === "session.updated") settleDeferredPick(event);
   if (event.type === "session.usage" && event.usage) usage.set(event.usage);
   if (event.type === "todo.updated" && event.plan) takePlan(event.plan);
   // A turn that ends before its plan is done takes it along; a finished one keeps its moment.

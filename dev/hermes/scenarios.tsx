@@ -334,6 +334,24 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count(`text:You said: Slow first ${stamp}`)).toBe(1);
   }, 90000);
 
+  test("a model Hermes guards, picked while a turn runs, is asked to confirm once the turn ends, the model kept showing until it is", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Slow guarded pick ${stamp}`);
+    await talari.press("id:model-picker");
+    await talari.type("label:Find a model", "6.1-sol-pro");
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: Slow guarded pick ${stamp}`, { timeout: 30000 });
+    // Hermes takes the pick at the turn's end, and asks before a costly model rather than switching.
+    await talari.waitFor("id:model-switch", { timeout: 15000 });
+    expect(talari.count("text:/LARGE CONTEXT MODEL SWITCH/")).toBe(1);
+    expect(talari.count("text:Fake Model")).toBe(1);
+    // Confirmed, Hermes applies it with its token.
+    await talari.press("text:Switch");
+    await talari.waitFor("text:GPT-6.1-sol-pro", { timeout: 10000 });
+    await talari.waitUntil(() => !talari.count("id:model-switch"), { timeout: 5000 });
+  }, 60000);
+
   test("a conversation left while its reply streams, opened again, shows the reply going on and ending once", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();
