@@ -1,10 +1,11 @@
 ---
+import { disclaimer } from '../lib/content'
 import { download, releases, repository } from '../lib/site'
 ---
 
 <footer class="border-t border-line">
   <div class="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-10 text-[15px] text-muted sm:flex-row sm:items-center sm:justify-between">
-    <p>Talari is a third-party client. It is not made by or affiliated with Nous Research.</p>
+    <p>{disclaimer}</p>
     <nav class="flex gap-5">
       <a href={repository} data-umami-event="github-footer" class="hover:text-fg">GitHub</a>
       <a href={releases} data-umami-event="releases-footer" class="hover:text-fg">Releases</a>

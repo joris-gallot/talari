@@ -5,34 +5,41 @@ import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import SkinPicker from '../components/SkinPicker.astro'
 import Base from '../layouts/Base.astro'
+import { description, disclaimer, features, requirements, skins, skinsPreview, steps, title } from '../lib/content'
 import { loadPosters, posterSizes } from '../lib/posters'
-import { download, releases } from '../lib/site'
+import { author, download, hermesAgent, license, releases, repository } from '../lib/site'
 import { defaultTheme, posterKey, siteThemes } from '../lib/themes'
 
 const posters = await loadPosters()
 const poster = posters[posterKey(defaultTheme, 'light')]!
 
-
-const features = [
-  ['All your agents in one sidebar', 'Every Hermes profile and its conversations, searchable, each with its avatar.'],
-  ['Replies as they stream', 'Markdown, reasoning, tool calls and their diffs, subagents, and the plan as Hermes checks it off.'],
-  ['You stay in control', 'Approve commands, answer questions, steer or stop a turn, retry, edit or branch from any answer.'],
-  ['Scheduled tasks', 'What Hermes runs on its own lands in an inbox, with a notification when it ends.'],
-  ['Agent Settings', 'Each agent\'s model, personality, skills, tools, MCP servers, memory and usage.'],
-  ['Voice', 'Dictate a message, hear a reply in its agent\'s voice.'],
-]
+// No softwareVersion: the site is deployed by hand, so it would lag the releases.
+const structured = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  'name': 'Talari',
+  'url': new URL('/', Astro.site).href,
+  description,
+  'applicationCategory': 'DeveloperApplication',
+  'operatingSystem': requirements,
+  'softwareRequirements': hermesAgent,
+  'downloadUrl': download,
+  'image': new URL('/og.png', Astro.site).href,
+  'screenshot': new URL(poster.src, Astro.site).href,
+  'isAccessibleForFree': true,
+  'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'USD' },
+  license,
+  'sameAs': [repository],
+  'author': { '@type': 'Person', 'name': 'Joris Gallot', 'url': author },
+  'disambiguatingDescription': disclaimer,
+}
 
 // What the demo in the hero answers with Horizon, its hills under the sky of the hour.
 const skinPrompt = 'Make me a Talari skin with hills under the sky of the hour, and clouds that drift faster while you work.'
-
-const steps = [
-  ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
-  ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 19120:127.0.0.1:9120 you@server'],
-  ['Paste the session token in Talari. It stays in your Keychain.', 'cat ~/.hermes/webapp/session-token'],
-]
 ---
 
-<Base title="Talari, a Mac app for your Hermes agents" description="Talari connects to your Hermes Agent gateway and shows every agent, its conversations, tool calls and approvals in one native window.">
+<Base title={title} description={description}>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(structured)} />
   <section class="relative isolate">
     <canvas data-ground class="absolute inset-0 -z-10 size-full" aria-hidden="true"></canvas>
     <SiteHeader />
@@ -42,14 +49,14 @@ const steps = [
         Your Hermes agents, on your Mac.
       </h1>
       <p class="mt-7 max-w-[44ch] text-[19px] leading-relaxed text-muted text-pretty">
-        Talari connects to your Hermes gateway and shows every agent, its conversations, tool calls and approvals in one native window.
+        Talari connects to <a href={hermesAgent} class="underline decoration-line underline-offset-4 hover:text-fg">Hermes Agent</a>, the open-source agent by Nous Research, and shows every agent, its conversations, tool calls and approvals in one native window.
       </p>
       <div class="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3">
         <a href={download} data-umami-event="download-hero" class="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-medium text-on-primary transition-opacity hover:opacity-90">
           <Download class="size-4" aria-hidden="true" />
           Download for macOS
         </a>
-        <span class="text-[15px] text-muted">macOS 14 or later. Free and open source.</span>
+        <span class="text-[15px] text-muted">{requirements}. Free and open source.</span>
       </div>
     </div>
 
@@ -94,7 +101,7 @@ const steps = [
       <h2 id="skins" class="text-[32px] leading-tight font-medium tracking-[-0.03em]">Ask your agent for a skin</h2>
       <div class="max-w-[60ch]">
         <p class="text-pretty">
-          Talari wears skins, and so does this page. Ciel, Rivage and Plume come with the app. Install the Talari Skins skill on an agent, then ask it for one of your own.
+          {skins}
         </p>
         {/* The app's own message bubble (components/ChatRows.tsx): its system font, size, padding and corners, a weight up to make up for the page's antialiased smoothing. */}
         <p class="mt-8 ml-auto w-fit max-w-[48ch] rounded-[18px] rounded-br-md bg-fg px-3.5 py-2.5 font-[system-ui,-apple-system,sans-serif] text-[15px] leading-6 font-medium text-bg">
@@ -102,7 +109,7 @@ const steps = [
         </p>
         <DemoAsk message={skinPrompt} event="demo-skin-prompt" class="mt-3 ml-auto">Send to the demo</DemoAsk>
         <p class="mt-8 text-muted text-pretty">
-          The skin shows in the reply with a live preview. Nothing changes until you press Apply.
+          {skinsPreview}
         </p>
       </div>
     </section>
@@ -137,7 +144,7 @@ const steps = [
             Download for macOS
           </a>
           <span class="text-[15px] text-muted">
-            macOS 14 or later. <a href={releases} data-umami-event="releases-bottom" class="underline decoration-line underline-offset-4 hover:text-fg">Every release</a> on GitHub.
+            {requirements}. <a href={releases} data-umami-event="releases-bottom" class="underline decoration-line underline-offset-4 hover:text-fg">Every release</a> on GitHub.
           </span>
         </div>
       </div>
