@@ -623,10 +623,14 @@ or one too large to preview, shows a file icon, why, and Download. Download asks
 writes the file there; a failure shows as a line under the tab's head. Add to message writes the file's `@file:`
 reference into the draft, relative to the folder, and puts the focus in the composer.
 
-Changes shows what the git repository holding the conversation's folder changed since its last commit, staged or not,
-new files included: Hermes' review list, read-only. Its head, 36 high: the branch (a git-branch icon, `sm`, muted, and
-its name, `text-sm`, medium; "Changes" without one), then the number of files (muted), the lines added (`success`) and
-removed (`destructive`), all `text-xs`, and Reload at the end. Then a row of 28 per file, sorted by path: the change's
+Changes compares two ways, picked in its head, 40 high: a segmented control, Repository or Conversation, 16 from the
+panel's edge, and Reload at the end. Each Changes tab keeps its pick; with none, it shows Repository, or Conversation
+when the folder is in no repository. Both are read-only.
+
+Repository shows what the git repository holding the conversation's folder changed since its last commit, staged or
+not, new files included: Hermes' review list. Under the head, a line 28 high: the branch (a git-branch icon, `sm`,
+muted, and its name, `text-sm`, medium), then the number of files (muted), the lines added (`success`) and removed
+(`destructive`), all `text-xs`; it shows when there is a branch or a file. Then a row of 28 per file, sorted by path: the change's
 letter (`text-xs`, medium, centered in 12: M modified in `warning`, A added and U new in `success`, D deleted and !
 in conflict in `destructive`, R renamed muted), the file's name (`text-sm`) and its folder after it (muted, `text-xs`,
 cut from its start), then its lines added and removed. A press opens the file's diff in a tab of its own (one open
@@ -636,9 +640,22 @@ repository with nothing changed says "Nothing changed since the last commit.", e
 the view's center; a list that cannot be read shows why and Try Again. Changes and an open diff are read again when
 the conversation's turn ends, as its agent may have changed files.
 
-A file's diff tab is named by the file, a file-diff icon. Its head reads the file's path in the repository (muted,
-`text-xs`, truncated in the middle), then Open file (not for a deleted file) and Reload. The diff shows against the
-last commit in one column: the deleted lines over the added ones, both line numbers, the theme's mono, the language's
+Conversation shows what the conversation's agent changed in its folder since Hermes' oldest checkpoint of it
+(`rollback.session_diff`: Hermes copies the folder before the agent's first write of each turn, keeps 20 copies a
+folder, and compares the oldest with the files now, so it may include an earlier conversation's changes in the same
+folder, and the user's own). Its line under the head: the number of files, the lines added and removed, then "since
+the oldest checkpoint" (muted, `text-xs`, truncated). Its rows, menu and diffs are Repository's, the kinds limited to
+modified, added, deleted and renamed; a diff Hermes cut (past 4 MB) ends on a muted `text-xs` line saying the last
+files are missing. A conversation without checkpoints (Hermes' `checkpoints.enabled`, off by default, fixed as a
+conversation is created) says so, with Agent Settings, an outline button that opens its agent's General section,
+where the switch is. Nothing changed says so, and that Hermes keeps no checkpoint of a home folder or one above it; a
+new conversation says its agent has not changed anything yet; a refusal (a folder in a container) shows Hermes'
+reason; each a muted line under a muted history icon at the view's center.
+
+A file's diff tab is named by the file, a file-diff icon; the same file's diff since the last commit and since the
+oldest checkpoint are two tabs. Its head reads the file's path in the repository or the folder (muted, `text-xs`,
+truncated in the middle), then Open file (not for a deleted file) and Reload. The diff shows against the last commit,
+or the oldest checkpoint, in one column: the deleted lines over the added ones, both line numbers, the theme's mono, the language's
 colors, added lines on `success` at 10% and deleted ones on `destructive` at 10%, the words changed at 25%, a bar of
 the full color at the gutter's edge, long lines wrapped, unchanged runs folded into a separator (the foreground at 4%)
 that opens on a press. A new file reads all added, a deleted one all removed. A binary file says there are no lines to
@@ -670,6 +687,7 @@ center; a list that cannot be read shows why and Try Again.
 | Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |
 | Row hover and select | Wash `instant`; the selected fill at once |
 | File loading | A spinner at the tab's center after 200 ms, then the text or picture at once; a picture fades in, `base` |
+| Changes' scope picked | The segment's fill moves at once; the other list replaces this one at once, a spinner first if it was never read |
 | Changes or a diff loading | A spinner (Changes under its head, a diff at the tab's center), then the rows or the diff at once |
 | Changes read again (Reload, a turn's end) | The rows shown stay while they are read, then change in place |
 | Separator opened | The unchanged lines show at once |
@@ -981,6 +999,9 @@ is connected; disconnecting closes it.
   written as the voice is), its detail saying the agent sees the emoji the user leaves on messages and can react to
   them. It moves at once and comes back if the gateway refuses, the refusal under the card; it holds a spinner and a
   failed read as the voice's row does.
+  Then a card of one row, Checkpoints, a switch as Reactions is (its config's `checkpoints.enabled`, off unless set,
+  or the older `checkpoints: true`), its detail saying Hermes keeps a copy of the files before the agent changes them,
+  so the panel's Changes shows what a conversation changed, and that new conversations follow it.
   Last, for any agent but the default one (Hermes keeps it), a card of its own: Delete Agent, its detail saying its
   conversations, personality and settings go with it, and Delete Agent in `danger`, which asks first in the
   confirmation dialog. Delete Agent shows a spinner while the gateway deletes it (it stops what runs for the agent
@@ -1141,7 +1162,7 @@ is connected; disconnecting closes it.
 | Default model picked | The button's label changes at once; it comes back if the gateway refuses; a costly one opens the dialog first |
 | Voice list opened | It grows in from 0.97 and slides 4pt from the button, `fast`; it fades out `instant` |
 | Voice picked | The button's label changes at once; it comes back if the gateway refuses, the refusal under the card |
-| Reactions switched | The switch's thumb slides and its track fills, `fast` ease-out; it comes back if the gateway refuses, the refusal under the card |
+| Reactions or Checkpoints switched | The switch's thumb slides and its track fills, `fast` ease-out; it comes back if the gateway refuses, the refusal under the card |
 | Listen pressed | As Read Aloud: a spinner at once, then the square, `fast`, and back to the speaker when it ends |
 | Delete Agent pressed | The confirmation dialog opens (scrim fades, the panel rises 8pt from 0.97, `base`) |
 | Agent being deleted | Delete Agent keeps its size, a spinner in place of its label, and takes no second press |

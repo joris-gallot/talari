@@ -4,7 +4,7 @@ import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted
 import type { ChatItem } from "../gateway/transcript";
 import { chatError, chatItems, openConversation, reactionOffered, reactToMessage } from "./chat";
 import { adoptGateway } from "./connection";
-import { agentReactions, loadAgentReactions, setAgentReactions } from "./reactions";
+import { agentReactions } from "./reactions";
 
 type Reply = { result?: unknown; error?: unknown };
 
@@ -72,16 +72,16 @@ test("a refused reaction goes back as it was and says why", async () => {
 
 test("an agent's reactions switch shows at once, is merged into its config, and comes back if refused", async () => {
   const on = () => {
-    const now = agentReactions("work");
+    const now = agentReactions.of("work");
     return now?.state === "ready" ? now.on : now?.state;
   };
-  await loadAgentReactions("work");
+  await agentReactions.load("work");
   expect(on()).toBe(true);
-  const saving = setAgentReactions("work", false);
+  const saving = agentReactions.set("work", false);
   expect(on()).toBe(false);
   expect(await saving).toBe(null);
   expect(rest.sent.at(-1)).toMatchObject({ method: "PUT", url: "http://127.0.0.1:9/api/config?profile=work", body: { config: { display: { message_reactions: false } } } });
   refusal = "Config is read-only.";
-  expect(await setAgentReactions("work", true)).toBe("Reactions were not turned on: config is read-only.");
+  expect(await agentReactions.set("work", true)).toBe("Reactions were not turned on: config is read-only.");
   expect(on()).toBe(false);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { addTab, closeTab, filesExpanded, openChanges, openDiff, openFile, openFiles, openProcesses, panelTabs, selectedTab, selectTab, setFilesExpanded, showPanelOf } from "./panel";
+import { addTab, changesScope, closeTab, filesExpanded, openChanges, openDiff, openFile, openFiles, openProcesses, panelTabs, selectedTab, selectTab, setFilesExpanded, showChangesScope, showPanelOf } from "./panel";
 
 const kinds = () => panelTabs().map((tab) => (tab.kind === "file" ? `file:${tab.path}` : tab.kind));
 
@@ -64,13 +64,20 @@ test("Changes opens once, brought to the front after; a file's diff in a tab of 
   showPanelOf("s6");
   openChanges();
   openFiles();
+  // The scope picked stays with its tab, brought to the front again.
+  const changes = panelTabs()[0]!.id;
+  expect(changesScope(changes)).toBeNull();
+  showChangesScope(changes, "conversation");
   openChanges();
-  expect(selectedTab()?.kind).toBe("changes");
-  openDiff("/w", "a.md");
-  openDiff("/w", "b.md");
-  openDiff("/w", "a.md");
+  expect(selectedTab()).toMatchObject({ kind: "changes", scope: "conversation" });
+  openDiff("repository", "/w", "a.md");
+  openDiff("repository", "/w", "b.md");
+  openDiff("repository", "/w", "a.md");
   expect(panelTabs().map((tab) => (tab.kind === "diff" ? `diff:${tab.path}` : tab.kind))).toEqual(["changes", "files", "diff:a.md", "diff:b.md"]);
-  expect(selectedTab()).toMatchObject({ kind: "diff", root: "/w", path: "a.md" });
+  expect(selectedTab()).toMatchObject({ kind: "diff", scope: "repository", root: "/w", path: "a.md" });
+  // The same file's diff since the oldest checkpoint is another tab.
+  openDiff("conversation", "/w", "a.md");
+  expect(panelTabs().length).toBe(5);
 });
 
 test("Processes opens once, brought to the front after, while Files opens anew each time", () => {

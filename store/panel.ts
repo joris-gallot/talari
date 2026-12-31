@@ -6,6 +6,9 @@ import { onGatewayForgotten } from "./connection";
 import { keyed } from "./keyed";
 import { hidePanel } from "./workspace";
 
+/** What Changes compares: the git repository with its last commit, or the folder with Hermes' oldest checkpoint of it. */
+export type ChangesScope = "repository" | "conversation";
+
 export type PanelTab =
   | {
       id: string;
@@ -15,9 +18,10 @@ export type PanelTab =
       entry: string | null;
     }
   | { id: string; kind: "file"; path: string }
-  | { id: string; kind: "changes" }
-  /** A changed file's diff: `path` in the repository at `root`. */
-  | { id: string; kind: "diff"; root: string; path: string }
+  /** `scope`: the one picked, `null` while none is (the repository, unless the folder is in none). */
+  | { id: string; kind: "changes"; scope: ChangesScope | null }
+  /** A changed file's diff: `path` from `root`, the repository's or the conversation's folder. */
+  | { id: string; kind: "diff"; scope: ChangesScope; root: string; path: string }
   | { id: string; kind: "processes" };
 
 interface Tabs {
@@ -101,23 +105,26 @@ export function openFiles() {
 
 // Opens the view of `kind` the conversation has once: its tab brought to the front, else a new one after the others. A
 // second would show the same, as these views keep nothing of their own.
-function openSingle(kind: "changes" | "processes") {
-  const open = untracked(current).tabs.find((tab) => tab.kind === kind);
+function openSingle(made: Extract<PanelTab, { kind: "changes" | "processes" }>) {
+  const open = untracked(current).tabs.find((tab) => tab.kind === made.kind);
   if (open) selectTab(open.id);
-  else append({ id: tabId(), kind });
+  else append(made);
 }
 
 /** Opens Changes: its tab when the conversation has one, else a new one. */
-export const openChanges = () => openSingle("changes");
+export const openChanges = () => openSingle({ id: tabId(), kind: "changes", scope: null });
 
 /** Opens Processes: its tab when the conversation has one, else a new one. */
-export const openProcesses = () => openSingle("processes");
+export const openProcesses = () => openSingle({ id: tabId(), kind: "processes" });
 
-/** Opens the diff of `path`, in the repository at `root`, in a tab of its own; one open already is brought to the front. */
-export function openDiff(root: string, path: string) {
-  const open = untracked(current).tabs.find((tab) => tab.kind === "diff" && tab.root === root && tab.path === path);
+/**
+ * Opens the diff of `path` from `root` (`scope` says against what), in a tab of its own; one open already is brought
+ * to the front.
+ */
+export function openDiff(scope: ChangesScope, root: string, path: string) {
+  const open = untracked(current).tabs.find((tab) => tab.kind === "diff" && tab.scope === scope && tab.root === root && tab.path === path);
   if (open) selectTab(open.id);
-  else append({ id: tabId(), kind: "diff", root, path });
+  else append({ id: tabId(), kind: "diff", scope, root, path });
 }
 
 /** Opens the file at `path` in a tab of its own, after the others; a file open already is brought to the front. */
@@ -146,6 +153,16 @@ export const filesEntry = (id: string): string | null => filesTab(id)?.entry ?? 
 
 export function selectFilesEntry(id: string, path: string | null) {
   changeFiles(id, (tab) => ({ ...tab, entry: path }));
+}
+
+/** The scope a Changes tab shows, `null` while none was picked (tracked where it is read). */
+export const changesScope = (id: string): ChangesScope | null => {
+  const tab = current().tabs.find((each) => each.id === id);
+  return tab?.kind === "changes" ? tab.scope : null;
+};
+
+export function showChangesScope(id: string, scope: ChangesScope) {
+  change((tabs) => ({ ...tabs, tabs: tabs.tabs.map((tab) => (tab.id === id && tab.kind === "changes" ? { ...tab, scope } : tab)) }));
 }
 
 onGatewayForgotten(() => {

@@ -23,12 +23,13 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  and Processes),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
-                 sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
+                 sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),
                  reactions (whether each agent sees the user's reactions and reacts itself, its config's `display.message_reactions`),
+                 config-switch (a yes or no of each agent's config for a switch in Agent Settings: read, changed at once, back if refused),
                  commands (a `/` line: its completions, run by Talari or the gateway),
                  thread (what the reader does in the open conversation's rows: disclosures opened, a passage to quote, an answer being
                  written, the tasks a schedule card keeps),
@@ -47,6 +48,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  preview, a file downloaded where the user picks),
                  changes (what the open conversation's git repository changed: the repository holding its folder, the files
                  changed since the last commit, each one's diff),
+                 checkpoints (Hermes' checkpoints: whether each agent keeps them, a switch, and what the open conversation's
+                 agent changed since the oldest checkpoint of its folder),
                  processes (the open conversation's background processes: read every 2 s while Processes shows, a process's
                  output opened, a process stopped),
                  composer (the next message's attachments), uploads (the drafts' attachments, uploaded as they are attached,
@@ -100,7 +103,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attachments.ts (what a message attaches, as sent and as read back),
                  files.ts (a conversation's folder as the panel shows it: entries, a file's preview, `@file:` references),
                  changes.ts (what a conversation's git repository changed since its last commit: the files, their kinds and
-                 counts, a file's diff), processes.ts (the background processes a conversation's agent started: their state,
+                 counts, a file's diff), checkpoints.ts (Hermes' checkpoints: an agent's switch in its config, and what
+                 `rollback.session_diff` answers, its diff cut into files), processes.ts (the background processes a conversation's agent started: their state,
                  output, how a stop went), staging.ts (attachments handed over before the prompt: uploaded over HTTP beside the socket, else on it, files then staged in the session),
                  admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
                  queue.ts (the messages queued with Option-Return during a turn, to run as their own turns after it, and what each offers),

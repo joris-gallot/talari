@@ -1,14 +1,17 @@
 // The panel beside the open conversation: its tabs, the launcher that opens a view in a new one, Files (the
 // conversation's folder as a tree), a file's tab (its text, picture, or why it shows neither), Changes (what changed in
-// its git repository since the last commit), a changed file's diff, and Processes (what its agent runs in the
-// background).
+// its git repository since the last commit, or what its agent changed since Hermes' oldest checkpoint of its folder), a
+// changed file's diff, and Processes (what its agent runs in the background).
 import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Scroll, Text, untracked, View } from "nsh";
 import { type ChangedFile, type ChangeKind, changedPath, changeTotals, isBinaryDiff } from "../gateway/changes";
+import type { CheckpointChange, SessionChanges } from "../gateway/checkpoints";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
 import { type BackgroundProcess, runtimeOf } from "../gateway/processes";
 import { folderName, folderPath } from "../gateway/workdir";
 import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
-import { chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
+import { openAgents, showAgentSection } from "../store/agents";
+import { chatLiveId, chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
+import { conversationChanges, conversationChangesFailure, readConversationChanges } from "../store/checkpoints";
 import { referInDraft } from "../store/composer";
 import {
   downloadFailure,
@@ -24,6 +27,8 @@ import {
 } from "../store/files";
 import {
   addTab,
+  type ChangesScope,
+  changesScope,
   closeTab,
   filesEntry,
   filesExpanded,
@@ -38,6 +43,7 @@ import {
   selectFilesEntry,
   selectTab,
   setFilesExpanded,
+  showChangesScope,
   showPanelOf,
 } from "../store/panel";
 import {
@@ -73,6 +79,7 @@ import {
   ProcessRow,
   type ProcessTone,
   ProfileAvatar,
+  Segmented,
 } from "../ui";
 import { duration } from "../ui/motion";
 import { itemOf } from "./ProfilePickers";
@@ -118,13 +125,13 @@ export function Panel() {
             </If>
             <If when={tab().kind === "file" ? (tab() as Extract<PanelTab, { kind: "file" }>).path : null}>{(path) => <FileView path={path()} />}</If>
             <If when={tab().kind === "changes"}>
-              <Changes />
+              <Changes tab={tab().id} />
             </If>
             <If when={tab().kind === "processes"}>
               <Processes />
             </If>
             <If when={tab().kind === "diff" ? (tab() as Extract<PanelTab, { kind: "diff" }>) : null}>
-              {(diff) => <DiffTab root={diff().root} path={diff().path} />}
+              {(diff) => <DiffTab scope={diff().scope} root={diff().root} path={diff().path} />}
             </If>
           </View>
         )}
@@ -382,42 +389,73 @@ function rereadAfterTurns(read: () => void) {
   });
 }
 
-/** What the repository holding the conversation's folder changed since its last commit, a file per row. */
-function Changes() {
+// The conversation's folder and the repository holding it, once known.
+const folderCwd = () => {
+  const read = panelFolder();
+  return read?.state === "ready" ? read.cwd : null;
+};
+const repositoryRoot = () => {
+  const read = panelRepository();
+  return read?.state === "ready" ? read.root : null;
+};
+
+const scopeOptions = [
+  { value: "repository", label: "Repository" },
+  { value: "conversation", label: "Conversation" },
+] as const satisfies readonly { value: ChangesScope; label: string }[];
+
+/**
+ * What changed: in the repository holding the conversation's folder since its last commit, or in the folder since
+ * Hermes' oldest checkpoint of it, what the conversation's agent changed. The repository shows first, unless the folder
+ * is in none.
+ */
+function Changes(props: { tab: string }) {
   readPanelFolder();
-  const cwd = () => {
-    const read = panelFolder();
-    return read?.state === "ready" ? read.cwd : null;
-  };
-  const branch = () => {
-    const read = panelFolder();
-    return read?.state === "ready" ? read.branch : null;
-  };
   effect(() => {
-    if (cwd()) untracked(() => readPanelRepository());
+    if (folderCwd()) untracked(() => readPanelRepository());
   });
-  const repository = () => panelRepository();
-  const root = () => {
-    const read = repository();
-    return read?.state === "ready" ? read.root : null;
-  };
-  effect(() => {
-    const path = root();
-    if (path) untracked(() => void readChanges(path));
-  });
-  const read = () => (root() ? changesOf(root()!) : null);
-  const files = (): ChangedFile[] => {
-    const value = read();
-    return value?.state === "ready" ? value.files : [];
-  };
+  const scope = computed(
+    (): ChangesScope => changesScope(props.tab) ?? (panelRepository()?.state === "ready" && !repositoryRoot() ? "conversation" : "repository"),
+  );
   const reload = () => {
-    const path = root();
-    if (path) void readChanges(path, true);
+    if (scope() === "conversation") return void readConversationChanges(true);
+    const root = repositoryRoot();
+    if (root) void readChanges(root, true);
     else readPanelRepository(true);
   };
-  rereadAfterTurns(reload);
+  return (
+    <View class="min-h-0 flex-1">
+      <View class="h-10 flex-row items-center gap-2 pl-4 pr-1.5">
+        <Segmented label="Changes of" options={scopeOptions} value={scope()} onChange={(next) => showChangesScope(props.tab, next)} testID="changes-scope" />
+        <View class="flex-1" />
+        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
+      </View>
+      <If when={scope() === "repository"}>
+        <RepositoryChanges />
+      </If>
+      <If when={scope() === "conversation"}>
+        <ConversationChanges />
+      </If>
+    </View>
+  );
+}
+
+/** A summary over changed files: how many, and the lines added and removed. */
+function ChangeCounts(props: { files: readonly ChangedFile[] }) {
+  const totals = () => changeTotals(props.files);
+  return (
+    <>
+      <Text class="text-xs tabular-nums text-muted-foreground">{`${props.files.length} ${props.files.length === 1 ? "file" : "files"}`}</Text>
+      <Text class="text-xs tabular-nums text-success">{`+${totals().added}`}</Text>
+      <Text class="text-xs tabular-nums text-destructive">{`−${totals().removed}`}</Text>
+    </>
+  );
+}
+
+/** Changed files from `root`, a row each: a press shows its diff; its menu also opens it, names it in the message and copies its path. */
+function ChangedFiles(props: { scope: ChangesScope; root: string; files: readonly ChangedFile[] }) {
   const items = computed((): ChangeListItem[] =>
-    files().map((file) => ({
+    props.files.map((file) => ({
       id: file.path,
       name: nameOf(file.path),
       folder: folderOfPath(file.path),
@@ -428,47 +466,89 @@ function Changes() {
       removed: file.removed,
     })),
   );
-  const totals = () => changeTotals(files());
-  const kindOf = (path: string) => files().find((file) => file.path === path)?.kind;
+  const kindOf = (path: string) => props.files.find((file) => file.path === path)?.kind;
+  const absolute = (path: string) => changedPath(props.root, path);
   // A file the conversation can name: in its folder, and still there.
   const referable = (path: string) => {
-    const base = cwd();
-    return !!base && !!root() && kindOf(path) !== "deleted" && inFolder(changedPath(root()!, path), base) !== changedPath(root()!, path);
+    const base = folderCwd();
+    return !!base && kindOf(path) !== "deleted" && inFolder(absolute(path), base) !== absolute(path);
   };
-  const loading = () => !cwd() || !repository() || repository()?.state === "loading" || (!!root() && (!read() || read()?.state === "loading"));
+  return (
+    <ChangeList
+      items={items()}
+      label="Changes"
+      onOpen={(path) => openDiff(props.scope, props.root, path)}
+      menu={(path) => (
+        <>
+          <MenuItem label="Show Changes" icon="file-diff" onSelect={() => openDiff(props.scope, props.root, path())} />
+          <If when={kindOf(path()) !== "deleted"}>
+            <MenuItem label="Open File" icon="file" onSelect={() => openFile(absolute(path()))} />
+          </If>
+          <If when={referable(path())}>
+            <MenuItem label="Add to Message" icon="at-sign" onSelect={() => referInDraft(referenceTo(absolute(path()), folderCwd()!, false))} />
+          </If>
+          <MenuItem label="Copy Path" icon="copy" onSelect={() => void Clipboard.writeText(absolute(path()))} />
+        </>
+      )}
+    />
+  );
+}
+
+/** What the repository holding the conversation's folder changed since its last commit, a file per row. */
+function RepositoryChanges() {
+  const branch = () => {
+    const read = panelFolder();
+    return read?.state === "ready" ? read.branch : null;
+  };
+  const repository = () => panelRepository();
+  const root = repositoryRoot;
+  effect(() => {
+    const path = root();
+    if (path) untracked(() => void readChanges(path));
+  });
+  const read = () => (root() ? changesOf(root()!) : null);
+  const files = (): ChangedFile[] => {
+    const value = read();
+    return value?.state === "ready" ? value.files : [];
+  };
+  rereadAfterTurns(() => {
+    const path = root();
+    if (path) void readChanges(path, true);
+  });
+  const loading = () => !folderCwd() || !repository() || repository()?.state === "loading" || (!!root() && (!read() || read()?.state === "loading"));
   const failure = () => {
-    if (repository()?.state === "failed") return changesFailure(cwd() ?? "") ?? "The gateway did not say which repository the folder is in.";
+    if (repository()?.state === "failed") return changesFailure(folderCwd() ?? "") ?? "The gateway did not say which repository the folder is in.";
     if (read()?.state === "failed") return changesFailure(root()!) ?? "The changes could not be read.";
     return null;
   };
+  const retry = () => {
+    const path = root();
+    if (path) void readChanges(path, true);
+    else readPanelRepository(true);
+  };
   return (
     <View class="min-h-0 flex-1">
-      <View class="h-9 flex-row items-center gap-2 pl-4 pr-1.5">
-        <If when={branch()}>
-          {(name) => (
-            <View class="min-w-0 shrink flex-row items-center gap-1.5">
-              <Icon name="git-branch" size="sm" tone="muted" />
-              <Text style={{ numberOfLines: 1 }} class="shrink text-sm font-medium text-foreground">
-                {name()}
-              </Text>
-            </View>
-          )}
-        </If>
-        <If when={!branch()}>
-          <Text class="text-sm font-medium text-foreground">Changes</Text>
-        </If>
-        <If when={files().length}>
-          <Text class="text-xs tabular-nums text-muted-foreground">{`${files().length} ${files().length === 1 ? "file" : "files"}`}</Text>
-          <Text class="text-xs tabular-nums text-success">{`+${totals().added}`}</Text>
-          <Text class="text-xs tabular-nums text-destructive">{`−${totals().removed}`}</Text>
-        </If>
-        <View class="flex-1" />
-        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
-      </View>
+      <If when={branch() || files().length}>
+        <View class="h-7 flex-row items-center gap-2 px-4">
+          <If when={branch()}>
+            {(name) => (
+              <View class="min-w-0 shrink flex-row items-center gap-1.5">
+                <Icon name="git-branch" size="sm" tone="muted" />
+                <Text style={{ numberOfLines: 1 }} class="shrink text-sm font-medium text-foreground">
+                  {name()}
+                </Text>
+              </View>
+            )}
+          </If>
+          <If when={files().length}>
+            <ChangeCounts files={files()} />
+          </If>
+        </View>
+      </If>
       <If when={failure()}>
         {(text) => (
           <View class="px-4 py-3">
-            <LoadFailed message={text()} onRetry={reload} />
+            <LoadFailed message={text()} onRetry={retry} />
           </View>
         )}
       </If>
@@ -484,53 +564,128 @@ function Changes() {
         <PanelNote icon="git-compare" text="Nothing changed since the last commit." />
       </If>
       <If when={!failure() && !loading() && files().length}>
-        <ChangeList
-          items={items()}
-          label="Changes"
-          onOpen={(path) => root() && openDiff(root()!, path)}
-          menu={(path) => (
-            <>
-              <MenuItem label="Show Changes" icon="file-diff" onSelect={() => root() && openDiff(root()!, path())} />
-              <If when={kindOf(path()) !== "deleted"}>
-                <MenuItem label="Open File" icon="file" onSelect={() => root() && openFile(changedPath(root()!, path()))} />
-              </If>
-              <If when={referable(path())}>
-                <MenuItem label="Add to Message" icon="at-sign" onSelect={() => referInDraft(referenceTo(changedPath(root()!, path()), cwd()!, false))} />
-              </If>
-              <MenuItem label="Copy Path" icon="copy" onSelect={() => root() && void Clipboard.writeText(changedPath(root()!, path()))} />
-            </>
-          )}
-        />
+        <ChangedFiles scope="repository" root={root()!} files={files()} />
       </If>
     </View>
   );
 }
 
-/** A view's empty state: an icon over a muted line, centered. */
-function PanelNote(props: { icon: IconName; text: string }) {
+/** Agent Settings, on the open conversation's agent. */
+function openAgentSettings() {
+  const agent = chatProfile();
+  openAgents(agent);
+  if (agent) showAgentSection(agent, "general");
+}
+
+/** What the conversation's agent changed in its folder since Hermes' oldest checkpoint of it, a file per row. */
+function ConversationChanges() {
+  effect(() => {
+    if (chatLiveId()) untracked(() => void readConversationChanges());
+  });
+  rereadAfterTurns(() => void readConversationChanges(true));
+  const read = () => conversationChanges();
+  const changes = () => {
+    const value = read();
+    return value?.state === "ready" ? value.changes : null;
+  };
+  const files = (): CheckpointChange[] => {
+    const now = changes();
+    return now?.state === "read" ? now.files : [];
+  };
+  // A new conversation changed nothing yet; one opened is read once it runs live.
+  const unstarted = () => !currentSessionId();
+  const loading = () => !unstarted() && (!read() || read()?.state === "loading" || !folderCwd());
+  const failed = () => read()?.state === "failed";
+  const shown = () => !unstarted() && !loading() && !failed();
   return (
-    <View class="flex-1 items-center justify-center gap-3 px-6">
-      <Icon name={props.icon} size="md" tone="muted" />
-      <Text class="text-center text-sm text-muted-foreground">{props.text}</Text>
+    <View class="min-h-0 flex-1">
+      <If when={shown() && files().length}>
+        <View class="h-7 flex-row items-center gap-2 px-4">
+          <ChangeCounts files={files()} />
+          <Text style={{ numberOfLines: 1 }} class="shrink text-xs text-muted-foreground">
+            since the oldest checkpoint
+          </Text>
+        </View>
+      </If>
+      <If when={failed()}>
+        <View class="px-4 py-3">
+          <LoadFailed message={conversationChangesFailure() ?? "What the agent changed could not be read."} onRetry={() => void readConversationChanges(true)} />
+        </View>
+      </If>
+      <If when={loading()}>
+        <View class="items-center py-6">
+          <LoadingSpinner label="Reading the changes" size="sm" />
+        </View>
+      </If>
+      <If when={unstarted()}>
+        <PanelNote icon="history" text="The agent has not changed any file in this conversation yet." />
+      </If>
+      <If when={shown() && changes()?.state === "off"}>
+        <PanelNote
+          icon="history"
+          text="This conversation keeps no checkpoints, so what its agent changed cannot be shown. Turned on in Agent Settings, they apply to the agent's new conversations."
+        >
+          <Button label="Agent Settings" size="sm" variant="outline" onPress={openAgentSettings} />
+        </PanelNote>
+      </If>
+      <If when={shown() ? changes() : null}>
+        {(now) => (
+          <If when={now().state === "refused" ? (now() as Extract<SessionChanges, { state: "refused" }>).reason : null}>
+            {(reason) => <PanelNote icon="history" text={reason()} />}
+          </If>
+        )}
+      </If>
+      <If when={shown() && changes()?.state === "read" && !files().length}>
+        <PanelNote
+          icon="history"
+          text="Nothing changed here since the oldest checkpoint. Hermes keeps none of a home folder, or of a folder above it."
+        />
+      </If>
+      <If when={shown() && files().length}>
+        <ChangedFiles scope="conversation" root={folderCwd()!} files={files()} />
+        <If when={changes()?.state === "read" && (changes() as Extract<SessionChanges, { state: "read" }>).cut}>
+          <Text class="px-4 py-2 text-xs text-muted-foreground">The changes are too long to read whole: the last files are missing.</Text>
+        </If>
+      </If>
     </View>
   );
 }
 
-/** A changed file's diff against the last commit, in one column. */
-function DiffTab(props: { root: string; path: string }) {
-  void readDiff(props.root, props.path);
-  const reload = () => void readDiff(props.root, props.path, true);
+/** A view's empty state: an icon over a muted line, centered, and what to do about it. */
+function PanelNote(props: { icon: IconName; text: string; children?: JSX.Element }) {
+  return (
+    <View class="flex-1 items-center justify-center gap-3 px-6">
+      <Icon name={props.icon} size="md" tone="muted" />
+      <Text class="text-center text-sm text-muted-foreground">{props.text}</Text>
+      {props.children}
+    </View>
+  );
+}
+
+/** A changed file's diff, in one column: against the last commit, or the oldest checkpoint of the conversation's folder. */
+function DiffTab(props: { scope: ChangesScope; root: string; path: string }) {
+  const checkpoint = props.scope === "conversation";
+  const reload = () => (checkpoint ? void readConversationChanges(true) : void readDiff(props.root, props.path, true));
+  if (checkpoint) void readConversationChanges();
+  else void readDiff(props.root, props.path);
   rereadAfterTurns(reload);
-  const read = () => diffOf(props.root, props.path);
-  const patch = () => {
-    const value = read();
+  const read = () => (checkpoint ? conversationChanges() : diffOf(props.root, props.path));
+  const checkpointFile = () => {
+    const value = conversationChanges();
+    return value?.state === "ready" && value.changes.state === "read" ? value.changes.files.find((file) => file.path === props.path) : undefined;
+  };
+  const patch = (): string | null => {
+    if (checkpoint) return conversationChanges()?.state === "ready" ? (checkpointFile()?.patch ?? "") : null;
+    const value = diffOf(props.root, props.path);
     return value?.state === "ready" ? value.patch : null;
   };
   const absolute = changedPath(props.root, props.path);
   const kind = () => {
+    if (checkpoint) return checkpointFile()?.kind;
     const value = changesOf(props.root);
     return value?.state === "ready" ? value.files.find((file) => file.path === props.path)?.kind : undefined;
   };
+  const failure = () => (checkpoint ? conversationChangesFailure() : changesFailure(props.root, props.path));
   return (
     <View class="min-h-0 flex-1">
       <View class="h-9 flex-row items-center gap-1 pl-4 pr-1.5">
@@ -545,7 +700,7 @@ function DiffTab(props: { root: string; path: string }) {
       </View>
       <If when={read()?.state === "failed"}>
         <View class="px-4 py-3">
-          <LoadFailed message={changesFailure(props.root, props.path) ?? "The changes could not be read."} onRetry={reload} />
+          <LoadFailed message={failure() ?? "The changes could not be read."} onRetry={reload} />
         </View>
       </If>
       <If when={!read() || read()?.state === "loading"}>
@@ -554,7 +709,7 @@ function DiffTab(props: { root: string; path: string }) {
         </View>
       </If>
       <If when={patch() !== null && !patch()!.trim()}>
-        <PanelNote icon="file-diff" text="This file has no changes since the last commit anymore." />
+        <PanelNote icon="file-diff" text={checkpoint ? "This file has no changes since the oldest checkpoint anymore." : "This file has no changes since the last commit anymore."} />
       </If>
       <If when={patch() !== null && isBinaryDiff(patch()!)}>
         <PanelNote icon="file-diff" text="A binary file: there are no lines to compare." />

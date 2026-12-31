@@ -188,6 +188,37 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count("text:A binary file: there are no lines to compare.")).toBe(0);
   }, 90000);
 
+  test("with checkpoints turned on in Agent Settings, the panel's Changes shows what a new conversation's agent wrote", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.keyboard.press("shift+mod+a");
+    await talari.waitFor("id:agent-checkpoints-switch", { timeout: 15000 });
+    if (talari.accessibility("id:agent-checkpoints-switch")?.checked !== "true") await talari.press("id:agent-checkpoints-switch");
+    await talari.waitUntil(() => talari.accessibility("id:agent-checkpoints-switch")?.checked === "true");
+    expect(talari.count("text:/^Checkpoints were not/")).toBe(0);
+    await talari.window("agents").pressClose();
+    await talari.press("label:New conversation");
+    // Hermes takes no checkpoint of a home folder (/opt/data here): the agent writes in the project.
+    await talari.press("id:workdir");
+    await talari.clear("label:Folder path");
+    await talari.type("label:Folder path", "/opt/data/project");
+    await talari.waitFor("text:Use", { timeout: 15000 });
+    await talari.press("text:Use");
+    await talari.waitFor("label:/^Working folder: .*project, on main$/", { timeout: 15000 });
+    await talari.type("label:Message", `Write a file ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^Done\\. You said: Write a file ${stamp}/`, { timeout: 30000 });
+    await talari.press("label:Show panel");
+    await talari.press("label:Changes");
+    await talari.press("role:button[Conversation]");
+    const row = `label:written-${stamp}.md, added, 1 added`;
+    await talari.waitFor(row, { timeout: 15000 });
+    await talari.press(row);
+    await talari.waitFor(`label:Changes to written-${stamp}.md`, { timeout: 15000 });
+    expect(talari.count("text:This conversation keeps no checkpoints, so what its agent changed cannot be shown. Turned on in Agent Settings, they apply to the agent's new conversations.")).toBe(0);
+  }, 90000);
+
   test("the panel's Processes follows what the agent started in the background, its output, and stops it", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

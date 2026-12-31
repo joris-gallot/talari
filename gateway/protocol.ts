@@ -464,6 +464,11 @@ export interface RpcMethods {
   "session.context_breakdown": { params: { session_id: string }; result: unknown };
   /** The background processes the session's agent started, running or exited (decoded by `gateway/processes.ts`). */
   "process.list": { params: { session_id: string }; result: unknown };
+  /**
+   * What the session's agent changed since the oldest checkpoint of its folder: one git diff, `enabled: false` when it
+   * keeps no checkpoints (decoded by `gateway/checkpoints.ts`).
+   */
+  "rollback.session_diff": { params: { session_id: string }; result: unknown };
   /** Stops one of the session's background processes; `status` says how it went. */
   "process.kill": { params: { session_id: string; process_id: string }; result: unknown };
   /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */

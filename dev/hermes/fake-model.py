@@ -8,6 +8,7 @@ What a turn does follows the last message the user wrote:
 - "tool": a terminal call (`echo hello from the sandbox`), then a reply once its output is back;
 - "background": a terminal call started in the background (a loop that prints a line a second), then a reply;
 - "plan": a todo call with three tasks, then a reply;
+- "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder, then a reply;
 - "fail": a 500, as a provider's outage.
 A request without tools is an auxiliary one (a title, a summary): it gets the first words of its last message, so a
 conversation's title is the start of its first message.
@@ -51,6 +52,9 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     if "background" in lowered and step == 0:
         loop = "for i in $(seq 1 600); do echo tick $i; sleep 1; done"
         return {"tool": ("terminal", {"command": loop, "background": True})}
+    if "write" in lowered and step == 0:
+        number = next((word for word in said.split() if word.isdigit()), "0")
+        return {"tool": ("write_file", {"path": f"written-{number}.md", "content": "Written by the agent.\n"})}
     if "tool" in lowered and step == 0:
         return {"tool": ("terminal", {"command": "echo hello from the sandbox"})}
     if "plan" in lowered and step == 0:

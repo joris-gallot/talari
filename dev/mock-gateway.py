@@ -100,7 +100,8 @@ note past 1,200 characters, which the graph cuts.
 POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of about a second per 100 characters, after
 0.8 s; research speaks through ElevenLabs without a key and is refused, as a profile whose TTS provider fails. Each
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
-Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only.
+Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only, and
+`checkpoints.enabled`, also on for default only.
 
 Files go up on POST /api/chat/file-upload, whose receipt file.attach then stages (`staged_upload`), or on the socket
 with file.attach's `data_url`. A file attached whose name starts with "slow" takes 1.5 s to arrive, as over a slow
@@ -115,7 +116,10 @@ second), a dry run done and an rsync that failed (23); process.kill stops the ru
 
 The panel's Changes finds the repository holding a folder (GET /api/fs/git-root: backup-scripts or web-app, REPO_CHANGES),
 lists what it changed since its last commit (review/list: backup-scripts a modified script and timer, a binary picture,
-a deleted file and a new one; web-app nothing) and each file's diff (file-diff, DIFFS).
+a deleted file and a new one; web-app nothing) and each file's diff (file-diff, DIFFS). rollback.session_diff answers
+what the agent changed since the oldest checkpoint: in backup-scripts its script, its timer and the new restore script,
+nothing elsewhere, and `enabled: false` for an agent whose config keeps no checkpoints (Hermes freezes that per
+conversation; the mock follows the config at once).
 
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
@@ -168,6 +172,7 @@ STRICT_PARAMS = {
     "inbox.read": {"profile", "session_id", "read"},
     "session.context_breakdown": {"profile", "session_id"},
     "process.list": {"profile", "session_id"},
+    "rollback.session_diff": {"profile", "session_id"},
     "process.kill": {"profile", "session_id", "process_id"},
     "prompt.history.list": {"profile"},
     "prompt.history.add": {"profile", "text"},
@@ -468,10 +473,11 @@ def merged(base, change):
 
 
 DISPLAY = {profile: {"message_reactions": profile == "default"} for profile in TTS}
+CHECKPOINTS = {profile: {"enabled": profile == "default", "max_snapshots": 20} for profile in TTS}
 
 
 def config_route(conn, method, query, body):
-    """GET and PUT /api/config (hermes_cli/web_routers/config_env.py): only `tts` and `display` here, merged over by PUT."""
+    """GET and PUT /api/config (hermes_cli/web_routers/config_env.py): only `tts`, `display` and `checkpoints` here, merged over by PUT."""
     profile = query.get("profile") or "default"
     if profile not in TTS:
         return reply(conn, 404, {"detail": "profile_unknown"})
@@ -479,8 +485,9 @@ def config_route(conn, method, query, body):
         change = body.get("config") or {}
         TTS[profile] = merged(TTS[profile], change.get("tts") or {})
         DISPLAY[profile] = merged(DISPLAY[profile], change.get("display") or {})
+        CHECKPOINTS[profile] = merged(CHECKPOINTS[profile], change.get("checkpoints") or {})
         return reply(conn, 200, {"ok": True})
-    return reply(conn, 200, {"tts": TTS[profile], "display": DISPLAY[profile], "model_context_length": 0})
+    return reply(conn, 200, {"tts": TTS[profile], "display": DISPLAY[profile], "checkpoints": CHECKPOINTS[profile], "model_context_length": 0})
 
 
 def row_reactions(row):
@@ -1799,6 +1806,16 @@ def process_control(method, params):
     return {"status": "killed", "command": proc["command"], "output": proc.get("output", "")[-2000:]}
 
 
+def session_diff(params):
+    """rollback.session_diff (gateway/session_tui_ops.py): the agent's changes to its folder since the oldest checkpoint."""
+    if not CHECKPOINTS.get(params.get("profile") or "default", {}).get("enabled"):
+        return {"enabled": False}
+    folder = CWDS.get(stored_of(params.get("session_id", "")), f"{HOME}/backup-scripts")
+    names = ["backup.sh", "restore.sh", "systemd/backup.timer"] if folder == f"{HOME}/backup-scripts" else []
+    diff = "".join(DIFFS[f"{folder}/{name}"] for name in names).removesuffix("\n")
+    return {"enabled": True, "success": True, "stat": "", "diff": diff, "diff_lines": len(diff.splitlines()), "empty": not diff}
+
+
 def subagent_control(method, params):
     """subagent.interrupt, .steer and .tail (gateway/session_ancillary.py) for the delegation turn's subagents."""
     sid = params.get("subagent_id", "")
@@ -2862,6 +2879,8 @@ def handle(conn):
             result = context_breakdown(conn)
         elif method in ("process.list", "process.kill"):
             result = process_control(method, params)
+        elif method == "rollback.session_diff":
+            result = session_diff(params)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
             result = subagent_control(method, params)
         elif method == "message.react":

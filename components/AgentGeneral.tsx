@@ -1,11 +1,13 @@
 // Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model,
-// its voice, its reactions, and deleting it.
+// its voice, its reactions, its checkpoints, and deleting it.
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
 import { profileTitle } from "../gateway/profiles";
 import { removeAgent } from "../store/agents";
-import { agentReactions, loadAgentReactions, setAgentReactions } from "../store/reactions";
+import { agentCheckpoints } from "../store/checkpoints";
+import type { ConfigSwitch } from "../store/config-switch";
+import { agentReactions } from "../store/reactions";
 import { loadProfileModels, profileModelList, profileModelListState } from "../store/models";
 import { forgetReadingError, readingErrorOf, readingOf, stopReading } from "../store/speech";
 import { agentVoice, loadVoice, setEdgeVoice, toggleVoiceSample, voiceSampleId } from "../store/voice";
@@ -164,7 +166,24 @@ export function AgentGeneral(props: { name: string }) {
         </SettingsRow>
       </SettingsGroup>
       <AgentVoice name={props.name} />
-      <AgentReactions name={props.name} />
+      <AgentSwitch
+        name={props.name}
+        setting={agentReactions}
+        label="Reactions"
+        detail="It sees the emoji you leave on messages, and can react to yours."
+        reading="Reading the agent's reactions"
+        unread="Whether the agent reacts could not be read."
+        testID="agent-reactions"
+      />
+      <AgentSwitch
+        name={props.name}
+        setting={agentCheckpoints}
+        label="Checkpoints"
+        detail="Hermes keeps a copy of the files before the agent changes them, so the panel's Changes shows what a conversation changed. New conversations follow it."
+        reading="Reading the agent's checkpoints"
+        unread="Whether the agent keeps checkpoints could not be read."
+        testID="agent-checkpoints"
+      />
       <If when={!row()?.is_default && props.name !== "default"}>
         <DeleteAgent name={props.name} />
       </If>
@@ -275,32 +294,40 @@ function AgentVoice(props: { name: string }) {
   );
 }
 
-/** Whether the agent sees the emoji the user leaves on messages and reacts itself: a switch, written to its config. */
-function AgentReactions(props: { name: string }) {
+/** A yes or no of the agent's config, as a switch: written to its config, and back as it was if the gateway refuses it. */
+function AgentSwitch(props: {
+  name: string;
+  setting: ConfigSwitch;
+  label: string;
+  detail: string;
+  /** The spinner's label while it is read, and the line when it could not be. */
+  reading: string;
+  unread: string;
+  testID: string;
+}) {
   const error = signal<string | null>(null);
-  untracked(() => void loadAgentReactions(props.name));
-  const read = () => agentReactions(props.name);
+  untracked(() => void props.setting.load(props.name));
+  const read = () => props.setting.of(props.name);
   const on = () => {
     const now = read();
     return now?.state === "ready" && now.on;
   };
-  const label = "Reactions";
   return (
-    <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID="agent-reactions">
+    <SettingsGroup footnote={error() ? <SettingsNote tone="destructive">{error()}</SettingsNote> : undefined} testID={props.testID}>
       <If
         when={read()?.state === "ready"}
         else={
           <If
             when={read()?.state === "failed"}
             else={
-              <SettingsRow label={label}>
-                <LoadingSpinner label="Reading the agent's reactions" size="sm" />
+              <SettingsRow label={props.label}>
+                <LoadingSpinner label={props.reading} size="sm" />
               </SettingsRow>
             }
           >
             <SettingsCell>
               <View class="py-1">
-                <LoadFailed message="Whether the agent reacts could not be read." onRetry={() => void loadAgentReactions(props.name)} />
+                <LoadFailed message={props.unread} onRetry={() => void props.setting.load(props.name)} />
               </View>
             </SettingsCell>
           </If>
@@ -308,14 +335,14 @@ function AgentReactions(props: { name: string }) {
       >
         <SettingsCell>
           <Switch
-            label={label}
-            detail="It sees the emoji you leave on messages, and can react to yours."
+            label={props.label}
+            detail={props.detail}
             checked={on()}
             onChange={async (on) => {
               error.set(null);
-              error.set(await setAgentReactions(props.name, on));
+              error.set(await props.setting.set(props.name, on));
             }}
-            testID="agent-reactions-switch"
+            testID={`${props.testID}-switch`}
           />
         </SettingsCell>
       </If>
