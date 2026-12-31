@@ -51,7 +51,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
   in chrome, `text-xs` for metadata. Weights 400 to 600.
 - **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards,
-  `radius-bubble` 18 for the user's message, the agent's replies in Bubble (Settings, Appearance) and the composer past one line (a pill on one).
+  `radius-bubble` 18 for the user's message, the agent's replies in Bubble (Settings, Appearance; the web demo's default) and the composer past one line (a pill on one).
 - **Spacing.** Tailwind's scale only: 4 inside a control, 8 between related controls, 12 inside a group, 16 at panel
   edges, 24 between sections.
 - **Sizes.** Buttons 24 (sm) and 32 (md), icon buttons squares of the same, rows 32, icons 14 to 16.

@@ -1,5 +1,6 @@
 ---
 import { Download } from '@lucide/astro'
+import DemoAsk from '../components/DemoAsk.astro'
 import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import SkinPicker from '../components/SkinPicker.astro'
@@ -64,6 +65,7 @@ const steps = [
       </div>
       <figcaption class="mt-10">
         <SkinPicker />
+        <DemoAsk message={skinPrompt} event="demo-skin-prompt-hero" class="mx-auto mt-6">Ask the agent for a new skin</DemoAsk>
       </figcaption>
     </figure>
   </section>
@@ -91,16 +93,7 @@ const steps = [
         <p class="mt-8 ml-auto w-fit max-w-[48ch] rounded-[18px] rounded-br-md bg-fg px-3.5 py-2.5 font-[system-ui,-apple-system,sans-serif] text-[15px] leading-6 font-medium text-bg">
           {skinPrompt}
         </p>
-        <button
-          type="button"
-          hidden
-          data-demo-only
-          data-demo-message={skinPrompt}
-          data-umami-event="demo-skin-prompt"
-          class="mt-3 ml-auto block rounded-full px-3.5 py-1.5 text-[15px] text-muted ring-1 ring-line transition-colors hover:bg-fg/5 hover:text-fg"
-        >
-          Send it in the app above
-        </button>
+        <DemoAsk message={skinPrompt} event="demo-skin-prompt" class="mt-3 ml-auto">Send to the demo</DemoAsk>
         <p class="mt-8 text-muted text-pretty">
           The skin shows in the reply with a live preview. Nothing changes until you press Apply.
         </p>

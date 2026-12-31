@@ -54,7 +54,8 @@ const defaults: Preferences = {
   veil: null,
   chrome: null,
   glass: false,
-  replyStyle: "plain",
+  // The web demo shows replies in bubbles, as talari.dev's posters do, so they hold over a skin's ground.
+  replyStyle: platform.os === "web" ? "bubble" : "plain",
   sounds: true,
   needsYou: true,
   replies: true,

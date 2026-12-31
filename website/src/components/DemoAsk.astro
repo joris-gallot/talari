@@ -1,0 +1,19 @@
+---
+// A message sent to the live demo in the hero, as the app's composer sends one. Hidden until the demo runs (lib/theming.ts).
+import { ArrowUp } from '@lucide/astro'
+
+interface Props { message: string, event: string, class?: string }
+const { message, event, class: className } = Astro.props
+---
+
+<button
+  type="button"
+  hidden
+  data-demo-only
+  data-demo-message={message}
+  data-umami-event={event}
+  class:list={['flex w-fit items-center gap-2 rounded-full bg-primary py-2 pr-4 pl-3 text-[15px] font-medium text-on-primary transition-opacity hover:opacity-90', className]}
+>
+  <ArrowUp class="size-4" aria-hidden="true" />
+  <slot />
+</button>

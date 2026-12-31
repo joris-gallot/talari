@@ -291,7 +291,8 @@ one asking for a theme or a skin streams a `talari-skin` block (Horizon, a shade
 hills under the sky of the hour) whose card applies it. What it does not play answers with empty lists or a refusal.
 The Mac's parts are left out there: the keychain (`Secrets` is never called), the menu bar icon, the shortcut, opening
 at login, updates, notifications, dictation, Frosted Glass, a background picture and Settings' General and Gateway
-controls; Settings and Agent Settings are panels over the main window, and a skin added lasts the visit.
+controls; replies show in bubbles unless the visitor picks Plain, Settings and Agent Settings are panels over the
+main window, and a skin added lasts the visit.
 
 Its launch parameters, `host.params` (the query of the frame's address, `/demo/index.html?theme=rivage`, through
 `demo/host.js`): `conversation` picks the conversation it opens, a stored one's id (`s2`, the default) or `new` for an
