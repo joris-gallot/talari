@@ -40,7 +40,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
                  checked and updated), workspace (the sidebar's and the panel's widths and
                  visibility, kept between launches, and search, for the menu bar),
-                 panel (the panel's tabs, each conversation's own: the launcher, Files, files open),
+                 panel (the panel's tabs, each conversation's own: Files, files open, or none selected and the launcher shows),
                  files (the open conversation's folder on the gateway's machine: its folders read as they open, a file's
                  preview, a file downloaded where the user picks),
                  composer (the next message's attachments), uploads (the drafts' attachments, uploaded as they are attached,

@@ -572,7 +572,8 @@ shows the check once its turn ended meanwhile.
 ### Panel (beside the conversation)
 
 Task: look at what the open conversation works on, on the gateway's machine, without leaving it. Object: the
-conversation's folder. States: hidden, shown on its launcher, a tab open (Files, or a file), several tabs, the
+conversation's folder. States: hidden, shown on its launcher (with no tab, or none selected), a tab open (Files, or a
+file), several tabs, two Files side by side, the
 folder not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what
 the gateway previews), as a picture, binary, too large or refused, a download saved or failed, offline.
 
@@ -584,16 +585,19 @@ conversation keeps at least 360. The web demo has no panel.
 
 Its head is a row of tabs, 36 high: each an icon (`sm`, muted) and its label (`text-xs`, the text's color at 70%, full
 on the selected tab), 28 high, `radius-sm`, the selected one on the foreground at 8%, a wash under the pointer; a
-close button (x, `xs`) shows at its end on the selected tab and under the pointer. A plus after them opens a new tab
-on the launcher ("New tab"). Closing the last tab leaves the launcher. The tabs are the open conversation's: each
-conversation keeps its own while the app runs, and a new one's stay with it as its first message creates it.
+close button (x, `xs`) shows at its end on the selected tab and under the pointer. The launcher is no tab: the panel
+opens on it with none, and the plus after them ("New tab") shows it again, no tab selected; the plus shows only while a
+tab is selected, as the launcher is already there otherwise. What it opens comes in a
+new tab. Closing the last tab hides the panel, which opens again on the launcher. The tabs are the open
+conversation's: each conversation keeps its own while the app runs, and a new one's stay with it as its first message
+creates it.
 
 The launcher is the panel's empty state, a column 24 from the panel's edges: first what the conversation works in,
 rows of 32 with an icon (`md`, muted) and a label in the text's color: its agent (its avatar), its folder (its name;
 the full path as a tooltip) and its git branch when it has one. Then "Open", a muted `text-xs` heading, and a row per
 view: an icon, its name, and its key at the end in a muted key cap. Files (F) only, for now. A press or the key opens
-the view in this tab; a view already open in the conversation is brought to the front instead, and the launcher
-closes.
+the view in a new tab, after the others, even one already open: two Files tabs each keep their folders opened and
+their entry selected.
 
 Files shows the conversation's folder as a tree: its name over it (`text-sm`, medium) with Reload at the end, then a
 row of 28 per entry, indented 14 per level, folders first: a chevron for a folder (turned 90° while open), a folder or
@@ -621,7 +625,9 @@ reference into the draft, relative to the folder, and puts the focus in the comp
 | Tab selected | Its fill and label change, `instant`; the content swaps at once |
 | Tab closed | It leaves and the others close the gap: `LayoutAnimation`, `base`; the tab before it is selected |
 | Pointer over a tab | Its wash and close button fade in, `instant` |
-| Launcher's view opened | The tab becomes the view at once, its icon and label in place |
+| Launcher shown (New tab) | The selected tab's fill goes, `instant`; the launcher replaces its content at once |
+| Launcher's view opened | Opened as a tab is: at the end of the row, selected at once |
+| Last tab closed | The panel slides out as when hidden |
 | Folder opened or closed | Its chevron turns 90°, `fast`; the rows under it come in or leave with the tree's own spring (`reveal`) |
 | Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |
 | Row hover and select | Wash `instant`; the selected fill at once |

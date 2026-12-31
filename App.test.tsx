@@ -390,16 +390,23 @@ test("the panel opens on its launcher, its tabs open and close, and it comes bac
   await app.keyboard.press("alt+mod+b");
   await app.waitFor("label:Hide panel");
   await app.waitFor("text:Open");
+  // The launcher is no tab, and offers no new one.
+  expect(app.count("role:tab")).toBe(0);
+  expect(app.count("label:New tab")).toBe(0);
   await app.press("role:button[Files]");
   await app.waitFor("label:Close Files");
+  await app.waitUntil(() => app.count("text:Open") === 0);
+  // A new tab shows the launcher again; Files from it opens a second Files.
   await app.press("label:New tab");
-  await app.waitFor("label:Close New tab");
-  await app.press("label:Close New tab");
-  await app.waitUntil(() => app.count("label:Close New tab") === 0);
+  await app.waitFor("text:Open");
+  expect(app.count("role:tab")).toBe(1);
+  expect(app.count("label:New tab")).toBe(0);
+  await app.press("role:button[Files]");
+  await app.waitUntil(() => app.count("label:Close Files") === 2);
+  await app.press("label:Close Files >> nth=1");
+  await app.waitUntil(() => app.count("label:Close Files") === 1);
+  // The last tab closed hides the panel.
   await app.press("label:Close Files");
-  // The last tab closed leaves the launcher.
-  await app.waitFor("label:Close New tab");
-  await app.press("label:Hide panel");
   await app.waitFor("label:Show panel");
   expect(JSON.parse(app.storage()["talari.workspace"]!)).toMatchObject({ panel: false, panelWidth: 400 });
 

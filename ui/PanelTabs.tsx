@@ -13,11 +13,13 @@ export interface PanelTabLabel {
 
 /**
  * The panel's row of tabs, 36 high: each its icon and label, the selected one on a fill, a close button at its end on
- * the selected tab and under the pointer; a plus after them opens a new one. It scrolls sideways when they overflow.
+ * the selected tab and under the pointer; a plus after them opens a new one, while one is selected. It scrolls sideways
+ * when they overflow.
  */
 export function PanelTabs(props: {
   tabs: readonly PanelTabLabel[];
-  selected: string;
+  /** null: none, the launcher shows. */
+  selected: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   onAdd: () => void;
@@ -57,7 +59,10 @@ export function PanelTabs(props: {
           </Each>
         </Tabs>
       </Scroll>
-      <IconButton icon="plus" label="New tab" size="sm" onPress={props.onAdd} />
+      {/* With none selected the launcher shows already: a new tab would be what is there. */}
+      <If when={props.selected !== null}>
+        <IconButton icon="plus" label="New tab" size="sm" onPress={props.onAdd} />
+      </If>
     </View>
   );
 }

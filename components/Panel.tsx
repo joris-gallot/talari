@@ -1,5 +1,5 @@
-// The panel beside the open conversation: its tabs, the launcher that opens a view in one, Files (the conversation's
-// folder as a tree) and a file's tab (its text, picture, or why it shows neither).
+// The panel beside the open conversation: its tabs, the launcher that opens a view in a new one, Files (the
+// conversation's folder as a tree) and a file's tab (its text, picture, or why it shows neither).
 import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Text, untracked, View } from "nsh";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
 import { folderName, folderPath } from "../gateway/workdir";
@@ -53,7 +53,10 @@ import { duration } from "../ui/motion";
 import { itemOf } from "./ProfilePickers";
 
 const tabLabel = (tab: PanelTab): { icon: IconName; label: string } =>
-  tab.kind === "launcher" ? { icon: "plus", label: "New tab" } : tab.kind === "files" ? { icon: "folder", label: "Files" } : { icon: "file", label: nameOf(tab.path) };
+  tab.kind === "files" ? { icon: "folder", label: "Files" } : { icon: "file", label: nameOf(tab.path) };
+
+// What shows while no tab is selected.
+const launcher = { id: "launcher", kind: "launcher" } as const;
 
 export function Panel() {
   // The tabs follow the open conversation, as its draft does.
@@ -61,12 +64,12 @@ export function Panel() {
     const id = currentSessionId();
     untracked(() => showPanelOf(id, createdHere(id)));
   });
-  const shown = computed(() => selectedTab());
+  const shown = computed(() => selectedTab() ?? launcher);
   return (
     <View class="flex-1">
       <PanelTabs
         tabs={panelTabs().map((tab) => ({ id: tab.id, ...tabLabel(tab) }))}
-        selected={shown().id}
+        selected={selectedTab()?.id ?? null}
         onSelect={selectTab}
         onClose={closeTab}
         onAdd={addTab}
@@ -79,7 +82,7 @@ export function Panel() {
               <Launcher />
             </If>
             <If when={tab().kind === "files"}>
-              <Files />
+              <Files tab={tab().id} />
             </If>
             <If when={tab().kind === "file" ? (tab() as Extract<PanelTab, { kind: "file" }>).path : null}>{(path) => <FileView path={path()} />}</If>
           </View>
@@ -141,7 +144,7 @@ const noteId = (folder: string, note: string) => `${folder}\u0000${note}`;
 const isNote = (id: string) => id.includes("\u0000");
 
 /** The conversation's folder as a tree, its folders read as they open. */
-function Files() {
+function Files(props: { tab: string }) {
   readPanelFolder();
   const root = () => {
     const read = panelFolder();
@@ -160,7 +163,7 @@ function Files() {
   };
   const itemOf = (entry: FolderEntry): FileTreeItem =>
     entry.folder
-      ? filesExpanded().includes(entry.path)
+      ? filesExpanded(props.tab).includes(entry.path)
         ? { id: entry.path, label: entry.name, expandable: true, children: entriesOf(entry.path) }
         : { id: entry.path, label: entry.name, expandable: true }
       : { id: entry.path, label: entry.name };
@@ -172,7 +175,7 @@ function Files() {
       for (const entry of read.entries)
         if (entry.folder) {
           folders.add(entry.path);
-          if (filesExpanded().includes(entry.path)) walk(entry.path);
+          if (filesExpanded(props.tab).includes(entry.path)) walk(entry.path);
         }
     };
     const path = root();
@@ -181,8 +184,8 @@ function Files() {
   });
   const items = computed(() => (root() ? entriesOf(root()!) : []));
   const expand = (next: string[]) => {
-    for (const path of next) if (!filesExpanded().includes(path)) void readFolder(path);
-    setFilesExpanded(next);
+    for (const path of next) if (!filesExpanded(props.tab).includes(path)) void readFolder(path);
+    setFilesExpanded(props.tab, next);
   };
   const refer = (path: string, folder: boolean) => {
     const base = root();
@@ -192,7 +195,7 @@ function Files() {
     const path = root();
     if (!path) return readPanelFolder(true);
     void readFolder(path, true);
-    for (const open of filesExpanded()) void readFolder(open, true);
+    for (const open of filesExpanded(props.tab)) void readFolder(open, true);
   };
   const rootRead = () => (root() ? folderOf(root()!) : panelFolder());
   return (
@@ -217,12 +220,12 @@ function Files() {
       <If when={root() && folderOf(root()!)?.state === "ready"}>
         <FileTree
           items={items()}
-          expanded={filesExpanded()}
-          selected={filesEntry()}
+          expanded={filesExpanded(props.tab)}
+          selected={filesEntry(props.tab)}
           label="Files"
-          loading={(id) => filesExpanded().includes(id) && folderOf(id)?.state === "loading"}
+          loading={(id) => filesExpanded(props.tab).includes(id) && folderOf(id)?.state === "loading"}
           onExpandedChange={expand}
-          onSelect={(id) => !isNote(id) && selectFilesEntry(id)}
+          onSelect={(id) => !isNote(id) && selectFilesEntry(props.tab, id)}
           onOpen={(id) => !isNote(id) && !folderSet().has(id) && openFile(id)}
           menu={(id, folder) => (
             <>

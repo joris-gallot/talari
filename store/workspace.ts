@@ -189,6 +189,11 @@ export function togglePanel() {
   saveLayout(sidebar(), showing);
 }
 
+/** Hides the panel when it shows: its last tab closed. */
+export function hidePanel() {
+  if (panel()) togglePanel();
+}
+
 /** Focuses the sidebar's search, showing the sidebar first when it is hidden. */
 export function searchConversations() {
   if (sidebar() && focusSearch) return focusSearch();
