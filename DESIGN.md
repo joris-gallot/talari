@@ -646,11 +646,15 @@ folder, and compares the oldest with the files now, so it may include an earlier
 folder, and the user's own). Its line under the head: the number of files, the lines added and removed, then "since
 the oldest checkpoint" (muted, `text-xs`, truncated). Its rows, menu and diffs are Repository's, the kinds limited to
 modified, added, deleted and renamed; a diff Hermes cut (past 4 MB) ends on a muted `text-xs` line saying the last
-files are missing. A conversation without checkpoints (Hermes' `checkpoints.enabled`, off by default, fixed as a
-conversation is created) says so, with Agent Settings, an outline button that opens its agent's General section,
-where the switch is. Nothing changed says so, and that Hermes keeps no checkpoint of a home folder or one above it; a
-new conversation says its agent has not changed anything yet; a refusal (a folder in a container) shows Hermes'
-reason; each a muted line under a muted history icon at the view's center.
+files are missing. Hermes' `checkpoints.enabled` is off by default and fixed as a
+conversation is created, at its first message, so the view reads the agent's config too. A new conversation of an
+agent without checkpoints says what it changes will not show, with Turn On Checkpoints, an outline button that writes
+the agent's config at once (the conversation then keeps them from its first message); with them, it says its agent
+has not changed anything yet. A conversation without checkpoints says so: with Turn On Checkpoints and that they apply
+to the agent's new conversations while the agent has them off, or that they were turned on after it started. A
+refusal of the button shows under it in `destructive`, `text-xs`. Nothing changed says so, and that Hermes keeps no
+checkpoint of a home folder or one above it; a refusal of the diff (a folder in a container) shows Hermes' reason;
+each a muted line under a muted history icon at the view's center, its button under it.
 
 A file's diff tab is named by the file, a file-diff icon; the same file's diff since the last commit and since the
 oldest checkpoint are two tabs. Its head reads the file's path in the repository or the folder (muted, `text-xs`,
@@ -687,6 +691,7 @@ center; a list that cannot be read shows why and Try Again.
 | Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |
 | Row hover and select | Wash `instant`; the selected fill at once |
 | File loading | A spinner at the tab's center after 200 ms, then the text or picture at once; a picture fades in, `base` |
+| Turn On Checkpoints pressed | The note changes at once to the one with checkpoints on; it comes back with the refusal under its button if the gateway refuses |
 | Changes' scope picked | The segment's fill moves at once; the other list replaces this one at once, a spinner first if it was never read |
 | Changes or a diff loading | A spinner (Changes under its head, a diff at the tab's center), then the rows or the diff at once |
 | Changes read again (Reload, a turn's end) | The rows shown stay while they are read, then change in place |

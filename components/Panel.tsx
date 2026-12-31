@@ -2,16 +2,15 @@
 // conversation's folder as a tree), a file's tab (its text, picture, or why it shows neither), Changes (what changed in
 // its git repository since the last commit, or what its agent changed since Hermes' oldest checkpoint of its folder), a
 // changed file's diff, and Processes (what its agent runs in the background).
-import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Scroll, Text, untracked, View } from "nsh";
+import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Scroll, signal, Text, untracked, View } from "nsh";
 import { type ChangedFile, type ChangeKind, changedPath, changeTotals, isBinaryDiff } from "../gateway/changes";
 import type { CheckpointChange, SessionChanges } from "../gateway/checkpoints";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
 import { type BackgroundProcess, runtimeOf } from "../gateway/processes";
 import { folderName, folderPath } from "../gateway/workdir";
 import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
-import { openAgents, showAgentSection } from "../store/agents";
 import { chatLiveId, chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
-import { conversationChanges, conversationChangesFailure, readConversationChanges } from "../store/checkpoints";
+import { agentCheckpoints, conversationChanges, conversationChangesFailure, readConversationChanges } from "../store/checkpoints";
 import { referInDraft } from "../store/composer";
 import {
   downloadFailure,
@@ -570,19 +569,24 @@ function RepositoryChanges() {
   );
 }
 
-/** Agent Settings, on the open conversation's agent. */
-function openAgentSettings() {
-  const agent = chatProfile();
-  openAgents(agent);
-  if (agent) showAgentSection(agent, "general");
-}
-
 /** What the conversation's agent changed in its folder since Hermes' oldest checkpoint of it, a file per row. */
 function ConversationChanges() {
   effect(() => {
     if (chatLiveId()) untracked(() => void readConversationChanges());
   });
   rereadAfterTurns(() => void readConversationChanges(true));
+  // Whether the agent's new conversations keep checkpoints: a new one's first message fixes it.
+  effect(() => {
+    const agent = chatProfile();
+    if (agent) untracked(() => void agentCheckpoints.load(agent));
+  });
+  const agentKeeps = (): boolean | null => {
+    const agent = chatProfile();
+    const setting = agent ? agentCheckpoints.of(agent) : null;
+    return setting?.state === "ready" ? setting.on : null;
+  };
+  const name = () => agentName(chatProfile());
+  const turnFailure = signal<string | null>(null);
   const read = () => conversationChanges();
   const changes = () => {
     const value = read();
@@ -594,7 +598,12 @@ function ConversationChanges() {
   };
   // A new conversation changed nothing yet; one opened is read once it runs live.
   const unstarted = () => !currentSessionId();
-  const loading = () => !unstarted() && (!read() || read()?.state === "loading" || !folderCwd());
+  const loading = () => {
+    if (!unstarted()) return !read() || read()?.state === "loading" || !folderCwd();
+    const agent = chatProfile();
+    const setting = agent ? agentCheckpoints.of(agent) : null;
+    return !!agent && (!setting || setting.state === "loading");
+  };
   const failed = () => read()?.state === "failed";
   const shown = () => !unstarted() && !loading() && !failed();
   return (
@@ -617,16 +626,27 @@ function ConversationChanges() {
           <LoadingSpinner label="Reading the changes" size="sm" />
         </View>
       </If>
-      <If when={unstarted()}>
+      <If when={unstarted() && !loading() && agentKeeps() !== false}>
         <PanelNote icon="history" text="The agent has not changed any file in this conversation yet." />
       </If>
-      <If when={shown() && changes()?.state === "off"}>
+      <If when={unstarted() && agentKeeps() === false}>
+        <PanelNote icon="history" text={`Checkpoints are off for ${name()}, so what this conversation changes will not show here.`}>
+          <TurnOnCheckpoints failure={turnFailure()} onDone={(line) => turnFailure.set(line)} />
+        </PanelNote>
+      </If>
+      <If when={shown() && changes()?.state === "off" && agentKeeps() === false}>
         <PanelNote
           icon="history"
-          text="This conversation keeps no checkpoints, so what its agent changed cannot be shown. Turned on in Agent Settings, they apply to the agent's new conversations."
+          text={`This conversation keeps no checkpoints, so what its agent changed cannot be shown. Turned on, they apply to ${name()}'s new conversations.`}
         >
-          <Button label="Agent Settings" size="sm" variant="outline" onPress={openAgentSettings} />
+          <TurnOnCheckpoints failure={turnFailure()} onDone={(line) => turnFailure.set(line)} />
         </PanelNote>
+      </If>
+      <If when={shown() && changes()?.state === "off" && agentKeeps() === true}>
+        <PanelNote icon="history" text={`Checkpoints were turned on after this conversation started: ${name()}'s new conversations keep them.`} />
+      </If>
+      <If when={shown() && changes()?.state === "off" && agentKeeps() === null}>
+        <PanelNote icon="history" text="This conversation keeps no checkpoints, so what its agent changed cannot be shown." />
       </If>
       <If when={shown() ? changes() : null}>
         {(now) => (
@@ -648,6 +668,25 @@ function ConversationChanges() {
         </If>
       </If>
     </View>
+  );
+}
+
+/**
+ * Turns on the open conversation's agent's checkpoints, in its config. The switch moves at once, so a refusal brings
+ * this button back anew: its line (`failure`) is kept by the view around it.
+ */
+function TurnOnCheckpoints(props: { failure: string | null; onDone: (failure: string | null) => void }) {
+  const turnOn = async () => {
+    const agent = chatProfile();
+    if (!agent) return;
+    props.onDone(null);
+    props.onDone(await agentCheckpoints.set(agent, true));
+  };
+  return (
+    <>
+      <Button label="Turn On Checkpoints" size="sm" variant="outline" onPress={() => void turnOn()} />
+      <If when={props.failure}>{(text) => <Text class="text-center text-xs text-destructive">{text()}</Text>}</If>
+    </>
   );
 }
 
