@@ -142,6 +142,27 @@ test("a message that failed after the user left its conversation goes back to th
   expect(draftText()).toBe("Something else");
   showDraftOf(null);
   expect(draftText()).toBe("Twenty photos");
+
+  // Unless that new conversation shows again: its message goes back in the composer.
+  showDraftOf(null);
+  setDraftText("Ten photos");
+  const shown = takeDraft();
+  showDraftOf("f4", true);
+  showDraftOf("f2");
+  showDraftOf("f4");
+  restoreDraft(shown);
+  expect(draftText()).toBe("Ten photos");
+});
+
+test("images past the ten a message carries stay out, by name; other files still join", async () => {
+  showDraftOf("many");
+  const png = (n: number) => ({ file: new File([new Uint8Array(64)], `photo${n}.png`, { type: "image/png" }), name: `photo${n}.png`, type: "image/png", size: 64 });
+  await attachDropped([], [1, 2, 3, 4, 5, 6, 7, 8].map(png));
+  expect(attachmentError()).toBe(null);
+  await attachDropped([], [...[9, 10, 11, 12, 13].map(png), { file: new File([new Uint8Array(8)], "notes.txt"), name: "notes.txt", type: "", size: 8 }]);
+  expect(draftAttachments().map((a) => a.name)).toEqual([...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `photo${n}.png`), "notes.txt"]);
+  expect(attachmentError()).toBe("photo11.png and 2 other files were not attached: a message takes 10 images at most.");
+  takeDraft();
 });
 
 test("a file larger than the socket carries in one message is refused, by name", async () => {

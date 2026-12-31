@@ -478,6 +478,15 @@ test("a message's attachments are counted under it as each reaches the gateway",
   expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ text: "@file:note1.txt\n@file:note2.txt\n@file:note3.txt\n\nThree notes" });
 });
 
+test("more images than a message carries are refused before any goes", async () => {
+  await openConversation("s2");
+  const before = gateway.sent.length;
+  const photos = Array.from({ length: 11 }, (_, n) => ({ id: `i${n}`, kind: "image" as const, name: `photo${n}.png`, path: null, preview: null, size: 1, type: "image/png", bytes: new Uint8Array([n]) }));
+  expect(await sendMessage("Eleven photos", photos)).toBe(false);
+  expect(gateway.sent.length).toBe(before);
+  expect(chatError()).toBe("A message takes 10 images at most: remove some to send it.");
+});
+
 test("a new conversation is listed as its first message starts on its way, and taken back if it does not go", async () => {
   const note = { id: "d9", kind: "file" as const, name: "notes.txt", path: null, preview: null, size: 1, type: "text/plain", bytes: new Uint8Array([1]) };
   newConversation();

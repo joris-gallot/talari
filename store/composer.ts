@@ -3,7 +3,7 @@ import { readFile, stat } from "fs/promises";
 import { batch, Picker, signal } from "nsh";
 import { fileURLToPath } from "url";
 import { Picture } from "talari-native";
-import { attachmentKind, attachmentMaxBytes, attachmentReadMaxBytes, fileSize, jpegName, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
+import { attachmentKind, attachmentMaxBytes, attachmentReadMaxBytes, fileSize, jpegName, messageImageLimit, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
 import { onGatewayForgotten } from "./connection";
 import { animateLayout } from "../ui/motion";
 
@@ -158,7 +158,8 @@ export function takeDraft(): TakenDraft {
  */
 export function restoreDraft(draft: { text: string; attachments: readonly DraftAttachment[]; of?: object }) {
   const of = draft.of as typeof slot | undefined;
-  if (of && of !== slot) {
+  // The conversation it was written for may show again since, under another slot: it goes back in the composer then.
+  if (of && of !== slot && !(of.id && of.id === slot.id)) {
     const key = of.created ? "" : (of.id ?? "");
     const kept = parked.get(key);
     parked.set(key, {
@@ -206,14 +207,25 @@ async function attach(offered: readonly Offered[]) {
     }
     return jpeg ? { name: jpegName(file.name), type: "image/jpeg", bytes: jpeg } : { name: file.name, type: file.type, bytes: read };
   }));
-  const added: DraftAttachment[] = prepared.filter((file) => !!file).map(({ name, type, bytes }) => {
+  // Images past what one message carries stay out, named: the gateway would refuse the message once they had all gone.
+  let room = messageImageLimit - waiting().filter((a) => a.kind === "image").length;
+  const overLimit: string[] = [];
+  const added: DraftAttachment[] = [];
+  for (const file of prepared) {
+    if (!file) continue;
+    const { name, type, bytes } = file;
     const kind = attachmentKind(name, type);
+    if (kind === "image" && room-- <= 0) {
+      overLimit.push(name);
+      continue;
+    }
     const preview = kind === "image" ? URL.createObjectURL(new Blob([bytes], { type: type || "image/png" })) : null;
-    return { id: `draft:${ids++}`, kind, name, path: null, preview, size: bytes.byteLength, type, bytes };
-  });
+    added.push({ id: `draft:${ids++}`, kind, name, path: null, preview, size: bytes.byteLength, type, bytes });
+  }
   const reasons = [
     tooLarge.length ? `${list(tooLarge)} ${tooLarge.length > 1 ? "are" : "is"} over ${fileSize(attachmentMaxBytes)}.` : "",
     unread.length ? `${list(unread)} could not be read.` : "",
+    overLimit.length ? `${list(overLimit)} ${overLimit.length > 1 ? "were" : "was"} not attached: a message takes ${messageImageLimit} images at most.` : "",
   ].filter(Boolean);
   if (added.length && !waiting().length) animateLayout();
   batch(() => {

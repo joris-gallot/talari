@@ -68,6 +68,7 @@ case "${1:-up}" in
     tests="$data-tests"
     mkdir -p "$tests"
     [ -f "$tests/photos/photo3.png" ] || python3 photos.py "$tests/photos" 3 700
+    [ -f "$tests/photos/many/photo20.png" ] || python3 photos.py "$tests/photos/many" 20 400
     printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", token: "%s", photos: "%s" });\n' \
       "$origin" "$slow" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &

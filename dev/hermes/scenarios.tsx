@@ -10,6 +10,7 @@ export interface GatewayUnderTest {
   origin: string;
   slowOrigin: string;
   token: string;
+  /** A folder of three heavy photos, and in many/ twenty lighter ones. */
   photos: string;
 }
 
@@ -72,6 +73,35 @@ export function scenarios(gateway: GatewayUnderTest) {
     console.log(`the conversation came back in ${Date.now() - started} ms`);
     await talari.waitFor("text:/I see 3 images\./", { timeout: 60000 });
   }, 120000);
+
+  test("twenty photos dropped keep the ten a message carries, and on a slow link, left twice as they go, the message is answered", async () => {
+    const talari = await opened(gateway, gateway.slowOrigin);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Elsewhere ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: Elsewhere ${stamp}`, { timeout: 30000 });
+
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    // Hermes refuses a message of more than ten images, once they have all gone.
+    const photos = Array.from({ length: 20 }, (_, n) => `file://${gateway.photos}/many/photo${n + 1}.png`);
+    await talari.dropFiles("text:What should Hermes do?", photos);
+    await talari.waitFor("text:photo11.png and 9 other files were not attached: a message takes 10 images at most.");
+    await talari.waitFor("label:Remove photo10.png");
+    await talari.type("label:Message", `Ten ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/Sending \\d+ of 10 attachments/", { timeout: 10000 });
+    for (const pause of [2000, 6000]) {
+      await talari.press(`text:Elsewhere ${stamp}`);
+      await talari.waitFor(`text:You said: Elsewhere ${stamp}`, { timeout: 30000 });
+      await talari.press(`text:Ten ${stamp}`);
+      await talari.waitFor("text:/Sending \\d+ of 10 attachments/", { timeout: 1000 });
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+    await talari.waitFor("text:/I see 10 images\\./", { timeout: 90000 });
+  }, 180000);
 
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);

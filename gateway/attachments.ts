@@ -22,6 +22,9 @@ export const attachmentReadMaxBytes = 25 * 1024 * 1024;
 /** The largest file sent: in base64, with its request around it, it fits the socket's 8 MiB message. */
 export const attachmentMaxBytes = 6_000_000;
 
+/** The most images one message carries: `prompt.submit` refuses more (`gateway/session_ingress_media.py`, `_ATTACHMENT_LIMIT`). */
+export const messageImageLimit = 10;
+
 // The images the gateway hands the model as images (`cli._IMAGE_EXTENSIONS`); any other file is staged for its tools.
 const imageExtensions = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
 const imageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);

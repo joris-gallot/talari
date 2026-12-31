@@ -1,7 +1,7 @@
 // The open conversation: its items, its running turn, and the commands on it.
 import { batch, computed, effect, signal, untracked } from "nsh";
 import { type LostTurn, lostTurnOf } from "../gateway/admissions";
-import { promptText } from "../gateway/attachments";
+import { messageImageLimit, promptText } from "../gateway/attachments";
 import type { ProfileRequests } from "../gateway/client";
 import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText } from "../gateway/errors";
 import { integer, record } from "../gateway/decode";
@@ -389,6 +389,13 @@ function showOutgoing(id: string, sending: Outgoing) {
   });
 }
 
+/** Refuses, before they go, more images than a message carries: the gateway would refuse it only once all had gone. */
+function tooManyImages(attachments: readonly DraftAttachment[]): boolean {
+  if (attachments.filter((a) => a.kind === "image").length <= messageImageLimit) return false;
+  chatFailure.set(`A message takes ${messageImageLimit} images at most: remove some to send it.`);
+  return true;
+}
+
 const shownOf = (attachments: readonly DraftAttachment[]) =>
   attachments.map(({ id, kind, name, path, preview, size }) => ({ id, kind, name, path, preview, size }));
 
@@ -401,7 +408,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   const prompt = text.trim();
   const bubble = shown?.trim() || prompt;
   const client = requests();
-  if ((!prompt && !attachments.length) || !client) return false;
+  if ((!prompt && !attachments.length) || !client || tooManyImages(attachments)) return false;
   let mine = opening;
   const live = liveId();
   if (running() && live) {
@@ -463,7 +470,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       })
       .catch(async (error: unknown) => {
         // Reclaimed without its event reaching here (4001): resumed, a message without files goes once more.
-        if (codeOf(error) !== 4001 || attachments.length || !inView()) throw error;
+        if (codeOf(error) !== 4001 || refusalOf(error) === "invalid_params" || attachments.length || !inView()) throw error;
         reclaimed = target;
         target = await revived(client, target);
         return submit([]);
@@ -859,7 +866,7 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
   const prompt = text.trim();
   const client = requests();
   const live = liveId();
-  if ((!prompt && !attachments.length) || !client) return false;
+  if ((!prompt && !attachments.length) || !client || tooManyImages(attachments)) return false;
   if (!running() || !live) return sendMessage(text, attachments);
   const mine = opening;
   chatFailure.set(null);

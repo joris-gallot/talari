@@ -31,9 +31,15 @@ export function refusalLine(message: string): string {
 // A code (`session_busy`), or a bare status, is not something the user can read.
 const unreadable = (text: string) => /^[\w.:-]+$/.test(text.trim()) || /^HTTP \d+$/.test(text.trim());
 
-/** A refusal as the user reads it: the gateway's sentence (its reason, else its message) on one line, else `fallback`. */
+// What an `invalid_params` refusal says of its field ("limit is 10 images per message"), as a sentence.
+function detailOf(error: unknown): string | null {
+  const detail = error instanceof GatewayError ? error.data?.detail : null;
+  return typeof detail === "string" && detail.trim() ? detail.charAt(0).toUpperCase() + detail.slice(1) : null;
+}
+
+/** A refusal as the user reads it: the gateway's sentence (its reason, its detail, else its message) on one line, else `fallback`. */
 export function refusalText(error: unknown, fallback: string): string {
-  const said = [refusalOf(error), error instanceof Error ? error.message : null].find((text) => !!text?.trim() && !unreadable(text));
+  const said = [refusalOf(error), detailOf(error), error instanceof Error ? error.message : null].find((text) => !!text?.trim() && !unreadable(text));
   return said ? refusalLine(said) : fallback;
 }
 

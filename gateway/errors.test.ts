@@ -22,6 +22,8 @@ test("a refusal reads as the gateway's sentence, never as a bare code", () => {
   expect(refusalText(new GatewayError("HTTP 502", 502), "Not renamed.")).toBe("Not renamed.");
   expect(refusalText(new GatewayError("Session is busy", 4009, "session_busy"), "Not renamed.")).toBe("Session is busy");
   expect(refusalText(new GatewayError("Invalid schedule 'soon'. Use:\n  - Interval: '30m'", 400, "Invalid schedule 'soon'. Use:\n  - Interval: '30m'"), "x")).toBe("Invalid schedule 'soon'.");
+  const tooMany = new GatewayError("invalid_params", 4001, "invalid_params", { reason: "invalid_params", field: "attachments", detail: "limit is 10 images per message" });
+  expect(refusalText(tooMany, "Not sent.")).toBe("Limit is 10 images per message");
   expect(refusalText(new Error("offline"), "Not renamed.")).toBe("Not renamed.");
   expect(refusalText(undefined, "Not renamed.")).toBe("Not renamed.");
 });

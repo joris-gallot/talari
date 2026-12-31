@@ -347,7 +347,8 @@ workspace on the gateway, which the agent reads with its tools. A photo the gate
 iPhones take them, HEIF, AVIF, TIFF), or a JPEG over 1.5 MB (a camera's), is drawn again as a JPEG as it is
 attached, upright, its longer side at most 2048 px, and waits as an image named `.jpg` (a JPEG drawn again only when
 that makes it lighter); one the system cannot read stays a file. A file over 6 MB (what the socket carries in one message), or one that cannot be read, is not
-attached: the error line above the composer says which. While files are dragged over the conversation, a drop zone
+attached, nor an image past the ten a message carries (Hermes refuses more): the error line above the composer says
+which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
 gateway (a muted tile with an image icon until they arrive, and if they do not). While its attachments go to the
