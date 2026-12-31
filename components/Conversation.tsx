@@ -2,7 +2,7 @@
 import type { JSX, ListRef } from "nsh";
 import { cleanup, computed, effect, List, signal, Text, untracked, View } from "nsh";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
-import { chatDrafting, chatItems, chatLoad, chatShowsMessages, chatWorksUnseen, currentSessionId, openConversation, turnRunning } from "../store/chat";
+import { chatDrafting, chatItems, chatLoad, chatShowsMessages, chatWorksUnseen, currentConversation, currentSessionId, openConversation, turnRunning } from "../store/chat";
 import { attachDropped } from "../store/composer";
 import { groundPictured, skinEmblem, windowGlass } from "../store/backdrop";
 import { onConversationEvent } from "../store/following";
@@ -214,8 +214,8 @@ function ConversationFailed() {
         align="center"
         message="This conversation did not load."
         onRetry={() => {
-          const id = currentSessionId();
-          if (id) void openConversation(id);
+          const open = currentConversation();
+          if (open) void openConversation(open);
         }}
       />
     </Centered>

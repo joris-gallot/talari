@@ -37,7 +37,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  transcripts read while their card is open),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
                  export (the open conversation saved as a Markdown file where the user picks),
-                 plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, and their events),
+                 plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, each with its profile, and their events),
                  updates (what has a newer version, in the window's Updates: the app, from the GitHub releases, Hermes
                  on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
                  checked and updated), workspace (the sidebar's and the panel's widths and
@@ -122,7 +122,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  reactions.ts (emoji reactions on messages, Hermes' Tapbacks: one per author, read from rows and events, a press, and the agent's switch),
                  slash.ts (slash commands: a line read as one, the completions offered, what running one answers),
                  workdir.ts (a conversation's working folder: typed paths, the folders `complete.path` lists, refusals),
-                 sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups, the list's rows),
+                 sessions.ts (stored conversations as the sidebar lists them: titles, pages, search, ages, date groups, the list's rows,
+                 and `ConversationRef`, a conversation with its profile, what opens one),
                  inbox.ts (Hermes' inbox: the runs of its scheduled tasks, which ended since the last list),
                  export.ts (a conversation as Markdown: its messages, replies and their tools, and the file's name),
                  profiles.ts (the default profile, the one a new conversation starts on, and how each is named and colored),

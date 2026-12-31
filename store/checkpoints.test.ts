@@ -25,7 +25,7 @@ const changes = () => {
 
 test("what the open conversation's agent changed is read for its live session: off, its files, and what shows stays when a read over it fails", async () => {
   expect(conversationChanges()).toBeNull();
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   await readConversationChanges();
   expect(changes()).toEqual({ state: "off" });
   expect(gateway.sent.filter((m) => m.method === "rollback.session_diff").map((m) => m.params)).toEqual([{ session_id: "live-s1" }]);

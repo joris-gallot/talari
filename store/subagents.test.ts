@@ -45,7 +45,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const subagent = (type: string, payload: Record<string, unknown> = {}) =>
   gateway.event(type, "live-s1", { goal: "Audit host1", task_index: 0, task_count: 1, depth: 0, subagent_id: "sa-1", ...payload });
 
-await openConversation("s1");
+await openConversation({ id: "s1", profile: null });
 gateway.event("message.start", "live-s1", { turn_id: "t1" });
 gateway.event("tool.start", "live-s1", { tool_id: "d1", name: "delegate_task", args: { goal: "Audit host1" } });
 subagent("subagent.start");

@@ -48,7 +48,7 @@ adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch
 const message = (id: string) => chatItems().find((item) => item.id === id) as Extract<ChatItem, { kind: "user" | "assistant" }>;
 
 test("a reaction shows at once, is sent for the message's row, and the gateway's list settles it", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   expect(reactionOffered(message("row:2"))).toBe(true);
   const leaving = reactToMessage("row:2", "❤️");
   expect(message("row:2").reactions).toEqual([{ emoji: "❤️", author: "user" }, { emoji: "👍", author: "agent" }]);

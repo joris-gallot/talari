@@ -18,7 +18,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test("the open conversation's context is read by part as its details open", async () => {
   expect(contextBreakdown()).toBeNull();
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   readContextBreakdown();
   await settle();
   expect(gateway.sent.filter((m) => m.method === "session.context_breakdown").map((m) => m.params)).toEqual([{ session_id: "live-s1" }]);

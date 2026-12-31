@@ -8,6 +8,7 @@ import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText 
 import { integer, record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
+import type { ConversationRef } from "../gateway/sessions";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
 import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { admittedMessage, emptyQueue, type Queue, queuedOf, withQueued } from "../gateway/queue";
@@ -24,7 +25,7 @@ import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowL
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
-import { addSession, dropAddedSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
+import { addSession, dropAddedSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
 import { earlyUpload, uploadEarly } from "./uploads";
 import { animateLayout } from "../ui/motion";
@@ -88,7 +89,7 @@ let pendingIds = 0;
 // The open conversation when it began as a new one in this window, until another one opens.
 let created: string | null = null;
 // The conversation an archive closed, until another one opens: undoing the archive brings it back.
-let closedByArchive: string | null = null;
+let closedByArchive: ConversationRef | null = null;
 /** The message sent from here whose turn has not started yet: its admission, and its bubble. */
 let awaited: { admission: string; item: string } | null = null;
 /** A submit is on its way: the gateway can say it is idle before it admits the message. */
@@ -113,8 +114,6 @@ let reclaimed: string | null = null;
 // session.info says the turn is over just before a follow-up's message.start: that start keeps it running.
 const settleDelayMs = 300;
 const slashTimeoutMs = 300_000;
-// The profile of each conversation the window has seen, for one opened again by id (a notification, a reconnection).
-const profileOf = new Map<string, string | null>();
 
 /** What the conversation shows (tracked where it is read). */
 export const chatItems = () => items();
@@ -149,6 +148,12 @@ export const chatApi = (): GatewayRest | null => gatewayApi(chatProfile());
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
+
+/** The open conversation once stored, with its profile; `null` for a new one (tracked where it is read). */
+export function currentConversation(): ConversationRef | null {
+  const id = storedId();
+  return id ? { id, profile: chosenProfile() } : null;
+}
 
 /** The open conversation's live session on the gateway, once it is resumed or created (tracked where it is read). */
 export const chatLiveId = () => liveId();
@@ -299,7 +304,7 @@ export const dismissChatSuggestion = () => suggestion.update(dismissSuggestion);
  * Leaves the open conversation for the next (`next`: a stored one about to load, `null`: a new one), and returns the
  * next one's epoch: what an await started for the one left finds the epoch moved, and leaves this one alone.
  */
-function switchConversation(next: { id: string; profile: string | null } | null): number {
+function switchConversation(next: ConversationRef | null): number {
   // Opened again (a replay gap), it is resumed in place.
   if (next?.id !== storedId()) detachLeft();
   const mine = ++opening;
@@ -358,15 +363,14 @@ export function newConversation() {
   switchConversation(null);
 }
 
-/** Opens a stored conversation, on its profile when known; opening another one first drops this load. */
-export async function openConversation(sessionId: string, profile?: string | null) {
-  const on = profile !== undefined ? profile : (findSession(sessionId)?.profile ?? profileOf.get(sessionId) ?? null);
-  const client = gateway()?.forProfile(on);
+/** Opens a stored conversation on its profile; opening another one first drops this load. */
+export async function openConversation(conversation: ConversationRef) {
+  const { id: sessionId, profile } = conversation;
+  const client = gateway()?.forProfile(profile);
   if (!client) return;
-  profileOf.set(sessionId, on);
   const sending = outgoing.get(sessionId);
   if (sending?.fresh) return showOutgoing(sessionId, sending);
-  const mine = switchConversation({ id: sessionId, profile: on });
+  const mine = switchConversation({ id: sessionId, profile });
   try {
     const snapshot = await client.request("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
@@ -395,7 +399,7 @@ function keepOutgoing(id: string, mine: number) {
 async function resync() {
   const id = storedId();
   if (!id) return;
-  if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation(id);
+  if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation({ id, profile: chosenProfile() });
   const client = chatRequests();
   const mine = opening;
   if (!client) return;
@@ -572,16 +576,16 @@ async function createLive(client: ProfileRequests, mine: number, turn: boolean):
   });
   if (mine !== opening) return null;
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+  const stored = snapshot.stored_session_id ?? snapshot.session_id;
+  created = stored;
   batch(() => {
     liveId.set(snapshot.session_id);
-    created = snapshot.stored_session_id ?? snapshot.session_id;
-    profileOf.set(created, on);
     lastProfile.set(on);
-    storedId.set(created);
+    storedId.set(stored);
     generation = snapshot.execution_generation ?? generation;
     load.set("ready");
   });
-  follow(snapshot.session_id, storedId()!, { running: turn, waiting: false });
+  follow(snapshot.session_id, { id: stored, profile: on }, { running: turn, waiting: false });
   adoptInfo(snapshot.info);
   await applyEarlyPicks();
   return snapshot.session_id;
@@ -689,7 +693,7 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
   reclaimed = null;
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
-  follow(snapshot.session_id, id, standing(snapshot));
+  follow(snapshot.session_id, { id, profile: chosenProfile() }, standing(snapshot));
   generation = snapshot.execution_generation ?? generation;
   liveId.set(snapshot.session_id);
   return snapshot.session_id;
@@ -1155,7 +1159,7 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     if (!child) return false;
     const on = chatProfile();
     addSession({ id: child, profile: on, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
-    await openConversation(child, on);
+    await openConversation({ id: child, profile: on });
     void refreshSessions();
     return true;
   } catch (error) {
@@ -1289,7 +1293,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
   const id = storedId();
-  if (id) follow(snapshot.session_id, id, standing(snapshot));
+  if (id) follow(snapshot.session_id, { id, profile: chosenProfile() }, standing(snapshot));
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
@@ -1353,8 +1357,8 @@ function onEvent(event: GatewayEvent) {
   if (event.type === "todo.updated" && event.plan) takePlan(event.plan);
   // A turn that ends before its plan is done takes it along; a finished one keeps its moment.
   if (event.type === "message.complete") endPlan();
-  const id = storedId();
-  if (id) emitOpenEvent(id, event, items());
+  const open = currentConversation();
+  if (open) emitOpenEvent(open, event, items());
 }
 
 /** The message sent from here never ran, its admission settled first: its turn ends and its text goes back to the composer. */
@@ -1421,8 +1425,9 @@ onSessionLeaving(async (id, reason) => {
   const live = liveId();
   const wasRunning = running();
   const turn = generation;
+  const on = chosenProfile();
   newConversation();
-  if (reason === "archive") closedByArchive = id;
+  if (reason === "archive") closedByArchive = { id, profile: on };
   if (reason !== "delete" || !client || !live) return;
   // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
   if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
@@ -1434,7 +1439,7 @@ onSessionLeaving(async (id, reason) => {
 
 // Unarchived while the window still shows the empty conversation its archive left: open it again.
 onSessionRestored((id) => {
-  if (id === closedByArchive && !storedId() && !items().length) void openConversation(id);
+  if (id === closedByArchive?.id && !storedId() && !items().length) void openConversation(closedByArchive);
 });
 
 onSessionRenamed((id, next) => {
@@ -1442,12 +1447,12 @@ onSessionRenamed((id, next) => {
 });
 
 // The conversations followed in the background, resumed without their messages: their turns are heard again.
-onFollowLost((ids) => {
-  for (const id of ids) if (id !== storedId()) void refollow(id);
+onFollowLost((conversations) => {
+  for (const conversation of conversations) if (conversation.id !== storedId()) void refollow(conversation);
 });
 
-async function refollow(id: string) {
-  const profile = profileOf.get(id) ?? findSession(id)?.profile ?? null;
+async function refollow(conversation: ConversationRef) {
+  const { id, profile } = conversation;
   const client = gateway()?.forProfile(profile);
   if (!client) return;
   try {
@@ -1455,7 +1460,7 @@ async function refollow(id: string) {
     if (storedId() === id) return;
     if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
     deliverOpenRequests(snapshot);
-    follow(snapshot.session_id, id, standing(snapshot));
+    follow(snapshot.session_id, conversation, standing(snapshot));
   } catch {
     // Gone meanwhile (deleted elsewhere): it is no longer followed, as before it was opened.
   }
@@ -1473,6 +1478,5 @@ onGatewayReady(() => {
 onGatewayForgotten(() => {
   subscriptions.clear();
   newConversation();
-  profileOf.clear();
   lastProfile.set(null);
 });

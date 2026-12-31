@@ -238,7 +238,7 @@ function SessionRow(props: {
           }
           selected={currentSessionId() === props.session().id}
           selectionEntry={props.selectionEntry()?.to === props.session().id ? props.selectionEntry() : null}
-          onPress={() => void openConversation(props.session().id, props.session().profile ?? null)}
+          onPress={() => void openConversation({ id: props.session().id, profile: props.session().profile ?? null })}
           testID={`session-${props.session().id}`}
         />
       }
@@ -262,7 +262,7 @@ function RunRow(props: { run: () => InboxRun; now: () => number }) {
           status={runStatus[state()]}
           statusLabel={runLabel[state()]}
           selected={currentSessionId() === props.run().sessionId}
-          onPress={() => void openConversation(props.run().sessionId, props.run().profile)}
+          onPress={() => void openConversation({ id: props.run().sessionId, profile: props.run().profile })}
           testID={`run-${props.run().sessionId}`}
         />
       }

@@ -19,6 +19,6 @@ export async function startDemo(options: DemoOptions = {}): Promise<DemoGateway>
   adoptGateway(await GatewayClient.over(demo), demoOrigin, demo.fetch);
   const asked = typeof host.params.conversation === "string" ? host.params.conversation : null;
   const opening = asked === "new" ? null : (conversations.find((c) => c.id === asked) ?? conversations.find((c) => c.id === openingConversation));
-  if (opening) await openConversation(opening.id, opening.profile);
+  if (opening) await openConversation({ id: opening.id, profile: opening.profile });
   return demo;
 }

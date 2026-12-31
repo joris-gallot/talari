@@ -7,12 +7,12 @@ import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
-import { chatProfile, chatTitle, currentSessionId, openConversation } from "./chat";
+import { chatTitle, currentConversation, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
 import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
 import { conversationActivity } from "./activity";
-import { inboxRun, onInboxRunEnded } from "./inbox";
-import { sessionTitle } from "../gateway/sessions";
+import { onInboxRunEnded } from "./inbox";
+import { type ConversationRef, sessionTitle } from "../gateway/sessions";
 import { findSession } from "./sessions";
 import { agentName } from "./profiles";
 import { currentPreferences, type Preferences } from "./settings";
@@ -23,8 +23,8 @@ const prefix = "chat:";
 const systemNotifies = platform.os !== "web";
 const volume = 0.6;
 // A pressed notification's conversation, until the gateway is ready to open it (a press can start the app).
-let pressed: string | null = null;
-// The conversations notified, withdrawn with their gateway: another gateway's would not open from the next one.
+let pressed: ConversationRef | null = null;
+// The notifications shown, withdrawn with their gateway: another gateway's would not open from the next one.
 const shown = new Set<string>();
 
 const chimes: Record<Attention["kind"], string> = {
@@ -49,20 +49,33 @@ function chime(src: string) {
   void loaded.get(src)!.then((sound) => sound?.play({ volume }));
 }
 
-const notificationId = (sessionId: string) => `${prefix}${sessionId}`;
+/** A conversation's notification id, which names its profile too: pressed at launch, nothing else knows it yet. */
+export const notificationId = ({ id, profile }: ConversationRef) => `${prefix}${profile ?? ""}/${id}`;
 
-function titleOf(sessionId: string): string {
-  if (sessionId === currentSessionId() && chatTitle()) return chatTitle()!;
-  const listed = findSession(sessionId);
-  if (listed) return sessionTitle(listed);
-  // Not titled yet: whom it talks to.
-  return agentName(sessionId === currentSessionId() ? chatProfile() : (profileOfRun(sessionId) ?? null));
+/** The conversation a pressed notification's id names, `null` for another of the app's notifications. */
+export function notifiedConversation(notification: string): ConversationRef | null {
+  if (!notification.startsWith(prefix)) return null;
+  const named = notification.slice(prefix.length);
+  const slash = named.indexOf("/");
+  // Shown by a version that named no profile: the sidebar's row, when listed, knows it.
+  if (slash < 0) return { id: named, profile: untracked(() => findSession(named)?.profile) ?? null };
+  return { id: named.slice(slash + 1), profile: named.slice(0, slash) || null };
 }
 
-/** The agent of a scheduled task's run, which the sidebar's list does not hold; `undefined` for a conversation. */
-function profileOfRun(sessionId: string): string | null | undefined {
-  const run = untracked(() => inboxRun(sessionId));
-  return run ? run.profile : undefined;
+function titleOf({ id, profile }: ConversationRef): string {
+  if (id === currentSessionId() && chatTitle()) return chatTitle()!;
+  const listed = findSession(id);
+  if (listed) return sessionTitle(listed);
+  // Not titled yet: whom it talks to.
+  return agentName(profile);
+}
+
+function show(conversation: ConversationRef, title: string, body: string) {
+  const id = notificationId(conversation);
+  shown.add(id);
+  // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
+  // before it is the notification's sound, the same in front and behind.
+  void Notifications.show({ id, title, body, silent: true }).catch(() => {});
 }
 
 /** Whether the system lets Talari notify, as it stands now. */
@@ -80,7 +93,7 @@ export async function allowNotifications(): Promise<NotificationPermission> {
 
 /** Chimes and notifies for the conversations the window follows, and opens a pressed notification's. Call it once, from a component. */
 export function watchAttention(): void {
-  onConversationEvent(({ sessionId, attention }) => {
+  onConversationEvent(({ sessionId, profile, attention }) => {
     if (!attention) return;
     untracked(() => {
       const front = inFront();
@@ -89,10 +102,8 @@ export function watchAttention(): void {
       if (!preferences[wantedBy[attention.kind]]) return;
       if (preferences.sounds) chime(chimes[attention.kind]);
       if (front || !systemNotifies) return;
-      // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
-      // above is the notification's sound, the same in front and behind.
-      shown.add(sessionId);
-      void Notifications.show({ id: notificationId(sessionId), title: titleOf(sessionId), body: attention.body, silent: true }).catch(() => {});
+      const conversation = { id: sessionId, profile };
+      show(conversation, titleOf(conversation), attention.body);
     });
   });
 
@@ -105,34 +116,33 @@ export function watchAttention(): void {
       if (!preferences.replies) return;
       if (preferences.sounds) chime(doneSound);
       if (front || !systemNotifies) return;
-      shown.add(run.sessionId);
-      void Notifications.show({ id: notificationId(run.sessionId), title: run.jobName, body: run.preview || "Finished.", silent: true }).catch(() => {});
+      show({ id: run.sessionId, profile: run.profile }, run.jobName, run.preview || "Finished.");
     });
   });
 
   // Read once the window is in front on its conversation.
   effect(() => {
-    const id = currentSessionId();
-    if (id && inFront()) void Notifications.close(notificationId(id)).catch(() => {});
+    const open = currentConversation();
+    if (open && inFront()) void Notifications.close(notificationId(open)).catch(() => {});
   });
 
   Notifications.on("press", ({ id }) => {
-    if (!id.startsWith(prefix)) return;
+    const conversation = notifiedConversation(id);
+    if (!conversation) return;
     showMainWindow();
-    const sessionId = id.slice(prefix.length);
-    if (sessionId === currentSessionId()) return;
-    if (gateway()) void openConversation(sessionId, profileOfRun(sessionId));
-    else pressed = sessionId;
+    if (conversation.id === currentSessionId()) return;
+    if (gateway()) void openConversation(conversation);
+    else pressed = conversation;
   });
 
   onGatewayReady(() => {
-    const sessionId = pressed;
+    const conversation = pressed;
     pressed = null;
-    if (sessionId && sessionId !== currentSessionId()) void openConversation(sessionId, profileOfRun(sessionId));
+    if (conversation && conversation.id !== currentSessionId()) void openConversation(conversation);
   });
 
   onGatewayForgotten(() => {
-    for (const sessionId of shown) void Notifications.close(notificationId(sessionId)).catch(() => {});
+    for (const id of shown) void Notifications.close(id).catch(() => {});
     shown.clear();
     pressed = null;
   });

@@ -37,21 +37,21 @@ async function turn(live: string, reply: string) {
 }
 
 test("replies are not read aloud until the preference asks for it", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   await turn("live-s1", "The disks are fine.");
   expect(read()).toBe(false);
 });
 
 test("with the preference on, the open conversation's reply is read aloud as its turn ends", async () => {
   setPreference("readReplies", true);
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   await turn("live-s1", "All three hosts are up.");
   expect(read()).toBe(true);
   forgetReadingError();
 });
 
 test("a reply in a conversation the window does not show is not read", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   await turn("live-s1", "Done in the other one.");
   expect(read()).toBe(false);
   setPreference("readReplies", false);

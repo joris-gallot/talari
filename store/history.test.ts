@@ -31,7 +31,7 @@ gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://gw", scriptedRest(() => [404, { detail: "Not Found" }]).fetch);
 const sent = (method: string) => gateway.sent.filter((m) => m.method === method).map((m) => m.params);
 
-await openConversation("s1");
+await openConversation({ id: "s1", profile: null });
 
 test("Up brings back the conversation's messages, then the rest of its agent's", async () => {
   await readHistory(null);

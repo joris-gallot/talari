@@ -85,9 +85,9 @@ export function watchActivity(): void {
   onSessionLeaving((id) => set(id, null));
 
   // Their turns are not heard until they are resumed, which says where each stands; one that cannot be stays clear.
-  onFollowLost((ids) => {
+  onFollowLost((conversations) => {
     batch(() => {
-      for (const id of ids) {
+      for (const { id } of conversations) {
         const activity = untracked(states)[id];
         if ((activity === "running" || activity === "waiting") && id !== untracked(currentSessionId)) {
           resuming.add(id);

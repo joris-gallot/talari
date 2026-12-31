@@ -6,6 +6,7 @@ import symbol from "../brand/talari-symbol-black.svg";
 import { sessionTitle } from "../gateway/sessions";
 import { waitingConversations } from "./activity";
 import { currentSessionId, newConversation, openConversation } from "./chat";
+import { followedConversation } from "./following";
 import { draftText } from "./composer";
 import { connectionSettings } from "./connection";
 import { inboxUnread, showInbox } from "./inbox";
@@ -94,7 +95,9 @@ function trayMenu(connected: boolean, waiting: readonly string[]): MenuItem[] {
       label: session ? sessionTitle(session) : "Conversation",
       onSelect: () => {
         showMainWindow();
-        void openConversation(id);
+        // Waiting on the user, it is followed.
+        const conversation = followedConversation(id);
+        if (conversation) void openConversation(conversation);
       },
     };
   });

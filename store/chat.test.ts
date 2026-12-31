@@ -106,11 +106,11 @@ const submitsTo = (live: string) =>
   gateway.sent.filter((m) => m.method === "prompt.submit" && (m.params as { session_id: string }).session_id === live).length;
 
 test("opening a conversation drops the title and the turn of the one left while its own loads", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   expect(chatTitle()).toBe("The first one");
   expect(turnRunning()).toBe(true);
   hold("session.resume");
-  const opening = openConversation("s2");
+  const opening = openConversation({ id: "s2", profile: null });
   expect(chatLoad()).toBe("loading");
   expect(chatTitle()).toBe(null);
   expect(turnRunning()).toBe(false);
@@ -120,9 +120,9 @@ test("opening a conversation drops the title and the turn of the one left while 
 });
 
 test("a message waits while its conversation loads, or once it did not load: it would start another conversation", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   hold("session.resume");
-  const opening = openConversation("s3");
+  const opening = openConversation({ id: "s3", profile: null });
   const creates = gateway.sent.filter((m) => m.method === "session.create").length;
   expect(await sendMessage("Hello")).toBe(false);
   expect(await runCommand("/usage")).toBe(false);
@@ -134,16 +134,16 @@ test("a message waits while its conversation loads, or once it did not load: it 
 });
 
 test("a conversation whose turn failed out of sight says why once opened", async () => {
-  await openConversation("s7");
+  await openConversation({ id: "s7", profile: null });
   expect(chatItems().map((item) => item.kind)).toEqual(["user", "notice"]);
   expect(chatItems()[1]).toMatchObject({ text: "HTTP 400: refused" });
 });
 
 test("a message steered into a turn that ended goes nowhere once another conversation opened", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   hold("session.steer");
   const sending = sendMessage("And check the logs");
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   // The turn ended as it was steered: before, the message then went out as the next prompt of the open conversation.
   await release("session.steer", { result: { status: "ended" } });
   expect(await sending).toBe(false);
@@ -151,11 +151,11 @@ test("a message steered into a turn that ended goes nowhere once another convers
 });
 
 test("a send that fails after the user left its conversation shows no error on the next one", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   hold("prompt.submit");
   const sending = sendMessage("Deploy it");
   await waitFor(() => turnRunning());
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   expect(turnRunning()).toBe(true);
   await release("prompt.submit", { error: { code: 5000, message: "The gateway is busy." } });
   expect(await sending).toBe(false);
@@ -165,7 +165,7 @@ test("a send that fails after the user left its conversation shows no error on t
 });
 
 test("deleting the open conversation lets go of its subscription, as the gateway's socket refuses session.close", async () => {
-  await openConversation("s3");
+  await openConversation({ id: "s3", profile: null });
   // No REST route answers here: the delete itself fails, after the window let go of the conversation.
   await deleteSession({ id: "s3", title: "The third one" });
   expect(gateway.sent.some((m) => m.method === "session.close")).toBe(false);
@@ -182,7 +182,7 @@ test("a folder picked for a new conversation goes with its first message, as the
 });
 
 test("a command shows what it printed, a new conversation's session created first", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   expect(await runCommand("/usage")).toBe(true);
   expect(chatItems().at(-1)).toMatchObject({ kind: "command", command: "/usage", output: "42 calls", state: "done" });
   newConversation();
@@ -218,7 +218,7 @@ test("/goal's message carries its resume token, and a goal gone meanwhile sends 
 });
 
 test("a steer the running agent turned down is not sent again: it may have been read", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   hold("session.steer");
   const sending = sendMessage("And check the logs");
   await waitFor(() => held.has("session.steer"));
@@ -229,7 +229,7 @@ test("a steer the running agent turned down is not sent again: it may have been 
 });
 
 test("a steer nothing live took goes as the next prompt", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   hold("session.steer");
   const sending = sendMessage("And check the logs");
   await waitFor(() => held.has("session.steer"));
@@ -240,7 +240,7 @@ test("a steer nothing live took goes as the next prompt", async () => {
 });
 
 test("a turn whose end never arrived is read back from the gateway, and the message goes as the next prompt", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   const before = submitsTo("live-1");
   hold("session.steer");
   const sending = sendMessage("Option 3");
@@ -257,7 +257,7 @@ test("a turn whose end never arrived is read back from the gateway, and the mess
 });
 
 test("a Stop the gateway refuses says why under the conversation", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   hold("session.interrupt");
   const stopping = stopTurn();
   await waitFor(() => held.has("session.interrupt"));
@@ -267,7 +267,7 @@ test("a Stop the gateway refuses says why under the conversation", async () => {
 });
 
 test("a Stop refused as stale goes once more on the generation the refusal names", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   hold("session.interrupt");
   const stopping = stopTurn();
   await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation", execution_generation: 7 } } });
@@ -278,8 +278,8 @@ test("a Stop refused as stale goes once more on the generation the refusal names
 });
 
 test("a conversation followed in the background is resumed without its messages once its events stop", async () => {
-  await openConversation("s2");
-  await openConversation("s1");
+  await openConversation({ id: "s2", profile: null });
+  await openConversation({ id: "s1", profile: null });
   const before = gateway.sent.length;
   gateway.event("session.replay_gap", "live-2");
   await waitFor(() => gateway.sent.slice(before).some((m) => m.method === "session.resume"));
@@ -287,7 +287,7 @@ test("a conversation followed in the background is resumed without its messages 
 });
 
 test("a replay gap on the open conversation opens it again, messages and all", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   const before = gateway.sent.length;
   gateway.event("session.replay_gap", "live-1");
   await waitFor(() => gateway.sent.slice(before).some((m) => m.method === "session.resume"));
@@ -297,7 +297,7 @@ test("a replay gap on the open conversation opens it again, messages and all", a
 });
 
 test("allowing a schedule card names the tasks kept, and a refused answer says so", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   gateway.event("approval.request", "live-1", {
     prompt_id: "p9",
     choices: ["once", "deny"],
@@ -321,7 +321,7 @@ test("allowing a schedule card names the tasks kept, and a refused answer says s
 });
 
 test("a call being written shows until it starts or the turn moves on", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   gateway.event("tool.generating", "live-1", { name: "execute_code" });
   await waitFor(() => chatDrafting() === "execute_code");
   gateway.event("tool.start", "live-1", { tool_id: "c1", name: "execute_code", args: { code: "print(1)" } });
@@ -340,7 +340,7 @@ test("a call being written shows until it starts or the turn moves on", async ()
 });
 
 test("a running turn with nothing of it showing says it works, until its next words come", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   await waitFor(() => chatWorksUnseen());
   gateway.event("message.delta", "live-1", { text: "Here" });
   await waitFor(() => !chatWorksUnseen());
@@ -351,9 +351,9 @@ test("a running turn with nothing of it showing says it works, until its next wo
 });
 
 test("a sudo password still asked when the conversation is resumed is asked again, and answered once", async () => {
-  await openConversation("s4");
+  await openConversation({ id: "s4", profile: null });
   await waitFor(() => openAsks().some((ask) => ask.id === "srq-1"));
-  await openConversation("s4");
+  await openConversation({ id: "s4", profile: null });
   expect(openAsks().filter((ask) => ask.id === "srq-1")).toHaveLength(1);
   answerAsk("srq-1", "hunter2");
   await waitFor(() => gateway.sent.some((m) => m.id === "srq-1"));
@@ -361,7 +361,7 @@ test("a sudo password still asked when the conversation is resumed is asked agai
 });
 
 test("a message whose admission is cancelled before its turn ends the wait and goes back to the composer", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   const returned: string[] = [];
   const stop = onDraftReturned((text) => returned.push(text));
   expect(await sendMessage("Run the backup")).toBe(true);
@@ -375,7 +375,7 @@ test("a message whose admission is cancelled before its turn ends the wait and g
 });
 
 test("a turn whose end was lost ends once session.info says idle, unless a turn starts right after", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   expect(turnRunning()).toBe(true);
   gateway.event("session.info", "live-1", { running: false });
   gateway.event("message.start", "live-1", { turn_id: "t2", user_text: "" });
@@ -386,7 +386,7 @@ test("a turn whose end was lost ends once session.info says idle, unless a turn 
 });
 
 test("a conversation whose live session Hermes reclaimed is resumed before its next message", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "session.reclaimed", payload: { session_id: "live-2", stored_session_id: "s2", reason: "idle_timeout" } } });
   await new Promise((resolve) => setTimeout(resolve, 20));
   const before = gateway.sent.length;
@@ -398,7 +398,7 @@ test("a conversation whose live session Hermes reclaimed is resumed before its n
 });
 
 test("/btw asks a side agent, and its answer fills the command's row", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   expect(await runCommand("/btw what changed?")).toBe(true);
   expect(gateway.sent.filter((m) => m.method === "prompt.btw").slice(-1)[0]?.params).toMatchObject({ session_id: "live-2", text: "what changed?" });
   expect(gateway.sent.some((m) => m.method === "slash.exec" && (m.params as { command: string }).command.startsWith("btw"))).toBe(false);
@@ -409,17 +409,17 @@ test("/btw asks a side agent, and its answer fills the command's row", async () 
 });
 
 test("a message lost as the gateway restarted is let go, or let go and sent again", async () => {
-  await openConversation("s5");
+  await openConversation({ id: "s5", profile: null });
   expect(chatLostTurn()).toEqual({ admission: "adm-lost", generation: 3, text: "Deploy the site" });
   expect(await discardLostTurn()).toBe(true);
   expect(gateway.sent.filter((m) => m.method === "prompt.resolve_unknown").slice(-1)[0]?.params).toMatchObject({ session_id: "live-5", admission_id: "adm-lost", execution_generation: 3 });
   expect(chatLostTurn()).toBe(null);
-  await openConversation("s5");
+  await openConversation({ id: "s5", profile: null });
   const before = submitsTo("live-5");
   await retryLostTurn();
   expect(submitsTo("live-5")).toBe(before + 1);
   // A session.info that publishes the list without it takes the card away; one without a list leaves it.
-  await openConversation("s5");
+  await openConversation({ id: "s5", profile: null });
   gateway.event("session.info", "live-5", { title: "Lost" });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(chatLostTurn()).not.toBe(null);
@@ -428,7 +428,7 @@ test("a message lost as the gateway restarted is let go, or let go and sent agai
 });
 
 test("a compacting status line labels the turn's unseen work until the turn shows life again", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   gateway.event("status.update", "live-1", { kind: "compacting", text: "compacting context" });
   await waitFor(() => chatCompacting());
   gateway.event("message.delta", "live-1", { text: "Back" });
@@ -436,11 +436,11 @@ test("a compacting status line labels the turn's unseen work until the turn show
 });
 
 test("leaving an idle conversation lets go of its subscription; opening it again resumes it", async () => {
-  await openConversation("s3");
+  await openConversation({ id: "s3", profile: null });
   const before = gateway.sent.length;
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   expect(gateway.sent.slice(before).filter((m) => m.method === "session.detach").map((m) => m.params)).toEqual([{ session_id: "live-3", subscription_id: "sub-3" }]);
-  await openConversation("s3");
+  await openConversation({ id: "s3", profile: null });
   const replayed = gateway.sent.length;
   gateway.event("session.replay_gap", "live-3");
   await waitFor(() => gateway.sent.slice(replayed).some((m) => m.method === "session.resume"));
@@ -448,7 +448,7 @@ test("leaving an idle conversation lets go of its subscription; opening it again
 });
 
 test("Option-Return during a turn queues the message, which shows until Hermes lists the queue without it", async () => {
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   expect(chatQueue()).toEqual({ messages: [], held: false });
   expect(await queueMessage("Then deploy")).toBe(true);
   expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ session_id: "live-1", text: "Then deploy", queued: true });
@@ -459,14 +459,14 @@ test("Option-Return during a turn queues the message, which shows until Hermes l
 });
 
 test("with no turn running, a queued message is sent as any other", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   expect(await queueMessage("Hello")).toBe(true);
   expect((gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params as { queued?: boolean }).queued).toBe(undefined);
   expect(chatQueue().messages).toEqual([]);
 });
 
 test("a queued message is steered, edited or removed, and comes back with the refusal when Hermes keeps it", async () => {
-  await openConversation("s6");
+  await openConversation({ id: "s6", profile: null });
   expect(chatQueue().held).toBe(true);
   expect(chatQueue().messages.map((m) => m.admission)).toEqual(["q1", "q2", "stuck"]);
 
@@ -488,7 +488,7 @@ test("a queued message is steered, edited or removed, and comes back with the re
 });
 
 test("a message's attachments are counted under it as each reaches the gateway", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   const notes = [1, 2, 3].map((n) => ({ id: `d${n}`, kind: "file" as const, name: `note${n}.txt`, path: null, preview: null, size: 1, type: "text/plain", bytes: new Uint8Array([n]) }));
   hold("file.attach");
   const sending = sendMessage("Three notes", notes);
@@ -507,7 +507,7 @@ test("a message's attachments are counted under it as each reaches the gateway",
 });
 
 test("more images than a message carries are refused before any goes", async () => {
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   const before = gateway.sent.length;
   const photos = Array.from({ length: 11 }, (_, n) => ({ id: `i${n}`, kind: "image" as const, name: `photo${n}.png`, path: null, preview: null, size: 1, type: "image/png", bytes: new Uint8Array([n]) }));
   expect(await sendMessage("Eleven photos", photos)).toBe(false);
@@ -541,10 +541,10 @@ test("a new conversation left while its attachments go shows its message and the
   const message = () => chatItems().find((each) => each.kind === "user" && each.text === "Look at these");
   await waitFor(() => !!message() && chatUpload(message()!.id)?.sent === 0);
 
-  await openConversation("s2");
+  await openConversation({ id: "s2", profile: null });
   expect(message()).toBe(undefined);
   const resumes = gateway.sent.filter((m) => m.method === "session.resume").length;
-  await openConversation("s9");
+  await openConversation({ id: "s9", profile: null });
   // Hermes stores it with its message: until then, the window shows it as it was left.
   expect(gateway.sent.filter((m) => m.method === "session.resume").length).toBe(resumes);
   expect(chatLoad()).toBe("ready");
@@ -556,7 +556,7 @@ test("a new conversation left while its attachments go shows its message and the
   expect(gateway.sent.filter((m) => m.method === "prompt.submit").slice(-1)[0]?.params).toMatchObject({ session_id: "live-9" });
   expect(chatUpload(message()!.id)).toBe(null);
   // Sent, it opens from the gateway again.
-  await openConversation("s2");
-  await openConversation("s9");
+  await openConversation({ id: "s2", profile: null });
+  await openConversation({ id: "s9", profile: null });
   expect(gateway.sent.filter((m) => m.method === "session.resume").length).toBe(resumes + 2);
 });

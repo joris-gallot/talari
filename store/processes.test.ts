@@ -26,7 +26,7 @@ adoptGateway(await GatewayClient.over(gateway), "http://gw", scriptedRest(() => 
 
 test("the open conversation's processes are read for its live session; one stopped reads stopped, a stop refused says why", async () => {
   expect(conversationProcesses()).toBeNull();
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
   await readProcesses();
   const listed = conversationProcesses();
   expect(listed?.state === "ready" ? listed.processes.map((p) => [p.id, p.running]) : listed).toEqual([["proc_a", true]]);

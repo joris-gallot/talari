@@ -51,7 +51,7 @@ async function waitFor(condition: () => boolean) {
 async function opened(state: { running: boolean }) {
   stored = greeting;
   running = state.running;
-  await openConversation("s1");
+  await openConversation({ id: "s1", profile: null });
 }
 
 await connect();
@@ -73,7 +73,7 @@ test("a reconnection reads the open conversation again in place: it stays on scr
 test("a conversation still loading as the socket dropped is opened again once it is back", async () => {
   await opened({ running: false });
   holding.add("session.resume");
-  const opening = openConversation("s1");
+  const opening = openConversation({ id: "s1", profile: null });
   await waitFor(() => held.has("session.resume"));
   drop();
   await opening;

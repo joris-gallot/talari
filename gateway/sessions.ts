@@ -6,6 +6,15 @@ import { isRecord, text } from "./decode";
 import type { SessionListResult, SessionSearchHit, SessionSummary } from "./protocol";
 import { defaultProfileId } from "./profiles";
 
+/**
+ * A stored conversation and the profile it lives on, fixed once created: what opens it again, as its id alone does not
+ * say whom to ask. `profile` is `null` on a gateway without profiles.
+ */
+export interface ConversationRef {
+  id: string;
+  profile: string | null;
+}
+
 /** A search hit's text without the gateway's match markers. */
 export function plainSnippet(snippet: string): string {
   return snippet.replaceAll(">>>", "").replaceAll("<<<", "").replace(/\s+/g, " ").trim();
