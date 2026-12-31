@@ -35,7 +35,7 @@ export function PanelTabs(props: {
                   selected={tab().id === props.selected}
                   onPress={() => props.onSelect(tab().id)}
                   accessibilityDescription="Close it with its button"
-                  class={`h-7 max-w-44 flex-row items-center gap-1.5 rounded-sm pl-2 pr-6 transition-colors duration-120 hover:bg-foreground/5 selected:bg-foreground/8 motion-reduce:transition-none ${focusRing}`}
+                  class={`h-7 max-w-44 flex-row items-center gap-1.5 rounded-sm pl-2 pr-8 transition-colors duration-120 hover:bg-foreground/5 selected:bg-foreground/8 motion-reduce:transition-none ${focusRing}`}
                 >
                   <Icon name={tab().icon} size="sm" tone="muted" />
                   <Text
