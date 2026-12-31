@@ -916,8 +916,15 @@ export async function answerClarify(promptId: string, reply: { answer: string; s
 /** Whether `item` offers React now: a stored message at once, another only while it is the newest of its kind (tracked where it is read). */
 export function reactionOffered(item: ChatItem): boolean {
   if (!liveId() || !takesReactions(item)) return false;
-  return item.row !== undefined || reactionTarget(items(), item.id, running()) !== null;
+  if (item.row !== undefined) return true;
+  // As `reactionTarget` finds it: the newest of its kind, a reply only once its turn is stored.
+  return item.kind === "assistant" ? !running() && newestReply() === item.id : newestMessage() === item.id;
 }
+
+// The newest message and reply that can take a reaction, read once for every row rather than by each as a reply streams.
+const newestOf = (kind: "user" | "assistant") => computed(() => items().findLast((each) => each.kind === kind && takesReactions(each))?.id ?? null);
+const newestMessage = newestOf("user");
+const newestReply = newestOf("assistant");
 
 /** Leaves the user's reaction `emoji` on the message `id`, or takes it off when it is theirs: shown at once, settled by the gateway, put back on a refusal. */
 export async function reactToMessage(id: string, emoji: string) {

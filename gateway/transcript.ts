@@ -835,46 +835,67 @@ export function foldTurns(items: readonly ChatItem[], running: boolean, opened: 
   const startsTurn = (item: ChatItem) => item.kind === "user" && !item.steer;
   // The running turn starts at its own message: those read in it since do not end its first steps.
   const runningFrom = running ? items.findLastIndex((item) => item.kind === "user" && !item.steered) : items.length;
-  let start = items.findIndex(startsTurn);
-  out.push(...items.slice(0, start < 0 ? items.length : start));
-  while (start >= 0) {
-    const next = items.findIndex((item, i) => i > start && startsTurn(item));
-    const end = next < 0 ? items.length : next;
-    const user = items[start] as Extract<ChatItem, { kind: "user" }>;
-    const turn = items.slice(start + 1, end);
-    const live = running && start >= runningFrom;
-    out.push(user);
-    if (live) out.push(...turn);
-    else if (!turn.some((item) => item.kind === "tool")) out.push(...markAnswer(turn));
-    else out.push(...foldTurn(user, turn, opened));
-    start = next;
+  let start = -1;
+  for (let end = 0; end <= items.length; end++) {
+    if (end < items.length && !startsTurn(items[end]!)) continue;
+    if (start < 0) out.push(...items.slice(0, end));
+    else {
+      const user = items[start] as Extract<ChatItem, { kind: "user" }>;
+      const turn = items.slice(start + 1, end);
+      out.push(user);
+      if (running && start >= runningFrom) out.push(...turn);
+      else if (!turn.some((item) => item.kind === "tool")) out.push(...markAnswer(turn));
+      else out.push(...foldTurn(user, turn, opened));
+    }
+    start = end;
   }
   return out;
 }
+
+// A finished turn shows the same objects for as long as its items stay the same, so a list keeps its rows as they are
+// while another turn streams: one copy per item, and one work line per turn while it reads the same.
+const answers = new WeakMap<ChatItem, ChatItem>();
+const thoughtless = new WeakMap<ChatItem, ChatItem>();
+const workLines = new WeakMap<ChatItem, WorkItem>();
+
+function copyOf(cache: WeakMap<ChatItem, ChatItem>, item: ChatItem, make: () => ChatItem): ChatItem {
+  let copy = cache.get(item);
+  if (!copy) cache.set(item, (copy = make()));
+  return copy;
+}
+
+const asAnswer = (item: Extract<ChatItem, { kind: "assistant" }>) => copyOf(answers, item, () => ({ ...item, answer: true }));
 
 const answerIndex = (turn: readonly ChatItem[]) => turn.findLastIndex((item) => item.kind === "assistant" && !!item.text);
 
 function markAnswer(turn: readonly ChatItem[]): ChatItem[] {
   const answer = answerIndex(turn);
-  return turn.map((item, index) => (index === answer && item.kind === "assistant" ? { ...item, answer: true } : item));
+  return turn.map((item, index) => (index === answer && item.kind === "assistant" ? asAnswer(item) : item));
+}
+
+function workLine(user: ChatItem, durationS: number | null, open: boolean): WorkItem {
+  const kept = workLines.get(user);
+  if (kept && kept.durationS === durationS && kept.open === open) return kept;
+  const line: WorkItem = { id: `work:${user.id}`, kind: "work", durationS, open };
+  workLines.set(user, line);
+  return line;
 }
 
 function foldTurn(user: Extract<ChatItem, { kind: "user" }>, turn: readonly ChatItem[], opened: (id: string) => boolean): ShownItem[] {
   const answer = answerIndex(turn);
-  const id = `work:${user.id}`;
-  const open = opened(id);
+  const open = opened(`work:${user.id}`);
   const last = Math.max(...turn.map((item) => ("at" in item && item.at) || 0));
   const durationS = user.at && last >= user.at ? last - user.at : null;
-  const out: ShownItem[] = [{ id, kind: "work", durationS, open }];
+  const out: ShownItem[] = [workLine(user, durationS, open)];
   turn.forEach((item, index) => {
     const isWork = item.kind === "tool" || (item.kind === "assistant" && index !== answer);
     if (isWork) {
       if (open) out.push(item);
     } else if (index === answer && !open && item.kind === "assistant" && item.reasoning) {
       // The answer's own thinking is work too: it shows with the steps.
-      out.push({ ...item, reasoning: "", answer: true });
+      out.push(copyOf(thoughtless, item, () => ({ ...item, reasoning: "", answer: true })));
     } else {
-      out.push(index === answer && item.kind === "assistant" ? { ...item, answer: true } : item);
+      out.push(index === answer && item.kind === "assistant" ? asAnswer(item) : item);
     }
   });
   return out;

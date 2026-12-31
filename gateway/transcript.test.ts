@@ -415,6 +415,20 @@ test("the running turn shows every step, and a turn without tools never folds", 
   ]);
 });
 
+test("while a reply streams, the finished turns show the very same rows, so the list leaves them alone", () => {
+  const finished = [user("u1", 0), tool("t1", 5), reply("r1", "Done.", 9, "Hm."), user("u2", 10), reply("r2", "Hi.", 12)];
+  const started = applyEvent(finished, event("message.start", { turn_id: "t3", user_text: "Go on" }));
+  const before = foldTurns(applyEvent(started, event("message.delta", { turn_id: "t3", text: "One" })), true, () => false);
+  const after = foldTurns(applyEvent(started, event("message.delta", { turn_id: "t3", text: "One two" })), true, () => false);
+  expect(kinds(after)).toEqual(kinds(before));
+  expect(after.slice(0, -1).every((item, index) => item === before[index])).toBe(true);
+  expect(after.at(-1)).not.toBe(before.at(-1));
+  // Opened, its line changes, and only it and the steps it shows.
+  const opened = foldTurns(applyEvent(started, event("message.delta", { turn_id: "t3", text: "One" })), true, (id) => id === "work:u1");
+  expect(opened[1]).not.toBe(before[1]);
+  expect(opened.at(-3)).toBe(before.at(-3));
+});
+
 test("a turn without times folds with no length, and one without an answer folds whole", () => {
   const shown = foldTurns([{ id: "u1", kind: "user", text: "Go", pending: false }, tool("t1", 0)], false, () => false);
   expect(kinds(shown)).toEqual(["user:u1", "work:work:u1"]);
