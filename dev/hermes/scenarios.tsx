@@ -188,6 +188,26 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count("text:A binary file: there are no lines to compare.")).toBe(0);
   }, 90000);
 
+  test("the panel's Processes follows what the agent started in the background, its output, and stops it", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Run it in the background ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^Done\\. You said: Run it in the background ${stamp}/`, { timeout: 30000 });
+    await talari.press("label:Show panel");
+    await talari.press("label:Processes");
+    const row = "label:/^for i in .*tick.*, Running/";
+    await talari.waitFor(row, { timeout: 15000 });
+    await talari.press(row);
+    // Its output comes in as it runs, read every 2 s.
+    await talari.waitFor("text:/^tick [0-9]+$/", { timeout: 15000 });
+    await talari.press("label:Stop");
+    await talari.waitFor("label:/^for i in .*tick.*, Stopped$/", { timeout: 15000 });
+    expect(talari.count("label:Stop")).toBe(0);
+  }, 90000);
+
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

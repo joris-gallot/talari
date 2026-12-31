@@ -19,7 +19,8 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
-                 Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes and a file's diff),
+                 Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff
+                 and Processes),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
@@ -40,12 +41,14 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
                  checked and updated), workspace (the sidebar's and the panel's widths and
                  visibility, kept between launches, and search, for the menu bar),
-                 panel (the panel's tabs, each conversation's own: Files, files open, Changes, diffs open, or none selected and
-                 the launcher shows),
+                 panel (the panel's tabs, each conversation's own: Files, files open, Changes, diffs open, Processes, or none
+                 selected and the launcher shows),
                  files (the open conversation's folder on the gateway's machine: its folders read as they open, a file's
                  preview, a file downloaded where the user picks),
                  changes (what the open conversation's git repository changed: the repository holding its folder, the files
                  changed since the last commit, each one's diff),
+                 processes (the open conversation's background processes: read every 2 s while Processes shows, a process's
+                 output opened, a process stopped),
                  composer (the next message's attachments), uploads (the drafts' attachments, uploaded as they are attached,
                  one after the other, for the send to name),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
@@ -97,7 +100,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attachments.ts (what a message attaches, as sent and as read back),
                  files.ts (a conversation's folder as the panel shows it: entries, a file's preview, `@file:` references),
                  changes.ts (what a conversation's git repository changed since its last commit: the files, their kinds and
-                 counts, a file's diff), staging.ts (attachments handed over before the prompt: uploaded over HTTP beside the socket, else on it, files then staged in the session),
+                 counts, a file's diff), processes.ts (the background processes a conversation's agent started: their state,
+                 output, how a stop went), staging.ts (attachments handed over before the prompt: uploaded over HTTP beside the socket, else on it, files then staged in the session),
                  admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
                  queue.ts (the messages queued with Option-Return during a turn, to run as their own turns after it, and what each offers),
                  attention.ts (what of a conversation's events is worth a notification),
@@ -135,8 +139,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share;
-                 FileTree, CodeView, ChangeList, PatchView and PanelTabs, the panel's tree, read-only code, changed files,
-                 a file's diff and tabs;
+                 FileTree, CodeView, ChangeList, PatchView, ProcessRow and PanelTabs, the panel's tree, read-only code,
+                 changed files, a file's diff, a background process and tabs;
                  keystroke.ts, a key press as a keystroke (`shift+mod+e`), read by ShortcutField, the field recording one
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app: Ciel, Rivage and Plume, a folder each with its WebP pictures;

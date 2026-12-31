@@ -110,6 +110,9 @@ The panel's Files reads the folders above (GET /api/fs/list), their files' text 
 binary, diagram.png a picture) and downloads them (download); backup-scripts/private may not be read (EACCES), and
 /api/fs/default-cwd is HOME.
 
+process.list answers three background processes in every live conversation: a log followed (running, a line a
+second), a dry run done and an rsync that failed (23); process.kill stops the running one.
+
 The panel's Changes finds the repository holding a folder (GET /api/fs/git-root: backup-scripts or web-app, REPO_CHANGES),
 lists what it changed since its last commit (review/list: backup-scripts a modified script and timer, a binary picture,
 a deleted file and a new one; web-app nothing) and each file's diff (file-diff, DIFFS).
@@ -164,6 +167,8 @@ STRICT_PARAMS = {
     "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
     "inbox.read": {"profile", "session_id", "read"},
     "session.context_breakdown": {"profile", "session_id"},
+    "process.list": {"profile", "session_id"},
+    "process.kill": {"profile", "session_id", "process_id"},
     "prompt.history.list": {"profile"},
     "prompt.history.add": {"profile", "text"},
     "subagent.interrupt": {"profile", "session_id", "subagent_id"},
@@ -1747,6 +1752,53 @@ def clock():
     return time.strftime("%H:%M:%S")
 
 
+# The background processes the agent started (terminal with `background`), the same in every live conversation:
+# process.list (tui_gateway/methods_tools_processes.py) reads them, process.kill stops a running one.
+STARTED = time.time()
+PROCESSES = [
+    {"id": "proc_4f1c9a2b7d3e", "command": "journalctl -fu backup.service", "cwd": f"{HOME}/backup-scripts", "pid": 48213,
+     "started": STARTED - 312, "exit_code": None, "exited": False, "follows": True},
+    {"id": "proc_8a2e61b0c4f7", "command": "./backup.sh --dry-run", "cwd": f"{HOME}/backup-scripts", "pid": 48102,
+     "started": STARTED - 640, "exit_code": 0, "exited": True,
+     "output": "sending incremental file list\n./\ndocuments/\nphotos/\n\nsent 1,204 bytes  received 88 bytes\nBacked up /home to nas:/backups/vps\n"},
+    {"id": "proc_2d9b7f35e810", "command": "rsync -a --delete /home nas:/backups/vps", "cwd": f"{HOME}/backup-scripts", "pid": 47950,
+     "started": STARTED - 900, "exit_code": 23, "exited": True,
+     "output": "rsync: [sender] send_files failed to open \"/home/hermes/.cache/lock\": Permission denied (13)\n"
+               "rsync error: some files/attrs were not transferred (code 23) at main.c(1338)\n"},
+]
+
+
+def process_rows():
+    now = time.time()
+    rows = []
+    for proc in PROCESSES:
+        if proc.get("follows") and not proc["exited"]:
+            ticks = int(now - STARTED)
+            output = "".join(f"Dec 31 03:{n // 60:02d}:{n % 60:02d} vps backup.sh[48213]: sent {n * 4096} bytes\n" for n in range(max(0, ticks - 40), ticks + 1))
+            proc["output"] = "-- Logs begin at Thu 2026-12-31 02:58:11 UTC. --\n" + output
+        row = {"session_id": proc["id"], "command": proc["command"], "cwd": proc["cwd"], "pid": proc["pid"],
+               "uptime_seconds": int(now - proc["started"]), "status": "exited" if proc["exited"] else "running",
+               "output_preview": proc.get("output", "")[-200:], "output_tail": proc.get("output", "")[-4000:]}
+        if proc["exited"]:
+            row.update(exit_code=proc["exit_code"], completion_reason=proc.get("reason", "exited"))
+        rows.append(row)
+    return rows
+
+
+def process_control(method, params):
+    """process.list and process.kill (tui_gateway/methods_tools.py) over PROCESSES."""
+    if method == "process.list":
+        return {"processes": process_rows()}
+    proc = next((p for p in PROCESSES if p["id"] == params.get("process_id")), None)
+    if proc is None:
+        return {"status": "not_found", "error": f"No process with ID {params.get('process_id')}"}
+    if proc["exited"]:
+        return {"status": "already_exited", "command": proc["command"], "exit_code": proc["exit_code"]}
+    time.sleep(0.4)
+    proc.update(exited=True, exit_code=-15, reason="killed")
+    return {"status": "killed", "command": proc["command"], "output": proc.get("output", "")[-2000:]}
+
+
 def subagent_control(method, params):
     """subagent.interrupt, .steer and .tail (gateway/session_ancillary.py) for the delegation turn's subagents."""
     sid = params.get("subagent_id", "")
@@ -2808,6 +2860,8 @@ def handle(conn):
             result = {"ok": True, "remembered": bool(text)}
         elif method == "session.context_breakdown":
             result = context_breakdown(conn)
+        elif method in ("process.list", "process.kill"):
+            result = process_control(method, params)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
             result = subagent_control(method, params)
         elif method == "message.react":

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { addTab, closeTab, filesExpanded, openChanges, openDiff, openFile, openFiles, panelTabs, selectedTab, selectTab, setFilesExpanded, showPanelOf } from "./panel";
+import { addTab, closeTab, filesExpanded, openChanges, openDiff, openFile, openFiles, openProcesses, panelTabs, selectedTab, selectTab, setFilesExpanded, showPanelOf } from "./panel";
 
 const kinds = () => panelTabs().map((tab) => (tab.kind === "file" ? `file:${tab.path}` : tab.kind));
 
@@ -69,4 +69,11 @@ test("Changes opens in a new tab each time; a file's diff in a tab of its own, o
   openDiff("/w", "a.md");
   expect(panelTabs().map((tab) => (tab.kind === "diff" ? `diff:${tab.path}` : tab.kind))).toEqual(["changes", "changes", "diff:a.md", "diff:b.md"]);
   expect(selectedTab()).toMatchObject({ kind: "diff", root: "/w", path: "a.md" });
+});
+
+test("Processes opens in a new tab each time", () => {
+  showPanelOf("s7");
+  openProcesses();
+  openProcesses();
+  expect(panelTabs().map((tab) => tab.kind)).toEqual(["processes", "processes"]);
 });

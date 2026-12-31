@@ -1,9 +1,11 @@
 // The panel beside the open conversation: its tabs, the launcher that opens a view in a new one, Files (the
 // conversation's folder as a tree), a file's tab (its text, picture, or why it shows neither), Changes (what changed in
-// its git repository since the last commit) and a changed file's diff.
-import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Text, untracked, View } from "nsh";
+// its git repository since the last commit), a changed file's diff, and Processes (what its agent runs in the
+// background).
+import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Scroll, Text, untracked, View } from "nsh";
 import { type ChangedFile, type ChangeKind, changedPath, changeTotals, isBinaryDiff } from "../gateway/changes";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
+import { type BackgroundProcess, runtimeOf } from "../gateway/processes";
 import { folderName, folderPath } from "../gateway/workdir";
 import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
 import { chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
@@ -29,6 +31,7 @@ import {
   openDiff,
   openFile,
   openFiles,
+  openProcesses,
   type PanelTab,
   panelTabs,
   selectedTab,
@@ -37,6 +40,17 @@ import {
   setFilesExpanded,
   showPanelOf,
 } from "../store/panel";
+import {
+  conversationProcesses,
+  isProcessOpen,
+  isStopping,
+  processesFailure,
+  readProcesses,
+  stopFailure,
+  stopProcess,
+  toggleProcess,
+  watchProcesses,
+} from "../store/processes";
 import { panelShown } from "../store/workspace";
 import { agentName } from "../store/profiles";
 import {
@@ -56,6 +70,8 @@ import {
   MenuItem,
   PanelTabs,
   PatchView,
+  ProcessRow,
+  type ProcessTone,
   ProfileAvatar,
 } from "../ui";
 import { duration } from "../ui/motion";
@@ -67,6 +83,7 @@ const tabLabels: { [K in PanelTab["kind"]]: (tab: Extract<PanelTab, { kind: K }>
   file: (tab) => ({ icon: "file", label: nameOf(tab.path) }),
   changes: () => ({ icon: "git-compare", label: "Changes" }),
   diff: (tab) => ({ icon: "file-diff", label: nameOf(tab.path) }),
+  processes: () => ({ icon: "square-terminal", label: "Processes" }),
 };
 const tabLabel = (tab: PanelTab): TabLabel => (tabLabels[tab.kind] as (tab: PanelTab) => TabLabel)(tab);
 
@@ -103,6 +120,9 @@ export function Panel() {
             <If when={tab().kind === "changes"}>
               <Changes />
             </If>
+            <If when={tab().kind === "processes"}>
+              <Processes />
+            </If>
             <If when={tab().kind === "diff" ? (tab() as Extract<PanelTab, { kind: "diff" }>) : null}>
               {(diff) => <DiffTab root={diff().root} path={diff().path} />}
             </If>
@@ -131,7 +151,7 @@ function Launcher() {
   // Each view's key opens it while the launcher shows and no field is being written in.
   effect(() => {
     if (!panelShown()) return;
-    return keymap.bind({ f: () => openFiles(), c: () => openChanges() }, { when: "notEditing" });
+    return keymap.bind({ f: () => openFiles(), c: () => openChanges(), p: () => openProcesses() }, { when: "notEditing" });
   });
   const folder = () => {
     const read = panelFolder();
@@ -156,6 +176,7 @@ function Launcher() {
         </Text>
         <CommandRow icon="folder" label="Files" keyCap="F" onPress={openFiles} />
         <CommandRow icon="git-compare" label="Changes" keyCap="C" onPress={openChanges} />
+        <CommandRow icon="square-terminal" label="Processes" keyCap="P" onPress={openProcesses} />
       </View>
     </View>
   );
@@ -540,6 +561,70 @@ function DiffTab(props: { root: string; path: string }) {
       </If>
       <If when={patch() && patch()!.trim() && !isBinaryDiff(patch()!) ? patch() : null}>
         {(text) => <PatchView patch={text()} name={nameOf(props.path)} label={`Changes to ${nameOf(props.path)}`} />}
+      </If>
+    </View>
+  );
+}
+
+// How a process stands, as its row says it.
+const processLook = (process: BackgroundProcess): { tone: ProcessTone; status: string } => {
+  if (process.running) return { tone: "running", status: process.uptime === null ? "Running" : `Running for ${runtimeOf(process.uptime)}` };
+  if (process.stopped || process.exitCode === null) return { tone: "done", status: "Stopped" };
+  if (process.exitCode === 0) return { tone: "done", status: "Done" };
+  return { tone: "failed", status: `Exited with ${process.exitCode}` };
+};
+
+/** What the conversation's agent runs in the background, read every 2 s while it shows: each its output, and Stop. */
+function Processes() {
+  watchProcesses();
+  const read = () => conversationProcesses();
+  const processes = (): BackgroundProcess[] => {
+    const value = read();
+    return value?.state === "ready" ? value.processes : [];
+  };
+  const running = () => processes().filter((process) => process.running).length;
+  return (
+    <View class="min-h-0 flex-1">
+      <View class="h-9 flex-row items-center gap-2 pl-4 pr-1.5">
+        <Text class="text-sm font-medium text-foreground">Processes</Text>
+        <If when={running()}>
+          <Text class="text-xs tabular-nums text-muted-foreground">{`${running()} running`}</Text>
+        </If>
+        <View class="flex-1" />
+        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={() => void readProcesses()} />
+      </View>
+      <If when={read()?.state === "failed"}>
+        <View class="px-4 py-3">
+          <LoadFailed message={processesFailure() ?? "The processes could not be read."} onRetry={() => void readProcesses()} />
+        </View>
+      </If>
+      <If when={read()?.state === "loading"}>
+        <View class="items-center py-6">
+          <LoadingSpinner label="Reading the processes" size="sm" />
+        </View>
+      </If>
+      <If when={(!read() || read()?.state === "ready") && !processes().length}>
+        <PanelNote icon="square-terminal" text="Nothing runs in the background. What the agent starts there shows here, to follow or stop." />
+      </If>
+      <If when={processes().length}>
+        <Scroll class="flex-1" contentClass="gap-0.5 px-1.5 pb-2">
+          <Each of={processes()} key={(process) => process.id}>
+            {(process) => (
+              <ProcessRow
+                command={process().command}
+                tone={processLook(process()).tone}
+                status={processLook(process()).status}
+                open={isProcessOpen(process().id)}
+                onToggle={() => toggleProcess(process().id)}
+                running={process().running}
+                onStop={() => void stopProcess(process().id)}
+                stopping={isStopping(process().id)}
+                output={process().output}
+                failure={stopFailure(process().id)}
+              />
+            )}
+          </Each>
+        </Scroll>
       </If>
     </View>
   );

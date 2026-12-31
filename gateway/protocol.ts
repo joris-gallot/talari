@@ -462,6 +462,10 @@ export interface RpcMethods {
   "prompt.history.add": { params: { text: string }; result: { ok?: boolean; remembered?: boolean } };
   /** What fills the conversation's context window, by part (gateway/context.ts reads it): an estimate, read only. */
   "session.context_breakdown": { params: { session_id: string }; result: unknown };
+  /** The background processes the session's agent started, running or exited (decoded by `gateway/processes.ts`). */
+  "process.list": { params: { session_id: string }; result: unknown };
+  /** Stops one of the session's background processes; `status` says how it went. */
+  "process.kill": { params: { session_id: string; process_id: string }; result: unknown };
   /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */
   "subagent.interrupt": { params: { session_id: string; subagent_id: string }; result: { found?: boolean } };
   /** A message for one subagent: `queued`, read at its next step, or `rejected`. */

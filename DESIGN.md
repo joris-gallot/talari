@@ -572,11 +572,13 @@ shows the check once its turn ended meanwhile.
 ### Panel (beside the conversation)
 
 Task: look at what the open conversation works on, on the gateway's machine, without leaving it. Object: the
-conversation's folder and what its git repository changed. States: hidden, shown on its launcher (with no tab, or
-none selected), a tab open (Files, a file, Changes, a file's diff), several tabs, two Files side by side, the folder
+conversation's folder, what its git repository changed, and what its agent runs in the background. States: hidden,
+shown on its launcher (with no tab, or none selected), a tab open (Files, a file, Changes, a file's diff, Processes),
+several tabs, two Files side by side, the folder
 not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what the
 gateway previews), as a picture, binary, too large or refused, a download saved or failed, the changes loading, read
-or refused, none, the folder in no repository, a diff loading, shown, binary, empty or refused, offline.
+or refused, none, the folder in no repository, a diff loading, shown, binary, empty or refused, no process, a process
+running, done, failed or stopped, its output shown, a stop on its way or refused, offline.
 
 The panel stands on the right of the conversation, as the sidebar does on its left: the same chrome wash over the
 ground, under the window's bar, a hairline on its leading edge, 400 wide by default, resizable from 300 to what the
@@ -597,7 +599,8 @@ creates it.
 The launcher is the panel's empty state, a column 24 from the panel's edges: first what the conversation works in,
 rows of 32 with an icon (`md`, muted) and a label in the text's color: its agent (its avatar), its folder (its name;
 the full path as a tooltip) and its git branch when it has one. Then "Open", a muted `text-xs` heading, and a row per
-view: an icon, its name, and its key at the end in a muted key cap: Files (F) and Changes (C). A press or the key opens
+view: an icon, its name, and its key at the end in a muted key cap: Files (F), Changes (C) and Processes (P). A press
+or the key opens
 the view in a new tab, after the others, even one already open: two Files tabs each keep their folders opened and
 their entry selected.
 
@@ -640,6 +643,17 @@ the full color at the gutter's edge, long lines wrapped, unchanged runs folded i
 that opens on a press. A new file reads all added, a deleted one all removed. A binary file says there are no lines to
 compare; a file with no changes left says so.
 
+Processes shows what the conversation's agent started in the background (the terminal tool's `background`), read
+every 2 s while it shows: its head says "Processes" and how many run (muted, `text-xs`), Reload at the end. Then a row
+of 32 per process, running ones first, then the newest: a chevron, a dot of 8 (`success` while it runs, the muted
+foreground at 50% once done or stopped, `destructive` when it exited with a failure), its command in the theme's mono
+(`text-xs`, cut at its end), and at the end how it stands (muted, `text-xs`): "Running for 3m", "Done", "Stopped",
+"Exited with 23". Stop (a square, small icon button) follows a running process's row, a spinner while it goes; a stop
+refused shows why in a `destructive` line under it. A press on the row shows the end of its output under it, in a well
+192 high on the foreground at 4%, `radius-md`, the theme's mono at `text-xs`, selectable, resting at its newest line
+and staying there as lines come. Nothing in the background says so, a muted line under a muted icon at the view's
+center; a list that cannot be read shows why and Try Again.
+
 | Change | Motion |
 | --- | --- |
 | Panel shown or hidden | It slides from the window's edge as the sidebar does: the spring with no bounce, `slow`; the conversation narrows or widens with it |
@@ -658,6 +672,9 @@ compare; a file with no changes left says so.
 | Changes or a diff loading | A spinner (Changes under its head, a diff at the tab's center), then the rows or the diff at once |
 | Changes read again (Reload, a turn's end) | The rows shown stay while they are read, then change in place |
 | Separator opened | The unchanged lines show at once |
+| Processes read again (every 2 s) | Each row's status and output change in place; a process new or gone comes or goes at once |
+| Process output shown or hidden | Its chevron turns 90°, `fast`; the well shows or goes at once |
+| Process stopped | Stop turns to a spinner until the gateway answers, then the row reads "Stopped" and Stop goes |
 | Download | Download turns to a spinner while the file comes and is written, then back, `fast` |
 | Download or read failed | The line under the head shows, color only |
 | Reload | What shows stays while it is read again, then changes in place |

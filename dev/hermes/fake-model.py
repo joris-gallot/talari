@@ -6,6 +6,7 @@ What a turn does follows the last message the user wrote:
 - "slow": the reply streams over about 6 s;
 - "think": reasoning first, then the reply;
 - "tool": a terminal call (`echo hello from the sandbox`), then a reply once its output is back;
+- "background": a terminal call started in the background (a loop that prints a line a second), then a reply;
 - "plan": a todo call with three tasks, then a reply;
 - "fail": a 500, as a provider's outage.
 A request without tools is an auxiliary one (a title, a summary): it gets the first words of its last message, so a
@@ -47,6 +48,9 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     step = sum(1 for m in messages[last + 1 :] if m.get("role") == "tool")
     if "fail" in lowered:
         return {"error": 500}
+    if "background" in lowered and step == 0:
+        loop = "for i in $(seq 1 600); do echo tick $i; sleep 1; done"
+        return {"tool": ("terminal", {"command": loop, "background": True})}
     if "tool" in lowered and step == 0:
         return {"tool": ("terminal", {"command": "echo hello from the sandbox"})}
     if "plan" in lowered and step == 0:
