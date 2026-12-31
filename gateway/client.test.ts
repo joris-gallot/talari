@@ -97,7 +97,7 @@ test("close codes map to what the UI says", () => {
 });
 
 test("a profile's requests name it and the socket's own verbs do not", async () => {
-  const gateway = new ScriptedGateway(() => ({ result: {} }));
+  const gateway = new ScriptedGateway(() => ({ result: { session_id: "live-1" } }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
   const sandbox = client.forProfile("sandbox");
@@ -114,7 +114,7 @@ test("a profile's requests name it and the socket's own verbs do not", async () 
 });
 
 test("without a profile, requests go as they are", async () => {
-  const gateway = new ScriptedGateway(() => ({ result: {} }));
+  const gateway = new ScriptedGateway(() => ({ result: { session_id: "live-1" } }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
   await client.forProfile(null).request("session.create", { request_id: "r1", source: "gui" });
@@ -163,7 +163,7 @@ test("a silent gateway is let go at its heartbeat, unless a file is still on its
 });
 
 test("each request is described as it ends, its sizes, its wait and its outcome, never its words", async () => {
-  const gateway = new ScriptedGateway((method) => (method === "session.interrupt" ? { error: { code: 4001, message: "stale" } } : { result: { ok: true } }));
+  const gateway = new ScriptedGateway((method) => (method === "session.interrupt" ? { error: { code: 4001, message: "stale" } } : { result: { session_id: "live-1" } }));
   gateway.push(ready(true));
   const client = await GatewayClient.over(gateway);
   const records: RequestRecord[] = [];

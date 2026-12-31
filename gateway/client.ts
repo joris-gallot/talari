@@ -4,6 +4,7 @@ import { connect } from "websocket";
 import { record } from "./decode";
 import { codeOf, GatewayError } from "./errors";
 import { decodeEvent, type GatewayEvent, type RawEvent } from "./events";
+import { resultOf } from "./results";
 import type { RequestRecord } from "./requestlog";
 import { clientIdentity, type HermesSkin, type ReadyPayload, routedParams, type RpcMethod, type RpcParams, type RpcResult, socketUrl } from "./protocol";
 import { defaultProfileId } from "./profiles";
@@ -156,7 +157,14 @@ export class GatewayClient {
         this.pending.delete(id);
         reject(new GatewayError(`${method} timed out.`, "timeout"));
       }, timeoutMs);
-      entry = { resolve: resolve as (value: unknown) => void, reject, timer };
+      const decoded = (raw: unknown) => {
+        try {
+          resolve(resultOf(method, raw));
+        } catch (error) {
+          reject(error);
+        }
+      };
+      entry = { resolve: decoded, reject, timer };
       this.pending.set(id, entry);
       this.transport.write(frame).then(
         () => (writtenMs = Date.now() - started),

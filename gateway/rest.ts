@@ -3,17 +3,20 @@
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, deleting a profile, and the files of a conversation's folder.
 import { type ChangedFile, changedFiles } from "./changes";
-import { integer, record, records, text } from "./decode";
-import { codeOf, GatewayError } from "./errors";
+import { compact, integer, isRecord, nullableBoolean, nullableNumber, nullableText, optionalBoolean, optionalInteger, optionalStrings, optionalText, record, records, text } from "./decode";
+import { codeOf, GatewayError, malformed } from "./errors";
 import { type FilePreview, type FolderEntry, folderEntries, isPicture, textPreview } from "./files";
 import { loggedRoute, type RequestRecord } from "./requestlog";
-import type { ModelOptions, ModelProvider, PromptAttachment, SessionListResult, StagedUpload, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
+import type { ModelCapabilities, ModelOptions, ModelProvider, PromptAttachment, SessionListResult, StagedUpload, SessionMutationIdentity, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
 /** The most rows `GET /api/sessions` returns at once. */
 export const sessionPageSize = 100;
 
 /** Which side of the archive a list shows: the sidebar's conversations, or the archived ones. */
 export type SessionShelf = "listed" | "archived";
+
+// A body that did not parse: a refusal's is read as saying nothing, a success's is refused.
+const notJson = Symbol("not JSON");
 
 /** The `fetch` the routes go through (tests give a scripted one). */
 export type Fetch = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string | FormData; signal?: AbortSignal }) => Promise<{
@@ -54,8 +57,6 @@ const toolsetPath = (name: string, route: "config" | "provider" | "env" | "model
   `/api/tools/toolsets/${encodeURIComponent(name)}/${route}`;
 const hubPath = (route: HubRoute, params: Record<string, string> = {}) => `/api/skills/hub/${route}${Object.keys(params).length ? `?${query(params)}` : ""}`;
 
-// An answer that came without what the route promised.
-const malformed = (message: string) => new GatewayError(message, 200, "malformed");
 
 /**
  * A refusal's `detail`: a sentence, Hermes' `{error, message}` (a code and what to do), or FastAPI's list of
@@ -77,13 +78,60 @@ const timedOut = () => new GatewayError("The gateway did not answer in time.", "
 export const missingRoute = (error: unknown) => error instanceof GatewayError && error.code === 404 && (error.reason === null || error.reason === "Not Found");
 
 // The rows of an answer that have the id they are known by; the rest of each row is read where it is shown.
-const rowsWith = <T>(value: unknown, id: string) => records(value).filter((row) => typeof row[id] === "string" && row[id]) as T[];
+// The rows of a list that name themselves by `id`, each read by `row`.
+const rowsWith = <T>(value: unknown, id: string, row: (raw: Record<string, unknown>) => T): T[] => records(value).filter((raw) => typeof raw[id] === "string" && raw[id]).map((raw) => compact(row(raw)));
+
+const sessionOf = (row: Record<string, unknown>): SessionSummary => ({
+  id: text(row.id),
+  profile: nullableText(row.profile),
+  title: nullableText(row.title),
+  preview: nullableText(row.preview),
+  started_at: nullableNumber(row.started_at),
+  last_active: nullableNumber(row.last_active),
+  message_count: optionalInteger(row.message_count),
+  archived: optionalBoolean(row.archived),
+});
+
+const searchHitOf = (row: Record<string, unknown>): SessionSearchHit => ({
+  session_id: text(row.session_id),
+  title: nullableText(row.title),
+  preview: nullableText(row.preview),
+  snippet: text(row.snippet),
+  last_active: nullableNumber(row.last_active),
+  session_started: nullableNumber(row.session_started),
+  archived: optionalBoolean(row.archived),
+});
+
+function capabilitiesOf(raw: Record<string, unknown>): ModelCapabilities {
+  return {
+    // A model the gateway says nothing of is taken to reason, as Hermes does.
+    reasoning: raw.reasoning !== false,
+    can_disable_reasoning: nullableBoolean(raw.can_disable_reasoning),
+    reasoning_efforts: raw.reasoning_efforts === null ? null : optionalStrings(raw.reasoning_efforts),
+    persistent_reasoning: nullableBoolean(raw.persistent_reasoning),
+    context_window: nullableNumber(raw.context_window),
+  };
+}
+
+const providerOf = (row: Record<string, unknown>): ModelProvider => ({
+  slug: text(row.slug),
+  name: text(row.name),
+  models: optionalStrings(row.models),
+  authenticated: nullableBoolean(row.authenticated),
+  capabilities:
+    row.capabilities === null
+      ? null
+      : isRecord(row.capabilities)
+        ? Object.fromEntries(Object.entries(row.capabilities).flatMap(([model, caps]) => (isRecord(caps) ? [[model, capabilitiesOf(caps)]] : [])))
+        : undefined,
+});
 
 function sessionList(payload: unknown): SessionListResult {
-  const result = payload as Partial<SessionListResult> | null;
-  if (!Array.isArray(result?.sessions)) throw malformed("The gateway did not list the conversations.");
-  const sessions = rowsWith<SessionSummary>(result.sessions, "id");
-  return { ...result, sessions, total: integer(result.total) ?? sessions.length };
+  const result = record(payload);
+  if (!Array.isArray(result.sessions)) throw malformed("The gateway did not list the conversations.");
+  const sessions = rowsWith(result.sessions, "id", sessionOf);
+  const errors = Array.isArray(result.errors) ? records(result.errors).map((error) => ({ profile: nullableText(error.profile), error: typeof error.error === "string" ? error.error : undefined })) : undefined;
+  return compact({ sessions, total: integer(result.total) ?? sessions.length, errors });
 }
 
 /** A route scoped to `profile`: its sessions, models and files are that profile's. */
@@ -130,7 +178,7 @@ export class GatewayRest {
   async uploadImage(name: string, type: string, bytes: Uint8Array): Promise<PromptAttachment> {
     const form = new FormData();
     form.append("file", new Blob([bytes], { type: type || "image/png" }), name);
-    const receipt = record(await this.call<unknown>("POST", "/api/chat/image-upload", { form, long: true }));
+    const receipt = record(await this.call("POST", "/api/chat/image-upload", { form, long: true }));
     const path = text(receipt.path);
     if (!path) throw malformed("The gateway did not say where the image is.");
     return { path, mime: text(receipt.mime_type) || type || "image/png" };
@@ -143,31 +191,31 @@ export class GatewayRest {
   async uploadFile(name: string, type: string, bytes: Uint8Array): Promise<StagedUpload> {
     const form = new FormData();
     form.append("file", new Blob([bytes], { type: type || "application/octet-stream" }), name);
-    const receipt = record(record(await this.call<unknown>("POST", "/api/chat/file-upload", { form, long: true })).staged_upload);
+    const receipt = record(record(await this.call("POST", "/api/chat/file-upload", { form, long: true })).staged_upload);
     if (!text(receipt.path)) throw malformed("The gateway did not say where the file is.");
     return receipt;
   }
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
-    return pageOf(sessionList(await this.call<unknown>("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`)), limit, shelf);
+    return pageOf(sessionList(await this.call("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`)), limit, shelf);
   }
 
   /** A page across every profile (`profile` `null`) or of one, each row naming its profile; 404 on gateways without it. */
   async listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
     const path = `/api/profiles/sessions?${listQuery(offset, limit, shelf)}&profile=${encodeURIComponent(profile ?? "all")}`;
-    return pageOf(sessionList(await this.call<unknown>("GET", path, { scoped: false })), limit, shelf);
+    return pageOf(sessionList(await this.call("GET", path, { scoped: false })), limit, shelf);
   }
 
   /** Searches every stored conversation (archived ones too) by id, title and message text. */
   async search(text: string, limit = 50): Promise<SessionSearchResult> {
-    const result = await this.call<{ results?: unknown } | null>("GET", `/api/sessions/search?${query({ q: text, limit })}&${backgroundSources}`);
-    return { results: rowsWith<SessionSearchHit>(result?.results, "session_id") };
+    const result = record(await this.call("GET", `/api/sessions/search?${query({ q: text, limit })}&${backgroundSources}`));
+    return { results: rowsWith(result.results, "session_id", searchHitOf) };
   }
 
   /** The models the gateway can switch a conversation to, only from the providers set up on it. */
   async modelOptions(): Promise<ModelOptions> {
-    const options = await this.call<Partial<ModelOptions> | null>("GET", "/api/model/options?explicit_only=1");
-    return { ...options, providers: rowsWith<ModelProvider>(options?.providers, "slug") };
+    const options = record(await this.call("GET", "/api/model/options?explicit_only=1"));
+    return compact({ model: optionalText(options.model), provider: optionalText(options.provider), providers: rowsWith(options.providers, "slug", providerOf) });
   }
 
   /**
@@ -175,11 +223,11 @@ export class GatewayRest {
    * reads it in the profile's own home; `/api/media`, for gateways without it, only in the launch profile's.
    */
   async media(path: string): Promise<string> {
-    const url = await this.call<{ dataUrl?: unknown }>("GET", `/api/fs/read-data-url?${query({ path })}`, { long: true }).then(
-      ({ dataUrl }) => dataUrl,
+    const url = await this.call("GET", `/api/fs/read-data-url?${query({ path })}`, { long: true }).then(
+      (answer) => record(answer).dataUrl,
       async (error: unknown) => {
         if (!missingRoute(error)) throw error;
-        return (await this.call<{ data_url?: unknown }>("GET", `/api/media?${query({ path })}`, { long: true })).data_url;
+        return record(await this.call("GET", `/api/media?${query({ path })}`, { long: true })).data_url;
       },
     );
     if (typeof url !== "string" || !url.startsWith("data:image/")) throw malformed("The gateway did not send an image.");
@@ -188,21 +236,21 @@ export class GatewayRest {
 
   /** The folder a conversation runs in when it names none: the profile's own. */
   async defaultFolder(): Promise<{ cwd: string; branch: string | null }> {
-    const answer = record(await this.call<unknown>("GET", "/api/fs/default-cwd"));
+    const answer = record(await this.call("GET", "/api/fs/default-cwd"));
     if (!text(answer.cwd)) throw malformed("The gateway did not say which folder its agent works in.");
     return { cwd: text(answer.cwd), branch: text(answer.branch) || null };
   }
 
   /** The entries of a folder on the gateway's machine, folders first; one it cannot read throws why. */
   async folder(path: string): Promise<FolderEntry[]> {
-    return folderEntries(await this.call<unknown>("GET", `/api/fs/list?${query({ path })}`, { long: true }));
+    return folderEntries(await this.call("GET", `/api/fs/list?${query({ path })}`, { long: true }));
   }
 
   /** A file's preview: its text (the first 8 MB), a picture, or that it is binary; too large to preview is `large`. */
   async preview(path: string): Promise<FilePreview> {
     try {
       if (isPicture(path)) return { kind: "image", url: await this.media(path) };
-      return textPreview(await this.call<unknown>("GET", `/api/fs/read-text?${query({ path })}`, { long: true }));
+      return textPreview(await this.call("GET", `/api/fs/read-text?${query({ path })}`, { long: true }));
     } catch (error) {
       if (error instanceof GatewayError && error.code === 413) return { kind: "large" };
       throw error;
@@ -211,24 +259,24 @@ export class GatewayRest {
 
   /** A file's bytes, as they are on the gateway's machine. */
   async download(path: string): Promise<Uint8Array> {
-    const bytes = await this.call<unknown>("GET", `/api/fs/download?${query({ path })}`, { long: true, bytes: true });
+    const bytes = await this.call("GET", `/api/fs/download?${query({ path })}`, { long: true, bytes: true });
     if (!(bytes instanceof Uint8Array)) throw malformed("The gateway did not send the file.");
     return bytes;
   }
 
   /** The root of the git repository holding the folder at `path`, `null` when it is in none. */
   async repositoryOf(path: string): Promise<string | null> {
-    return text(record(await this.call<unknown>("GET", `/api/fs/git-root?${query({ path })}`)).root) || null;
+    return text(record(await this.call("GET", `/api/fs/git-root?${query({ path })}`)).root) || null;
   }
 
   /** The files changed in the repository at `root` since its last commit, staged or not, new ones included. */
   async changes(root: string): Promise<ChangedFile[]> {
-    return changedFiles(await this.call<unknown>("GET", `/api/git/review/list?${query({ path: root, scope: "uncommitted" })}`, { long: true }));
+    return changedFiles(await this.call("GET", `/api/git/review/list?${query({ path: root, scope: "uncommitted" })}`, { long: true }));
   }
 
   /** A changed file's diff against the last commit, as `git diff` writes it; a new file's adds it whole. */
   async fileDiff(root: string, file: string): Promise<string> {
-    return text(record(await this.call<unknown>("GET", `/api/git/file-diff?${query({ path: root, file })}`, { long: true })).diff);
+    return text(record(await this.call("GET", `/api/git/file-diff?${query({ path: root, file })}`, { long: true })).diff);
   }
 
   rename(id: string, title: string): Promise<unknown> {
@@ -256,7 +304,7 @@ export class GatewayRest {
   /** A skill's SKILL.md, `null` when the profile has no skill by that name (`hermes_cli/web_routers/skills.py`). */
   async skillContent(name: string): Promise<string | null> {
     try {
-      const { content } = await this.call<{ content?: unknown }>("GET", `/api/skills/content?${query({ name })}`);
+      const { content } = record(await this.call("GET", `/api/skills/content?${query({ name })}`));
       return typeof content === "string" ? content : null;
     } catch (error) {
       if (error instanceof GatewayError && error.code === 404) return null;
@@ -421,7 +469,7 @@ export class GatewayRest {
 
   /** A memory entry's whole text (the graph cuts long ones); Hermes refuses an id whose entry changed. */
   async memoryEntry(id: string): Promise<string> {
-    const { content } = await this.call<{ content?: unknown }>("GET", `/api/learning/node?${query({ id })}`);
+    const { content } = record(await this.call("GET", `/api/learning/node?${query({ id })}`));
     if (typeof content !== "string") throw malformed("The gateway did not send the memory.");
     return content;
   }
@@ -461,7 +509,7 @@ export class GatewayRest {
   }
 
   private async action(path: string, body: Record<string, string>): Promise<string> {
-    const { name } = await this.call<{ name?: unknown }>("POST", path, { body });
+    const { name } = record(await this.call("POST", path, { body }));
     if (typeof name !== "string" || !name) throw malformed("The gateway did not start it.");
     return name;
   }
@@ -474,24 +522,25 @@ export class GatewayRest {
 
   /** Every write names the revision it read: the gateway refuses it (409) if the conversation changed since. */
   async identity(id: string): Promise<SessionMutationIdentity> {
-    const snapshot = await this.call<SessionMutationSnapshot>("GET", `${sessionPath(id)}/mutation-snapshot`);
-    if (!snapshot.exists) throw new GatewayError("The conversation no longer exists.", 404, "not_found");
-    if (integer(snapshot.runtime_revision) === null) throw malformed("The gateway did not say which revision the conversation is at.");
+    const snapshot = record(await this.call("GET", `${sessionPath(id)}/mutation-snapshot`));
+    if (snapshot.exists !== true) throw new GatewayError("The conversation no longer exists.", 404, "not_found");
+    const revision = integer(snapshot.runtime_revision);
+    if (revision === null) throw malformed("The gateway did not say which revision the conversation is at.");
     return {
       request_id: crypto.randomUUID(),
-      expected_revision: snapshot.runtime_revision,
+      expected_revision: revision,
       ...(typeof snapshot.runtime_generation === "number" ? { expected_generation: snapshot.runtime_generation } : {}),
     };
   }
 
-  private async call<T>(method: string, path: string, options: CallOptions = {}): Promise<T> {
-    if (!this.observe) return this.send<T>(method, path, options);
+  private async call(method: string, path: string, options: CallOptions = {}): Promise<unknown> {
+    if (!this.observe) return this.send(method, path, options);
     const started = Date.now();
     const sent = options.form ? formBytes(options.form) : options.body === undefined ? 0 : new TextEncoder().encode(JSON.stringify(options.body)).byteLength;
     const ended = (outcome: string) =>
       this.observe?.({ via: "http", method: `${method} ${loggedRoute(path)}`, profile: options.scoped === false ? null : this.profile, bytes: sent, answerBytes: null, writtenMs: null, ms: Date.now() - started, outcome, waiting: 0 });
     try {
-      const answer = await this.send<T>(method, path, options);
+      const answer = await this.send(method, path, options);
       ended("ok");
       return answer;
     } catch (error) {
@@ -500,7 +549,7 @@ export class GatewayRest {
     }
   }
 
-  private async send<T>(method: string, path: string, { body, form, scoped = true, long = false, bytes = false }: CallOptions = {}): Promise<T> {
+  private async send(method: string, path: string, { body, form, scoped = true, long = false, bytes = false }: CallOptions = {}): Promise<unknown> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined && !form) headers["Content-Type"] = "application/json";
     const url = `${this.origin}${path}`;
@@ -510,7 +559,7 @@ export class GatewayRest {
     const answer = async () => {
       const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)), signal });
       if (bytes && response.ok && response.arrayBuffer) return { response, payload: new Uint8Array(await response.arrayBuffer()) as unknown };
-      return { response, payload: await response.json().catch(() => null) };
+      return { response, payload: await response.json().catch(() => notJson) };
     };
     const { response, payload } = await Promise.race([answer(), late]).catch((error: unknown) => {
       throw signal.aborted ? timedOut() : error;
@@ -519,6 +568,10 @@ export class GatewayRest {
       const { reason, message } = detailOf(record(payload).detail);
       throw new GatewayError(message ?? reason ?? `HTTP ${response.status}`, response.status, reason);
     }
-    return payload as T;
+    if (payload === notJson) {
+      if (response.status === 204) return null;
+      throw malformed("The gateway answered with a page, not data: something in front of it (a proxy, a sign-in page) may answer in its place.");
+    }
+    return payload;
   }
 }

@@ -275,7 +275,7 @@ test("lists, searches and model options keep only the rows they can name, and a 
   });
   const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
   expect(await api.list(0)).toEqual({ sessions: [{ id: "a" }], total: 1 });
-  expect((await api.search("x")).results).toEqual([{ session_id: "s1" }]);
+  expect((await api.search("x")).results).toEqual([{ session_id: "s1", snippet: "" }]);
   expect((await api.modelOptions()).providers.map((p) => p.slug)).toEqual(["anthropic"]);
   const refused = await api.list(50).catch((e: unknown) => e);
   expect(refused instanceof GatewayError && refused.reason === "malformed").toBe(true);

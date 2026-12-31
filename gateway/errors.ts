@@ -17,6 +17,9 @@ export class GatewayError extends Error {
   }
 }
 
+/** An answer that came without what the request or route promised. */
+export const malformed = (message: string) => new GatewayError(message, 200, "malformed");
+
 /** Why the gateway refused `error` (its `reason`), `null` for any other failure. */
 export const refusalOf = (error: unknown): string | null => (error instanceof GatewayError ? error.reason : null);
 

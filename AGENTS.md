@@ -98,6 +98,9 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
                  rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
                  decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
+                 results.ts (each request's result, decoded once as it arrives: a field of another type left out, an
+                 answer without what the request is for refused as `malformed`; also the snapshot, info, usage and skins
+                 events carry),
                  requestlog.ts (what the request log keeps of a request: method or route without its query, sizes, timings,
                  outcome, the requests waiting before it),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
@@ -206,7 +209,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
   declares, or a `null` it does not expect; `events.ts` and `asks.ts` switch on its names. Run the script again with
   each new Hermes tested, and after adding a method to `RpcMethods`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
-  `execution_generation`. One token socket serves every profile: each conversation has its profile, fixed once created,
+  `execution_generation`. Nothing the gateway sends is trusted for its type: a method added to `RpcMethods` needs its
+decoder in `gateway/results.ts` (the type check says so), and a REST route reads its answer, `unknown`, through
+`decode.ts`. One token socket serves every profile: each conversation has its profile, fixed once created,
   and every session request names it in `profile` (`client.forProfile`, `routedParams`), `default` included; REST
   routes take it as `?profile=` (`gatewayApi(profile)`). The sidebar lists `GET /api/profiles/sessions`, whose rows name
   their profile; search is per profile, so it fans out. A profile `null` means "send no route" (a gateway without

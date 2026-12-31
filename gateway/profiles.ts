@@ -1,5 +1,6 @@
 // The gateway's Hermes profiles: which one a new conversation starts on, how each is named and colored, and how much of its SOUL.md Hermes reads.
 import { type Oklch, parseColor } from "./color";
+import { compact, isRecord, nullableText, optionalBoolean, optionalText, record, records, text } from "./decode";
 import type { ProfileRow } from "./protocol";
 
 /** Hermes' id of a gateway's default profile, the one a gateway without profiles serves. */
@@ -7,9 +8,28 @@ export const defaultProfileId = "default";
 
 /** The rows of a `profiles.list` answer Talari can show: named ones, in the gateway's order. */
 export function profileRows(result: unknown): ProfileRow[] {
-  const rows = (result as { profiles?: unknown } | null)?.profiles;
-  if (!Array.isArray(rows)) return [];
-  return rows.filter((row): row is ProfileRow => typeof (row as ProfileRow | null)?.name === "string" && (row as ProfileRow).name !== "");
+  const rows = records(record(result).profiles).flatMap((row): ProfileRow[] => {
+    const name = text(row.name);
+    if (!name) return [];
+    const meta = row.ui_meta === null ? null : isRecord(row.ui_meta) ? row.ui_meta : undefined;
+    const bots = meta?.["hermes-bots"];
+    return [
+      {
+        name,
+        is_default: optionalBoolean(row.is_default),
+        display_name: optionalText(row.display_name),
+        description: optionalText(row.description),
+        ui_meta: meta && { ...meta, "hermes-bots": bots === null ? null : isRecord(bots) ? bots : undefined },
+        ui_meta_revisions: isRecord(row.ui_meta_revisions)
+          ? Object.fromEntries(Object.entries(row.ui_meta_revisions).filter((entry): entry is [string, number] => typeof entry[1] === "number"))
+          : undefined,
+        model: nullableText(row.model),
+        provider: nullableText(row.provider),
+        has_avatar: optionalBoolean(row.has_avatar),
+      },
+    ];
+  });
+  return compact(rows);
 }
 
 /** The gateway's default profile: the one it marks, else the one its socket serves, else its first. */

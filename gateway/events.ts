@@ -2,9 +2,10 @@
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
 import { unbridged } from "./bridge";
 import type { HermesEventName } from "./hermes-contract";
-import { integer, record, strings, text } from "./decode";
+import { compact, integer, isRecord, record, strings, text } from "./decode";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { type Reaction, reactionsOf } from "./reactions";
+import { readyOf, sessionInfoOf, skinOf, usageOf } from "./results";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
@@ -166,7 +167,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
   const broadcast = named ? { ...envelope, sessionId: named } : envelope;
   switch (type) {
     case "gateway.ready":
-      return { ...envelope, type, ready: p as ReadyPayload };
+      return { ...envelope, type, ready: compact(readyOf(p)) };
     case "message.start":
       return {
         ...envelope,
@@ -286,9 +287,9 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "session.title":
       return { ...envelope, type, title: typeof p.title === "string" ? p.title : null };
     case "session.info":
-      return { ...envelope, type, info: p as SessionInfo };
+      return { ...envelope, type, info: compact(sessionInfoOf(p)) };
     case "session.usage":
-      return { ...envelope, type, usage: p.usage && typeof p.usage === "object" ? (p.usage as Usage) : null };
+      return { ...envelope, type, usage: isRecord(p.usage) ? compact(usageOf(p.usage)) : null };
     case "todo.updated":
       return { ...envelope, type, plan: parseTaskPlan(p) };
     case "model_catalog.changed":
@@ -303,7 +304,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, profiles: p.full_refresh === true || !named.length ? null : [...new Set(named)] };
     }
     case "skin.changed":
-      return { ...envelope, type, profile: text(p.profile) || null, skin: p as HermesSkin };
+      return { ...envelope, type, profile: text(p.profile) || null, skin: compact(skinOf(p)) };
     case "error":
       return { ...envelope, type, message: text(p.message) };
     case "request.cancel":
