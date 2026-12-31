@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
 import { Picture } from "talari-native";
-import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
+import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, referInDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
 test("a passage becomes a Markdown quote, its blank lines kept to one", () => {
   expect(asQuote("  The timer fires.  \r\n\n\n\nRotate the key.\n")).toBe("> The timer fires.\n>\n> Rotate the key.");
@@ -17,6 +17,18 @@ test("a quote joins the draft after what is written, with a line to answer it on
   expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
   quoteIntoDraft("   ");
   expect(draftText()).toBe("> Rotate the key.\n\nWhich key?\n\n> Update the env.\n\n");
+});
+
+test("a reference joins the draft's other references, before what is written, once", () => {
+  showDraftOf("r1");
+  const asked = composerFocusAsked();
+  referInDraft("@file:a.md");
+  expect(draftText()).toBe("@file:a.md\n");
+  setDraftText(`${draftText()}Compare them`);
+  referInDraft("@folder:src");
+  referInDraft("@file:a.md");
+  expect(draftText()).toBe("@file:a.md\n@folder:src\n\nCompare them");
+  expect(composerFocusAsked()).toBe(asked + 3);
 });
 
 test("a line for Hermes joins the draft after what is written, and asks for the composer's focus", () => {

@@ -368,7 +368,7 @@ test("the sidebar comes back hidden or at the width it was left at", async () =>
   await hidden.waitFor("label:Show sidebar");
   await hidden.keyboard.press("mod+b");
   await hidden.waitFor("label:Hide sidebar");
-  expect(JSON.parse(hidden.storage()["talari.workspace"]!)).toEqual({ sidebar: true, width: 300 });
+  expect(JSON.parse(hidden.storage()["talari.workspace"]!)).toMatchObject({ sidebar: true, width: 300 });
 
   const shown = await open("./App.tsx", {
     storage: { "talari.connection": JSON.stringify({ origin }), "talari.workspace": JSON.stringify({ sidebar: true, width: 900 }) },
@@ -377,6 +377,40 @@ test("the sidebar comes back hidden or at the width it was left at", async () =>
   await shown.waitFor("label:Hide sidebar");
   await shown.wait(100);
   expect(shown.layout("label:Search conversations")!.width).toBeLessThan(420);
+});
+
+test("the panel opens on its launcher, its tabs open and close, and it comes back as it was left", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+    platform: "macos",
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("alt+mod+b");
+  await app.waitFor("label:Hide panel");
+  await app.waitFor("text:Open");
+  await app.press("role:button[Files]");
+  await app.waitFor("label:Close Files");
+  await app.press("label:New tab");
+  await app.waitFor("label:Close New tab");
+  await app.press("label:Close New tab");
+  await app.waitUntil(() => app.count("label:Close New tab") === 0);
+  await app.press("label:Close Files");
+  // The last tab closed leaves the launcher.
+  await app.waitFor("label:Close New tab");
+  await app.press("label:Hide panel");
+  await app.waitFor("label:Show panel");
+  expect(JSON.parse(app.storage()["talari.workspace"]!)).toMatchObject({ panel: false, panelWidth: 400 });
+
+  const again = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }), "talari.workspace": JSON.stringify({ sidebar: true, width: 264, panel: true, panelWidth: 2000 }) },
+    modules: store.modules,
+    platform: "macos",
+  });
+  await again.waitFor("label:Hide panel");
+  await again.waitFor("text:Open");
+  expect(JSON.parse(again.storage()["talari.workspace"]!)).toMatchObject({ panel: true });
 });
 
 test("files dropped on the conversation wait in the composer until removed", async () => {

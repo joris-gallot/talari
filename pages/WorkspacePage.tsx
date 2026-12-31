@@ -16,6 +16,13 @@ import { findSession } from "../store/sessions";
 import { bindCommand, shortcutLabelOf } from "../store/shortcuts";
 import { movePointer } from "../store/stir";
 import {
+  panelLaidOut,
+  panelOffered,
+  panelShown,
+  panelSlidingWidth,
+  panelTakes,
+  panelWidths,
+  resizePanel,
   resizeSidebar,
   searchConversations,
   sidebarLaidOut,
@@ -23,13 +30,16 @@ import {
   sidebarSlidingWidth,
   sidebarWidth,
   sidebarWidths,
+  togglePanel,
   toggleSidebar,
 } from "../store/workspace";
+import { Panel } from "../components/Panel";
 import { IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
 export function WorkspacePage() {
   // The menu bar shows the same shortcuts; these bindings come before its items, and serve the web, which has no menu bar.
   bindCommand("toggleSidebar", toggleSidebar);
+  bindCommand("togglePanel", togglePanel);
   bindCommand("newConversation", newConversation);
   bindCommand("searchConversations", searchConversations);
   const rename = signal<RenameDraft | null>(null);
@@ -41,6 +51,9 @@ export function WorkspacePage() {
     onRename: (session) => rename.set({ session, title: sessionTitle(session) }),
     onDelete: (session) => deleting.set(session),
   };
+
+  // Made once: the panel keeps its tabs' views while it slides and resizes.
+  const panelContent = <Panel />;
 
   // The pointer is followed only while the skin's background asks for it.
   const size = { width: 0, height: 0 };
@@ -65,6 +78,19 @@ export function WorkspacePage() {
         clear={windowGlass()}
         wash={chromePercent()}
         sidebar={<Sidebar commands={commands} />}
+        panel={panelContent}
+        panelLayout={
+          panelOffered()
+            ? {
+                width: panelTakes(),
+                laidOut: panelLaidOut(),
+                slidingWidth: panelSlidingWidth(),
+                minWidth: panelWidths.min,
+                maxWidth: panelWidths.max,
+                onResize: resizePanel,
+              }
+            : null
+        }
       >
         <Conversation topInset={barHeight()} />
       </SidebarSplit>
@@ -103,6 +129,15 @@ export function WorkspacePage() {
           <View class="px-2">
             <ConnectionStatus working={turnRunning()} offerToken />
           </View>
+          <If when={panelOffered()}>
+            <IconButton
+              icon="panel-right"
+              label={panelShown() ? "Hide panel" : "Show panel"}
+              shortcut={shortcutLabelOf("togglePanel") ?? undefined}
+              selected={panelShown()}
+              onPress={togglePanel}
+            />
+          </If>
         </WindowBar>
       </View>
       <RenameDialog

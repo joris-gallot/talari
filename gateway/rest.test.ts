@@ -332,3 +332,23 @@ test("a file goes up as a multipart file on the conversation's profile, and come
   const silent = scripted(() => [200, { ok: true }]);
   await expect(new GatewayRest("http://gw", "tok", null, silent.fetch).uploadFile("notes.md", "", new Uint8Array([1]))).rejects.toThrow("The gateway did not say where the file is.");
 });
+
+test("a folder, a file's preview and its bytes come from the files routes, on the conversation's profile", async () => {
+  const gateway = scripted((_, url) => {
+    if (url.includes("/api/fs/default-cwd")) return [200, { cwd: "/opt/data", branch: "" }];
+    if (url.includes("/api/fs/list")) return [200, { entries: [{ name: "SOUL.md", path: "/opt/data/SOUL.md", isDirectory: false }] }];
+    if (url.includes("/api/fs/read-text") && url.includes("big")) return [413, { detail: "File too large" }];
+    if (url.includes("/api/fs/read-text")) return [200, { binary: false, byteSize: 2, text: "hi", truncated: false }];
+    if (url.includes("/api/fs/read-data-url")) return [200, { dataUrl: "data:image/png;base64,AA==" }];
+    if (url.includes("/api/fs/download")) return [200, new Uint8Array([1, 2, 3])];
+    return [404, { detail: "Not Found" }];
+  });
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
+  expect(await api.defaultFolder()).toEqual({ cwd: "/opt/data", branch: null });
+  expect(await api.folder("/opt/data")).toEqual([{ name: "SOUL.md", path: "/opt/data/SOUL.md", folder: false }]);
+  expect(await api.preview("/opt/data/SOUL.md")).toEqual({ kind: "text", text: "hi", truncated: false, size: 2 });
+  expect(await api.preview("/opt/data/big.log")).toEqual({ kind: "large" });
+  expect(await api.preview("/opt/data/shot.png")).toEqual({ kind: "image", url: "data:image/png;base64,AA==" });
+  expect([...(await api.download("/opt/data/SOUL.md"))]).toEqual([1, 2, 3]);
+  expect(gateway.sent[1]!.url).toBe("http://gw/api/fs/list?path=%2Fopt%2Fdata&profile=work");
+});

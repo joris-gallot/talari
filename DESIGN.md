@@ -569,6 +569,68 @@ shows the check once its turn ended meanwhile.
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Reduced motion | All of the above instant; spinners and pulses rest |
 
+### Panel (beside the conversation)
+
+Task: look at what the open conversation works on, on the gateway's machine, without leaving it. Object: the
+conversation's folder. States: hidden, shown on its launcher, a tab open (Files, or a file), several tabs, the
+folder not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what
+the gateway previews), as a picture, binary, too large or refused, a download saved or failed, offline.
+
+The panel stands on the right of the conversation, as the sidebar does on its left: the same chrome wash over the
+ground, under the window's bar, a hairline on its leading edge, 400 wide by default, resizable from 300 to 640, its
+width and whether it shows kept between launches. The bar's last button shows or hides it ("Show panel", "Hide panel",
+⌥⌘B, a panel-right icon), as does View in the menu bar; it slides in from the window's edge as the sidebar does. The
+conversation keeps at least 360. The web demo has no panel.
+
+Its head is a row of tabs, 36 high: each an icon (`sm`, muted) and its label (`text-xs`, the text's color at 70%, full
+on the selected tab), 28 high, `radius-sm`, the selected one on the foreground at 8%, a wash under the pointer; a
+close button (x, `xs`) shows at its end on the selected tab and under the pointer. A plus after them opens a new tab
+on the launcher ("New tab"). Closing the last tab leaves the launcher. The tabs are the open conversation's: each
+conversation keeps its own while the app runs, and a new one's stay with it as its first message creates it.
+
+The launcher is the panel's empty state, a column 24 from the panel's edges: first what the conversation works in,
+rows of 32 with an icon (`md`, muted) and a label in the text's color: its agent (its avatar), its folder (its name;
+the full path as a tooltip) and its git branch when it has one. Then "Open", a muted `text-xs` heading, and a row per
+view: an icon, its name, and its key at the end in a muted key cap. Files (F) only, for now. A press or the key opens
+the view in this tab; a view already open in the conversation is brought to the front instead, and the launcher
+closes.
+
+Files shows the conversation's folder as a tree: its name over it (`text-sm`, medium) with Reload at the end, then a
+row of 28 per entry, indented 14 per level, folders first: a chevron for a folder (turned 90° while open), a folder or
+file icon (`sm`, muted) and its name (`text-sm`, truncated in the middle). The selected row takes the
+`sidebar-accent` fill, a wash under the pointer. Folders are read as they open, a spinner in place of the chevron
+while they are; an empty folder shows "Empty", one that cannot be read "Could not be read", muted rows under it. The
+gateway leaves out what a project rebuilds (`.git`, `node_modules`, `dist`...). A press on a file opens it in a tab of
+its own (a file already open is brought to the front). A row's context menu: Add to Message, Copy Path, and Download
+for a file. While the folder is not known yet the tree waits on a spinner; a folder that cannot be read shows why and
+Try Again.
+
+A file's tab is named by the file. Its head, 36 high, reads its path in the folder (muted, `text-xs`, truncated in the
+middle), then Add to message (@), Download and Reload, small icon buttons. Text shows read-only in the code editor
+(the theme's mono, line numbers, its language's colors), selectable; past the 8 MB the gateway previews, a muted line
+over it says it is cut short. Pictures (PNG, JPEG, GIF, WebP) show fitted and centered on the ground. A binary file,
+or one too large to preview, shows a file icon, why, and Download. Download asks where to save, as Export does, then
+writes the file there; a failure shows as a line under the tab's head. Add to message writes the file's `@file:`
+reference into the draft, relative to the folder, and puts the focus in the composer.
+
+| Change | Motion |
+| --- | --- |
+| Panel shown or hidden | It slides from the window's edge as the sidebar does: the spring with no bounce, `slow`; the conversation narrows or widens with it |
+| Panel resized | Follows the pointer, no motion |
+| Tab opened | It appears at the end of the row and is selected at once; its content replaces the other's at once |
+| Tab selected | Its fill and label change, `instant`; the content swaps at once |
+| Tab closed | It leaves and the others close the gap: `LayoutAnimation`, `base`; the tab before it is selected |
+| Pointer over a tab | Its wash and close button fade in, `instant` |
+| Launcher's view opened | The tab becomes the view at once, its icon and label in place |
+| Folder opened or closed | Its chevron turns 90°, `fast`; the rows under it come in or leave with the tree's own spring (`reveal`) |
+| Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |
+| Row hover and select | Wash `instant`; the selected fill at once |
+| File loading | A spinner at the tab's center after 200 ms, then the text or picture at once; a picture fades in, `base` |
+| Download | Download turns to a spinner while the file comes and is written, then back, `fast` |
+| Download or read failed | The line under the head shows, color only |
+| Reload | What shows stays while it is read again, then changes in place |
+| Reduced motion | All of the above instant; spinners rest |
+
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide

@@ -1,5 +1,5 @@
-// The workspace's layout: the sidebar's width and whether it shows, kept between launches, and the commands its
-// buttons, its shortcuts and the menu bar share.
+// The workspace's layout: the sidebar's and the panel's widths and whether they show, kept between launches, and the
+// commands their buttons, their shortcuts and the menu bar share.
 import { batch, LayoutAnimation, lifecycle, platform, reduceMotion, signal, Storage, token } from "nsh";
 import { Window } from "nsh/desktop";
 import { duration } from "../ui/motion";
@@ -10,11 +10,18 @@ const mainWindowId = "main";
 /** The sidebar's width bounds, in points; it opens at theme.json's `sidebar-width`. */
 export const sidebarWidths = { min: 200, ideal: token("sidebar-width"), max: 420 } as const;
 
+/** The panel's width bounds, in points, and the width it opens at. */
+export const panelWidths = { min: 300, ideal: 400, max: 640 } as const;
+
 const sidebar = signal(true);
 const width = signal<number>(sidebarWidths.ideal);
 // While it slides in or out: it is laid out (at 0 when hidden) though `sidebar` says otherwise.
 const sliding = signal(false);
 let slide = 0;
+const panel = signal(false);
+const panelWidth = signal<number>(panelWidths.ideal);
+const panelSliding = signal(false);
+let panelSlide = 0;
 let focusSearch: (() => void) | null = null;
 let focusComposer: (() => void) | null = null;
 let searchWanted = false;
@@ -50,20 +57,66 @@ export function showMainWindow() {
 /** Reads the layout the last launch left. */
 export async function restoreLayout() {
   const saved = await Storage.getItem(storageKey).catch(() => null);
-  const parsed = saved ? (JSON.parse(saved) as { sidebar?: boolean; width?: number }) : null;
+  const parsed = saved ? (JSON.parse(saved) as { sidebar?: boolean; width?: number; panel?: boolean; panelWidth?: number }) : null;
   if (!parsed) return;
   batch(() => {
     if (typeof parsed.sidebar === "boolean") sidebar.set(parsed.sidebar);
     if (typeof parsed.width === "number") width.set(clampWidth(parsed.width));
+    // The web has no panel: its demo has no files to show.
+    if (typeof parsed.panel === "boolean" && panelOffered()) panel.set(parsed.panel);
+    if (typeof parsed.panelWidth === "number") panelWidth.set(clamp(parsed.panelWidth, panelWidths));
   });
 }
 
-function saveLayout(shown = sidebar()) {
-  void Storage.setItem(storageKey, JSON.stringify({ sidebar: shown, width: width() })).catch(() => {});
+function saveLayout(shown = sidebar(), panelShown = panel()) {
+  const layout = { sidebar: shown, width: width(), panel: panelShown, panelWidth: panelWidth() };
+  void Storage.setItem(storageKey, JSON.stringify(layout)).catch(() => {});
 }
 
+const clamp = (value: number, bounds: { min: number; max: number }) => Math.round(Math.min(bounds.max, Math.max(bounds.min, value)));
+
 function clampWidth(value: number): number {
-  return Math.round(Math.min(sidebarWidths.max, Math.max(sidebarWidths.min, value)));
+  return clamp(value, sidebarWidths);
+}
+
+/**
+ * Slides a pane in or out from the window's edge: laid out at 0 first, then widened, or narrowed to 0 then no longer
+ * laid out. `token` names this slide: a later one takes over.
+ */
+function slidePane(showing: boolean, shown: (value: boolean) => void, laying: (value: boolean) => void, token: () => boolean) {
+  const settle = () => {
+    if (token()) laying(false);
+  };
+  // The buttons the other pane's bar gains fade in once the title has mostly moved out of their way.
+  const animate = () =>
+    LayoutAnimation.configureNext(
+      {
+        // A spring with no bounce, as macOS moves its panes: most of the way in the first third, then it settles.
+        duration: duration.slow,
+        update: { type: "spring", springDamping: 1 },
+        create: { type: "easeOut", property: "opacity", delay: duration.base / 2, duration: duration.base / 2 },
+      },
+      settle,
+    );
+  if (reduceMotion()) {
+    batch(() => {
+      laying(false);
+      shown(showing);
+    });
+  } else if (showing) {
+    laying(true);
+    requestAnimationFrame(() => {
+      if (!token()) return;
+      animate();
+      shown(true);
+    });
+  } else {
+    animate();
+    batch(() => {
+      laying(true);
+      shown(false);
+    });
+  }
 }
 
 export function sidebarShown(): boolean {
@@ -94,42 +147,46 @@ export function resizeSidebar(next: number) {
 
 export function toggleSidebar() {
   const showing = !sidebar();
-  const token = ++slide;
-  const settle = () => {
-    if (token === slide) sliding.set(false);
-  };
-  // The buttons the other pane's bar gains fade in once the title has mostly moved out of their way.
-  const animate = () =>
-    LayoutAnimation.configureNext(
-      {
-        // A spring with no bounce, as macOS moves its panes: most of the way in the first third, then it settles.
-        duration: duration.slow,
-        update: { type: "spring", springDamping: 1 },
-        create: { type: "easeOut", property: "opacity", delay: duration.base / 2, duration: duration.base / 2 },
-      },
-      settle,
-    );
-  if (reduceMotion()) {
-    batch(() => {
-      sliding.set(false);
-      sidebar.set(showing);
-    });
-  } else if (showing) {
-    // Laid out at 0 first, then widened: the slide starts from the window's edge.
-    sliding.set(true);
-    requestAnimationFrame(() => {
-      if (token !== slide) return;
-      animate();
-      sidebar.set(true);
-    });
-  } else {
-    animate();
-    batch(() => {
-      sliding.set(true);
-      sidebar.set(false);
-    });
-  }
+  const mine = ++slide;
+  slidePane(showing, (value) => sidebar.set(value), (value) => sliding.set(value), () => mine === slide);
   saveLayout(showing);
+}
+
+/** Whether the window offers the panel: not on the web, whose demo has no files to show. */
+export const panelOffered = () => platform.os !== "web";
+
+export function panelShown(): boolean {
+  return panel();
+}
+
+/** The panel takes part in the layout: shown, or sliding in or out. */
+export function panelLaidOut(): boolean {
+  return panel() || panelSliding();
+}
+
+/** The width the panel takes: the user's, or 0 while it is hidden. */
+export function panelTakes(): number {
+  return panel() ? panelWidth() : 0;
+}
+
+/** The width the panel's content keeps while it slides; null the rest of the time. */
+export function panelSlidingWidth(): number | null {
+  return panelSliding() ? panelWidth() : null;
+}
+
+/** The user dragged the panel's edge. */
+export function resizePanel(next: number) {
+  if (!panel()) return;
+  panelWidth.set(clamp(next, panelWidths));
+  saveLayout();
+}
+
+export function togglePanel() {
+  if (!panelOffered()) return;
+  const showing = !panel();
+  const mine = ++panelSlide;
+  slidePane(showing, (value) => panel.set(value), (value) => panelSliding.set(value), () => mine === panelSlide);
+  saveLayout(sidebar(), showing);
 }
 
 /** Focuses the sidebar's search, showing the sidebar first when it is hidden. */

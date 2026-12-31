@@ -13,7 +13,7 @@ import { profileFilter, setProfileFilter } from "./store/sessions";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { menuShortcut } from "./store/shortcuts";
-import { searchConversations, showMainWindow, sidebarShown, toggleSidebar } from "./store/workspace";
+import { panelOffered, panelShown, searchConversations, showMainWindow, sidebarShown, togglePanel, toggleSidebar } from "./store/workspace";
 
 const repository = "https://github.com/joris-gallot/talari";
 const separator: MenuItem = { type: "separator" };
@@ -32,7 +32,7 @@ export function setAppMenu(): void {
     const profiles = workspace ? profileList() : [];
     const dictation = dictationAvailable() ? { on: dictating() } : null;
     const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable() };
-    Menu.setApplicationMenu(items(workspace, sidebarShown(), last, dictation, profileMenu(profiles, profileFilter())));
+    Menu.setApplicationMenu(items(workspace, { sidebar: sidebarShown(), panel: panelShown() }, last, dictation, profileMenu(profiles, profileFilter())));
   });
 }
 
@@ -60,7 +60,7 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
   return [{ label: "Agent", submenu }];
 }
 
-function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retry: boolean; export: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
+function items(workspace: boolean, { sidebar, panel }: { sidebar: boolean; panel: boolean }, last: { undo: boolean; retry: boolean; export: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -113,6 +113,9 @@ function items(workspace: boolean, sidebar: boolean, last: { undo: boolean; retr
       label: "View",
       submenu: [
         { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: menuShortcut("toggleSidebar"), disabled: !workspace, onSelect: inWindow(toggleSidebar) },
+        ...(panelOffered()
+          ? [{ label: panel ? "Hide Panel" : "Show Panel", shortcut: menuShortcut("togglePanel"), disabled: !workspace, onSelect: inWindow(togglePanel) }]
+          : []),
         separator,
         { role: "toggleFullScreen" },
       ],

@@ -6,6 +6,7 @@ import archiveRestore from "./icons/archive-restore.svg";
 import arrowDown from "./icons/arrow-down.svg";
 import arrowUp from "./icons/arrow-up.svg";
 import arrowUpRight from "./icons/arrow-up-right.svg";
+import atSign from "./icons/at-sign.svg";
 import bell from "./icons/bell.svg";
 import bookOpen from "./icons/book-open.svg";
 import brain from "./icons/brain.svg";
@@ -22,6 +23,7 @@ import clock from "./icons/clock.svg";
 import code from "./icons/code.svg";
 import copy from "./icons/copy.svg";
 import cornerLeftUp from "./icons/corner-left-up.svg";
+import download from "./icons/download.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import eye from "./icons/eye.svg";
 import file from "./icons/file.svg";
@@ -44,13 +46,15 @@ import mailOpen from "./icons/mail-open.svg";
 import messageCircleQuestionMark from "./icons/message-circle-question-mark.svg";
 import mic from "./icons/mic.svg";
 import mousePointer from "./icons/mouse-pointer.svg";
-import panelLeft from "./icons/panel-left.svg";
 import palette from "./icons/palette.svg";
+import panelLeft from "./icons/panel-left.svg";
+import panelRight from "./icons/panel-right.svg";
 import paperclip from "./icons/paperclip.svg";
 import pencil from "./icons/pencil.svg";
 import play from "./icons/play.svg";
 import plug from "./icons/plug.svg";
 import plus from "./icons/plus.svg";
+import refreshCw from "./icons/refresh-cw.svg";
 import rotateCcw from "./icons/rotate-ccw.svg";
 import search from "./icons/search.svg";
 import server from "./icons/server.svg";
@@ -75,6 +79,7 @@ const icons = {
   "arrow-down": arrowDown,
   "arrow-up": arrowUp,
   "arrow-up-right": arrowUpRight,
+  "at-sign": atSign,
   "bell": bell,
   "book-open": bookOpen,
   "brain": brain,
@@ -91,6 +96,7 @@ const icons = {
   "code": code,
   "copy": copy,
   "corner-left-up": cornerLeftUp,
+  "download": download,
   "ellipsis": ellipsis,
   "eye": eye,
   "file": file,
@@ -115,11 +121,13 @@ const icons = {
   "mouse-pointer": mousePointer,
   "palette": palette,
   "panel-left": panelLeft,
+  "panel-right": panelRight,
   "paperclip": paperclip,
   "pencil": pencil,
   "play": play,
   "plug": plug,
   "plus": plus,
+  "refresh-cw": refreshCw,
   "rotate-ccw": rotateCcw,
   "search": search,
   "server": server,

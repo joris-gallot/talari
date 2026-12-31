@@ -1,9 +1,10 @@
 // The Webapp's REST routes for stored conversations (list, search, the fenced rename, archive and delete), the model
 // list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
 // toolsets' providers (picked, their keys and models), usage,
-// scheduled tasks and memory, its voice, and deleting a profile.
+// scheduled tasks and memory, its voice, deleting a profile, and the files of a conversation's folder.
 import { integer, record, records, text } from "./decode";
 import { codeOf, GatewayError } from "./errors";
+import { type FilePreview, type FolderEntry, folderEntries, isPicture, textPreview } from "./files";
 import { loggedRoute, type RequestRecord } from "./requestlog";
 import type { ModelOptions, ModelProvider, PromptAttachment, SessionListResult, StagedUpload, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
@@ -18,12 +19,14 @@ export type Fetch = (url: string, init?: { method?: string; headers?: Record<str
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
+  /** The body as bytes, for a file downloaded. */
+  arrayBuffer?(): Promise<ArrayBuffer>;
 }>;
 
 type HubRoute = "sources" | "official" | "search" | "preview" | "scan" | "install" | "uninstall" | "updates" | "update";
 /** `long`: a route that works on the gateway's side before it answers (a search of the hub, a voice, a profile deleted). */
-/** `form`: a multipart body, files streamed as they are, in place of a JSON `body`. */
-type CallOptions = { body?: unknown; form?: FormData; scoped?: boolean; long?: boolean };
+/** `form`: a multipart body, files streamed as they are, in place of a JSON `body`. `bytes`: an answer read as bytes, not JSON. */
+type CallOptions = { body?: unknown; form?: FormData; scoped?: boolean; long?: boolean; bytes?: boolean };
 
 /** How long a route has to answer before the call gives up; a `long` one has four times as long. */
 const restWait = 30_000;
@@ -180,6 +183,36 @@ export class GatewayRest {
     );
     if (typeof url !== "string" || !url.startsWith("data:image/")) throw malformed("The gateway did not send an image.");
     return url;
+  }
+
+  /** The folder a conversation runs in when it names none: the profile's own. */
+  async defaultFolder(): Promise<{ cwd: string; branch: string | null }> {
+    const answer = record(await this.call<unknown>("GET", "/api/fs/default-cwd"));
+    if (!text(answer.cwd)) throw malformed("The gateway did not say which folder its agent works in.");
+    return { cwd: text(answer.cwd), branch: text(answer.branch) || null };
+  }
+
+  /** The entries of a folder on the gateway's machine, folders first; one it cannot read throws why. */
+  async folder(path: string): Promise<FolderEntry[]> {
+    return folderEntries(await this.call<unknown>("GET", `/api/fs/list?${query({ path })}`, { long: true }));
+  }
+
+  /** A file's preview: its text (the first 8 MB), a picture, or that it is binary; too large to preview is `large`. */
+  async preview(path: string): Promise<FilePreview> {
+    try {
+      if (isPicture(path)) return { kind: "image", url: await this.media(path) };
+      return textPreview(await this.call<unknown>("GET", `/api/fs/read-text?${query({ path })}`, { long: true }));
+    } catch (error) {
+      if (error instanceof GatewayError && error.code === 413) return { kind: "large" };
+      throw error;
+    }
+  }
+
+  /** A file's bytes, as they are on the gateway's machine. */
+  async download(path: string): Promise<Uint8Array> {
+    const bytes = await this.call<unknown>("GET", `/api/fs/download?${query({ path })}`, { long: true, bytes: true });
+    if (!(bytes instanceof Uint8Array)) throw malformed("The gateway did not send the file.");
+    return bytes;
   }
 
   rename(id: string, title: string): Promise<unknown> {
@@ -451,7 +484,7 @@ export class GatewayRest {
     }
   }
 
-  private async send<T>(method: string, path: string, { body, form, scoped = true, long = false }: CallOptions = {}): Promise<T> {
+  private async send<T>(method: string, path: string, { body, form, scoped = true, long = false, bytes = false }: CallOptions = {}): Promise<T> {
     const headers: Record<string, string> = { [sessionTokenHeader]: this.token };
     if (body !== undefined && !form) headers["Content-Type"] = "application/json";
     const url = `${this.origin}${path}`;
@@ -460,6 +493,7 @@ export class GatewayRest {
     const late = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(timedOut())));
     const answer = async () => {
       const response = await this.fetchFn(scoped ? withProfile(url, this.profile) : url, { method, headers, body: form ?? (body === undefined ? undefined : JSON.stringify(body)), signal });
+      if (bytes && response.ok && response.arrayBuffer) return { response, payload: new Uint8Array(await response.arrayBuffer()) as unknown };
       return { response, payload: await response.json().catch(() => null) };
     };
     const { response, payload } = await Promise.race([answer(), late]).catch((error: unknown) => {

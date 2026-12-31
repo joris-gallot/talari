@@ -16,6 +16,7 @@ export type Command =
   | "dictate"
   | "agentSettings"
   | "toggleSidebar"
+  | "togglePanel"
   | "mainWindow";
 
 /** The menu of the menu bar a command is in. */
@@ -33,6 +34,7 @@ export const commands: Record<Command, { label: string; menu: CommandMenu; keyst
   dictate: { label: "Dictate", menu: "Conversation", keystroke: "shift+mod+d" },
   agentSettings: { label: "Agent Settings", menu: "Agent", keystroke: "shift+mod+a" },
   toggleSidebar: { label: "Show or Hide Sidebar", menu: "View", keystroke: "mod+b" },
+  togglePanel: { label: "Show or Hide Panel", menu: "View", keystroke: "alt+mod+b" },
   mainWindow: { label: "Main Window", menu: "Window", keystroke: "mod+0" },
 };
 

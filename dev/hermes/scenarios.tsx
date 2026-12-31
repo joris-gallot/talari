@@ -148,6 +148,24 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count("text:The message was not sent.")).toBe(0);
   }, 120000);
 
+  test("the panel's Files shows the conversation's folder, a file's text, and puts a reference to it in the message", async () => {
+    const talari = await opened(gateway);
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.press("label:Show panel");
+    await talari.press("label:Files");
+    // Far down the folder's rows: the tree's typeahead finds it, and Return opens it.
+    await talari.waitFor("text:attachments", { timeout: 15000 });
+    await talari.press("text:attachments");
+    for (const key of ["s", "o", "u", "l", "enter"]) await talari.keyboard.press(key);
+    await talari.waitFor("label:Add to message", { timeout: 15000 });
+    await talari.waitUntil(() => talari.count("text:Reading the file") === 0 && talari.count("text:The file could not be read.") === 0, { timeout: 15000 });
+    await talari.press("label:Add to message");
+    await talari.type("label:Message", "What does it say?");
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/You said: @file:SOUL\\.md/", { timeout: 30000 });
+  }, 90000);
+
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

@@ -65,14 +65,24 @@ export interface SentRequest {
   body: unknown;
 }
 
-/** The Webapp's REST routes, for tests: each answered by `route` with a status and a JSON body, and kept in `sent`. */
+/** The Webapp's REST routes, for tests: each answered by `route` with a status and a JSON body (bytes for a file), and kept in `sent`. */
 export function scriptedRest(route: (method: string, url: string) => [number, unknown] | Promise<[number, unknown]>): { fetch: Fetch; sent: SentRequest[] } {
   const sent: SentRequest[] = [];
   const fetch: Fetch = async (url, init) => {
     const method = init?.method ?? "GET";
     sent.push({ method, url, headers: init?.headers ?? {}, body: typeof init?.body === "string" ? JSON.parse(init.body) : init?.body });
     const [status, payload] = await route(method, url);
-    return { ok: status < 400, status, json: async () => payload };
+    return {
+      ok: status < 400,
+      status,
+      json: async () => payload,
+      arrayBuffer: async () => {
+        const bytes = payload instanceof Uint8Array ? payload : new TextEncoder().encode(JSON.stringify(payload));
+        const copy = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(copy).set(bytes);
+        return copy;
+      },
+    };
   };
   return { fetch, sent };
 }

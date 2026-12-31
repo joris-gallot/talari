@@ -37,7 +37,7 @@ export { SelectionAction } from "./SelectionAction";
 export { ShortcutField } from "./ShortcutField";
 export { type FileDrop, savedFlash, SettingsCell, SettingsDivider, SettingsGroup, SettingsList, SettingsNavRow, SettingsNavSubRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";
-export { SidebarSplit } from "./SidebarSplit";
+export { SidebarSplit, type SplitPanel } from "./SidebarSplit";
 export { ListSkeleton, LoadingSpinner, SwitchesSkeleton } from "./Skeleton";
 export { Spinner } from "./Spinner";
 export { sidebarSurface } from "./surface";
@@ -48,3 +48,7 @@ export { type SubagentControl, ToolCall, type ToolDiffLine, type ToolSubagent } 
 export { HermesIcon, UpdateRow, UpdateRowCommands, type UpdateRowState, UpdatesButton } from "./Updates";
 export { WindowBar, type WindowBarSurface } from "./WindowBar";
 export { WindowPanel } from "./WindowPanel";
+export { CodeView } from "./CodeView";
+export { FileTree, type FileTreeItem } from "./FileTree";
+export { type PanelTabLabel, PanelTabs } from "./PanelTabs";
+export { CommandRow } from "./CommandRow";

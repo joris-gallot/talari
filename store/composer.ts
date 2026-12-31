@@ -75,6 +75,22 @@ export function writeIntoDraft(line: string) {
   focusAsks.update((n) => n + 1);
 }
 
+/**
+ * Puts a reference to a file or folder (`@file:…`, `@folder:…`) on a line of its own after the draft's other
+ * references, before what is written, once, and asks for the composer's focus. Sent, a whole line's `@file:` shows as
+ * the file's chip.
+ */
+export function referInDraft(reference: string) {
+  const lines = text().split("\n");
+  if (!lines.some((line) => line.trim() === reference)) {
+    let at = 0;
+    while (at < lines.length && /^@(?:file|folder|image):/.test(lines[at]!.trim())) at++;
+    const rest = lines.slice(at).join("\n").replace(/^\n+/, "");
+    text.set([...lines.slice(0, at), reference, ...(rest ? ["", rest] : [""])].join("\n"));
+  }
+  focusAsks.update((n) => n + 1);
+}
+
 /** Changes each time the composer should take the focus, the caret at the end (tracked where it is read). */
 export const composerFocusAsked = () => focusAsks();
 

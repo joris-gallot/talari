@@ -106,6 +106,10 @@ Files go up on POST /api/chat/file-upload, whose receipt file.attach then stages
 with file.attach's `data_url`. A file attached whose name starts with "slow" takes 1.5 s to arrive, as over a slow
 link; "refuse" is refused by file.attach.
 
+The panel's Files reads the folders above (GET /api/fs/list), their files' text (read-text, CONTENTS; archive.tar.gz is
+binary, diagram.png a picture) and downloads them (download); backup-scripts/private may not be read (EACCES), and
+/api/fs/default-cwd is HOME.
+
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
 one out, prompt.steer_queued marks it steering until the turn ends, prompt.send_queued_next puts it first and stops a
@@ -747,7 +751,20 @@ FOLDERS = {
     HOME: ["backup-scripts", "notes", "web-app"], f"{HOME}/backup-scripts": ["logs", "systemd"],
     f"{HOME}/web-app": ["src", "tests"], f"{HOME}/web-app/src": ["components", "pages"],
 }
-FILES = {HOME: ["todo.md"], f"{HOME}/backup-scripts": ["backup.sh", "README.md"]}
+FILES = {HOME: ["todo.md"], f"{HOME}/backup-scripts": ["backup.sh", "README.md", "archive.tar.gz", "diagram.png"],
+         f"{HOME}/backup-scripts/logs": ["backup-2026-12-30.log"], f"{HOME}/backup-scripts/systemd": ["backup.service", "backup.timer"]}
+# What the panel's Files reads: each file's text (bytes for a binary one); a folder named "private" may not be read.
+CONTENTS = {
+    f"{HOME}/todo.md": "# Todo\n\n- [ ] Rotate the backup key\n- [x] Move the timer to 3 am\n",
+    f"{HOME}/backup-scripts/backup.sh": "#!/usr/bin/env bash\n# Nightly backup of /home to the NAS.\nset -euo pipefail\n\nSOURCE=/home\nTARGET=nas:/backups/$(hostname)\n\n"
+        "rsync -a --delete --exclude '.cache' \"$SOURCE\" \"$TARGET\"\necho \"Backed up $SOURCE to $TARGET\"\n",
+    f"{HOME}/backup-scripts/README.md": "# Backup scripts\n\nThe nightly backup of this machine, run by `backup.timer`.\n\n```sh\nsudo systemctl enable --now backup.timer\n```\n",
+    f"{HOME}/backup-scripts/archive.tar.gz": bytes([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3]) + bytes(range(256)) * 4,
+    f"{HOME}/backup-scripts/logs/backup-2026-12-30.log": "".join(f"2026-12-30 03:00:{n:02d} sent {n * 1024} bytes\n" for n in range(60)),
+    f"{HOME}/backup-scripts/systemd/backup.service": "[Unit]\nDescription=Nightly backup\n\n[Service]\nType=oneshot\nExecStart=/home/hermes/backup-scripts/backup.sh\n",
+    f"{HOME}/backup-scripts/systemd/backup.timer": "[Unit]\nDescription=Run the backup at 3 am\n\n[Timer]\nOnCalendar=*-*-* 03:00:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
+}
+FOLDERS[f"{HOME}/backup-scripts"] = ["logs", "private", "systemd"]
 BRANCHES = {f"{HOME}/backup-scripts": "fix/timer", f"{HOME}/web-app": "main", "/srv/sites/blog": "main"}
 # Each stored session's folder once moved; the others run in backup-scripts.
 CWDS = {}
@@ -2021,6 +2038,36 @@ def upload(conn, head, body, kind):
                              "staged_upload": {"install_id": "mock", "path": path, "profile_home": "/home/hermes/.hermes"}})
 
 
+def files_route(conn, head, url):
+    """GET /api/fs/list, read-text, download and default-cwd (hermes_cli/web_routers/files.py), over FOLDERS, FILES
+    and CONTENTS: what the panel's Files reads."""
+    if b"\r\nx-hermes-session-token: " not in head.lower():
+        return reply(conn, 401, {"detail": "Unauthorized"})
+    path = parse_qs(urlparse(url).query).get("path", [""])[0]
+    if url.startswith("/api/fs/default-cwd"):
+        return reply(conn, 200, {"cwd": HOME, "branch": ""})
+    if url.startswith("/api/fs/list"):
+        time.sleep(0.3)
+        if path.endswith("/private"):
+            return reply(conn, 200, {"entries": [], "error": "EACCES"})
+        if path not in FOLDERS and path not in FILES and folder_of(path) is None:
+            return reply(conn, 200, {"entries": [], "error": "ENOENT"})
+        entries = [{"name": n, "path": f"{path.rstrip('/')}/{n}", "isDirectory": True} for n in sorted(FOLDERS.get(path, []), key=str.lower)]
+        entries += [{"name": n, "path": f"{path.rstrip('/')}/{n}", "isDirectory": False} for n in sorted(FILES.get(path, []), key=str.lower)]
+        return reply(conn, 200, {"entries": entries})
+    data = CONTENTS.get(path)
+    if data is None:
+        return reply(conn, 404, {"detail": "File not found"})
+    raw = data if isinstance(data, bytes) else data.encode()
+    if url.startswith("/api/fs/download"):
+        conn.sendall(b"HTTP/1.1 200 X\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n" % (len(raw), CORS) + raw)
+        return conn.close()
+    time.sleep(0.2)
+    binary = isinstance(data, bytes)
+    return reply(conn, 200, {"binary": binary, "byteSize": len(raw), "text": "" if binary else data, "truncated": False,
+                             "path": path, "mimeType": "text/plain", "language": "text"})
+
+
 def reply(conn, status, payload):
     body = json.dumps(payload).encode()
     conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n" % (status, len(body), CORS) + body)
@@ -2529,11 +2576,13 @@ def handle(conn):
     if method == "OPTIONS":
         conn.sendall(b"HTTP/1.1 204 X\r\n%sContent-Length: 0\r\nConnection: close\r\n\r\n" % CORS)
         return conn.close()
+    if url.startswith(("/api/fs/list", "/api/fs/read-text", "/api/fs/download", "/api/fs/default-cwd")):
+        return files_route(conn, head, url)
     if url.startswith(("/api/fs/read-data-url", "/api/media")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
         path = parse_qs(urlparse(url).query).get("path", [""])[0]
-        data = STORED_PNG if path == STORED_IMAGE else GENERATED_PNG if path == GENERATED_IMAGE else SPRITE_PNGS.get(path) or UPLOADS.get(path)
+        data = STORED_PNG if path in (STORED_IMAGE, f"{HOME}/backup-scripts/diagram.png") else GENERATED_PNG if path == GENERATED_IMAGE else SPRITE_PNGS.get(path) or UPLOADS.get(path)
         mime = "image/png"
         if path in RIVAGE_PICTURES:
             data, mime = RIVAGE_PICTURES[path].read_bytes(), "image/webp"
