@@ -1,6 +1,7 @@
 import { computed } from "nsh";
 import { expect, test } from "nsh/test";
-import { keyed, keyOfAgent, load, type Loaded } from "./keyed";
+import { GatewayError } from "../gateway/errors";
+import { failureOf, keyed, keyOfAgent, load, type Loaded } from "./keyed";
 
 test("values are put, changed, kept and removed by key", () => {
   const tools = keyed<number>();
@@ -92,4 +93,15 @@ test("a stale value stays shown and the next load reads it again", async () => {
   await again;
   expect(store.get("a")).toMatchObject({ state: "ready", n: 2 });
   expect(store.isStale("a")).toBe(false);
+});
+
+test("a failed read keeps why with it, and a read that lands forgets it", async () => {
+  const store = keyed<Loaded<{ n: number }>>();
+  await load(store, "a", () => Promise.reject(new GatewayError("Folder not found", 404, "Folder not found")));
+  expect(failureOf(store.get("a"))).toBe("Folder not found");
+  await load(store, "a", () => Promise.resolve({ n: 1 }), true);
+  expect(failureOf(store.get("a"))).toBeNull();
+  // A value shown stays when reading it again fails.
+  await load(store, "a", () => Promise.reject(new Error("down")), true);
+  expect(store.get("a")).toEqual({ state: "ready", n: 1 });
 });

@@ -8,7 +8,7 @@ import { type FilePreview, type FolderEntry, nameOf } from "../gateway/files";
 import { isDefaultFolder } from "../gateway/workdir";
 import { agentScoped } from "./agent-scoped";
 import { chatApi, chatProfile, chatWorkdir } from "./chat";
-import { agentKey, keyed, load, type Loaded } from "./keyed";
+import { agentKey, failureOf as failureOfRead, keyed, load, type Loaded } from "./keyed";
 import { agentOf } from "./connection";
 
 /** A folder on the gateway's machine, and its git branch when it is in a repository. */
@@ -20,8 +20,6 @@ export interface PanelFolder {
 const defaults = keyed<Loaded<PanelFolder>>();
 const folders = keyed<Loaded<{ entries: FolderEntry[] }>>();
 const previews = keyed<Loaded<{ preview: FilePreview }>>();
-// Why the last read of a folder or file failed, by its key, for the line that says so.
-const failures = signal<Record<string, string>>({});
 const downloading = signal<Record<string, boolean>>({});
 const downloadFailures = signal<Record<string, string>>({});
 
@@ -29,15 +27,6 @@ agentScoped([defaults, folders, previews], [folders, previews]);
 
 const key = (path: string) => agentKey(agentOf(chatProfile()), path);
 const api = chatApi;
-
-function failed(at: string, error: unknown) {
-  failures.update((all) => ({ ...all, [at]: refusalText(error, "The gateway did not answer.") }));
-}
-
-function forget(at: string) {
-  if (failures()[at] === undefined) return;
-  failures.update(({ [at]: _gone, ...rest }) => rest);
-}
 
 /**
  * The folder the open conversation runs in, once known (tracked where it is read): the one the gateway reported, else
@@ -61,17 +50,13 @@ export function readPanelFolder(again = false) {
 export const folderOf = (path: string) => folders.get(key(path));
 
 /** Why the folder or file at `path` could not be read, after its read failed (tracked where it is read). */
-export const failureOf = (path: string) => failures()[key(path)] ?? null;
+export const failureOf = (path: string) => failureOfRead(folders.get(key(path))) ?? failureOfRead(previews.get(key(path)));
 
 /** Reads the folder at `path`; `again` reads it over what shows. */
 export async function readFolder(path: string, again = false) {
   const at = key(path);
   const rest = api();
-  await load(folders, at, rest ? () => rest.folder(path).then((entries) => ({ entries })).catch((error: unknown) => {
-    failed(at, error);
-    throw error;
-  }) : null, again);
-  if (folders.get(at)?.state === "ready") forget(at);
+  await load(folders, at, rest ? () => rest.folder(path).then((entries) => ({ entries })) : null, again);
 }
 
 /** A file's preview, once read (tracked where it is read). */
@@ -81,11 +66,7 @@ export const previewOf = (path: string) => previews.get(key(path));
 export async function readPreview(path: string, again = false) {
   const at = key(path);
   const rest = api();
-  await load(previews, at, rest ? () => rest.preview(path).then((preview) => ({ preview })).catch((error: unknown) => {
-    failed(at, error);
-    throw error;
-  }) : null, again);
-  if (previews.get(at)?.state === "ready") forget(at);
+  await load(previews, at, rest ? () => rest.preview(path).then((preview) => ({ preview })) : null, again);
 }
 
 /** Whether the file at `path` is being downloaded (tracked where it is read). */

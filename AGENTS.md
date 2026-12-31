@@ -87,8 +87,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  when an `event-log` file there names its agent),
                  requestlog (each request to the gateway, its method or route, sizes and timings, never its words, written
                  to the app's data for debugging, only when a `request-log` file is there),
-                 keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway: the stores
-                 above keep theirs in it), agent-scoped (what a store keeps for each agent: dropped with it and with the
+                 keyed (values by key and the reads that fill them, fenced, and `load`, a value read from the gateway, and why its
+                 read failed: the stores above keep theirs in it), agent-scoped (what a store keeps for each agent: dropped with it and with the
                  gateway, and after a reconnection still shown but read again when next asked for),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them),
                  bridge (the page around the web demo, its `host`: the theme shown, posted as it changes, and the page's asks)

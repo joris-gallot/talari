@@ -5,11 +5,9 @@ import { refusalText } from "../gateway/errors";
 import { type BackgroundProcess, backgroundProcesses, stopRefusal } from "../gateway/processes";
 import { chatLiveId, chatRequests } from "./chat";
 import { onGatewayForgotten } from "./connection";
-import { keyed, load, type Loaded } from "./keyed";
+import { failureOf, keyed, load, type Loaded } from "./keyed";
 
 const lists = keyed<Loaded<{ processes: BackgroundProcess[] }>>();
-// Why the last read of a conversation's list failed, by its live id.
-const failures = signal<Record<string, string>>({});
 // The processes whose output shows, by id.
 const opened = signal<ReadonlySet<string>>(new Set());
 const stopping = signal<ReadonlySet<string>>(new Set());
@@ -25,29 +23,14 @@ export function conversationProcesses(): Loaded<{ processes: BackgroundProcess[]
 }
 
 /** Why the open conversation's processes could not be read (tracked where it is read). */
-export const processesFailure = (): string | null => failures()[chatLiveId() ?? ""] ?? null;
+export const processesFailure = (): string | null => failureOf(conversationProcesses());
 
 /** Reads the open conversation's processes again; what shows stays while they are read. */
 export async function readProcesses() {
   const id = chatLiveId();
   const rpc = client();
   if (!id) return;
-  await load(
-    lists,
-    id,
-    rpc
-      ? () =>
-          rpc.request("process.list", { session_id: id }).then(
-            (result) => ({ processes: backgroundProcesses(result) }),
-            (error: unknown) => {
-              failures.update((all) => ({ ...all, [id]: refusalText(error, "The gateway did not answer.") }));
-              throw error;
-            },
-          )
-      : null,
-    true,
-  );
-  if (lists.get(id)?.state === "ready" && failures()[id] !== undefined) failures.update(({ [id]: _gone, ...rest }) => rest);
+  await load(lists, id, rpc ? () => rpc.request("process.list", { session_id: id }).then((result) => ({ processes: backgroundProcesses(result) })) : null, true);
 }
 
 const beatMs = 2_000;
@@ -103,7 +86,6 @@ export async function stopProcess(processId: string) {
 
 onGatewayForgotten(() => {
   lists.clear();
-  failures.set({});
   opened.set(new Set());
   stopFailures.set({});
 });

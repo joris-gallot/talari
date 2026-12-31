@@ -1,5 +1,6 @@
 // Values kept by key in one signal (an agent's tools, a profile's models, a stored image...), and the reads that fill them.
 import { batch, type Signal, signal, untracked } from "nsh";
+import { refusalText } from "../gateway/errors";
 
 /** A store's values by key, tracked where they are read, with a fence for the reads that fill them. */
 export interface Keyed<T> {
@@ -28,8 +29,11 @@ export interface Keyed<T> {
   isStale(key: string): boolean;
 }
 
-/** A value read from the gateway: on its way, failed, or there. */
-export type Loaded<T> = { state: "loading" } | { state: "failed" } | ({ state: "ready" } & T);
+/** A value read from the gateway: on its way, failed (and why, when `load` read it), or there. */
+export type Loaded<T> = { state: "loading" } | { state: "failed"; reason?: string } | ({ state: "ready" } & T);
+
+/** Why a value could not be read, `null` unless its read failed. */
+export const failureOf = (value: Loaded<object> | null | undefined): string | null => (value?.state === "failed" ? (value.reason ?? null) : null);
 
 /** Where a read from the gateway stands. */
 export type LoadPhase = Loaded<object>["state"];
@@ -49,8 +53,8 @@ export async function load<T extends object>(store: Keyed<Loaded<T>>, key: strin
   try {
     const value = await read();
     if (latest()) store.put(key, { ...value, state: "ready" } as Loaded<T>);
-  } catch {
-    if (latest() && store.get(key)?.state !== "ready") store.put(key, { state: "failed" });
+  } catch (error) {
+    if (latest() && store.get(key)?.state !== "ready") store.put(key, { state: "failed", reason: refusalText(error, "The gateway did not answer.") });
   }
 }
 

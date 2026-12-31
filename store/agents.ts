@@ -1,7 +1,8 @@
 // The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
 import { batch, signal } from "nsh";
 import { Window } from "nsh/desktop";
-import { onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentScoped } from "./agent-scoped";
+import { onGatewayForgotten } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, changeError, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
@@ -97,7 +98,6 @@ export async function removeAgent(agent: string): Promise<AgentChange> {
       section.set("general");
     }
     unfolded.update(({ [agent]: _gone, ...rest }) => rest);
-    souls.remove(agent);
     void refreshSessions();
   }
   return done;
@@ -121,14 +121,18 @@ export const soulEdited = (edit: SoulEdit) => edit.state === "ready" && edit.dra
 /** Reads an agent's personality from the gateway, unless it is being edited; `again` reads it after a failure too. */
 export async function loadSoul(agent: string, again = false) {
   const known = souls.get(agent);
-  if (known && (known.state === "loading" || soulEdited(known) || (known.state === "ready" && !again))) return;
-  souls.put(agent, { state: "loading", base: "", draft: "", saving: false, error: null, theirs: null });
+  if (known && (known.state === "loading" || soulEdited(known) || (known.state === "ready" && !again && !souls.isStale(agent)))) return;
+  if (known?.state !== "ready") souls.put(agent, { state: "loading", base: "", draft: "", saving: false, error: null, theirs: null });
   const latest = souls.read(agent);
   try {
     const soul = await readSoul(agent);
-    if (latest()) souls.put(agent, { state: "ready", base: soul, draft: soul, saving: false, error: null, theirs: null });
+    if (!latest()) return;
+    // Typed into while it was read again: the edit stays, and the text read is offered as theirs.
+    const now = souls.get(agent);
+    if (now && soulEdited(now)) souls.put(agent, { ...now, theirs: soul === now.base ? null : soul });
+    else souls.put(agent, { state: "ready", base: soul, draft: soul, saving: false, error: null, theirs: null });
   } catch {
-    if (latest()) souls.put(agent, { state: "failed", base: "", draft: "", saving: false, error: null, theirs: null });
+    if (latest() && souls.get(agent)?.state !== "ready") souls.put(agent, { state: "failed", base: "", draft: "", saving: false, error: null, theirs: null });
   }
 }
 
@@ -183,10 +187,9 @@ export function dismissTheirs(agent: string) {
   souls.update(agent, (edit) => ({ ...edit, theirs: null }));
 }
 
-// The texts read before may be stale after a reconnection: each is read again when next shown, except an edit, kept.
-onGatewayReady(() => {
-  souls.keep(soulEdited);
-});
+// The texts read before may be stale after a reconnection: each shows, and is read again when next shown, except an
+// edit, kept.
+agentScoped([souls], [souls]);
 // The window goes with the gateway, and so does every edit: another gateway's agent of the same name is another agent.
 onGatewayForgotten(() => {
   batch(() => {
@@ -194,6 +197,5 @@ onGatewayForgotten(() => {
     picked.set(null);
     section.set("general");
     unfolded.set({});
-    souls.clear();
   });
 });

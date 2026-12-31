@@ -21,7 +21,7 @@ import {
   toolsetSetupOf,
 } from "../gateway/tools";
 import { agentScoped } from "./agent-scoped";
-import { gatewayApi, onGatewayReady } from "./connection";
+import { gatewayApi } from "./connection";
 import { followAction } from "./hub";
 import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
 import { type AgentChange, changeError, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
@@ -50,8 +50,9 @@ export const agentTools = (agent: string) => all.get(agent);
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
 export async function loadTools(agent: string, again = false) {
   const known = all.get(agent);
-  if (known && (known.state === "loading" || (known.state === "ready" && !again))) return;
-  all.put(agent, { ...empty, state: "loading", error: null });
+  if (known && (known.state === "loading" || (known.state === "ready" && !again && !all.isStale(agent)))) return;
+  // What shows stays while it is read again.
+  if (known?.state !== "ready") all.put(agent, { ...empty, state: "loading", error: null });
   await read(agent);
 }
 
@@ -227,8 +228,9 @@ export const skinSkill = (agent: string) => skinSkills.get(agent);
 /** Reads whether an agent has the talari-skins skill, and how old its copy is; `again` reads it once known too. */
 export async function checkSkinSkill(agent: string, again = false) {
   const known = skinSkills.get(agent);
-  if (known && (known.standing === "checking" || known.installing || (known.standing !== "unread" && !again))) return;
-  skinSkills.put(agent, { standing: "checking", installing: false, error: null });
+  const stale = skinSkills.isStale(agent);
+  if (known && (known.standing === "checking" || known.installing || (known.standing !== "unread" && !again && !stale))) return;
+  if (!known || !stale) skinSkills.put(agent, { standing: "checking", installing: false, error: null });
   const latest = skinSkills.read(agent);
   const standing = await standingOf(agent);
   if (latest()) skinSkills.update(agent, (now) => ({ ...now, standing }));
@@ -280,11 +282,6 @@ async function read(agent: string, keepError = false) {
 }
 
 
-// Read again when next shown after a reconnection: another client may have changed them.
-agentScoped([all, skinSkills, providers]);
-onGatewayReady(() => {
-  if ([...pending.values()].every((n) => n === 0)) all.clear();
-  skinSkills.keep((skill) => skill.installing);
-  providers.keep((value) => value.state === "ready" && (!!value.picking || !!value.busy));
-});
+// Shown through a reconnection, and read again when next shown: another client may have changed them.
+agentScoped([all, skinSkills, providers], [all, skinSkills, providers]);
 

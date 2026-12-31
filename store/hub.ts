@@ -160,10 +160,12 @@ export async function removeHubSkill(agent: string, identifier: string) {
 export async function loadHubDetail(agent: string, identifier: string, again = false) {
   const key = agentKey(agent, identifier);
   const known = details.get(key);
-  if (known && (known.preview.state === "loading" || (known.preview.state === "ready" && !again))) return;
+  const stale = details.isStale(key);
+  if (known && (known.preview.state === "loading" || (known.preview.state === "ready" && !again && !stale))) return;
   const api = gatewayApi(agent);
   if (!api) return;
-  details.put(key, { preview: { state: "loading", value: null, error: null }, scan: known?.scan ?? { state: "idle", value: null, error: null } });
+  // A preview shown stays while it is read again after a reconnection.
+  if (!(known?.preview.state === "ready" && stale)) details.put(key, { preview: { state: "loading", value: null, error: null }, scan: known?.scan ?? { state: "idle", value: null, error: null } });
   const latest = details.read(key);
   let preview: HubDetail["preview"];
   try {
@@ -172,7 +174,8 @@ export async function loadHubDetail(agent: string, identifier: string, again = f
   } catch (error) {
     preview = { state: "failed", value: null, error: refusalText(error, "The skill could not be read.") };
   }
-  if (latest()) details.update(key, (detail) => ({ ...detail, preview }));
+  // A preview shown stays when reading it again fails.
+  if (latest() && !(preview.state === "failed" && known?.preview.state === "ready")) details.update(key, (detail) => ({ ...detail, preview }));
 }
 
 /** Runs Hermes' security scan of a hub skill, without installing it. */
@@ -249,14 +252,12 @@ function installedOn(agent: string, change: (installed: HubInstalled) => HubInst
 }
 
 // A shelf is read again when next shown after a reconnection: another client may have installed or removed some.
-agentScoped([shelves, queries, searches, jobs, details], [shelves]);
+agentScoped([shelves, queries, searches, jobs, details], [shelves, details]);
 onAgentDeleted((agent) => {
   clearTimeout(searchTimers.get(agent));
   searchTimers.delete(agent);
 });
 onGatewayReady(() => {
-  searches.clear();
-  details.clear();
   jobs.keep((job) => job.running);
 });
 onGatewayForgotten(() => {
