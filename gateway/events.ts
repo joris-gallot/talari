@@ -10,8 +10,8 @@ import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
 
 /**
- * Events the session authority's stream sends that Hermes' contract does not list: its prompts' controls
- * (`gateway/session_api_turn.py`'s `_CONTROL_EVENTS`) and a replay it could not make (`gateway/session_events.py`).
+ * Events the session authority's stream sends outside Hermes' generated contract: its prompts' controls and a replay it
+ * could not make. Hermes' own apps declare them by hand too (`apps/shared/src/gateway-events.ts`).
  */
 type AuthorityEvent = "approval.request" | "approval.settled" | "clarify.request" | "clarify.settled" | "session.replay_gap";
 
