@@ -131,7 +131,7 @@ jobs:
           fi
 
   canary:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The Hermes image weighs 5.5 GB: pulled at each run.
     timeout-minutes: 45
     env:

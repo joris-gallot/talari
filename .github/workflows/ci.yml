@@ -47,7 +47,7 @@ jobs:
   check:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # A cold cache builds nsh's headless runner with the native module: long, once.
     timeout-minutes: 60
     env:
@@ -93,7 +93,7 @@ jobs:
   integration:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The Hermes image weighs 5.5 GB: pulled at each run.
     timeout-minutes: 40
     env:
