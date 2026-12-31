@@ -48,7 +48,9 @@ export { type SubagentControl, ToolCall, type ToolDiffLine, type ToolSubagent } 
 export { HermesIcon, UpdateRow, UpdateRowCommands, type UpdateRowState, UpdatesButton } from "./Updates";
 export { WindowBar, type WindowBarSurface } from "./WindowBar";
 export { WindowPanel } from "./WindowPanel";
+export { ChangeList, type ChangeListItem, type ChangeTone } from "./ChangeList";
 export { CodeView } from "./CodeView";
 export { FileTree, type FileTreeItem } from "./FileTree";
 export { type PanelTabLabel, PanelTabs } from "./PanelTabs";
+export { PatchView } from "./PatchView";
 export { CommandRow } from "./CommandRow";

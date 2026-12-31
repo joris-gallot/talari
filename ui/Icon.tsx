@@ -27,11 +27,13 @@ import download from "./icons/download.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import eye from "./icons/eye.svg";
 import file from "./icons/file.svg";
+import fileDiff from "./icons/file-diff.svg";
 import fileDown from "./icons/file-down.svg";
 import flame from "./icons/flame.svg";
 import folder from "./icons/folder.svg";
 import folderCheck from "./icons/folder-check.svg";
 import gitBranch from "./icons/git-branch.svg";
+import gitCompare from "./icons/git-compare.svg";
 import globe from "./icons/globe.svg";
 import hand from "./icons/hand.svg";
 import history from "./icons/history.svg";
@@ -100,11 +102,13 @@ const icons = {
   "ellipsis": ellipsis,
   "eye": eye,
   "file": file,
+  "file-diff": fileDiff,
   "file-down": fileDown,
   "flame": flame,
   "folder": folder,
   "folder-check": folderCheck,
   "git-branch": gitBranch,
+  "git-compare": gitCompare,
   "globe": globe,
   "hand": hand,
   "history": history,

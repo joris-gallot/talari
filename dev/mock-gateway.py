@@ -110,6 +110,10 @@ The panel's Files reads the folders above (GET /api/fs/list), their files' text 
 binary, diagram.png a picture) and downloads them (download); backup-scripts/private may not be read (EACCES), and
 /api/fs/default-cwd is HOME.
 
+The panel's Changes finds the repository holding a folder (GET /api/fs/git-root: backup-scripts or web-app, REPO_CHANGES),
+lists what it changed since its last commit (review/list: backup-scripts a modified script and timer, a binary picture,
+a deleted file and a new one; web-app nothing) and each file's diff (file-diff, DIFFS).
+
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
 one out, prompt.steer_queued marks it steering until the turn ends, prompt.send_queued_next puts it first and stops a
@@ -766,6 +770,34 @@ CONTENTS = {
 }
 FOLDERS[f"{HOME}/backup-scripts"] = ["logs", "private", "systemd"]
 BRANCHES = {f"{HOME}/backup-scripts": "fix/timer", f"{HOME}/web-app": "main", "/srv/sites/blog": "main"}
+# What the panel's Changes reads: the files each repository changed since its last commit (GET /api/git/review/list),
+# and each one's diff against HEAD (GET /api/git/file-diff), by its absolute path.
+REPO_CHANGES = {
+    f"{HOME}/backup-scripts": [
+        {"path": "backup.sh", "added": 3, "removed": 2, "status": "M", "staged": False},
+        {"path": "diagram.png", "added": 0, "removed": 0, "status": "M", "staged": False},
+        {"path": "old-cron.txt", "added": 0, "removed": 2, "status": "D", "staged": False},
+        {"path": "restore.sh", "added": 6, "removed": 0, "status": "?", "staged": False},
+        {"path": "systemd/backup.timer", "added": 1, "removed": 1, "status": "M", "staged": True},
+    ],
+    f"{HOME}/web-app": [],
+}
+DIFFS = {
+    f"{HOME}/backup-scripts/backup.sh": "diff --git a/backup.sh b/backup.sh\nindex 3f2a1c4..8e0b7d2 100755\n--- a/backup.sh\n+++ b/backup.sh\n"
+        "@@ -1,8 +1,9 @@\n #!/usr/bin/env bash\n # Nightly backup of /home to the NAS.\n set -euo pipefail\n \n SOURCE=/home\n"
+        "-TARGET=nas:/backups\n+TARGET=nas:/backups/$(hostname)\n \n-rsync -a --delete \"$SOURCE\" \"$TARGET\"\n"
+        "+rsync -a --delete --exclude '.cache' \"$SOURCE\" \"$TARGET\"\n+echo \"Backed up $SOURCE to $TARGET\"\n",
+    f"{HOME}/backup-scripts/diagram.png": "diff --git a/diagram.png b/diagram.png\nindex 1a2b3c4..5d6e7f8 100644\n"
+        "Binary files a/diagram.png and b/diagram.png differ\n",
+    f"{HOME}/backup-scripts/old-cron.txt": "diff --git a/old-cron.txt b/old-cron.txt\ndeleted file mode 100644\nindex 286c5f5..0000000\n"
+        "--- a/old-cron.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-# Before the systemd timer\n-0 2 * * * /home/hermes/backup-scripts/backup.sh\n",
+    f"{HOME}/backup-scripts/restore.sh": "diff --git a/restore.sh b/restore.sh\nnew file mode 100755\nindex 0000000..07f33c4\n--- /dev/null\n"
+        "+++ b/restore.sh\n@@ -0,0 +1,6 @@\n+#!/usr/bin/env bash\n+# Restores /home from the NAS, newest backup first.\n+set -euo pipefail\n+\n"
+        "+SOURCE=nas:/backups/$(hostname)\n+rsync -a \"$SOURCE/\" /home/\n",
+    f"{HOME}/backup-scripts/systemd/backup.timer": "diff --git a/systemd/backup.timer b/systemd/backup.timer\nindex 9c1d2e3..4f5a6b7 100644\n"
+        "--- a/systemd/backup.timer\n+++ b/systemd/backup.timer\n@@ -2,5 +2,5 @@\n Description=Run the backup at 3 am\n \n [Timer]\n"
+        "-OnCalendar=*-*-* 02:00:00\n+OnCalendar=*-*-* 03:00:00\n Persistent=true\n",
+}
 # Each stored session's folder once moved; the others run in backup-scripts.
 CWDS = {}
 
@@ -2068,6 +2100,22 @@ def files_route(conn, head, url):
                              "path": path, "mimeType": "text/plain", "language": "text"})
 
 
+def git_route(conn, head, url):
+    """GET /api/fs/git-root, /api/git/review/list and /api/git/file-diff (hermes_cli/web_routers/files.py, git.py), over
+    REPO_CHANGES and DIFFS: what the panel's Changes reads."""
+    if b"\r\nx-hermes-session-token: " not in head.lower():
+        return reply(conn, 401, {"detail": "Unauthorized"})
+    query = parse_qs(urlparse(url).query)
+    path = query.get("path", [""])[0].rstrip("/")
+    time.sleep(0.2)
+    if url.startswith("/api/fs/git-root"):
+        root = next((repo for repo in REPO_CHANGES if path == repo or path.startswith(f"{repo}/")), None)
+        return reply(conn, 200, {"root": root})
+    if url.startswith("/api/git/review/list"):
+        return reply(conn, 200, {"files": REPO_CHANGES.get(path, []), "base": None})
+    return reply(conn, 200, {"diff": DIFFS.get(query.get("file", [""])[0], "")})
+
+
 def reply(conn, status, payload):
     body = json.dumps(payload).encode()
     conn.sendall(b"HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sConnection: close\r\n\r\n" % (status, len(body), CORS) + body)
@@ -2578,6 +2626,8 @@ def handle(conn):
         return conn.close()
     if url.startswith(("/api/fs/list", "/api/fs/read-text", "/api/fs/download", "/api/fs/default-cwd")):
         return files_route(conn, head, url)
+    if url.startswith(("/api/fs/git-root", "/api/git/review/list", "/api/git/file-diff")):
+        return git_route(conn, head, url)
     if url.startswith(("/api/fs/read-data-url", "/api/media")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})

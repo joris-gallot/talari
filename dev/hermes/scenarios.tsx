@@ -166,6 +166,28 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor("text:/You said: @file:SOUL\\.md/", { timeout: 30000 });
   }, 90000);
 
+  test("the panel's Changes lists what the conversation's repository changed, and a file's diff", async () => {
+    const talari = await opened(gateway);
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    // gateway.sh makes /opt/data/project: src/app.py changed, old.txt removed, notes.md added.
+    await talari.press("id:workdir");
+    await talari.clear("label:Folder path");
+    await talari.type("label:Folder path", "/opt/data/project");
+    await talari.waitFor("text:Use", { timeout: 15000 });
+    await talari.press("text:Use");
+    await talari.waitFor("label:/^Working folder: .*project, on main$/", { timeout: 15000 });
+    await talari.press("label:Show panel");
+    await talari.press("label:Changes");
+    await talari.waitFor("label:notes.md, new, 2 added", { timeout: 15000 });
+    await talari.waitFor("label:old.txt, deleted, 1 removed");
+    await talari.press("label:app.py, modified, 2 added, 1 removed");
+    await talari.waitFor("label:Changes to app.py", { timeout: 15000 });
+    expect(talari.count("text:The changes could not be read.")).toBe(0);
+    expect(talari.count("text:This file has no changes since the last commit anymore.")).toBe(0);
+    expect(talari.count("text:A binary file: there are no lines to compare.")).toBe(0);
+  }, 90000);
+
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

@@ -1,9 +1,12 @@
 // The panel beside the open conversation: its tabs, the launcher that opens a view in a new one, Files (the
-// conversation's folder as a tree) and a file's tab (its text, picture, or why it shows neither).
+// conversation's folder as a tree), a file's tab (its text, picture, or why it shows neither), Changes (what changed in
+// its git repository since the last commit) and a changed file's diff.
 import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Text, untracked, View } from "nsh";
+import { type ChangedFile, type ChangeKind, changedPath, changeTotals, isBinaryDiff } from "../gateway/changes";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
 import { folderName, folderPath } from "../gateway/workdir";
-import { chatProfile, createdHere, currentSessionId } from "../store/chat";
+import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
+import { chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
 import { referInDraft } from "../store/composer";
 import {
   downloadFailure,
@@ -22,6 +25,8 @@ import {
   closeTab,
   filesEntry,
   filesExpanded,
+  openChanges,
+  openDiff,
   openFile,
   openFiles,
   type PanelTab,
@@ -36,6 +41,9 @@ import { panelShown } from "../store/workspace";
 import { agentName } from "../store/profiles";
 import {
   Button,
+  ChangeList,
+  type ChangeListItem,
+  type ChangeTone,
   CodeView,
   CommandRow,
   FileTree,
@@ -47,13 +55,20 @@ import {
   LoadingSpinner,
   MenuItem,
   PanelTabs,
+  PatchView,
   ProfileAvatar,
 } from "../ui";
 import { duration } from "../ui/motion";
 import { itemOf } from "./ProfilePickers";
 
-const tabLabel = (tab: PanelTab): { icon: IconName; label: string } =>
-  tab.kind === "files" ? { icon: "folder", label: "Files" } : { icon: "file", label: nameOf(tab.path) };
+type TabLabel = { icon: IconName; label: string };
+const tabLabels: { [K in PanelTab["kind"]]: (tab: Extract<PanelTab, { kind: K }>) => TabLabel } = {
+  files: () => ({ icon: "folder", label: "Files" }),
+  file: (tab) => ({ icon: "file", label: nameOf(tab.path) }),
+  changes: () => ({ icon: "git-compare", label: "Changes" }),
+  diff: (tab) => ({ icon: "file-diff", label: nameOf(tab.path) }),
+};
+const tabLabel = (tab: PanelTab): TabLabel => (tabLabels[tab.kind] as (tab: PanelTab) => TabLabel)(tab);
 
 // What shows while no tab is selected.
 const launcher = { id: "launcher", kind: "launcher" } as const;
@@ -85,6 +100,12 @@ export function Panel() {
               <Files tab={tab().id} />
             </If>
             <If when={tab().kind === "file" ? (tab() as Extract<PanelTab, { kind: "file" }>).path : null}>{(path) => <FileView path={path()} />}</If>
+            <If when={tab().kind === "changes"}>
+              <Changes />
+            </If>
+            <If when={tab().kind === "diff" ? (tab() as Extract<PanelTab, { kind: "diff" }>) : null}>
+              {(diff) => <DiffTab root={diff().root} path={diff().path} />}
+            </If>
           </View>
         )}
       </Each>
@@ -107,10 +128,10 @@ function ContextRow(props: { leading: JSX.Element; label: string; tooltip?: stri
 /** The panel's empty state: what the conversation works in, then the views a tab can open, each with its key. */
 function Launcher() {
   readPanelFolder();
-  // Its key opens it while the launcher shows and no field is being written in.
+  // Each view's key opens it while the launcher shows and no field is being written in.
   effect(() => {
     if (!panelShown()) return;
-    return keymap.bind("f", () => openFiles(), { when: "notEditing" });
+    return keymap.bind({ f: () => openFiles(), c: () => openChanges() }, { when: "notEditing" });
   });
   const folder = () => {
     const read = panelFolder();
@@ -134,6 +155,7 @@ function Launcher() {
           Open
         </Text>
         <CommandRow icon="folder" label="Files" keyCap="F" onPress={openFiles} />
+        <CommandRow icon="git-compare" label="Changes" keyCap="C" onPress={openChanges} />
       </View>
     </View>
   );
@@ -312,6 +334,212 @@ function FileView(props: { path: string }) {
           </Text>
           <Button label="Download" icon="download" size="sm" variant="outline" loading={isDownloading(props.path)} onPress={() => void downloadFile(props.path)} />
         </View>
+      </If>
+    </View>
+  );
+}
+
+// How each change reads in its row: a letter, its tone, and what it means.
+const changeLooks: Record<ChangeKind, { letter: string; tone: ChangeTone; name: string }> = {
+  modified: { letter: "M", tone: "warning", name: "modified" },
+  added: { letter: "A", tone: "success", name: "added" },
+  untracked: { letter: "U", tone: "success", name: "new" },
+  deleted: { letter: "D", tone: "destructive", name: "deleted" },
+  renamed: { letter: "R", tone: "muted", name: "renamed" },
+  conflicted: { letter: "!", tone: "destructive", name: "in conflict" },
+};
+
+const folderOfPath = (path: string) => path.split("/").slice(0, -1).join("/");
+
+/** Reads again with `read` each time the conversation's turn ends: its agent may have changed files. */
+function rereadAfterTurns(read: () => void) {
+  let running = untracked(turnRunning);
+  effect(() => {
+    const now = turnRunning();
+    if (running && !now) untracked(read);
+    running = now;
+  });
+}
+
+/** What the repository holding the conversation's folder changed since its last commit, a file per row. */
+function Changes() {
+  readPanelFolder();
+  const cwd = () => {
+    const read = panelFolder();
+    return read?.state === "ready" ? read.cwd : null;
+  };
+  const branch = () => {
+    const read = panelFolder();
+    return read?.state === "ready" ? read.branch : null;
+  };
+  effect(() => {
+    if (cwd()) untracked(() => readPanelRepository());
+  });
+  const repository = () => panelRepository();
+  const root = () => {
+    const read = repository();
+    return read?.state === "ready" ? read.root : null;
+  };
+  effect(() => {
+    const path = root();
+    if (path) untracked(() => void readChanges(path));
+  });
+  const read = () => (root() ? changesOf(root()!) : null);
+  const files = (): ChangedFile[] => {
+    const value = read();
+    return value?.state === "ready" ? value.files : [];
+  };
+  const reload = () => {
+    const path = root();
+    if (path) void readChanges(path, true);
+    else readPanelRepository(true);
+  };
+  rereadAfterTurns(reload);
+  const items = computed((): ChangeListItem[] =>
+    files().map((file) => ({
+      id: file.path,
+      name: nameOf(file.path),
+      folder: folderOfPath(file.path),
+      letter: changeLooks[file.kind].letter,
+      tone: changeLooks[file.kind].tone,
+      kind: changeLooks[file.kind].name,
+      added: file.added,
+      removed: file.removed,
+    })),
+  );
+  const totals = () => changeTotals(files());
+  const kindOf = (path: string) => files().find((file) => file.path === path)?.kind;
+  // A file the conversation can name: in its folder, and still there.
+  const referable = (path: string) => {
+    const base = cwd();
+    return !!base && !!root() && kindOf(path) !== "deleted" && inFolder(changedPath(root()!, path), base) !== changedPath(root()!, path);
+  };
+  const loading = () => !cwd() || !repository() || repository()?.state === "loading" || (!!root() && (!read() || read()?.state === "loading"));
+  const failure = () => {
+    if (repository()?.state === "failed") return changesFailure(cwd() ?? "") ?? "The gateway did not say which repository the folder is in.";
+    if (read()?.state === "failed") return changesFailure(root()!) ?? "The changes could not be read.";
+    return null;
+  };
+  return (
+    <View class="min-h-0 flex-1">
+      <View class="h-9 flex-row items-center gap-2 pl-4 pr-1.5">
+        <If when={branch()}>
+          {(name) => (
+            <View class="min-w-0 shrink flex-row items-center gap-1.5">
+              <Icon name="git-branch" size="sm" tone="muted" />
+              <Text style={{ numberOfLines: 1 }} class="shrink text-sm font-medium text-foreground">
+                {name()}
+              </Text>
+            </View>
+          )}
+        </If>
+        <If when={!branch()}>
+          <Text class="text-sm font-medium text-foreground">Changes</Text>
+        </If>
+        <If when={files().length}>
+          <Text class="text-xs tabular-nums text-muted-foreground">{`${files().length} ${files().length === 1 ? "file" : "files"}`}</Text>
+          <Text class="text-xs tabular-nums text-success">{`+${totals().added}`}</Text>
+          <Text class="text-xs tabular-nums text-destructive">{`−${totals().removed}`}</Text>
+        </If>
+        <View class="flex-1" />
+        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
+      </View>
+      <If when={failure()}>
+        {(text) => (
+          <View class="px-4 py-3">
+            <LoadFailed message={text()} onRetry={reload} />
+          </View>
+        )}
+      </If>
+      <If when={!failure() && loading()}>
+        <View class="items-center py-6">
+          <LoadingSpinner label="Reading the changes" size="sm" />
+        </View>
+      </If>
+      <If when={!failure() && !loading() && repository()?.state === "ready" && !root()}>
+        <PanelNote icon="git-compare" text="This folder is not in a git repository: there are no changes to show." />
+      </If>
+      <If when={!failure() && !loading() && !!root() && !files().length}>
+        <PanelNote icon="git-compare" text="Nothing changed since the last commit." />
+      </If>
+      <If when={!failure() && !loading() && files().length}>
+        <ChangeList
+          items={items()}
+          label="Changes"
+          onOpen={(path) => root() && openDiff(root()!, path)}
+          menu={(path) => (
+            <>
+              <MenuItem label="Show Changes" icon="file-diff" onSelect={() => root() && openDiff(root()!, path())} />
+              <If when={kindOf(path()) !== "deleted"}>
+                <MenuItem label="Open File" icon="file" onSelect={() => root() && openFile(changedPath(root()!, path()))} />
+              </If>
+              <If when={referable(path())}>
+                <MenuItem label="Add to Message" icon="at-sign" onSelect={() => referInDraft(referenceTo(changedPath(root()!, path()), cwd()!, false))} />
+              </If>
+              <MenuItem label="Copy Path" icon="copy" onSelect={() => root() && void Clipboard.writeText(changedPath(root()!, path()))} />
+            </>
+          )}
+        />
+      </If>
+    </View>
+  );
+}
+
+/** A view's empty state: an icon over a muted line, centered. */
+function PanelNote(props: { icon: IconName; text: string }) {
+  return (
+    <View class="flex-1 items-center justify-center gap-3 px-6">
+      <Icon name={props.icon} size="md" tone="muted" />
+      <Text class="text-center text-sm text-muted-foreground">{props.text}</Text>
+    </View>
+  );
+}
+
+/** A changed file's diff against the last commit, in one column. */
+function DiffTab(props: { root: string; path: string }) {
+  void readDiff(props.root, props.path);
+  const reload = () => void readDiff(props.root, props.path, true);
+  rereadAfterTurns(reload);
+  const read = () => diffOf(props.root, props.path);
+  const patch = () => {
+    const value = read();
+    return value?.state === "ready" ? value.patch : null;
+  };
+  const absolute = changedPath(props.root, props.path);
+  const kind = () => {
+    const value = changesOf(props.root);
+    return value?.state === "ready" ? value.files.find((file) => file.path === props.path)?.kind : undefined;
+  };
+  return (
+    <View class="min-h-0 flex-1">
+      <View class="h-9 flex-row items-center gap-1 pl-4 pr-1.5">
+        <Text style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }} class="shrink text-xs text-muted-foreground">
+          {props.path}
+        </Text>
+        <View class="flex-1" />
+        <If when={kind() !== "deleted"}>
+          <IconButton icon="file" label="Open file" size="sm" onPress={() => openFile(absolute)} />
+        </If>
+        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
+      </View>
+      <If when={read()?.state === "failed"}>
+        <View class="px-4 py-3">
+          <LoadFailed message={changesFailure(props.root, props.path) ?? "The changes could not be read."} onRetry={reload} />
+        </View>
+      </If>
+      <If when={!read() || read()?.state === "loading"}>
+        <View class="flex-1 items-center justify-center">
+          <LoadingSpinner label="Reading the changes" />
+        </View>
+      </If>
+      <If when={patch() !== null && !patch()!.trim()}>
+        <PanelNote icon="file-diff" text="This file has no changes since the last commit anymore." />
+      </If>
+      <If when={patch() !== null && isBinaryDiff(patch()!)}>
+        <PanelNote icon="file-diff" text="A binary file: there are no lines to compare." />
+      </If>
+      <If when={patch() && patch()!.trim() && !isBinaryDiff(patch()!) ? patch() : null}>
+        {(text) => <PatchView patch={text()} name={nameOf(props.path)} label={`Changes to ${nameOf(props.path)}`} />}
       </If>
     </View>
   );

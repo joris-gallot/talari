@@ -64,12 +64,22 @@ case "${1:-up}" in
   test)
     shift
     # The scenarios with this gateway's address and token, in a test file git and the usual `nsh test` leave out; a
-    # slow link to it (throttle.py, 300 KB/s up), heavy photos and a 10 MB file for them.
+    # slow link to it (throttle.py, 300 KB/s up), heavy photos and a 10 MB file for them, and a git repository.
     tests="$data-tests"
     mkdir -p "$tests"
     [ -f "$tests/photos/photo3.png" ] || python3 photos.py "$tests/photos" 3 700
     [ -f "$tests/photos/many/photo20.png" ] || python3 photos.py "$tests/photos/many" 20 400
     [ -f "$tests/photos/report.bin" ] || head -c 10000000 /dev/urandom >"$tests/photos/report.bin"
+    # A repository for the panel's Changes, made again at each run: a commit, then a file changed, one removed, one added.
+    project="$data/project"
+    rm -rf "$project" && mkdir -p "$project/src"
+    git -C "$project" init -q -b main
+    printf 'line one\nline two\nline three\n' >"$project/src/app.py"
+    printf 'gone\n' >"$project/old.txt"
+    git -C "$project" add . && git -C "$project" -c user.name=Talari -c user.email=talari@localhost commit -q -m base
+    printf 'line one\nline 2\nline three\nline four\n' >"$project/src/app.py"
+    rm "$project/old.txt"
+    printf 'new\nfile\n' >"$project/notes.md"
     printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", token: "%s", photos: "%s" });\n' \
       "$origin" "$slow" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &

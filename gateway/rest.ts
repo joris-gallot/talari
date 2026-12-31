@@ -2,6 +2,7 @@
 // list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, deleting a profile, and the files of a conversation's folder.
+import { type ChangedFile, changedFiles } from "./changes";
 import { integer, record, records, text } from "./decode";
 import { codeOf, GatewayError } from "./errors";
 import { type FilePreview, type FolderEntry, folderEntries, isPicture, textPreview } from "./files";
@@ -213,6 +214,21 @@ export class GatewayRest {
     const bytes = await this.call<unknown>("GET", `/api/fs/download?${query({ path })}`, { long: true, bytes: true });
     if (!(bytes instanceof Uint8Array)) throw malformed("The gateway did not send the file.");
     return bytes;
+  }
+
+  /** The root of the git repository holding the folder at `path`, `null` when it is in none. */
+  async repositoryOf(path: string): Promise<string | null> {
+    return text(record(await this.call<unknown>("GET", `/api/fs/git-root?${query({ path })}`)).root) || null;
+  }
+
+  /** The files changed in the repository at `root` since its last commit, staged or not, new ones included. */
+  async changes(root: string): Promise<ChangedFile[]> {
+    return changedFiles(await this.call<unknown>("GET", `/api/git/review/list?${query({ path: root, scope: "uncommitted" })}`, { long: true }));
+  }
+
+  /** A changed file's diff against the last commit, as `git diff` writes it; a new file's adds it whole. */
+  async fileDiff(root: string, file: string): Promise<string> {
+    return text(record(await this.call<unknown>("GET", `/api/git/file-diff?${query({ path: root, file })}`, { long: true })).diff);
   }
 
   rename(id: string, title: string): Promise<unknown> {

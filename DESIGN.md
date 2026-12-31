@@ -572,10 +572,11 @@ shows the check once its turn ended meanwhile.
 ### Panel (beside the conversation)
 
 Task: look at what the open conversation works on, on the gateway's machine, without leaving it. Object: the
-conversation's folder. States: hidden, shown on its launcher (with no tab, or none selected), a tab open (Files, or a
-file), several tabs, two Files side by side, the
-folder not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what
-the gateway previews), as a picture, binary, too large or refused, a download saved or failed, offline.
+conversation's folder and what its git repository changed. States: hidden, shown on its launcher (with no tab, or
+none selected), a tab open (Files, a file, Changes, a file's diff), several tabs, two Files side by side, the folder
+not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what the
+gateway previews), as a picture, binary, too large or refused, a download saved or failed, the changes loading, read
+or refused, none, the folder in no repository, a diff loading, shown, binary, empty or refused, offline.
 
 The panel stands on the right of the conversation, as the sidebar does on its left: the same chrome wash over the
 ground, under the window's bar, a hairline on its leading edge, 400 wide by default, resizable from 300 to what the
@@ -596,7 +597,7 @@ creates it.
 The launcher is the panel's empty state, a column 24 from the panel's edges: first what the conversation works in,
 rows of 32 with an icon (`md`, muted) and a label in the text's color: its agent (its avatar), its folder (its name;
 the full path as a tooltip) and its git branch when it has one. Then "Open", a muted `text-xs` heading, and a row per
-view: an icon, its name, and its key at the end in a muted key cap. Files (F) only, for now. A press or the key opens
+view: an icon, its name, and its key at the end in a muted key cap: Files (F) and Changes (C). A press or the key opens
 the view in a new tab, after the others, even one already open: two Files tabs each keep their folders opened and
 their entry selected.
 
@@ -618,6 +619,27 @@ or one too large to preview, shows a file icon, why, and Download. Download asks
 writes the file there; a failure shows as a line under the tab's head. Add to message writes the file's `@file:`
 reference into the draft, relative to the folder, and puts the focus in the composer.
 
+Changes shows what the git repository holding the conversation's folder changed since its last commit, staged or not,
+new files included: Hermes' review list, read-only. Its head, 36 high: the branch (a git-branch icon, `sm`, muted, and
+its name, `text-sm`, medium; "Changes" without one), then the number of files (muted), the lines added (`success`) and
+removed (`destructive`), all `text-xs`, and Reload at the end. Then a row of 28 per file, sorted by path: the change's
+letter (`text-xs`, medium, centered in 12: M modified in `warning`, A added and U new in `success`, D deleted and !
+in conflict in `destructive`, R renamed muted), the file's name (`text-sm`) and its folder after it (muted, `text-xs`,
+cut from its start), then its lines added and removed. A press opens the file's diff in a tab of its own (one open
+already is brought to the front). A row's context menu: Show Changes, Open File (not for a deleted file), Add to
+Message (a file in the conversation's folder, still there) and Copy Path. A folder in no repository says so, a
+repository with nothing changed says "Nothing changed since the last commit.", each a muted line under a muted icon at
+the view's center; a list that cannot be read shows why and Try Again. Changes and an open diff are read again when
+the conversation's turn ends, as its agent may have changed files.
+
+A file's diff tab is named by the file, a file-diff icon. Its head reads the file's path in the repository (muted,
+`text-xs`, truncated in the middle), then Open file (not for a deleted file) and Reload. The diff shows against the
+last commit in one column: the deleted lines over the added ones, both line numbers, the theme's mono, the language's
+colors, added lines on `success` at 10% and deleted ones on `destructive` at 10%, the words changed at 25%, a bar of
+the full color at the gutter's edge, long lines wrapped, unchanged runs folded into a separator (the foreground at 4%)
+that opens on a press. A new file reads all added, a deleted one all removed. A binary file says there are no lines to
+compare; a file with no changes left says so.
+
 | Change | Motion |
 | --- | --- |
 | Panel shown or hidden | It slides from the window's edge as the sidebar does: the spring with no bounce, `slow`; the conversation narrows or widens with it |
@@ -633,6 +655,9 @@ reference into the draft, relative to the folder, and puts the focus in the comp
 | Folder being read | A spinner (`xs`) in place of its chevron, until its rows show |
 | Row hover and select | Wash `instant`; the selected fill at once |
 | File loading | A spinner at the tab's center after 200 ms, then the text or picture at once; a picture fades in, `base` |
+| Changes or a diff loading | A spinner (Changes under its head, a diff at the tab's center), then the rows or the diff at once |
+| Changes read again (Reload, a turn's end) | The rows shown stay while they are read, then change in place |
+| Separator opened | The unchanged lines show at once |
 | Download | Download turns to a spinner while the file comes and is written, then back, `fast` |
 | Download or read failed | The line under the head shows, color only |
 | Reload | What shows stays while it is read again, then changes in place |

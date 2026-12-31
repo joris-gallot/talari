@@ -1,5 +1,6 @@
 // The panel's tabs beside the open conversation: each conversation keeps its own while the app runs, a new one's
-// staying with it as its first message creates it. A tab is Files or a file; with none selected, the launcher shows.
+// staying with it as its first message creates it. A tab is Files, a file, Changes or a file's diff; with none selected,
+// the launcher shows.
 import { signal, untracked } from "nsh";
 import { onGatewayForgotten } from "./connection";
 import { keyed } from "./keyed";
@@ -13,7 +14,10 @@ export type PanelTab =
       expanded: string[];
       entry: string | null;
     }
-  | { id: string; kind: "file"; path: string };
+  | { id: string; kind: "file"; path: string }
+  | { id: string; kind: "changes" }
+  /** A changed file's diff: `path` in the repository at `root`. */
+  | { id: string; kind: "diff"; root: string; path: string };
 
 interface Tabs {
   tabs: PanelTab[];
@@ -92,6 +96,18 @@ export function closeTab(id: string) {
 /** Opens Files in a new tab, after the others: a conversation can keep several, each with its own folders opened. */
 export function openFiles() {
   append({ id: tabId(), kind: "files", expanded: [], entry: null });
+}
+
+/** Opens Changes in a new tab, after the others. */
+export function openChanges() {
+  append({ id: tabId(), kind: "changes" });
+}
+
+/** Opens the diff of `path`, in the repository at `root`, in a tab of its own; one open already is brought to the front. */
+export function openDiff(root: string, path: string) {
+  const open = untracked(current).tabs.find((tab) => tab.kind === "diff" && tab.root === root && tab.path === path);
+  if (open) selectTab(open.id);
+  else append({ id: tabId(), kind: "diff", root, path });
 }
 
 /** Opens the file at `path` in a tab of its own, after the others; a file open already is brought to the front. */

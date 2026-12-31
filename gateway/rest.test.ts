@@ -352,3 +352,22 @@ test("a folder, a file's preview and its bytes come from the files routes, on th
   expect([...(await api.download("/opt/data/SOUL.md"))]).toEqual([1, 2, 3]);
   expect(gateway.sent[1]!.url).toBe("http://gw/api/fs/list?path=%2Fopt%2Fdata&profile=work");
 });
+
+test("a folder's repository, what it changed and a file's diff come from the git routes, on the conversation's profile", async () => {
+  const gateway = scripted((_, url) => {
+    if (url.includes("/api/fs/git-root") && url.includes("plain")) return [200, { root: null }];
+    if (url.includes("/api/fs/git-root")) return [200, { root: "/opt/data/project" }];
+    if (url.includes("/api/git/review/list")) return [200, { files: [{ path: "src/app.py", added: 2, removed: 1, status: "M", staged: false }], base: null }];
+    if (url.includes("/api/git/file-diff")) return [200, { diff: "diff --git a/src/app.py b/src/app.py\n" }];
+    return [404, { detail: "Not Found" }];
+  });
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
+  expect(await api.repositoryOf("/opt/data/project/src")).toBe("/opt/data/project");
+  expect(await api.repositoryOf("/opt/data/plain")).toBeNull();
+  expect(await api.changes("/opt/data/project")).toEqual([{ path: "src/app.py", kind: "modified", added: 2, removed: 1 }]);
+  expect(await api.fileDiff("/opt/data/project", "/opt/data/project/src/app.py")).toBe("diff --git a/src/app.py b/src/app.py\n");
+  expect(gateway.sent.slice(2).map((r) => r.url)).toEqual([
+    "http://gw/api/git/review/list?path=%2Fopt%2Fdata%2Fproject&scope=uncommitted&profile=work",
+    "http://gw/api/git/file-diff?path=%2Fopt%2Fdata%2Fproject&file=%2Fopt%2Fdata%2Fproject%2Fsrc%2Fapp.py&profile=work",
+  ]);
+});
