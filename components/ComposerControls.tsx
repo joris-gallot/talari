@@ -1,10 +1,10 @@
 // The composer's controls on the open conversation: its model, its reasoning effort, its usage and its working folder.
-import { computed, signal, Text, View } from "nsh";
+import { computed, effect, signal, Text, untracked, View } from "nsh";
 import { type ContextPartId, partShares } from "../gateway/context";
 import { contextPercent, costlyLevels, defaultEffort, levelName, modelName, normalizeEffort, tokens, usageLines } from "../gateway/models";
 import { type FolderChoice, folderName, folderPath, isDefaultFolder, parentFolder, resolveFolder } from "../gateway/workdir";
-import { changeWorkdir, chatPolicy, setChatEffort, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
-import { contextBreakdown, readContextBreakdown } from "../store/context";
+import { changeWorkdir, chatLiveId, chatPolicy, setChatEffort, chatUsage, chatWorkdir, chatWorkdirChangeable, watchDraftWorkdir, workdirFolders } from "../store/chat";
+import { contextBreakdown, contextEstimate, readContextBreakdown } from "../store/context";
 import {
   cancelModelSwitch,
   chooseModel,
@@ -104,13 +104,31 @@ const partShade: Record<ContextPartId, MeterShade> = {
  * until the gateway reports one.
  */
 export function UsageButton() {
-  const percent = () => contextPercent(chatUsage());
+  // Hermes reports the context once a model call of the agent's run counted it: not in a conversation opened again
+  // before its next turn, nor just after a compaction. The breakdown's estimate stands in meanwhile.
+  effect(() => {
+    if (!chatLiveId() || contextPercent(chatUsage()) !== null) return;
+    untracked(() => {
+      const read = contextBreakdown();
+      // A model whose window Hermes does not know keeps it unknown: no read each turn for nothing.
+      if (read?.state === "loading" || (read?.state === "ready" && !read.window)) return;
+      readContextBreakdown();
+    });
+  });
+  const reported = () => contextPercent(chatUsage());
+  const estimated = () => reported() === null && contextEstimate() !== null;
+  const percent = () => reported() ?? contextEstimate()?.percent ?? null;
   const lines = computed(() => {
     const usage = chatUsage();
     return usage ? usageLines(usage) : [];
   });
   // The context's counts go under its meter rather than in the list.
-  const context = () => lines().find((line) => line.label === "Context")?.value ?? "";
+  const context = () => {
+    const estimate = contextEstimate();
+    if (estimated() && estimate) return `${tokens(estimate.used)} of ${tokens(estimate.max)}`;
+    return lines().find((line) => line.label === "Context")?.value ?? "";
+  };
+  const full = () => (estimated() ? `about ${percent()}% full` : `${percent()}% full`);
   const rest = () => lines().filter((line) => line.label !== "Context" || percent() === null);
   const parts = () => {
     const breakdown = contextBreakdown();
@@ -121,9 +139,9 @@ export function UsageButton() {
     return parts().map((part, index) => ({ share: share[index], shade: partShade[part.id] }));
   });
   return (
-    <If when={chatUsage() && (percent() !== null || lines().length)}>
+    <If when={(chatUsage() || estimated()) && (percent() !== null || lines().length)}>
       <DetailsButton
-        name={percent() !== null ? `Usage: context ${percent()}% full` : "Usage"}
+        name={percent() !== null ? `Usage: context ${full()}` : "Usage"}
         testID="usage"
         onOpen={readContextBreakdown}
         content={
@@ -135,9 +153,12 @@ export function UsageButton() {
               <View class="gap-1.5">
                 <Meter value={percent() ?? 0} parts={shares()} tall class="w-full" />
                 <View class="flex-row items-center justify-between gap-3">
-                  <Text class="text-xs text-muted-foreground">{`Context ${percent()}% full`}</Text>
+                  <Text class="text-xs text-muted-foreground">{`Context ${estimated() ? "~" : ""}${percent()}% full`}</Text>
                   <Text class="font-mono text-xs text-muted-foreground tabular-nums">{context()}</Text>
                 </View>
+                <If when={estimated()}>
+                  <Text class="text-xs text-muted-foreground">Estimated until the next reply counts it.</Text>
+                </If>
                 <If when={parts().length}>
                   <View class="gap-1 pt-1" testID="context-parts">
                     <Each of={parts()} key={(part) => part.id}>
@@ -168,7 +189,7 @@ export function UsageButton() {
       >
         <If when={percent() !== null} else={<Text class="text-xs text-muted-foreground">Usage</Text>}>
           <Ring value={percent() ?? 0} />
-          <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${percent()}%`}</Text>
+          <Text class="font-mono text-xs text-muted-foreground tabular-nums">{`${estimated() ? "~" : ""}${percent()}%`}</Text>
         </If>
       </DetailsButton>
     </If>

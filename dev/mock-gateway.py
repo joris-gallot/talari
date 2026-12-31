@@ -3,7 +3,8 @@ conversations, search, fenced rename, archive and delete), the handshake, a resu
 
 The composer's model list comes from /api/model/options; switching to "claude-opus-5-5" asks for a confirmation first.
 Turns report their usage, and model or effort changes come back as session.info; session.context_breakdown splits the
-context they report into its parts. prompt.history.list answers a few prompts typed in the CLI, and
+context they report into its parts. "Summarize the open issues" opens as after a gateway restart: its usage leaves
+the context out until its next turn, and the breakdown says its figure is an estimate. prompt.history.list answers a few prompts typed in the CLI, and
 prompt.history.add puts each message sent first.
 
 A message with "ask" in it gets questions (the clarify tool, one card per question) instead of an approval. "Draft a
@@ -757,7 +758,9 @@ def context_breakdown(conn):
     categories = [{"id": id_, "label": label, "color": color, "tokens": tokens} for id_, label, color, tokens in fixed]
     categories.append({"id": "conversation", "label": "Conversation", "color": "#64748b", "tokens": conversation})
     return {"categories": categories, "estimated_total": usage_of(turns)["context_used"], **{
-        key: value for key, value in usage_of(turns).items() if key.startswith("context_")}, "context_source": "provider_usage"}
+        key: value for key, value in usage_of(turns).items() if key.startswith("context_")},
+        **({"context_source": "local_estimate", "context_estimated": True} if POLICY.get(conn, {}).get("uncounted")
+           else {"context_source": "provider_usage", "context_estimated": False})}
 
 
 # The gateway machine's folders, for the working folder's picker; each repository's branch.
@@ -909,6 +912,7 @@ def info(conn):
 def report_usage(conn):
     policy = POLICY.setdefault(conn, {"model": "claude-sonnet-5-5", "provider": "anthropic", "reasoning_effort": "medium", "turns": 1})
     policy["turns"] += 1
+    policy["uncounted"] = False
     event(conn, "session.usage", {"usage": usage_of(policy["turns"])})
     deferred = RUNNING.pop(conn, {})
     if deferred:
@@ -2776,6 +2780,10 @@ def handle(conn):
                       "prompts": [WAITING] if sid == "s5" else [PENDING[f"live-{sid}"]] if f"live-{sid}" in PENDING else [],
                       "revision": 1, "subscription_id": f"sub-{sid}",
                       "info": {"title": next((s["title"] for s in ALL_SESSIONS() if s["id"] == sid), (inbox_run(sid) or {}).get("job_name")), **info(conn)}}
+            # "Summarize the open issues" opens as after a gateway restart: no model call counted its context yet.
+            POLICY[conn]["uncounted"] = sid == "s3"
+            if sid == "s3":
+                result["info"]["usage"] = {k: v for k, v in result["info"]["usage"].items() if not k.startswith("context_")}
         elif method == "session.create":
             POLICY.pop(conn, None)
             own = next(p for p in PROFILES if p["name"] == (params.get("profile") or "default"))

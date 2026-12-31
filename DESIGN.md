@@ -273,6 +273,12 @@ a dot of the part's shade, its name and about how many tokens (`~12.4k`, muted, 
 color (`primary`, `destructive` past 85%), whole for the conversation, the part that grows, and fainter for what each
 turn sends with it (the system prompt, tools, rules, skills, MCP servers, subagents, memory). Until the parts are read,
 or when the gateway does not say, the meter fills whole as before; read again, the last parts stay until the new ones come.
+Hermes reports the context only once a model call of the agent's run counted it: a conversation opened again (after
+the gateway restarted, or Hermes let it go) has none until its next reply, nor does one just compacted. Meanwhile the
+breakdown is read as the conversation opens and its estimate stands in: the percentage reads `~14%`, the details
+"Context ~14% full" with a muted `text-xs` line under the counts, "Estimated until the next reply counts it.", and the
+next reply's figure replaces it at once. A model whose window Hermes does not know has no percentage: the button
+reads "Usage", muted, and opens the rest.
 
 Each conversation keeps its draft: what is written in the composer, and the files attached, stay with the
 conversation when another one opens, and come back with it, until it is sent; a new conversation keeps one too. Drafts

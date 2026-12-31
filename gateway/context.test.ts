@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { contextParts, partShares } from "./context";
+import { contextParts, contextWindow, partShares } from "./context";
 
 test("a breakdown's parts keep Hermes' order, named as Talari names them", () => {
   const result = {
@@ -25,4 +25,17 @@ test("each part's share of the whole", () => {
   const parts = contextParts({ categories: [{ id: "skills", tokens: 1 }, { id: "conversation", tokens: 3 }] });
   expect(partShares(parts)).toEqual([0.25, 0.75]);
   expect(partShares([])).toEqual([]);
+});
+
+test("the breakdown's window says how full the context is, an estimate unless a model call counted it", () => {
+  expect(contextWindow({ context_used: 46_000, context_max: 200_000, context_percent: 23, context_estimated: true })).toEqual({
+    used: 46_000,
+    max: 200_000,
+    percent: 23,
+    estimated: true,
+  });
+  expect(contextWindow({ context_used: 250_000, context_max: 200_000, context_estimated: false })).toEqual({ used: 200_000, max: 200_000, percent: 100, estimated: false });
+  // A model whose window Hermes does not know.
+  expect(contextWindow({ context_used: 46_000, context_max: 0, context_percent: 0 })).toBeNull();
+  expect(contextWindow(null)).toBeNull();
 });
