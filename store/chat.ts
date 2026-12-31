@@ -477,6 +477,8 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     if (added) dropAddedSession(added);
   };
   let sending: Outgoing | null = null;
+  // The message sent again, on the conversation's live session then, once it went.
+  let resubmit: (() => Promise<unknown>) | null = null;
   // Whether the window shows this conversation: it may leave and come back while the attachments go.
   const inView = () => (sending ? sending.view : mine) === opening;
   try {
@@ -497,14 +499,19 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     }
     const upload = countUpload(pendingId, attachments.length);
     const { refs, images, queued } = await stageAttachments(client, gatewayApi(on), target, attachments, { onStaged: upload.staged, early: earlyOf(attachments, on) }).finally(upload.done);
-    const submit = (named: readonly PromptAttachment[]) =>
-      client.request("prompt.submit", {
+    const submit = (named: readonly PromptAttachment[], via = client) =>
+      via.request("prompt.submit", {
         session_id: target,
         text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
         submission_id: submission,
         ...(named.length ? { attachments: named } : {}),
         ...(goalResume ? { goal_resume: goalResume } : {}),
       });
+    resubmit = () => {
+      const now = chatRequests();
+      target = liveId() ?? target;
+      return now ? submit(images, now) : Promise.reject(new Error("offline"));
+    };
     // An older gateway refuses the key (4000) and takes the images it queued instead.
     submitting = true;
     const admission = await submit(images)
@@ -543,15 +550,22 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       unlist();
       return false;
     }
-    // Admitted or not, the gateway did not say: the conversation as it stores it tells, once the socket is back.
+    // Admitted or not, the gateway did not say. Hermes keeps a message by its submission id: sent again once the socket
+    // is back, one it took answers with its admission and runs once, one it never saw goes now.
     const unanswered = codeOf(error) === "timeout" || (lostOnTheWay(error) && (await reconnected(socket)));
-    if (unanswered && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
+    if (unanswered && resubmit && (await caughtUp().then(inView))) {
+      const again = await resubmit().then(
+        () => true,
+        () => false,
+      );
+      if (again && (await caughtUp().then(inView))) return true;
+    }
     unlist();
     if (!inView()) return false;
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
-      chatFailure.set(lostOnTheWay(error) ? (unanswered ? "The message was not sent: the connection dropped before it arrived." : lostMessage) : refusalText(error, "The message was not sent."));
+      chatFailure.set(lostOnTheWay(error) ? lostMessage : refusalText(error, "The message was not sent."));
     });
     return false;
   } finally {
@@ -697,11 +711,6 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
   generation = snapshot.execution_generation ?? generation;
   liveId.set(snapshot.session_id);
   return snapshot.session_id;
-}
-
-/** Whether the conversation read back runs a turn or holds `prompt` as its last message. */
-function sentAfterAll(prompt: string): boolean {
-  return running() || lastSaid(prompt);
 }
 
 /** Whether the conversation's last message from the user is `prompt`. */

@@ -18,9 +18,10 @@ data="$(cd ../.. && pwd)/.nsh/hermes"
 export HERMES_DATA="$data" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
 origin=http://127.0.0.1:19130
 slow=http://127.0.0.1:19133
-# A link the scenarios cut (throttle.py's CUT): relayed on 19134, it drops once a message holding the word starts a turn.
+# A link the scenarios cut, relayed on 19134 (throttle.py's words): as a message holding cut-the-link starts its turn,
+# as the first holding lose-the-answer is taken, and as the second holding drop-the-message goes.
 cuttable=http://127.0.0.1:19134
-cut=cut-the-link
+cuts='{ "streaming": "cut-the-link", "unanswered": "lose-the-answer", "dropped": "drop-the-message" }'
 
 home() {
   mkdir -p "$data"
@@ -86,11 +87,11 @@ case "${1:-up}" in
     printf 'line one\nline 2\nline three\nline four\n' >"$project/src/app.py"
     rm "$project/old.txt"
     printf 'new\nfile\n' >"$project/notes.md"
-    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", cuttableOrigin: "%s", cut: "%s", token: "%s", photos: "%s" });\n' \
-      "$origin" "$slow" "$cuttable" "$cut" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
+    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", cuttableOrigin: "%s", cuts: %s, token: "%s", photos: "%s" });\n' \
+      "$origin" "$slow" "$cuttable" "$cuts" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &
     throttle=$!
-    python3 throttle.py 19134 19130 0 "$cut" &
+    python3 throttle.py 19134 19130 0 cut-the-link lose-the-answer drop-the-message &
     cutter=$!
     trap 'kill $throttle $cutter 2>/dev/null' EXIT
     cd ../..

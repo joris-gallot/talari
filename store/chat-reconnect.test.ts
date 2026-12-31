@@ -16,6 +16,18 @@ let stored = greeting;
 let running = false;
 const snapshot = (): SessionSnapshot => ({ session_id: "live-1", stored_session_id: "s1", running, info: { title: "One" }, messages: stored });
 
+// The messages sent, by submission id, and those the gateway took: one sent again is taken once, as Hermes does.
+const submissions: string[] = [];
+const taken = new Set<string>();
+let lastSubmit = { submission_id: "", text: "" };
+
+function take({ submission_id, text }: typeof lastSubmit) {
+  if (taken.has(submission_id)) return;
+  taken.add(submission_id);
+  stored = [...stored, { role: "user", text, row_id: stored.length + 1 }];
+  running = true;
+}
+
 // Replies held back by method, on the socket of the moment.
 const holding = new Set<string>();
 const held = new Map<string, (reply: Reply) => void>();
@@ -24,10 +36,17 @@ let gateway: ScriptedGateway;
 
 /** Connects a new socket to the same gateway, as a reconnection does. */
 async function connect() {
-  gateway = new ScriptedGateway((method) => {
+  gateway = new ScriptedGateway((method, params) => {
+    if (method === "prompt.submit") {
+      lastSubmit = params as typeof lastSubmit;
+      submissions.push(lastSubmit.submission_id);
+    }
     if (holding.has(method)) return new Promise<Reply>((resolve) => held.set(method, resolve));
     if (method === "session.resume") return { result: snapshot() };
-    if (method === "prompt.submit") return { result: { admission_id: "a1", status: "queued" } };
+    if (method === "prompt.submit") {
+      take(lastSubmit);
+      return { result: { admission_id: "a1", status: "queued" } };
+    }
     return { result: {} };
   });
   gateway.push(gatewayReady(true));
@@ -51,6 +70,7 @@ async function waitFor(condition: () => boolean) {
 async function opened(state: { running: boolean }) {
   stored = greeting;
   running = state.running;
+  submissions.length = 0;
   await openConversation({ id: "s1", profile: null });
 }
 
@@ -82,31 +102,34 @@ test("a conversation still loading as the socket dropped is opened again once it
   expect(chatItems()).toHaveLength(2);
 });
 
-test("a message whose socket dropped before the answer is read back once it is back: there, it was sent", async () => {
+test("a message whose socket dropped before the answer goes again under its submission id: the gateway had it, it runs once", async () => {
   await opened({ running: false });
   holding.add("prompt.submit");
   const sending = sendMessage("Deploy it");
   await waitFor(() => held.has("prompt.submit"));
-  // The gateway took it: stored, its turn running.
-  stored = [...greeting, { role: "user", text: "Deploy it", row_id: 3 }];
-  running = true;
+  take(lastSubmit);
   drop();
   await connect();
   expect(await sending).toBe(true);
   expect(chatError()).toBe(null);
   expect(turnRunning()).toBe(true);
+  expect(submissions).toEqual([submissions[0], submissions[0]]);
+  expect(chatItems().filter((item) => item.kind === "user" && item.text === "Deploy it")).toHaveLength(1);
 });
 
-test("a message whose socket dropped before the answer, not there once it is back, was not sent", async () => {
+test("a message whose socket dropped before the gateway had it goes once the socket is back, even said just before", async () => {
   await opened({ running: false });
+  stored = [...greeting, { role: "user", text: "Deploy it", row_id: 3 }, { role: "assistant", text: "Done", row_id: 4 }];
   holding.add("prompt.submit");
   const sending = sendMessage("Deploy it");
   await waitFor(() => held.has("prompt.submit"));
   drop();
   await connect();
-  expect(await sending).toBe(false);
-  expect(chatError()).toMatch(/not sent/);
-  expect(chatItems()).toHaveLength(2);
+  expect(await sending).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(turnRunning()).toBe(true);
+  expect(submissions).toEqual([submissions[0], submissions[0]]);
+  expect(chatItems().filter((item) => item.kind === "user" && item.text === "Deploy it")).toHaveLength(2);
 });
 
 test("a message for the running turn, lost with its socket, may have been read: the user decides", async () => {

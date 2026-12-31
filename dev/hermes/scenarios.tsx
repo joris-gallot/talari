@@ -10,8 +10,12 @@ export interface GatewayUnderTest {
   origin: string;
   slowOrigin: string;
   cuttableOrigin: string;
-  /** A word: a message holding it, sent through `cuttableOrigin`, drops that link a moment after its turn starts. */
-  cut: string;
+  /**
+   * Words that drop the link `cuttableOrigin` relays, each once: `streaming` a moment after the turn of a message holding
+   * it starts, `unanswered` as the gateway takes the first holding it, before its answer comes back, and `dropped` as
+   * the second holding it goes, before the gateway sees it.
+   */
+  cuts: { streaming: string; unanswered: string; dropped: string };
   token: string;
   /** A folder of three heavy photos, report.bin (10 MB, more than the socket carries), and in many/ twenty lighter photos. */
   photos: string;
@@ -380,7 +384,7 @@ export function scenarios(gateway: GatewayUnderTest) {
       },
     });
     const stamp = Date.now();
-    const words = `Slow ${gateway.cut} ${stamp}`;
+    const words = `Slow ${gateway.cuts.streaming} ${stamp}`;
     await started(talari, words);
     await talari.waitFor(`text:You said: ${words}`, { timeout: 40000 });
     await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
@@ -389,6 +393,36 @@ export function scenarios(gateway: GatewayUnderTest) {
     // The link did drop: a new conversation is only resumed when its socket comes back.
     const methods = log.trim().split("\n").map((line) => (JSON.parse(line) as { method: string }).method);
     expect(methods.indexOf("session.resume")).toBeGreaterThan(methods.indexOf("prompt.submit"));
+  }, 90000);
+
+  test("a message the gateway took as the network dropped, before its answer came back, is answered once and never said unsent", async () => {
+    const talari = await opened(gateway, gateway.cuttableOrigin);
+    const words = `Hello ${gateway.cuts.unanswered} ${Date.now()}`;
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", words);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: ${words}`, { timeout: 40000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    await talari.wait(2000);
+    expect(talari.count(`text:You said: ${words}`)).toBe(1);
+    expect(talari.count("text:/not sent|check that it arrived/")).toBe(0);
+  }, 90000);
+
+  test("a message the network dropped before the gateway saw it goes once Talari is connected again, even said twice in a row", async () => {
+    const talari = await opened(gateway, gateway.cuttableOrigin);
+    const words = `Again ${gateway.cuts.dropped} ${Date.now()}`;
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", words);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: ${words}`, { timeout: 30000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    await talari.type("label:Message", words);
+    await talari.keyboard.press("enter");
+    await talari.waitUntil(() => talari.count(`text:You said: ${words}`) === 2, { timeout: 40000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    expect(talari.count("text:/not sent|check that it arrived/")).toBe(0);
   }, 90000);
 
   test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {
