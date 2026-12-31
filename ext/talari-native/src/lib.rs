@@ -159,11 +159,13 @@ fn hex_color(text: &str) -> Option<[f32; 3]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compile_error, jpeg, keyed};
+    use super::{compile_error, keyed};
 
     #[cfg(target_os = "macos")]
     #[test]
     fn a_picture_the_system_reads_becomes_a_jpeg_no_larger_than_asked() {
+        use super::jpeg;
+
         // A TIFF stands in for a HEIC: the image crate here writes neither, and ImageIO reads both.
         let mut tiff = Vec::new();
         let picture = image::RgbImage::from_pixel(400, 100, image::Rgb([214, 112, 46]));

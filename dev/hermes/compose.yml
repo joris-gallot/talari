@@ -1,5 +1,5 @@
 # A real Hermes gateway for Talari's tests, on a throwaway home, with a scripted model (fake-model.py): driven by
-# dev/hermes/gateway.sh. Host networking, which OrbStack forwards to the Mac's loopback: the Webapp stays on
+# dev/hermes/gateway.sh. Host networking, which OrbStack forwards to the Mac's loopback (Linux, in CI, has its own): the Webapp stays on
 # 127.0.0.1, where Hermes asks for no sign-in.
 name: talari-hermes
 services:

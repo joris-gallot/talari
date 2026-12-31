@@ -224,9 +224,13 @@ registry, and deployed by Dokploy.
 
 A change to `ext/talari-native` also runs its own tests: `cargo test --manifest-path ext/talari-native/Cargo.toml`.
 
-`nsh build` warnings are findings. CI (`.github/workflows/ci.yml`, its job `check`) runs the same three on macOS, with
-the `nsh` that `NSH_VERSION` pins there (bump it with the local one), for every push to `main` and every pull request;
-the `main` ruleset requires it before a pull request merges, and leaves the repository's admin to push directly.
+`nsh build` warnings are findings. CI (`.github/workflows/ci.yml`, its job `check`) runs the same three and the native
+module's tests on Linux (Ubuntu 24.04), with the `nsh` that `NSH_VERSION` pins there (bump it with the local one), for
+every push to `main` and every pull request; the `main` ruleset requires it before a pull request merges, and leaves
+the repository's admin to push directly. A test of what only macOS does (talari-native's ImageIO) runs on macOS alone
+(`platform()` from `os` says the host). Two jobs beside it are not required: `integration`, the real gateway's
+scenarios (Testing against a real gateway, below) on Linux, and `native-macos`, the native module's tests on macOS,
+only when it changes, as GitHub sometimes finds no macOS runner.
 
 For anything visible, also look at it: `nsh test <file> --target macos` with
 `app.screenshot(path)`, against `dev/mock-gateway.py` (`network: "live"` and a `storage` entry `talari.connection`
@@ -261,7 +265,7 @@ Disturb and leave the Mac alone for the minute it takes.
 ## Testing against a real gateway
 
 The mock answers as Talari expects; a real Hermes gateway answers as Hermes does. `dev/hermes/gateway.sh` runs one in
-Docker (OrbStack, whose host networking reaches the Mac's loopback), `nousresearch/hermes-agent:v1.1.2` or the image
+Docker (OrbStack, whose host networking reaches the Mac's loopback; CI's `integration` job runs it on Linux), `nousresearch/hermes-agent:v1.1.2` or the image
 `HERMES_IMAGE` names, on a throwaway home in `.nsh/hermes` and a scripted model (`fake-model.py`, its keywords at its
 top): no key, no real model, no data of the user's.
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # A real Hermes gateway in Docker for Talari's tests: a throwaway home in .nsh/hermes, a scripted model
-# (fake-model.py), the Webapp on http://127.0.0.1:19130. Needs Docker (OrbStack, for its host networking). Its ports
+# (fake-model.py), the Webapp on http://127.0.0.1:19130. Needs Docker with host networking (OrbStack on a Mac, Linux's own in CI). Its ports
 # (19130, 19131 for the model, 19133 for the slow link) stay clear of the mock's (19777) and of 19120, which a tunnel to a real gateway may hold.
 #
 #   dev/hermes/gateway.sh up       start it (a fresh home the first time), and wait until it answers

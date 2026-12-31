@@ -1,5 +1,6 @@
 import { expect, test } from "nsh/test";
 import { disconnect } from "./connection";
+import { platform } from "os";
 import { Picture } from "talari-native";
 import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, referInDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
 
@@ -112,7 +113,10 @@ function tiff(width: number, height: number): Uint8Array {
   return bytes;
 }
 
-test("a photo the gateway would take only as a file is attached as a JPEG image", async () => {
+// Photos are drawn again by macOS' ImageIO: elsewhere (Linux CI, the web) talari-native leaves them as they are.
+const onMac = platform() === "macos" ? test : test.skip;
+
+onMac("a photo the gateway would take only as a file is attached as a JPEG image", async () => {
   showDraftOf("p1");
   await attachDropped([], [{ file: new File([tiff(4096, 8)], "scan.tiff", { type: "image/tiff" }), name: "scan.tiff", type: "image/tiff", size: 4096 * 8 + 200 }]);
   const [attached] = takeDraft().attachments;
@@ -120,7 +124,7 @@ test("a photo the gateway would take only as a file is attached as a JPEG image"
   expect([...attached.bytes.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
 });
 
-test("a camera's JPEG too heavy to send as it is goes drawn again, smaller", async () => {
+onMac("a camera's JPEG too heavy to send as it is goes drawn again, smaller", async () => {
   // Noise, which a JPEG cannot squeeze: 3000 by 1000 pixels weigh megabytes.
   const noise = tiff(3000, 1000);
   for (let i = noise.length - 3000 * 1000; i < noise.length; i++) noise[i] = Math.floor(Math.random() * 256);
