@@ -24,17 +24,22 @@ export function reactionsOf(value: unknown): Reaction[] {
   return (["user", "agent"] as const).flatMap((author) => byAuthor.get(author) ?? []);
 }
 
-/** The reactions a stored row carries, in its `display_metadata` (an object, or its JSON). */
-export function storedReactions(metadata: unknown): Reaction[] {
+/** A stored row's `display_metadata`, an object or its JSON: empty when neither. */
+export function storedMetadata(metadata: unknown): Record<string, unknown> {
   let value = metadata;
   if (typeof value === "string") {
     try {
       value = JSON.parse(value);
     } catch {
-      return [];
+      return {};
     }
   }
-  return isRecord(value) ? reactionsOf(value.reactions) : [];
+  return isRecord(value) ? value : {};
+}
+
+/** The reactions a stored row carries, in its `display_metadata`. */
+export function storedReactions(metadata: unknown): Reaction[] {
+  return reactionsOf(storedMetadata(metadata).reactions);
 }
 
 /** The user's reaction once `emoji` is pressed: it replaces theirs, or takes it off when it is the same. */

@@ -18,6 +18,8 @@ export interface ConversationEvent {
 export interface FollowedState {
   running: boolean;
   waiting: boolean;
+  /** Its last turn failed, the gateway keeping why until the next one starts. */
+  failed?: boolean;
 }
 
 // The live sessions this window opened, to their stored ids.

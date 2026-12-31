@@ -5,7 +5,7 @@ import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, SessionSnapshot, TranscriptRow } from "./protocol";
-import { type Reaction, storedReactions } from "./reactions";
+import { type Reaction, storedMetadata, storedReactions } from "./reactions";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
 import { type Clipped, clipLines, type DiffLine, toolFailure, toolInput, toolOutput } from "./tool-output";
 
@@ -136,6 +136,12 @@ export function fromRows(rows: readonly TranscriptRow[]): ChatItem[] {
         }
         break;
       case "assistant": {
+        // A failed turn is stored as a row saying so, why in its metadata: a notice, as its end showed it.
+        if (row.display_kind === "failed_turn") {
+          const why = text(storedMetadata(row.display_metadata).error).trim();
+          if (body || why) items.push({ id, kind: "notice", text: why && body ? `${why}. ${body}` : why || body });
+          break;
+        }
         const reasoning = text(row.display_reasoning ?? row.reasoning ?? row.reasoning_content);
         if (body || reasoning) items.push({ id, kind: "assistant", text: body, reasoning, streaming: false, status: "complete", at, ...stored, ...reacted });
         break;
@@ -357,6 +363,18 @@ export function withInflight(items: readonly ChatItem[], inflight: SessionSnapsh
   return rest ? [...next, { id: "reply:inflight", kind: "assistant", text: rest, reasoning: "", streaming: true, status: null }] : next;
 }
 
+/**
+ * A resumed conversation's last turn that failed out of sight (`inflight` holding its error, the turn over): its
+ * message when not stored, what it had written, and why it failed, as its end would have shown them.
+ */
+export function withFailedTurn(items: readonly ChatItem[], inflight: SessionSnapshot["inflight"]): ChatItem[] {
+  const error = text(inflight?.error).trim();
+  // A gateway that stored the failure as a row already shows it.
+  if (!error || items.at(-1)?.kind === "notice") return items as ChatItem[];
+  const next = closeStreaming(withInflight(items, inflight), "error");
+  return insertAtTail(next, { id: "notice:inflight", kind: "notice", text: error });
+}
+
 // Whether each kind of item, last in a running turn, shows the turn moving or waiting on the user.
 const showsLife: { [K in ChatItem["kind"]]: (item: Extract<ChatItem, { kind: K }>) => boolean } = {
   user: () => false,
@@ -474,8 +492,9 @@ function settleReply(items: readonly ChatItem[], event: Extract<GatewayEvent, { 
   // Providers that do not stream send the whole reply here only.
   if (index < 0) return appendToReply(items, `reply:${event.turnId || "turn"}`, "text", said, at);
   const item = items[index] as Extract<ChatItem, { kind: "assistant" }>;
-  // A reply followed from its middle (resumed while it streamed) or missing its last words ends up whole.
-  const partial = !!item.text && said !== item.text && (said.startsWith(item.text) || said.endsWith(item.text));
+  // A reply followed from its middle (resumed while it streamed), missing its last words, or that had only thought
+  // so far ends up whole.
+  const partial = said !== item.text && (!item.text || said.startsWith(item.text) || said.endsWith(item.text));
   return final !== "new" || partial ? replaceAt(items, index, { ...item, text: said }) : (items as ChatItem[]);
 }
 

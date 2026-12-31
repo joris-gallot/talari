@@ -228,7 +228,8 @@ export interface SessionSnapshot {
   todo_state?: unknown;
   /** The running turn as its owner holds it: the message that started it and every word of its reply so far, stored
    * or not (its thoughts are not kept). */
-  inflight?: { user?: string; assistant?: string; streaming?: boolean } | null;
+  /** The turn its owner holds: running, or failed out of sight (`error`, kept until the next turn starts). */
+  inflight?: { user?: string; assistant?: string; streaming?: boolean; error?: string; status?: string } | null;
   /** The gateway's requests to its windows still unanswered (a sudo password, a secret): the window delivers them again. */
   open_requests?: { id?: unknown; method?: unknown; params?: unknown }[] | null;
   /** The messages admitted and not settled, as the session authority lists them (read by `lostTurnOf` and `queuedOf`). */

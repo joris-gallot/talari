@@ -16,10 +16,10 @@ import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } f
 import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
-import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
-import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
+import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
@@ -344,6 +344,12 @@ function detachLeft() {
   void client.request("session.detach", { session_id: live, subscription_id: subscription }).catch(() => {});
 }
 
+/**
+ * Whether the open conversation takes a message now: not while it loads, nor once it did not load, as the message would
+ * start a new conversation in its place (tracked).
+ */
+export const takesMessages = () => load() !== "loading" && load() !== "failed";
+
 /** Starts an empty conversation; the gateway creates it with the first message. */
 export function newConversation() {
   switchConversation(null);
@@ -362,15 +368,41 @@ export async function openConversation(sessionId: string, profile?: string | nul
     const snapshot = await client.request("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
     adoptSnapshot(snapshot);
-    // Its message is still on its way: it shows after the messages stored, as it did.
-    const still = outgoing.get(sessionId);
-    if (still) {
-      still.view = mine;
-      batch(() => {
-        items.update((list) => (list.some((item) => item.id === still.item.id) ? list : [...list, still.item]));
-        running.set(true);
-      });
-    }
+    keepOutgoing(sessionId, mine);
+  } catch {
+    if (mine === opening) load.set("failed");
+  }
+}
+
+/** A message of the conversation still on its way shows after the messages stored, as it did. */
+function keepOutgoing(id: string, mine: number) {
+  const still = outgoing.get(id);
+  if (!still) return;
+  still.view = mine;
+  batch(() => {
+    items.update((list) => (list.some((item) => item.id === still.item.id) ? list : [...list, still.item]));
+    running.set(true);
+  });
+}
+
+/**
+ * Reads the open conversation again in place, once the socket came back or the gateway dropped its events: what it
+ * shows stays until the answer replaces it. One still loading, or that did not load, is opened again.
+ */
+async function resync() {
+  const id = storedId();
+  if (!id) return;
+  if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation(id);
+  const client = requests();
+  const mine = opening;
+  if (!client) return;
+  try {
+    const snapshot = await client.request("session.resume", { session_id: id });
+    if (mine !== opening) return;
+    awaited = reclaimed = null;
+    compacting.set(false);
+    adoptSnapshot(snapshot);
+    keepOutgoing(id, mine);
   } catch {
     if (mine === opening) load.set("failed");
   }
@@ -412,7 +444,8 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   const prompt = text.trim();
   const bubble = shown?.trim() || prompt;
   const client = requests();
-  if ((!prompt && !attachments.length) || !client || tooManyImages(attachments)) return false;
+  if ((!prompt && !attachments.length) || !client || !takesMessages() || tooManyImages(attachments)) return false;
+  const socket = sockets;
   let mine = opening;
   const live = liveId();
   if (running() && live) {
@@ -503,14 +536,15 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       unlist();
       return false;
     }
-    // Admitted or not, the gateway did not say: the conversation as it stores it tells.
-    if (codeOf(error) === "timeout" && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
+    // Admitted or not, the gateway did not say: the conversation as it stores it tells, once the socket is back.
+    const unanswered = codeOf(error) === "timeout" || (lostOnTheWay(error) && (await reconnected(socket)));
+    if (unanswered && (await caughtUp().then(() => sentAfterAll(prompt)))) return true;
     unlist();
     if (!inView()) return false;
     batch(() => {
       running.set(false);
       items.update((list) => list.filter((item) => item.id !== pendingId));
-      chatFailure.set(refusalText(error, "The message was not sent."));
+      chatFailure.set(lostOnTheWay(error) ? (unanswered ? "The message was not sent: the connection dropped before it arrived." : lostMessage) : refusalText(error, "The message was not sent."));
     });
     return false;
   } finally {
@@ -563,7 +597,7 @@ export function noteCommand(line: string, output: string, failed = false) {
 export async function runCommand(line: string, depth = 0): Promise<boolean> {
   const command = slashCommandOf(line.trim());
   const client = requests();
-  if (!command || !client) return false;
+  if (!command || !client || !takesMessages()) return false;
   let mine = opening;
   const id = `command:${pendingIds++}`;
   const settle = (output: string, state: "done" | "failed") =>
@@ -652,7 +686,7 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
   reclaimed = null;
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
-  follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
+  follow(snapshot.session_id, id, standing(snapshot));
   generation = snapshot.execution_generation ?? generation;
   liveId.set(snapshot.session_id);
   return snapshot.session_id;
@@ -660,7 +694,11 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
 
 /** Whether the conversation read back runs a turn or holds `prompt` as its last message. */
 function sentAfterAll(prompt: string): boolean {
-  if (running()) return true;
+  return running() || lastSaid(prompt);
+}
+
+/** Whether the conversation's last message from the user is `prompt`. */
+function lastSaid(prompt: string): boolean {
   const last = items().findLast((item) => item.kind === "user");
   return last?.kind === "user" && last.text.trim() === prompt;
 }
@@ -675,6 +713,7 @@ const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "un
 async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[], bubble: string): Promise<boolean | "ended"> {
   const pendingId = sentPromptId(pendingIds++);
   const mine = opening;
+  const socket = sockets;
   batch(() => {
     items.update((list) => withSteer(list, pendingId, bubble, Date.now() / 1000, shownOf(attachments)));
     chatFailure.set(null);
@@ -705,12 +744,43 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       return "ended";
     }
     if (mine !== opening) return false;
+    if (lostOnTheWay(error)) {
+      // The turn may have read it: what the conversation stores says so once the socket is back, else the user decides.
+      drop();
+      if ((await reconnected(socket)) && (await caughtUp().then(() => lastSaid(prompt)))) return true;
+      if (mine === opening) chatFailure.set(`The connection dropped as this message went: ${agentName(chatProfile())} may have read it. Send it again once this turn ends if not.`);
+      return false;
+    }
     batch(() => {
       drop();
       chatFailure.set(refusalText(error, "The message was not sent."));
     });
     return false;
   }
+}
+
+/** A request whose socket closed before its answer came: the gateway may have taken it. */
+const lostOnTheWay = (error: unknown) => codeOf(error) === "lost" || codeOf(error) === "closed";
+
+const lostMessage = "The connection dropped as the message went: once Talari is connected again, check that it arrived before sending it again.";
+
+// How long a message lost with its socket waits for the next one: the reconnection's first tries.
+const reconnectWaitMs = 20_000;
+
+/** Resolves once a socket newer than `since` is up, `false` if none comes in time. */
+function reconnected(since: number): Promise<boolean> {
+  if (sockets !== since) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      off();
+      resolve(false);
+    }, reconnectWaitMs);
+    const off = onGatewayReady(() => {
+      clearTimeout(timer);
+      off();
+      resolve(true);
+    });
+  });
 }
 
 /**
@@ -1205,11 +1275,18 @@ function deliverOpenRequests(snapshot: SessionSnapshot) {
   }
 }
 
+/** Where a resumed conversation stands: its turn running, waiting on the user, or failed out of sight. */
+const standing = (snapshot: SessionSnapshot): FollowedState => ({
+  running: !!snapshot.running,
+  waiting: !!snapshot.prompts?.length,
+  failed: !snapshot.running && !!snapshot.inflight?.error,
+});
+
 function adoptSnapshot(snapshot: SessionSnapshot) {
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
   const id = storedId();
-  if (id) follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
+  if (id) follow(snapshot.session_id, id, standing(snapshot));
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
@@ -1217,7 +1294,8 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     queue.set(emptyQueue);
     adoptQueue(snapshot.pending, snapshot.queue_held);
     const stored = fromRows(snapshot.messages ?? []);
-    items.set(withPrompts(snapshot.running ? withInflight(stored, snapshot.inflight) : stored, snapshot.prompts ?? [], snapshot.execution_generation));
+    const turn = snapshot.running ? withInflight(stored, snapshot.inflight) : withFailedTurn(stored, snapshot.inflight);
+    items.set(withPrompts(turn, snapshot.prompts ?? [], snapshot.execution_generation));
     title.set(snapshot.info?.title ?? null);
     running.set(!!snapshot.running);
     drafting.set(null);
@@ -1241,11 +1319,7 @@ function onEvent(event: GatewayEvent) {
   }
   if (event.sessionId !== liveId()) return onBackgroundEvent(event, event.sessionId);
   // The gateway dropped this socket's subscription: nothing more comes until the conversation is resumed.
-  if (event.type === "session.replay_gap") {
-    const id = storedId();
-    if (id) void openConversation(id);
-    return;
-  }
+  if (event.type === "session.replay_gap") return void resync();
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);
   if (event.type === "message.cancelled") return dropAwaited(event.admissionId);
   watchSettle(event);
@@ -1378,17 +1452,20 @@ async function refollow(id: string) {
     if (storedId() === id) return;
     if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
     deliverOpenRequests(snapshot);
-    follow(snapshot.session_id, id, { running: !!snapshot.running, waiting: !!snapshot.prompts?.length });
+    follow(snapshot.session_id, id, standing(snapshot));
   } catch {
     // Gone meanwhile (deleted elsewhere): it is no longer followed, as before it was opened.
   }
 }
 
+// How many sockets came up: a request lost with its own tells whether a newer one is there to ask.
+let sockets = 0;
+
 // After a reconnection the socket is subscribed to nothing: resume the open conversation.
 onGatewayReady(() => {
+  sockets++;
   subscriptions.clear();
-  const id = storedId();
-  if (id && liveId()) void openConversation(id);
+  void resync();
 });
 onGatewayForgotten(() => {
   subscriptions.clear();

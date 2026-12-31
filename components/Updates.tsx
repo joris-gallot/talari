@@ -1,5 +1,5 @@
 // The window's Updates: Talari and each agent's skills with a newer version, updated from one popover.
-import { cleanup, Clipboard, Image, signal, Text, View } from "nsh";
+import { cleanup, Clipboard, computed, Image, type JSX, signal, Text, View } from "nsh";
 import appIcon from "../brand/talari-icon-small.svg";
 import { hermesLine, waitingLine } from "../gateway/hermes-update";
 import { checkedLine, skillsLine, uncheckedLine, updatedLine } from "../gateway/updates";
@@ -31,7 +31,7 @@ import {
   updatesUnchecked,
 } from "../store/updates";
 import type { HermesCheck } from "../gateway/hermes-update";
-import { Button, ConfirmDialog, HermesIcon, ProfileAvatar, UpdateRow, UpdateRowCommands, type UpdateRowState, UpdatesButton } from "../ui";
+import { Button, ConfirmDialog, HermesIcon, keptOf, ProfileAvatar, UpdateRow, UpdateRowCommands, type UpdateRowState, UpdatesButton } from "../ui";
 import { itemOf } from "./ProfilePickers";
 
 /** The Updates button, while something can update or its popover shows. */
@@ -89,15 +89,7 @@ function UpdatesPanel() {
       >
         <View class="pb-1">
           <Each of={items()} key={(item) => (item.kind === "agent" ? item.agent : item.kind)}>
-            {(item) =>
-              item().kind === "app" ? (
-                <AppRow version={appOf(item()).version} />
-              ) : item().kind === "hermes" ? (
-                <HermesRow check={hermesOf(item()).check} work={hermesOf(item()).work} />
-              ) : (
-                <AgentRow agent={agentOf(item()).agent} skills={agentOf(item()).skills} work={agentOf(item()).work} />
-              )
-            }
+            {(item) => <ItemRow item={item} />}
           </Each>
         </View>
       </If>
@@ -113,16 +105,32 @@ function UpdatesPanel() {
 }
 
 // A row's item keeps its kind: its key names it.
-const appOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "app" }>;
-const hermesOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "hermes" }>;
-const agentOf = (item: UpdateItem) => item as Extract<UpdateItem, { kind: "agent" }>;
+type Of<K extends UpdateItem["kind"]> = () => Extract<UpdateItem, { kind: K }>;
 
-function AppRow(props: { version: AppVersion }) {
+// The row each kind of item shows as, reading its item as it changes: a status poll does not build it again.
+const rowViews: { [K in UpdateItem["kind"]]: (item: Of<K>) => JSX.Element } = {
+  app: (item) => <AppRow version={() => item().version} />,
+  hermes: (item) => <HermesRow check={() => item().check} work={() => item().work} />,
+  agent: (item) => <AgentRow agent={item().agent} skills={() => item().skills} work={() => item().work} />,
+};
+
+const rowOf = <K extends UpdateItem["kind"]>(kind: K, item: () => UpdateItem) => (rowViews[kind] as (item: Of<K>) => JSX.Element)(keptOf(item, kind));
+
+function ItemRow(props: { item: () => UpdateItem }) {
+  const kind = computed(() => props.item().kind);
+  return <>{rowOf(kind(), props.item)}</>;
+}
+
+function AppRow(props: { version: () => AppVersion }) {
+  const line = () => {
+    const { current, version } = props.version();
+    return current ? `${current} → ${version}` : version;
+  };
   return (
     <UpdateRow
       leading={<Image src={appIcon} class="size-7" />}
       title="Talari"
-      line={props.version.current ? `${props.version.current} → ${props.version.version}` : props.version.version}
+      line={line()}
       state="offered"
       action={{ label: "Update", onPress: updateApp }}
       testID="update-app"
@@ -155,20 +163,25 @@ function hermesWorkLine(check: HermesCheck, work: HermesWork | null): string {
   return work.message;
 }
 
-function HermesRow(props: { check: HermesCheck; work: HermesWork | null }) {
-  const waiting = () => (props.work?.phase === "waiting" ? props.work : null);
+function HermesRow(props: { check: () => HermesCheck; work: () => HermesWork | null }) {
+  const waiting = () => {
+    const work = props.work();
+    return work?.phase === "waiting" ? work : null;
+  };
   const action = () => {
-    if (props.work && props.work.phase !== "failed") return null;
-    if (!props.check.canApply) return props.check.command ? { label: "Copy Command", onPress: () => void Clipboard.writeText(props.check.command!) } : null;
-    return { label: props.work ? "Retry" : "Update", onPress: askHermesUpdate };
+    const work = props.work();
+    const check = props.check();
+    if (work && work.phase !== "failed") return null;
+    if (!check.canApply) return check.command ? { label: "Copy Command", onPress: () => void Clipboard.writeText(check.command!) } : null;
+    return { label: work ? "Retry" : "Update", onPress: askHermesUpdate };
   };
   return (
     <UpdateRow
       leading={<HermesIcon />}
       title="Hermes"
-      line={hermesWorkLine(props.check, props.work)}
-      tone={props.work?.phase === "failed" ? "destructive" : "muted"}
-      state={hermesState[props.work?.phase ?? "offered"]}
+      line={hermesWorkLine(props.check(), props.work())}
+      tone={props.work()?.phase === "failed" ? "destructive" : "muted"}
+      state={hermesState[props.work()?.phase ?? "offered"]}
       action={action()}
       testID="update-hermes"
     >
@@ -193,22 +206,23 @@ function HermesRow(props: { check: HermesCheck; work: HermesWork | null }) {
 
 const rowState: Record<AgentUpdateWork["state"] | "offered", UpdateRowState> = { offered: "offered", updating: "updating", failed: "offered", updated: "done" };
 
-function AgentRow(props: { agent: string; skills: string[]; work: AgentUpdateWork | null }) {
+// `agent` is the row's key: it never changes under it.
+function AgentRow(props: { agent: string; skills: () => string[]; work: () => AgentUpdateWork | null }) {
   const line = () => {
-    const work = props.work;
+    const work = props.work();
     if (work?.state === "updating") return "Updating…";
     if (work?.state === "failed") return work.message;
     if (work?.state === "updated") return updatedLine(work.kept);
-    return skillsLine(props.skills);
+    return skillsLine(props.skills());
   };
   return (
     <UpdateRow
       leading={<ProfileAvatar item={itemOf(props.agent)} size="md" />}
       title={agentName(props.agent)}
       line={line()}
-      tone={props.work?.state === "failed" ? "destructive" : "muted"}
-      state={rowState[props.work?.state ?? "offered"]}
-      action={props.skills.length ? { label: props.work?.state === "failed" ? "Retry" : "Update", onPress: () => void updateAgent(props.agent) } : null}
+      tone={props.work()?.state === "failed" ? "destructive" : "muted"}
+      state={rowState[props.work()?.state ?? "offered"]}
+      action={props.skills().length ? { label: props.work()?.state === "failed" ? "Retry" : "Update", onPress: () => void updateAgent(props.agent) } : null}
       testID={`update-${props.agent}`}
     />
   );

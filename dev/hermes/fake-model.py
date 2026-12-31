@@ -9,7 +9,8 @@ What a turn does follows the last message the user wrote:
 - "background": a terminal call started in the background (a loop that prints a line a second), then a reply;
 - "plan": a todo call with three tasks, then a reply;
 - "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder, then a reply;
-- "fail": a 500, as a provider's outage.
+- "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
+- "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A request without tools is an auxiliary one (a title, a summary): it gets the first words of its last message, so a
 conversation's title is the start of its first message.
 """
@@ -49,6 +50,8 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     step = sum(1 for m in messages[last + 1 :] if m.get("role") == "tool")
     if "fail" in lowered:
         return {"error": 500}
+    if "refuse" in lowered:
+        return {"error": 400}
     if "background" in lowered and step == 0:
         loop = "for i in $(seq 1 600); do echo tick $i; sleep 1; done"
         return {"tool": ("terminal", {"command": loop, "background": True})}
@@ -117,7 +120,9 @@ class Handler(BaseHTTPRequestHandler):
         messages = body.get("messages") or []
         step = next_step(messages) if body.get("tools") else {"text": aux_text(messages), "delay": 0}
         if "error" in step:
-            return self.send_json(step["error"], {"error": {"message": "scripted outage", "type": "server_error"}})
+            refused = step["error"] == 400
+            kind = ("scripted refusal", "invalid_request_error") if refused else ("scripted outage", "server_error")
+            return self.send_json(step["error"], {"error": {"message": kind[0], "type": kind[1]}})
         usage = {"prompt_tokens": 1200, "completion_tokens": 40, "total_tokens": 1240}
         if "tool" in step:
             calls += 1

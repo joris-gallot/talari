@@ -36,7 +36,6 @@ export type GatewayEvent = {
   /** `submissionId`: the sender's id for its message; `automation`: a turn no one's message started (a card shows it). */
   | { type: "message.start"; turnId: string; userText: string; attachmentRefs: string[]; submissionId: string; automation: boolean }
   | { type: "message.delta"; turnId: string; text: string }
-  /** `thinking.delta` too: the same reasoning under its older name. */
   | { type: "reasoning.delta"; turnId: string; text: string }
   /** A whole thought, from a provider that does not stream it. */
   | { type: "reasoning.available"; turnId: string; text: string }
@@ -174,8 +173,6 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "reasoning.delta":
     case "reasoning.available":
       return { ...envelope, type, turnId, text: text(p.text) };
-    case "thinking.delta":
-      return { ...envelope, type: "reasoning.delta", turnId, text: text(p.text) };
     case "message.interim":
       return { ...envelope, type, turnId, text: text(p.text), alreadyStreamed: !!p.already_streamed };
     case "message.complete":
@@ -189,8 +186,9 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         type,
         turnId,
         status: p.status === "error" || p.status === "interrupted" ? p.status : "complete",
-        text: text(p.text),
-        error: text(p.error),
+        // A failed turn's text is why it failed (the session authority sends no `error`), unless a reply was cut short.
+        text: p.status === "error" && p.partial !== true ? "" : text(p.text),
+        error: p.status === "error" ? (p.partial === true ? text(p.error) : text(p.text) || text(p.error)) || "The turn failed." : text(p.error),
         answerRow: integer(record(p.persisted_turn).final_assistant_row_id),
         messageRow: integer(record(p.persisted_turn).user_row_id),
         final: finalOf(p),

@@ -17,6 +17,7 @@ import {
   toolPreview,
   turnShowsLife,
   withClarifyState,
+  withFailedTurn,
   withInflight,
   withPendingPrompt,
   withPrompts,
@@ -258,6 +259,31 @@ test("a failed turn ends with its error as a notice", () => {
   expect(items.map((item) => item.kind)).toEqual(["assistant", "notice"]);
   expect(items[0]).toMatchObject({ status: "error" });
   expect(items[1]).toMatchObject({ text: "Provider timed out" });
+});
+
+test("a turn the session authority failed says why from its text, under the thoughts it had", () => {
+  const items = play(
+    [],
+    [
+      event("reasoning.delta", { text: "Checking the request" }),
+      event("message.complete", { status: "error", text: "The provider rejected this request.", content: "The provider rejected this request.", failure_reason: "invalid_request" }),
+    ],
+  );
+  expect(items.map((item) => item.kind)).toEqual(["assistant", "notice"]);
+  expect(items[0]).toMatchObject({ text: "", reasoning: "Checking the request", status: "error" });
+  expect(items[1]).toMatchObject({ text: "The provider rejected this request." });
+  // A reply cut short keeps its words, and the error says why.
+  const cut = play([], [event("message.delta", { text: "Half" }), event("message.complete", { status: "error", partial: true, text: "Half a reply", error: "Timed out" })]);
+  expect(cut.map((item) => (item.kind === "assistant" || item.kind === "notice" ? item.text : item.kind))).toEqual(["Half a reply", "Timed out"]);
+});
+
+test("Hermes' waiting faces are not the model's thoughts", () => {
+  expect(play([], [event("thinking.delta", { text: "(¬_¬) pondering..." }), event("thinking.delta", { text: "" })])).toEqual([]);
+});
+
+test("a reply that had only thought when the turn ended takes the turn's text", () => {
+  const items = play([], [event("reasoning.delta", { text: "Hmm" }), event("message.complete", { status: "complete", text: "Here it is" })]);
+  expect(items).toMatchObject([{ kind: "assistant", text: "Here it is", reasoning: "Hmm", streaming: false }]);
 });
 
 test("a turn's final text settles its reply as its flags say", () => {
@@ -734,4 +760,32 @@ test("React finds a message by its row, else as the newest of its kind, else not
   const reacted = withReactions(items, "u2", [{ emoji: "😂", author: "user" }], 9);
   expect(reacted[2]).toMatchObject({ row: 9, reactions: [{ emoji: "😂", author: "user" }] });
   expect(withReactions(items, "missing", [])).toBe(items);
+});
+
+test("a turn that failed out of sight shows what it wrote and why, its message stored once", () => {
+  const stored = fromRows([{ role: "user", text: "Deploy it", row_id: 1 }]);
+  const items = withFailedTurn(stored, { user: "Deploy it", assistant: "Starting the", error: "HTTP 400: refused", status: "error" });
+  expect(items.map((item) => item.kind)).toEqual(["user", "assistant", "notice"]);
+  expect(items[1]).toMatchObject({ text: "Starting the", streaming: false, status: "error" });
+  expect(items[2]).toMatchObject({ text: "HTTP 400: refused" });
+  // Without an error, an idle conversation's last turn is what is stored.
+  expect(withFailedTurn(stored, { user: "Deploy it", assistant: "Done" })).toEqual(stored);
+  expect(withFailedTurn(stored, null)).toEqual(stored);
+});
+
+test("a failed turn stored as a row of its own reads as a notice, why first", () => {
+  const items = fromRows([
+    { role: "user", text: "Deploy it", row_id: 1 },
+    {
+      role: "assistant",
+      content: "Your request was not processed.",
+      display_kind: "failed_turn",
+      display_metadata: { error: "HTTP 400: refused", error_surface: { layer: "provider" } },
+      row_id: 2,
+    },
+  ]);
+  expect(items.map((item) => item.kind)).toEqual(["user", "notice"]);
+  expect(items[1]).toMatchObject({ text: "HTTP 400: refused. Your request was not processed." });
+  // The resume's inflight then adds nothing.
+  expect(withFailedTurn(items, { user: "Deploy it", error: "HTTP 400: refused" })).toHaveLength(2);
 });

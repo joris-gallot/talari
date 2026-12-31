@@ -253,6 +253,24 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor("text:/^Worked for/");
   }, 60000);
 
+  test("a turn that failed says why, as it ends and once its conversation is opened again", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Please refuse ${stamp}`);
+    await talari.keyboard.press("enter");
+    // The session authority puts why in the turn's text, with no `error`.
+    await talari.waitFor("text:/rejected this request/", { timeout: 30000 });
+    // Hermes' waiting faces (thinking.delta) are no thoughts of the model's.
+    expect(talari.count("text:Reasoning")).toBe(0);
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    await talari.press(`text:Please refuse ${stamp}`);
+    // Reopened, the failure is the row Hermes stored for it (`failed_turn`), why in its metadata.
+    await talari.waitFor("text:/rejected this request|scripted refusal/", { timeout: 15000 });
+  }, 90000);
+
   test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {
     let written = "";
     const talari = await opened(gateway, gateway.origin, {

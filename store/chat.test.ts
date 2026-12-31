@@ -36,6 +36,14 @@ const snapshots: Record<string, SessionSnapshot> = {
       { admission_id: "adm-next", status: "queued", text: "Then tell me" },
     ],
   },
+  s7: {
+    session_id: "live-7",
+    stored_session_id: "s7",
+    running: false,
+    info: { title: "Failed" },
+    messages: [{ role: "user", text: "Deploy the site", row_id: 1 }],
+    inflight: { user: "Deploy the site", assistant: "", streaming: false, error: "HTTP 400: refused", status: "error" },
+  },
   s6: {
     session_id: "live-6",
     stored_session_id: "s6",
@@ -109,6 +117,26 @@ test("opening a conversation drops the title and the turn of the one left while 
   await release("session.resume", { result: snapshots.s2 });
   await opening;
   expect(chatTitle()).toBe("The second one");
+});
+
+test("a message waits while its conversation loads, or once it did not load: it would start another conversation", async () => {
+  await openConversation("s2");
+  hold("session.resume");
+  const opening = openConversation("s3");
+  const creates = gateway.sent.filter((m) => m.method === "session.create").length;
+  expect(await sendMessage("Hello")).toBe(false);
+  expect(await runCommand("/usage")).toBe(false);
+  await release("session.resume", { error: { code: 5000, message: "busy" } });
+  await opening;
+  expect(chatLoad()).toBe("failed");
+  expect(await sendMessage("Hello")).toBe(false);
+  expect(gateway.sent.filter((m) => m.method === "session.create").length).toBe(creates);
+});
+
+test("a conversation whose turn failed out of sight says why once opened", async () => {
+  await openConversation("s7");
+  expect(chatItems().map((item) => item.kind)).toEqual(["user", "notice"]);
+  expect(chatItems()[1]).toMatchObject({ text: "HTTP 400: refused" });
 });
 
 test("a message steered into a turn that ended goes nowhere once another conversation opened", async () => {

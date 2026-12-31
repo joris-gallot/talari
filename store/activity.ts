@@ -62,11 +62,11 @@ export function watchActivity(): void {
     }
   });
 
-  // Followed again after its events stopped: a turn that ended meanwhile shows as done, unseen.
+  // Followed again after its events stopped: a turn that ended meanwhile shows as done, or failed, unseen.
   const resuming = new Set<string>();
-  onConversationResumed((sessionId, { running, waiting }) => {
+  onConversationResumed((sessionId, { running, waiting, failed }) => {
     const ended = resuming.delete(sessionId) && !running && !waiting && !watching(sessionId);
-    set(sessionId, waiting ? "waiting" : running ? "running" : ended ? "done" : null);
+    set(sessionId, waiting ? "waiting" : running ? "running" : ended ? (failed ? "failed" : "done") : null);
   });
 
   // Seen once the window is in front on it.

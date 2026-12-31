@@ -28,6 +28,7 @@ import {
   sendQueuedNow,
   steerQueued,
   stopTurn,
+  takesMessages,
   turnRunning,
 } from "../store/chat";
 import { runSlashLine, slashChoices } from "../store/commands";
@@ -72,8 +73,8 @@ export function Composer(props: { onSend: () => void }) {
   // A scheduled task's run takes no message, and cannot be stopped from here, until it ends.
   const readOnly = () => inboxRunGoing(currentSessionId());
   const working = () => turnRunning() && !readOnly();
-  // During a turn too: Hermes reads it in that turn.
-  const canSend = () => online() && !readOnly() && (!!draftText().trim() || draftAttachments().length > 0);
+  // During a turn too: Hermes reads it in that turn. Not while the conversation loads: the draft waits.
+  const canSend = () => online() && !readOnly() && takesMessages() && (!!draftText().trim() || draftAttachments().length > 0);
 
   cleanup(provideComposer(() => composer?.focus()));
 
