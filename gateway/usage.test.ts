@@ -18,6 +18,20 @@ test("the gateway's window starts mid-day: that day counts with the first one", 
   expect(usage.days[0].cost).toBeCloseTo(0.3);
 });
 
+test("a gateway whose day is ahead of the Mac's ends the period on its own day, not losing it", () => {
+  // A UTC server on the Mac's evening west of it: the gateway is already on the 29th.
+  const evening = new Date(2026, 11, 28, 21, 0);
+  const usage = agentUsageOf({ daily: [{ day: "2026-12-28", sessions: 1, estimated_cost: 0.1 }, { day: "2026-12-29", sessions: 2, estimated_cost: 0.4 }] }, 3, evening);
+  expect(usage.days.map((day) => [day.day, day.conversations])).toEqual([
+    ["2026-12-27", 0],
+    ["2026-12-28", 1],
+    ["2026-12-29", 2],
+  ]);
+  // Across a month and a year.
+  const newYear = agentUsageOf({ daily: [{ day: "2027-01-01", sessions: 1 }] }, 2, new Date(2026, 11, 31, 22, 0));
+  expect(newYear.days.map((day) => day.day)).toEqual(["2026-12-31", "2027-01-01"]);
+});
+
 test("what a provider billed wins over Hermes' estimate", () => {
   const billed = agentUsageOf({ totals: { total_actual_cost: 4.2, total_estimated_cost: 3.9, total_sessions: 3 } }, 7, now);
   expect([billed.cost, billed.costEstimated]).toEqual([4.2, false]);

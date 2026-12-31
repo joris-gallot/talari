@@ -42,6 +42,14 @@ export function localDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+const isDay = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The day `back` days before `day`, both `YYYY-MM-DD`. */
+function dayBefore(day: string, back: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, date! - back)).toISOString().slice(0, 10);
+}
+
 /** The usage the gateway answered for the `period` days up to `now`. */
 export function agentUsageOf(raw: unknown, period: number, now = new Date()): AgentUsage {
   const data = record(raw);
@@ -56,9 +64,12 @@ export function agentUsageOf(raw: unknown, period: number, now = new Date()): Ag
       },
     ]),
   );
+  // The gateway's days are its machine's: one ahead of the Mac's (a UTC server, the user's evening west of it) ends
+  // the period, else that day would drop off the chart while the totals count it.
+  const last = [...byDay.keys()].filter((day) => isDay.test(day)).reduce((latest, day) => (day > latest ? day : latest), localDay(now));
   const days: UsageDay[] = [];
   for (let back = period - 1; back >= 0; back--) {
-    const day = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - back));
+    const day = dayBefore(last, back);
     days.push({ day, ...(byDay.get(day) ?? { cost: 0, tokens: 0, conversations: 0 }) });
   }
   // The gateway's window starts `period` × 24 hours back, mid-day: that day's start counts with the first one.
