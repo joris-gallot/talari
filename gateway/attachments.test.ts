@@ -35,6 +35,11 @@ test("a sent or stored message splits into its words and its attachments", () =>
   expect(stored).toMatchObject({ text: "What is this?", attachments: [{ kind: "image", name: "upload_1.png", path: "/home/h/images/upload_1.png" }] });
   const live = splitAttachments("What is this?", "l", ["@image:/i/upload_2.png"]);
   expect(live.attachments.map((a) => a.path)).toEqual(["/i/upload_2.png"]);
+
+  // Uploaded over HTTP: shown by the name the user gave them, without the routes' prefixes.
+  const uploaded = splitAttachments("@file:attachments/web-0123456789abcdef-notes.md\n@image:/opt/data/cache/images/dashboard_20261231_101500_0a1b2c3d_photo.png\n\nLook", "u");
+  expect(uploaded.attachments.map((a) => a.name)).toEqual(["notes.md", "photo.png"]);
+  expect(splitAttachments("@file:web-0123456789abcdef-", "w").attachments.map((a) => a.name)).toEqual(["web-0123456789abcdef-"]);
 });
 
 test("an image-only message drops its caption, and hints stand in for the image's part", () => {

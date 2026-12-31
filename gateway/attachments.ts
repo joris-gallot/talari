@@ -19,8 +19,11 @@ export interface ShownAttachment {
 /** The largest file read to be attached: the gateway's own cap on an image (`_ATTACH_BYTES_MAX_BYTES`). A photo drawn again comes out smaller. */
 export const attachmentReadMaxBytes = 25 * 1024 * 1024;
 
-/** The largest file sent: in base64, with its request around it, it fits the socket's 8 MiB message. */
-export const attachmentMaxBytes = 6_000_000;
+/** The largest file attached: what the gateway takes in one upload over HTTP (`WEBAPP_ATTACHMENT_MAX_BYTES`, 16 MiB). */
+export const attachmentMaxBytes = 16_000_000;
+
+/** The largest file sent on the socket, to a gateway without the upload routes: in base64 it fits an 8 MiB message. */
+export const socketAttachmentMaxBytes = 6_000_000;
 
 /** The most images one message carries: `prompt.submit` refuses more (`gateway/session_ingress_media.py`, `_ATTACHMENT_LIMIT`). */
 export const messageImageLimit = 10;
@@ -97,7 +100,10 @@ function unquote(value: string): string {
   return v.length > 1 && (first === "`" || first === '"' || first === "'") && v.endsWith(first) ? v.slice(1, -1) : v;
 }
 
-const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+// What the upload routes put before a file's own name: a staged file's `web-<id>-`, an image's `dashboard_<time>_<id>_`.
+const uploadPrefix = /^(?:web-[0-9a-f]{16}-|dashboard_\d{8}_\d{6}_[0-9a-f]{8}_)(?=.)/;
+
+const baseName = (path: string) => (path.split(/[\\/]/).filter(Boolean).pop() ?? path).replace(uploadPrefix, "");
 
 const leadingRef = /^@(?:file|image):(`[^`]*`|"[^"]*"|'[^']*'|\S+)\s*/;
 

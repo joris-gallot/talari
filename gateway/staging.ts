@@ -1,9 +1,10 @@
-// A message's attachments handed to the gateway before the prompt that names them: images over HTTP
-// (`/api/chat/image-upload`), else on the socket (`image.attach_bytes`), and other files to the session (`file.attach`).
-import type { AttachmentKind } from "./attachments";
+// A message's attachments handed to the gateway before the prompt that names them: uploaded over HTTP beside the
+// socket (`/api/chat/image-upload`, `/api/chat/file-upload`), else sent on it (`image.attach_bytes`, a `data_url`), and
+// a file then staged in the session (`file.attach`).
+import { type AttachmentKind, fileSize, socketAttachmentMaxBytes } from "./attachments";
 import type { ProfileRequests } from "./client";
 import { GatewayError } from "./errors";
-import type { PromptAttachment } from "./protocol";
+import type { PromptAttachment, StagedUpload } from "./protocol";
 import { type GatewayRest, missingRoute } from "./rest";
 
 /** An attachment as it is sent: its name, its type and its bytes. */
@@ -14,8 +15,19 @@ export interface OutgoingAttachment {
   bytes: Uint8Array;
 }
 
-/** What uploads an image over HTTP: the profile's `GatewayRest`. */
-export type ImageUploads = Pick<GatewayRest, "uploadImage">;
+/** What uploads over HTTP: the profile's `GatewayRest`. */
+export type Uploads = Pick<GatewayRest, "uploadImage" | "uploadFile">;
+
+/** What an upload over HTTP hands back: an image's place for `attachments`, a file's receipt for `file.attach`. */
+export type Uploaded = { kind: "image"; image: PromptAttachment } | { kind: "file"; receipt: StagedUpload };
+
+/** Uploads an attachment over HTTP, by the route of its kind. */
+export async function uploadOverHttp(uploads: Uploads, attachment: OutgoingAttachment): Promise<Uploaded> {
+  const { name, type, bytes } = attachment;
+  return attachment.kind === "image"
+    ? { kind: "image", image: await uploads.uploadImage(name, type, bytes) }
+    : { kind: "file", receipt: await uploads.uploadFile(name, type, bytes) };
+}
 
 /** What the attachments became: the files' `@file:` refs, the images for `attachments`, and whether those are queued. */
 export interface Staged {
@@ -28,25 +40,26 @@ export interface Staged {
   queued: boolean;
 }
 
-// A gateway without the route, or HTTP out of reach where the socket is not: the images go on the socket.
+// A gateway without the route, or HTTP out of reach where the socket is not: that kind goes on the socket.
 const uploadsOnSocket = (error: unknown) => missingRoute(error) || !(error instanceof GatewayError);
 
-/** `onStaged` hears how many are there; `early`, by index, the images already uploaded as they were attached (or going). */
+/** `onStaged` hears how many are there; `early`, by index, the uploads started as they were attached (or going). */
 export interface StagingOptions {
   onStaged?: (done: number) => void;
-  early?: readonly (Promise<PromptAttachment | null> | null)[];
+  early?: readonly (Promise<Uploaded | null> | null)[];
 }
 
 /**
- * Hands the attachments over for the next turn: images uploaded over HTTP when `uploads` is given and the gateway
- * takes them there (the first one tells), else staged on the session; other files staged in its workspace (their
- * `@file:` refs come back for the prompt). An image uploaded early is only waited for, and goes again if it could not.
- * A canonical gateway joins only the images the prompt names, an older one the images it queued: the prompt names them
- * either way. One refused takes the queued images back out, and throws naming it.
+ * Hands the attachments over for the next turn, in their order: uploaded over HTTP when `uploads` is given and the
+ * gateway takes that kind there (its first one tells), else sent on the socket, up to what one message carries. Images
+ * come back for `attachments`, files are staged in the session and their `@file:` refs come back for the prompt. One
+ * uploaded early is only waited for, and goes again if it could not. A canonical gateway joins only the images the
+ * prompt names, an older one the images it queued: the prompt names them either way. One refused takes the queued
+ * images back out, and throws naming it.
  */
 export async function stageAttachments(
   client: ProfileRequests,
-  uploads: ImageUploads | null,
+  uploads: Uploads | null,
   session: string,
   attachments: readonly OutgoingAttachment[],
   { onStaged, early }: StagingOptions = {},
@@ -54,44 +67,49 @@ export async function stageAttachments(
   const refs: string[] = [];
   const images: PromptAttachment[] = [];
   const queued: string[] = [];
-  let overHttp: boolean | null = uploads ? null : false;
+  const overHttp: Record<AttachmentKind, boolean | null> = { image: uploads ? null : false, file: uploads ? null : false };
   for (const [index, attachment] of attachments.entries()) {
+    const { kind, name } = attachment;
     try {
-      if (attachment.kind === "image") {
-        const before = (await early?.[index]?.catch(() => null)) ?? null;
-        const uploaded: PromptAttachment | null = before ?? (overHttp === false ? null : await uploadOverHttp(uploads!, attachment, overHttp === null));
-        overHttp = !!uploaded;
-        if (uploaded) images.push(uploaded);
+      let uploaded = (await early?.[index]?.catch(() => null)) ?? null;
+      if (!uploaded && overHttp[kind] !== false) uploaded = await tryHttp(uploads!, attachment, overHttp[kind] === null);
+      overHttp[kind] = !!uploaded;
+      if (uploaded?.kind === "image") images.push(uploaded.image);
+      else if (uploaded?.kind === "file") refs.push(await attachFile(client, session, name, { staged_upload: uploaded.receipt }));
+      else {
+        if (attachment.bytes.byteLength > socketAttachmentMaxBytes) throw new Error(`it is over ${fileSize(socketAttachmentMaxBytes)}, the most this gateway takes`);
+        const data = Buffer.from(attachment.bytes).toString("base64");
+        if (kind === "file") refs.push(await attachFile(client, session, name, { data_url: `data:${attachment.type || "application/octet-stream"};base64,${data}` }));
         else {
-          const data = Buffer.from(attachment.bytes).toString("base64");
-          const result = await client.request("image.attach_bytes", { session_id: session, content_base64: data, filename: attachment.name }, 120_000);
+          const result = await client.request("image.attach_bytes", { session_id: session, content_base64: data, filename: name }, 120_000);
           if (!result.attached) throw new Error(result.message ?? "");
           if (result.path) {
             queued.push(result.path);
             images.push({ path: result.path, mime: result.mime || attachment.type || "image/png" });
           }
         }
-      } else {
-        const type = attachment.type || "application/octet-stream";
-        const data = Buffer.from(attachment.bytes).toString("base64");
-        const result = await client.request("file.attach", { session_id: session, name: attachment.name, data_url: `data:${type};base64,${data}` }, 120_000);
-        if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
-        refs.push(result.ref_text);
       }
     } catch (error) {
       await Promise.all(queued.map((path) => client.request("image.detach", { session_id: session, path }).catch(() => {})));
       const reason = error instanceof Error && error.message ? `: ${error.message}` : ".";
-      throw new Error(`${attachment.name} was not attached${reason}`);
+      throw new Error(`${name} was not attached${reason}`);
     }
     onStaged?.(index + 1);
   }
-  return { refs, images, queued: overHttp !== true };
+  return { refs, images, queued: overHttp.image !== true };
 }
 
-/** The image uploaded over HTTP; `null` when the first one (`first`) finds the gateway takes them only on the socket. */
-async function uploadOverHttp(uploads: ImageUploads, attachment: OutgoingAttachment, first: boolean): Promise<PromptAttachment | null> {
+/** Stages a file in the session, by its bytes or its upload's receipt: its `@file:` ref. */
+async function attachFile(client: ProfileRequests, session: string, name: string, source: { data_url: string } | { staged_upload: StagedUpload }): Promise<string> {
+  const result = await client.request("file.attach", { session_id: session, name, ...source }, 120_000);
+  if (!result.attached || !result.ref_text) throw new Error(result.message ?? "");
+  return result.ref_text;
+}
+
+/** The attachment uploaded over HTTP; `null` when the first of its kind (`first`) finds the gateway takes it only on the socket. */
+async function tryHttp(uploads: Uploads, attachment: OutgoingAttachment, first: boolean): Promise<Uploaded | null> {
   try {
-    return await uploads.uploadImage(attachment.name, attachment.type, attachment.bytes);
+    return await uploadOverHttp(uploads, attachment);
   } catch (error) {
     if (first && uploadsOnSocket(error)) return null;
     throw error;

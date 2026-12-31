@@ -319,3 +319,16 @@ test("an image goes up as a multipart file on the conversation's profile, and co
   const silent = scripted(() => [200, { ok: true }]);
   await expect(new GatewayRest("http://gw", "tok", null, silent.fetch).uploadImage("photo.png", "image/png", new Uint8Array([1]))).rejects.toThrow("The gateway did not say where the image is.");
 });
+
+test("a file goes up as a multipart file on the conversation's profile, and comes back as the receipt that stages it", async () => {
+  const staged = { install_id: "i1", path: "/opt/data/uploads/web-0123456789abcdef-notes.md", profile_home: "/opt/data" };
+  const gateway = scripted(() => [200, { ok: true, path: "/opt/data/uploads/web-0123456789abcdef-notes.md", size: 3, staged_upload: staged }]);
+  const api = new GatewayRest("http://gw", "tok", "work", gateway.fetch);
+  expect(await api.uploadFile("notes.md", "text/markdown", new Uint8Array([1, 2, 3]))).toEqual(staged);
+  const [sent] = gateway.sent;
+  expect(`${sent.method} ${sent.url}`).toBe("POST http://gw/api/chat/file-upload?profile=work");
+  expect(((sent.body as FormData).get("file") as File).name).toBe("notes.md");
+
+  const silent = scripted(() => [200, { ok: true }]);
+  await expect(new GatewayRest("http://gw", "tok", null, silent.fetch).uploadFile("notes.md", "", new Uint8Array([1]))).rejects.toThrow("The gateway did not say where the file is.");
+});

@@ -165,10 +165,10 @@ test("images past the ten a message carries stay out, by name; other files still
   takeDraft();
 });
 
-test("a file larger than the socket carries in one message is refused, by name", async () => {
+test("a file larger than the gateway takes in one upload is refused, by name", async () => {
   showDraftOf("big");
-  const bytes = new Uint8Array(7 * 1024 * 1024);
+  const bytes = new Uint8Array(17_000_000);
   await attachDropped([], [{ file: new File([bytes], "dump.bin"), name: "dump.bin", type: "", size: bytes.length }]);
   expect(draftAttachments()).toEqual([]);
-  expect(attachmentError()).toBe("dump.bin is over 6.0 MB.");
+  expect(attachmentError()).toBe("dump.bin is over 16 MB.");
 });

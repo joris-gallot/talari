@@ -346,15 +346,16 @@ Send needs text or an attachment. Images reach the model as images; other files 
 workspace on the gateway, which the agent reads with its tools. A photo the gateway takes only as a file (HEIC, as
 iPhones take them, HEIF, AVIF, TIFF), or a JPEG over 1.5 MB (a camera's), is drawn again as a JPEG as it is
 attached, upright, its longer side at most 2048 px, and waits as an image named `.jpg` (a JPEG drawn again only when
-that makes it lighter); one the system cannot read stays a file. A file over 6 MB (what the socket carries in one message), or one that cannot be read, is not
+that makes it lighter); one the system cannot read stays a file. A file over 16 MB (what the gateway takes in one upload), or one that cannot be read, is not
 attached, nor an image past the ten a message carries (Hermes refuses more): the error line above the composer says
 which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
-gateway (a muted tile with an image icon until they arrive, and if they do not). An image goes to the gateway as soon
-as it is attached, one after the other in the row's order, while the message is still being written: until it is
-there its thumbnail is dimmed to 60%, the one on its way with a small spinner at its center, and it comes back to full
-once there. One that could not go then goes with the message, as does one attached to a new conversation whose agent
+gateway (a muted tile with an image icon until they arrive, and if they do not). An attachment goes to the gateway as
+soon as it is attached, one after the other in the row's order, while the message is still being written: until it
+is there its thumbnail or chip is dimmed to 60%, the one on its way with a small spinner (at a thumbnail's center, in
+place of a chip's file icon), and it comes back to full once there. A gateway without the upload routes takes files on
+its socket, 6 MB at most (what one message carries): a larger one is refused as the message is sent, by name. One that could not go then goes with the message, as does one attached to a new conversation whose agent
 changes before it is sent, or one kept more than 12 hours in a draft. While its attachments go to the
 gateway, one after the other, before the message itself, a line under the dimmed bubble counts them, the one on its way
 included: "Sending 3 of 20 attachments" ("Sending the attachment" for one), muted `text-xs` as the steer's caption; it
@@ -540,7 +541,7 @@ shows the check once its turn ended meanwhile.
 | Context parts read | The meter's single fill is replaced by its parts and their lines come under it, at once; read again, they change in place |
 | Attachment added | Its tile fades in and grows from 0.9 at the end of the row, `base` ease-out; the frame grows with `LayoutAnimation`, `base`, for the first one |
 | Attachment removed | Its tile leaves fading, `fast`, and the others close the gap: `LayoutAnimation`, `base` |
-| Image going up as attached | Its thumbnail dims to 60% at once; the one on its way shows a spinner (`xs`, muted) at its center, on a small round of the background at 80% so it reads over any photo, which rests under reduced motion; once there it comes back to full, `fast` |
+| Attachment going up as attached | Its thumbnail or chip dims to 60% at once; the one on its way shows a spinner: an image's `xs`, muted, at its center, on a small round of the background at 80% so it reads over any photo; a file's `md`, muted, in its icon's place; it rests under reduced motion; once there it comes back to full, `fast` |
 | Files dragged over the conversation | The drop zone fades in, `fast`, and out when they leave or drop |
 | Attachment refused | The error line appears above the composer, color only, as a failed send's |
 | History image loading | A muted tile with an image icon, then the image fades in, `base` |

@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { GatewayError } from "./errors";
-import { type ImageUploads, type OutgoingAttachment, stageAttachments } from "./staging";
+import { type OutgoingAttachment, stageAttachments, type Uploaded, type Uploads } from "./staging";
 
 const bytes = new Uint8Array([1, 2, 3]);
 const photo: OutgoingAttachment = { kind: "image", name: "photo.png", type: "image/png", bytes };
@@ -44,44 +44,60 @@ test("a refused file takes the images queued before it back out, and says which 
   expect(asked.at(-1)).toEqual(["image.detach", { session_id: "live-1", path: "/tmp/photo.png" }]);
 });
 
-/** Uploads over HTTP that answer each image with `answer`, and keep their names. */
+/** Uploads over HTTP that answer each attachment by its name with `answer`, and keep their names. */
 function uploads(answer: (name: string) => unknown) {
   const names: string[] = [];
-  const api: ImageUploads = {
-    async uploadImage(name, type) {
-      names.push(name);
-      const reply = answer(name);
-      if (reply instanceof Error) throw reply;
+  const reply = (name: string) => {
+    names.push(name);
+    const answered = answer(name);
+    if (answered instanceof Error) throw answered;
+  };
+  const api: Uploads = {
+    async uploadImage(name: string, type: string) {
+      reply(name);
       return { path: `/opt/data/cache/images/${name}`, mime: type };
+    },
+    async uploadFile(name: string) {
+      reply(name);
+      return { path: `/opt/data/uploads/web-0123456789abcdef-${name}`, profile_home: "/opt/data" };
     },
   };
   return { api, names };
 }
 
-test("images go over HTTP, named and not queued on the session; files still go to it", async () => {
-  const { client, asked } = session(() => ({ attached: true, ref_text: "@file:notes.md" }));
+test("images and files go over HTTP: images named and not queued, files staged by their receipt", async () => {
+  const { client, asked } = session(() => ({ attached: true, ref_text: "@file:attachments/web-0123456789abcdef-notes.md" }));
   const http = uploads(() => null);
   const second = { ...photo, name: "second.png" };
   const counted: number[] = [];
   expect(await stageAttachments(client, http.api, "live-1", [photo, notes, second], { onStaged: (done) => counted.push(done) })).toEqual({
-    refs: ["@file:notes.md"],
+    refs: ["@file:attachments/web-0123456789abcdef-notes.md"],
     images: [{ path: "/opt/data/cache/images/photo.png", mime: "image/png" }, { path: "/opt/data/cache/images/second.png", mime: "image/png" }],
     queued: false,
   });
-  expect(http.names).toEqual(["photo.png", "second.png"]);
-  expect(asked.map(([method]) => method)).toEqual(["file.attach"]);
+  expect(http.names).toEqual(["photo.png", "notes.md", "second.png"]);
+  expect(asked).toEqual([
+    ["file.attach", { session_id: "live-1", name: "notes.md", staged_upload: { path: "/opt/data/uploads/web-0123456789abcdef-notes.md", profile_home: "/opt/data" } }],
+  ]);
   expect(counted).toEqual([1, 2, 3]);
 });
 
-test("a gateway without the upload route, or out of reach over HTTP, takes the images on the socket", async () => {
+test("a gateway without the upload routes, or out of reach over HTTP, takes each kind on the socket", async () => {
   for (const failure of [new GatewayError("Not Found", 404, "Not Found"), new TypeError("fetch failed")]) {
-    const { client, asked } = session(() => ({ attached: true, path: "/tmp/photo.png", mime: "image/png" }));
+    const { client, asked } = session((method) => (method === "file.attach" ? { attached: true, ref_text: "@file:notes.md" } : { attached: true, path: "/tmp/photo.png", mime: "image/png" }));
     const http = uploads(() => failure);
-    const staged = await stageAttachments(client, http.api, "live-1", [photo, { ...photo, name: "second.png" }]);
+    const staged = await stageAttachments(client, http.api, "live-1", [photo, notes, { ...photo, name: "second.png" }, { ...notes, name: "more.md" }]);
     expect(staged.queued).toBe(true);
-    expect(http.names).toEqual(["photo.png"]);
-    expect(asked.map(([method]) => method)).toEqual(["image.attach_bytes", "image.attach_bytes"]);
+    expect(http.names).toEqual(["photo.png", "notes.md"]);
+    expect(asked.map(([method, params]) => `${method} ${"data_url" in params ? "data" : ""}`.trim())).toEqual(["image.attach_bytes", "file.attach data", "image.attach_bytes", "file.attach data"]);
   }
+});
+
+test("on the socket, a file larger than one message carries is refused, by name", async () => {
+  const { client, asked } = session(() => ({ attached: true }));
+  const heavy = { ...notes, name: "dump.bin", bytes: new Uint8Array(7_000_000) };
+  await expect(stageAttachments(client, null, "live-1", [heavy])).rejects.toThrow("dump.bin was not attached: it is over 6.0 MB, the most this gateway takes");
+  expect(asked).toEqual([]);
 });
 
 test("an upload the gateway refuses over HTTP is not sent again on the socket", async () => {
@@ -91,13 +107,18 @@ test("an upload the gateway refuses over HTTP is not sent again on the socket", 
   expect(asked).toEqual([]);
 });
 
-test("an image uploaded as it was attached is only waited for; one that could not go goes with the message", async () => {
-  const { client } = session(() => ({ attached: true }));
+test("an attachment uploaded as it was attached is only waited for; one that could not go goes with the message", async () => {
+  const { client, asked } = session(() => ({ attached: true, ref_text: "@file:notes.md" }));
   const http = uploads(() => null);
   const second = { ...photo, name: "second.png" };
-  const early = [Promise.resolve({ path: "/opt/data/cache/images/early.png", mime: "image/png" }), Promise.resolve(null)];
-  const staged = await stageAttachments(client, http.api, "live-1", [photo, second], { early });
+  const early: Promise<Uploaded | null>[] = [
+    Promise.resolve({ kind: "image", image: { path: "/opt/data/cache/images/early.png", mime: "image/png" } }),
+    Promise.resolve(null),
+    Promise.resolve({ kind: "file", receipt: { path: "/opt/data/uploads/web-early-notes.md" } }),
+  ];
+  const staged = await stageAttachments(client, http.api, "live-1", [photo, second, notes], { early });
   expect(staged.images.map((image) => image.path)).toEqual(["/opt/data/cache/images/early.png", "/opt/data/cache/images/second.png"]);
   expect(staged.queued).toBe(false);
   expect(http.names).toEqual(["second.png"]);
+  expect(asked[0][1].staged_upload).toEqual({ path: "/opt/data/uploads/web-early-notes.md" });
 });

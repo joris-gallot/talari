@@ -12,13 +12,14 @@ export type AttachmentTileSize = "sm" | "md";
 const imageFrame: Record<AttachmentTileSize, string> = { sm: "size-14", md: "size-30" };
 const chipFrame: Record<AttachmentTileSize, string> = { sm: "h-14", md: "h-12" };
 
-/** An image going to the gateway ahead of its message: waiting its turn, or on its way. */
+/** An attachment going to the gateway ahead of its message: waiting its turn, or on its way. */
 export type AttachmentUpload = "waiting" | "sending";
 
 /**
  * One attachment: an image as a rounded thumbnail (a muted tile with an image icon until `src` loads, and if it does
  * not), any other file as a chip with its name and `detail`. `onRemove` adds a remove button in its corner; `appear`
- * grows it in, for one just added. An image with an `upload` is dimmed, a spinner at its center while it is on its way.
+ * grows it in, for one just added. One with an `upload` is dimmed, a spinner at an image's center, or in a file's icon's
+ * place, while it is on its way.
  */
 export function AttachmentTile(props: {
   kind: "image" | "file";
@@ -47,8 +48,10 @@ export function AttachmentTile(props: {
       <If
         when={props.kind === "image"}
         else={
-          <View class={`flex-row items-center gap-2 rounded-md bg-foreground/5 pl-2.5 pr-3 ${chipFrame[size()]}`}>
-            <Icon name="file" size="md" tone="muted" />
+          <View class={`flex-row items-center gap-2 rounded-md bg-foreground/5 pl-2.5 pr-3 transition-opacity duration-180 ease-out motion-reduce:transition-none ${props.upload ? "opacity-60" : "opacity-100"} ${chipFrame[size()]}`}>
+            <If when={props.upload === "sending"} else={<Icon name="file" size="md" tone="muted" />}>
+              <Spinner size="md" tone="muted" />
+            </If>
             <View class="max-w-44 gap-0.5">
               <Text style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }} class="text-sm text-foreground">
                 {props.name}

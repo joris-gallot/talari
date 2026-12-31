@@ -102,7 +102,9 @@ POST /api/audio/speak reads a text aloud as Hermes' TTS does: a WAV tone of abou
 profile's voice is in /api/config's `tts` (the rest of Hermes' config is left out), which PUT merges over: default has
 Edge's default voice, work an English (UK) one. Its `display.message_reactions` is there too, on for default only.
 
-A file attached whose name starts with "slow" takes 1.5 s to arrive, as over a slow link; "refuse" is refused.
+Files go up on POST /api/chat/file-upload, whose receipt file.attach then stages (`staged_upload`), or on the socket
+with file.attach's `data_url`. A file attached whose name starts with "slow" takes 1.5 s to arrive, as over a slow
+link; "refuse" is refused by file.attach.
 
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
@@ -1989,8 +1991,9 @@ def answered(conn, prompt_id, answer):
 CORS = b"Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE\r\n"
 
 
-def image_upload(conn, head, body):
-    """POST /api/chat/image-upload (hermes_cli/web_routers/files.py): a multipart `file`, kept where a turn finds it."""
+def upload(conn, head, body, kind):
+    """POST /api/chat/image-upload or file-upload (hermes_cli/web_routers/files.py): a multipart `file`, kept where a turn
+    finds it; a file comes back as the receipt file.attach stages."""
     if b"\r\nx-hermes-session-token: " not in head.lower():
         return reply(conn, 401, {"detail": "Unauthorized"})
     headers = {l.split(b":", 1)[0].strip().lower(): l.split(b":", 1)[1].strip() for l in head.split(b"\r\n")[1:] if b":" in l}
@@ -2001,13 +2004,21 @@ def image_upload(conn, head, body):
     part = next((p for p in body.split(b"--" + boundary) if b'name="file"' in p.split(b"\r\n\r\n", 1)[0]), None)
     if part is None:
         return reply(conn, 400, {"detail": "No file"})
-    data = part.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
-    if b"slow" in part.split(b"\r\n\r\n", 1)[0]:
-        time.sleep(4)
-    name = f"dashboard_{len(UPLOADS) + 1}.png"
-    path = f"/home/hermes/.hermes/cache/images/{name}"
+    part_head, data = part.split(b"\r\n\r\n", 1)
+    data = data.removesuffix(b"\r\n")
+    if b"slow" in part_head:
+        time.sleep(4 if kind == "image" else 1.5)
+    if kind == "image":
+        name = f"dashboard_{len(UPLOADS) + 1}.png"
+        path = f"/home/hermes/.hermes/cache/images/{name}"
+        UPLOADS[path] = data
+        return reply(conn, 200, {"ok": True, "path": path, "name": name, "bytes": len(data), "mime_type": "image/png"})
+    found = re.search(rb'filename="([^"]*)"', part_head)
+    name = (found.group(1).decode() if found else "upload") or "upload"
+    path = f"/home/hermes/.hermes/uploads/web-{len(UPLOADS) + 1:016x}-{name}"
     UPLOADS[path] = data
-    return reply(conn, 200, {"ok": True, "path": path, "name": name, "bytes": len(data), "mime_type": "image/png"})
+    return reply(conn, 200, {"ok": True, "path": path, "size": len(data),
+                             "staged_upload": {"install_id": "mock", "path": path, "profile_home": "/home/hermes/.hermes"}})
 
 
 def reply(conn, status, payload):
@@ -2532,7 +2543,9 @@ def handle(conn):
         url_key = "data_url" if url.startswith("/api/media") else "dataUrl"
         return reply(conn, 200, {url_key: f"data:{mime};base64," + base64.b64encode(data).decode()})
     if method == "POST" and url.startswith("/api/chat/image-upload"):
-        return image_upload(conn, head, body)
+        return upload(conn, head, body, "image")
+    if method == "POST" and url.startswith("/api/chat/file-upload"):
+        return upload(conn, head, body, "file")
     if url.startswith(("/api/sessions", "/api/model", "/api/profiles/", "/api/skills", "/api/analytics", "/api/cron/", "/api/memory", "/api/learning/", "/api/audio/", "/api/config", "/api/actions/", "/api/tools/", "/api/hermes/")):
         if b"\r\nx-hermes-session-token: " not in head.lower():
             return reply(conn, 401, {"detail": "Unauthorized"})
@@ -2744,7 +2757,7 @@ def handle(conn):
             if name.startswith("refuse"):
                 conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": 5028, "message": "disk full"}})))
                 continue
-            if name.startswith("slow"):
+            if name.startswith("slow") and "staged_upload" not in params:
                 time.sleep(1.5)
             ref = "uploads/" + name
             result = {"attached": True, "name": name, "path": "/home/hermes/work/" + ref, "ref_path": ref,

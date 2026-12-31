@@ -1,21 +1,22 @@
-// The drafts' images, uploaded as they are attached (`POST /api/chat/image-upload`), one after the other, while the
-// message is still being written: the send names those already up and waits only for the rest.
+// The drafts' attachments, uploaded over HTTP as they are attached (`/api/chat/image-upload`, `/api/chat/file-upload`),
+// one after the other, while the message is still being written: the send uses those already up and waits for the rest.
 import { signal } from "nsh";
-import type { PromptAttachment } from "../gateway/protocol";
+import { type Uploaded, uploadOverHttp } from "../gateway/staging";
 import { gatewayApi, onGatewayForgotten } from "./connection";
 import { type DraftAttachment, onAttachmentRemoved } from "./composer";
 
-/** Where an image attached early stands: waiting its turn, or on its way. Once up, or failed, it has none. */
+/** Where an attachment uploaded early stands: waiting its turn, or on its way. Once up, or failed, it has none. */
 export type EarlyState = "waiting" | "sending";
 
 interface Early {
   profile: string | null;
   at: number;
-  /** Where the gateway keeps it, `null` once it could not go. */
-  upload: Promise<PromptAttachment | null>;
+  /** What the gateway gave back for it, `null` once it could not go. */
+  upload: Promise<Uploaded | null>;
 }
 
-// Hermes prunes uploaded images after a day (its hourly media-cache prune): one older than half that goes again.
+// Hermes prunes uploaded images after a day (its hourly media-cache prune), files after a week: one older than half a
+// day goes again.
 const freshFor = 12 * 3600_000;
 
 const early = new Map<string, Early>();
@@ -37,20 +38,20 @@ function setState(id: string, state: EarlyState | null) {
 const usable = (entry: Early | undefined, profile: string | null): entry is Early =>
   !!entry && entry.profile === profile && Date.now() - entry.at < freshFor;
 
-/** Starts uploading the images just attached for a conversation of `profile`, after those already on their way. */
+/** Starts uploading what was just attached for a conversation of `profile`, after those already on their way. */
 export function uploadEarly(attachments: readonly DraftAttachment[], profile: string | null) {
   const api = gatewayApi(profile);
   if (!api) return;
   const mine = epoch;
   for (const attachment of attachments) {
-    if (attachment.kind !== "image" || usable(early.get(attachment.id), profile)) continue;
+    if (usable(early.get(attachment.id), profile)) continue;
     const entry: Early = { profile, at: Date.now(), upload: Promise.resolve(null) };
     entry.upload = queue.then(async () => {
       // Removed from its draft, sent, or the gateway forgotten meanwhile.
       if (mine !== epoch || early.get(attachment.id) !== entry) return null;
       setState(attachment.id, "sending");
       try {
-        return await api.uploadImage(attachment.name, attachment.type, attachment.bytes);
+        return await uploadOverHttp(api, attachment);
       } catch {
         if (early.get(attachment.id) === entry) early.delete(attachment.id);
         return null;
@@ -65,19 +66,19 @@ export function uploadEarly(attachments: readonly DraftAttachment[], profile: st
   }
 }
 
-/** Where an image attached early stands (tracked where it is read). */
+/** Where an attachment uploaded early stands (tracked where it is read). */
 export const earlyState = (id: string): EarlyState | null => states()[id] ?? null;
 
 /**
- * The image's upload, for a message to `profile`'s conversation, when it went early for that agent not too long ago:
- * where the gateway keeps it, once there (`null` if it could not go). `null` when it has to go with the message.
+ * The attachment's upload, for a message to `profile`'s conversation, when it went early for that agent not too long
+ * ago: what the gateway gave back, once there (`null` if it could not go). `null` when it has to go with the message.
  */
-export function earlyUpload(id: string, profile: string | null): Promise<PromptAttachment | null> | null {
+export function earlyUpload(id: string, profile: string | null): Promise<Uploaded | null> | null {
   const entry = early.get(id);
   return usable(entry, profile) ? entry.upload : null;
 }
 
-/** Lets go of the images of a message sent: they are the gateway's now. */
+/** Lets go of the attachments of a message sent: they are the gateway's now. */
 export function forgetEarly(ids: readonly string[]) {
   for (const id of ids) {
     early.delete(id);

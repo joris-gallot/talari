@@ -10,7 +10,7 @@ export interface GatewayUnderTest {
   origin: string;
   slowOrigin: string;
   token: string;
-  /** A folder of three heavy photos, and in many/ twenty lighter ones. */
+  /** A folder of three heavy photos, report.bin (10 MB, more than the socket carries), and in many/ twenty lighter photos. */
   photos: string;
 }
 
@@ -131,6 +131,21 @@ export function scenarios(gateway: GatewayUnderTest) {
     const answered = Date.now() - started;
     console.log(`answered ${answered} ms after the send, the photos having gone while it was written`);
     expect(answered).toBeLessThan(5000);
+  }, 120000);
+
+  test("a file larger than the socket carries goes over HTTP, is staged in the conversation, and keeps its name", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    await talari.dropFiles("text:What should Hermes do?", [`file://${gateway.photos}/report.bin`]);
+    await talari.waitFor("label:Remove report.bin");
+    await talari.type("label:Message", `Read the report ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/You said: @file:attachments\\/web-[0-9a-f]{16}-report\\.bin/", { timeout: 60000 });
+    await talari.waitFor("text:report.bin");
+    expect(talari.count("text:The message was not sent.")).toBe(0);
   }, 120000);
 
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {

@@ -372,6 +372,9 @@ export interface AttachedImage {
 }
 
 /** An image a prompt carries (`prompt.submit` `attachments`, `contracts/canonical_sessions.CanonicalAttachment`). */
+/** The receipt `POST /api/chat/file-upload` gives for a file, which `file.attach` takes back (its fields are Hermes'). */
+export type StagedUpload = Record<string, unknown>;
+
 export interface PromptAttachment {
   path: string;
   mime: string;
@@ -493,7 +496,8 @@ export interface RpcMethods {
   "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };
   "image.attach_bytes": { params: { session_id: string; content_base64: string; filename: string }; result: AttachedImage };
   "image.detach": { params: { session_id: string; path: string }; result: unknown };
-  "file.attach": { params: { session_id: string; name: string; data_url: string }; result: AttachedFile };
+  /** A file's bytes as a `data_url`, or the receipt of its upload over HTTP (`staged_upload`). */
+  "file.attach": { params: { session_id: string; name: string; data_url?: string; staged_upload?: StagedUpload }; result: AttachedFile };
   /** The scheduled tasks' runs (`gateway/session_inbox.py`), read by `inboxRunsOf` (inbox.ts). */
   "inbox.list": { params: { limit: number }; result: unknown };
   "inbox.read": { params: { session_id: string; read: boolean }; result: unknown };

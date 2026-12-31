@@ -5,7 +5,7 @@
 import { integer, record, records, text } from "./decode";
 import { codeOf, GatewayError } from "./errors";
 import { loggedRoute, type RequestRecord } from "./requestlog";
-import type { ModelOptions, ModelProvider, PromptAttachment, SessionListResult, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
+import type { ModelOptions, ModelProvider, PromptAttachment, SessionListResult, StagedUpload, SessionMutationIdentity, SessionMutationSnapshot, SessionSearchHit, SessionSearchResult, SessionSummary } from "./protocol";
 
 /** The most rows `GET /api/sessions` returns at once. */
 export const sessionPageSize = 100;
@@ -130,6 +130,18 @@ export class GatewayRest {
     const path = text(receipt.path);
     if (!path) throw malformed("The gateway did not say where the image is.");
     return { path, mime: text(receipt.mime_type) || type || "image/png" };
+  }
+
+  /**
+   * Puts a file on the gateway's machine (`POST /api/chat/file-upload`), for `file.attach` to stage in a conversation by
+   * the receipt this returns: as `uploadImage`, beside the socket.
+   */
+  async uploadFile(name: string, type: string, bytes: Uint8Array): Promise<StagedUpload> {
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: type || "application/octet-stream" }), name);
+    const receipt = record(record(await this.call<unknown>("POST", "/api/chat/file-upload", { form, long: true })).staged_upload);
+    if (!text(receipt.path)) throw malformed("The gateway did not say where the file is.");
+    return receipt;
   }
 
   async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {

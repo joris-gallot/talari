@@ -39,7 +39,7 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
                  checked and updated), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
-                 composer (the next message's attachments), uploads (the drafts' images, uploaded as they are attached,
+                 composer (the next message's attachments), uploads (the drafts' attachments, uploaded as they are attached,
                  one after the other, for the send to name),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
                  agent's prompt history on the gateway, which each message sent joins), media (stored images read back from the gateway),
@@ -87,7 +87,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  outcome, the requests waiting before it),
                  errors.ts (a gateway's refusal, over the socket or HTTP: one `GatewayError`, `refusalText`, the line a user reads, and `refusalClause`, the reason after a colon),
                  markdown.ts (a reply's prose: its fenced code blocks cut out, for speech and notifications),
-                 attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed over before the prompt: images uploaded over HTTP beside the socket, else on it, files to the session),
+                 attachments.ts (what a message attaches, as sent and as read back), staging.ts (attachments handed over before the prompt: uploaded over HTTP beside the socket, else on it, files then staged in the session),
                  admissions.ts (the messages Hermes admitted and has not settled: one whose turn a restart lost, to let go or send again),
                  queue.ts (the messages queued with Option-Return during a turn, to run as their own turns after it, and what each offers),
                  attention.ts (what of a conversation's events is worth a notification),
