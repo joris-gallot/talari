@@ -1,5 +1,5 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
-import { signal, Text, View } from "nsh";
+import { signal, Text, View, windowSize } from "nsh";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
 import { Updates } from "../components/Updates";
@@ -16,7 +16,9 @@ import { findSession } from "../store/sessions";
 import { bindCommand, shortcutLabelOf } from "../store/shortcuts";
 import { movePointer } from "../store/stir";
 import {
+  conversationMinWidth,
   panelLaidOut,
+  panelMaxWidth,
   panelOffered,
   panelShown,
   panelSlidingWidth,
@@ -52,6 +54,8 @@ export function WorkspacePage() {
     onDelete: (session) => deleting.set(session),
   };
 
+  const panelRoom = () => panelMaxWidth(windowSize().width);
+
   // Made once: the panel keeps its tabs' views while it slides and resizes.
   const panelContent = <Panel />;
 
@@ -79,14 +83,16 @@ export function WorkspacePage() {
         wash={chromePercent()}
         sidebar={<Sidebar commands={commands} />}
         panel={panelContent}
+        childrenMinWidth={conversationMinWidth}
         panelLayout={
           panelOffered()
             ? {
-                width: panelTakes(),
+                // Never more than the window leaves it: the width kept comes back as the window widens.
+                width: Math.min(panelTakes(), panelRoom()),
                 laidOut: panelLaidOut(),
-                slidingWidth: panelSlidingWidth(),
+                slidingWidth: panelSlidingWidth() === null ? null : Math.min(panelSlidingWidth()!, panelRoom()),
                 minWidth: panelWidths.min,
-                maxWidth: panelWidths.max,
+                maxWidth: panelRoom(),
                 onResize: resizePanel,
               }
             : null

@@ -37,6 +37,8 @@ export function SidebarSplit(props: {
   /** The trailing pane's layout, `null` for none; its content is `panel`, made once. */
   panelLayout?: SplitPanel | null;
   panel?: JSX.Element;
+  /** The main pane's narrowest. */
+  childrenMinWidth: number;
   children: JSX.Element;
 }) {
   // The edge's hairline is the sidebar's, so it starts under the bar and follows the edge as it slides; the handle only
@@ -63,7 +65,7 @@ export function SidebarSplit(props: {
           <View class="absolute bottom-0 right-0 top-0 w-px bg-sidebar-border" style={{ pointerEvents: "none" }} />
         </View>
       </ResizablePanel>
-      <ResizablePanel minSize={360} class="min-w-0">
+      <ResizablePanel minSize={props.childrenMinWidth} class="min-w-0">
         {props.children}
       </ResizablePanel>
       {/* Always a panel of the group, its direct child: hidden while there is none. */}

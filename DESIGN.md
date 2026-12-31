@@ -578,10 +578,11 @@ folder not known yet, a folder loading, read or refused, empty, a file loading, 
 the gateway previews), as a picture, binary, too large or refused, a download saved or failed, offline.
 
 The panel stands on the right of the conversation, as the sidebar does on its left: the same chrome wash over the
-ground, under the window's bar, a hairline on its leading edge, 400 wide by default, resizable from 300 to 640, its
-width and whether it shows kept between launches. The bar's last button shows or hides it ("Show panel", "Hide panel",
-⌥⌘B, a panel-right icon), as does View in the menu bar; it slides in from the window's edge as the sidebar does. The
-conversation keeps at least 360. The web demo has no panel.
+ground, under the window's bar, a hairline on its leading edge, 400 wide by default, resizable from 300 to what the
+window leaves it beside the sidebar and the conversation's 360, its width and whether it shows kept between launches;
+a window too narrow for the width kept narrows the panel, which comes back to it as the window widens. The bar's last
+button shows or hides it ("Show panel", "Hide panel", ⌥⌘B, a panel-right icon), as does View in the menu bar; it
+slides in from the window's edge as the sidebar does. The web demo has no panel.
 
 Its head is a row of tabs, 36 high: each an icon (`sm`, muted) and its label (`text-xs`, the text's color at 70%, full
 on the selected tab), 28 high, `radius-sm`, the selected one on the foreground at 8%, a wash under the pointer; a

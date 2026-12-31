@@ -10,8 +10,14 @@ const mainWindowId = "main";
 /** The sidebar's width bounds, in points; it opens at theme.json's `sidebar-width`. */
 export const sidebarWidths = { min: 200, ideal: token("sidebar-width"), max: 420 } as const;
 
-/** The panel's width bounds, in points, and the width it opens at. */
-export const panelWidths = { min: 300, ideal: 400, max: 640 } as const;
+/** The conversation's narrowest, in points, between the sidebar and the panel. */
+export const conversationMinWidth = 360;
+
+/**
+ * The panel's width bounds, in points, and the width it opens at. Its widest is what the window leaves it
+ * (`panelMaxWidth`); `max` only bounds the width kept.
+ */
+export const panelWidths = { min: 300, ideal: 400, max: 4096 } as const;
 
 const sidebar = signal(true);
 const width = signal<number>(sidebarWidths.ideal);
@@ -167,6 +173,11 @@ export function panelLaidOut(): boolean {
 /** The width the panel takes: the user's, or 0 while it is hidden. */
 export function panelTakes(): number {
   return panel() ? panelWidth() : 0;
+}
+
+/** The panel's widest in a window `windowWidth` wide: what the sidebar and the conversation leave it. */
+export function panelMaxWidth(windowWidth: number): number {
+  return Math.max(panelWidths.min, Math.round(windowWidth - sidebarWidth() - conversationMinWidth));
 }
 
 /** The width the panel's content keeps while it slides; null the rest of the time. */
