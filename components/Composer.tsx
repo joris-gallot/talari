@@ -55,6 +55,7 @@ import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
 import { profilesShown } from "../store/profiles";
 import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { typed } from "../store/stir";
+import { earlyState, forgetEarly } from "../store/uploads";
 import { dropQuoteOffer } from "../store/thread";
 import { provideComposer } from "../store/workspace";
 import { shortcutLabelOf } from "../store/shortcuts";
@@ -121,6 +122,7 @@ export function Composer(props: { onSend: () => void }) {
       restoreDraft(draft);
       return;
     }
+    forgetEarly(draft.attachments.map((a) => a.id));
     void rememberSent(chatProfile(), draft.text);
     // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
     void allowNotifications();
@@ -135,6 +137,7 @@ export function Composer(props: { onSend: () => void }) {
       restoreDraft(draft);
       return;
     }
+    forgetEarly(draft.attachments.map((a) => a.id));
     void rememberSent(chatProfile(), draft.text);
   };
 
@@ -263,6 +266,7 @@ export function Composer(props: { onSend: () => void }) {
                     name={attachment().name}
                     detail={fileSize(attachment().size)}
                     src={attachment().preview}
+                    upload={earlyState(attachment().id)}
                     onRemove={() => {
                       removeAttachment(attachment().id);
                       composer?.focus();

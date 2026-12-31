@@ -113,6 +113,26 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor("text:/I see 10 images\\./", { timeout: 90000 });
   }, 180000);
 
+  test("on a slow link, photos go up while the message is written: sent once they are, it is answered at once", async () => {
+    const talari = await opened(gateway, gateway.slowOrigin);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.waitFor("text:What should Hermes do?");
+    // Ten photos of about 480 KB: some 16 s at 300 KB/s, which go while the message is written.
+    const photos = Array.from({ length: 10 }, (_, n) => `file://${gateway.photos}/many/photo${n + 1}.png`);
+    await talari.dropFiles("text:What should Hermes do?", photos);
+    await talari.waitFor("label:Remove photo10.png");
+    await talari.type("label:Message", `Written slowly ${stamp}`);
+    await new Promise((resolve) => setTimeout(resolve, 20000));
+    const started = Date.now();
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/I see 10 images\\./", { timeout: 30000 });
+    const answered = Date.now() - started;
+    console.log(`answered ${answered} ms after the send, the photos having gone while it was written`);
+    expect(answered).toBeLessThan(5000);
+  }, 120000);
+
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

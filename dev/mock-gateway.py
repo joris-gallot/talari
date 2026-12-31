@@ -10,7 +10,7 @@ A message with "ask" in it gets questions (the clarify tool, one card per questi
 Renovate config" reads back with answered questions; "Postgres vacuum settings" opens on a question still waiting.
 
 Images go up on POST /api/chat/image-upload (a multipart file, as Hermes' desktop sends them), or on the socket with
-image.attach_bytes, and are read back from /api/fs/read-data-url; other files go through file.attach (an @file: ref). As a
+image.attach_bytes (one whose name holds "slow" takes 4 s to go up over HTTP), and are read back from /api/fs/read-data-url; other files go through file.attach (an @file: ref). As a
 canonical gateway does for a client that announces itself, a turn carries only the images prompt.submit names in
 `attachments`, ten at most. "Summarize the open issues" reads back with an image and a file attached.
 
@@ -2002,6 +2002,8 @@ def image_upload(conn, head, body):
     if part is None:
         return reply(conn, 400, {"detail": "No file"})
     data = part.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
+    if b"slow" in part.split(b"\r\n\r\n", 1)[0]:
+        time.sleep(4)
     name = f"dashboard_{len(UPLOADS) + 1}.png"
     path = f"/home/hermes/.hermes/cache/images/{name}"
     UPLOADS[path] = data

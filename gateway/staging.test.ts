@@ -63,7 +63,7 @@ test("images go over HTTP, named and not queued on the session; files still go t
   const http = uploads(() => null);
   const second = { ...photo, name: "second.png" };
   const counted: number[] = [];
-  expect(await stageAttachments(client, http.api, "live-1", [photo, notes, second], (done) => counted.push(done))).toEqual({
+  expect(await stageAttachments(client, http.api, "live-1", [photo, notes, second], { onStaged: (done) => counted.push(done) })).toEqual({
     refs: ["@file:notes.md"],
     images: [{ path: "/opt/data/cache/images/photo.png", mime: "image/png" }, { path: "/opt/data/cache/images/second.png", mime: "image/png" }],
     queued: false,
@@ -89,4 +89,15 @@ test("an upload the gateway refuses over HTTP is not sent again on the socket", 
   const http = uploads(() => new GatewayError("Image is too large", 413, "Image is too large"));
   await expect(stageAttachments(client, http.api, "live-1", [photo])).rejects.toThrow("photo.png was not attached: Image is too large");
   expect(asked).toEqual([]);
+});
+
+test("an image uploaded as it was attached is only waited for; one that could not go goes with the message", async () => {
+  const { client } = session(() => ({ attached: true }));
+  const http = uploads(() => null);
+  const second = { ...photo, name: "second.png" };
+  const early = [Promise.resolve({ path: "/opt/data/cache/images/early.png", mime: "image/png" }), Promise.resolve(null)];
+  const staged = await stageAttachments(client, http.api, "live-1", [photo, second], { early });
+  expect(staged.images.map((image) => image.path)).toEqual(["/opt/data/cache/images/early.png", "/opt/data/cache/images/second.png"]);
+  expect(staged.queued).toBe(false);
+  expect(http.names).toEqual(["second.png"]);
 });

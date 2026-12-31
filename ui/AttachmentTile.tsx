@@ -2,6 +2,7 @@ import { createMotion, Image, reduceMotion, signal, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { TooltipLabel } from "./Button";
 import { Icon } from "./Icon";
+import { Spinner } from "./Spinner";
 import { duration } from "./motion";
 import { focusRing } from "./classes";
 
@@ -11,10 +12,13 @@ export type AttachmentTileSize = "sm" | "md";
 const imageFrame: Record<AttachmentTileSize, string> = { sm: "size-14", md: "size-30" };
 const chipFrame: Record<AttachmentTileSize, string> = { sm: "h-14", md: "h-12" };
 
+/** An image going to the gateway ahead of its message: waiting its turn, or on its way. */
+export type AttachmentUpload = "waiting" | "sending";
+
 /**
  * One attachment: an image as a rounded thumbnail (a muted tile with an image icon until `src` loads, and if it does
  * not), any other file as a chip with its name and `detail`. `onRemove` adds a remove button in its corner; `appear`
- * grows it in, for one just added.
+ * grows it in, for one just added. An image with an `upload` is dimmed, a spinner at its center while it is on its way.
  */
 export function AttachmentTile(props: {
   kind: "image" | "file";
@@ -24,6 +28,7 @@ export function AttachmentTile(props: {
   size?: AttachmentTileSize;
   onRemove?: () => void;
   appear?: boolean;
+  upload?: AttachmentUpload | null;
 }) {
   const size = () => props.size ?? "sm";
   const grow = createMotion();
@@ -56,15 +61,22 @@ export function AttachmentTile(props: {
         }
       >
         <View accessible accessibilityLabel={props.name} tooltip={<TooltipLabel text={props.name} placement="top" />} class={`items-center justify-center overflow-hidden rounded-md bg-foreground/5 ${imageFrame[size()]}`}>
-          <Icon name="image" size="md" tone="muted" class={loaded() ? "opacity-0" : "opacity-100"} />
-          <If when={props.src}>
-            <Image
-              src={props.src ?? undefined}
-              fadeDuration={reduceMotion() ? 0 : duration.base}
-              onLoad={() => loaded.set(true)}
-              style={{ objectFit: "cover" }}
-              class="absolute inset-0"
-            />
+          <View class={`absolute inset-0 items-center justify-center transition-opacity duration-180 ease-out motion-reduce:transition-none ${props.upload ? "opacity-60" : "opacity-100"}`}>
+            <Icon name="image" size="md" tone="muted" class={loaded() ? "opacity-0" : "opacity-100"} />
+            <If when={props.src}>
+              <Image
+                src={props.src ?? undefined}
+                fadeDuration={reduceMotion() ? 0 : duration.base}
+                onLoad={() => loaded.set(true)}
+                style={{ objectFit: "cover" }}
+                class="absolute inset-0"
+              />
+            </If>
+          </View>
+          <If when={props.upload === "sending"}>
+            <View class="rounded-full bg-background/80 p-1">
+              <Spinner size="xs" />
+            </View>
           </If>
         </View>
       </If>

@@ -18,13 +18,14 @@ import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOu
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withInflight, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import type { DraftAttachment } from "./composer";
+import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
 import { addSession, dropAddedSession, findSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
+import { earlyUpload, uploadEarly } from "./uploads";
 import { animateLayout } from "../ui/motion";
 
 export type ChatLoad = "empty" | "loading" | "ready" | "failed";
@@ -389,6 +390,9 @@ function showOutgoing(id: string, sending: Outgoing) {
   });
 }
 
+// The images of a message that went up as they were attached, for a conversation of `profile`.
+const earlyOf = (attachments: readonly DraftAttachment[], profile: string | null) => attachments.map((a) => earlyUpload(a.id, profile));
+
 /** Refuses, before they go, more images than a message carries: the gateway would refuse it only once all had gone. */
 function tooManyImages(attachments: readonly DraftAttachment[]): boolean {
   if (attachments.filter((a) => a.kind === "image").length <= messageImageLimit) return false;
@@ -452,7 +456,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       outgoing.set(id, sending);
     }
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images, queued } = await stageAttachments(client, gatewayApi(on), target, attachments, upload.staged).finally(upload.done);
+    const { refs, images, queued } = await stageAttachments(client, gatewayApi(on), target, attachments, { onStaged: upload.staged, early: earlyOf(attachments, on) }).finally(upload.done);
     const submit = (named: readonly PromptAttachment[]) =>
       client.request("prompt.submit", {
         session_id: target,
@@ -678,7 +682,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, upload.staged).finally(upload.done);
+    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, { onStaged: upload.staged, early: earlyOf(attachments, chatProfile()) }).finally(upload.done);
     const result = await fenced(mine, (at) =>
       client.request("session.steer", {
         session_id: live,
@@ -873,7 +877,7 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
   const mine = opening;
   chatFailure.set(null);
   try {
-    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments);
+    const { refs, images } = await stageAttachments(client, gatewayApi(chatProfile()), live, attachments, { early: earlyOf(attachments, chatProfile()) });
     const admission = await client.request("prompt.submit", {
       session_id: live,
       text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
@@ -1321,6 +1325,9 @@ const draftReturned = emitter<[text: string]>();
 export const onDraftReturned = draftReturned.on;
 
 onGatewayEvent(onEvent);
+
+// Images attached to the open conversation's draft go up at once, for its agent.
+onAttachmentsAdded((attachments) => uploadEarly(attachments, chatProfile()));
 
 // The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
 // gateway (it refuses to delete a session that is still live), stopping its turn first.

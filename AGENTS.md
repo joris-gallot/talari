@@ -39,7 +39,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  on the gateway's machine, followed through its restart, and each agent's talari-skins and hub skills,
                  checked and updated), workspace (the sidebar's width and visibility, kept
                  between launches, and search, for the menu bar),
-                 composer (the next message's attachments),
+                 composer (the next message's attachments), uploads (the drafts' images, uploaded as they are attached,
+                 one after the other, for the send to name),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
                  agent's prompt history on the gateway, which each message sent joins), media (stored images read back from the gateway),
                  dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its

@@ -31,19 +31,25 @@ export interface Staged {
 // A gateway without the route, or HTTP out of reach where the socket is not: the images go on the socket.
 const uploadsOnSocket = (error: unknown) => missingRoute(error) || !(error instanceof GatewayError);
 
+/** `onStaged` hears how many are there; `early`, by index, the images already uploaded as they were attached (or going). */
+export interface StagingOptions {
+  onStaged?: (done: number) => void;
+  early?: readonly (Promise<PromptAttachment | null> | null)[];
+}
+
 /**
  * Hands the attachments over for the next turn: images uploaded over HTTP when `uploads` is given and the gateway
  * takes them there (the first one tells), else staged on the session; other files staged in its workspace (their
- * `@file:` refs come back for the prompt). A canonical gateway joins only the images the prompt names, an older one
- * the images it queued: the prompt names them either way. One refused takes the queued images back out, and throws
- * naming it. `onStaged` hears how many are there.
+ * `@file:` refs come back for the prompt). An image uploaded early is only waited for, and goes again if it could not.
+ * A canonical gateway joins only the images the prompt names, an older one the images it queued: the prompt names them
+ * either way. One refused takes the queued images back out, and throws naming it.
  */
 export async function stageAttachments(
   client: ProfileRequests,
   uploads: ImageUploads | null,
   session: string,
   attachments: readonly OutgoingAttachment[],
-  onStaged?: (done: number) => void,
+  { onStaged, early }: StagingOptions = {},
 ): Promise<Staged> {
   const refs: string[] = [];
   const images: PromptAttachment[] = [];
@@ -52,7 +58,8 @@ export async function stageAttachments(
   for (const [index, attachment] of attachments.entries()) {
     try {
       if (attachment.kind === "image") {
-        const uploaded: PromptAttachment | null = overHttp === false ? null : await uploadOverHttp(uploads!, attachment, overHttp === null);
+        const before = (await early?.[index]?.catch(() => null)) ?? null;
+        const uploaded: PromptAttachment | null = before ?? (overHttp === false ? null : await uploadOverHttp(uploads!, attachment, overHttp === null));
         overHttp = !!uploaded;
         if (uploaded) images.push(uploaded);
         else {

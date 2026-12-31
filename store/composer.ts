@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { Picture } from "talari-native";
 import { attachmentKind, attachmentMaxBytes, attachmentReadMaxBytes, fileSize, jpegName, messageImageLimit, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
 import { onGatewayForgotten } from "./connection";
+import { emitter } from "./emitter";
 import { animateLayout } from "../ui/motion";
 
 /** A file waiting in the composer, its bytes read. */
@@ -21,6 +22,15 @@ interface Offered {
   size: number;
   read: () => Promise<Uint8Array> | null;
 }
+
+const addedNews = emitter<[attachments: readonly DraftAttachment[]]>();
+const removedNews = emitter<[id: string]>();
+
+/** Hears the files attached to the open conversation's draft, as they join it. */
+export const onAttachmentsAdded = addedNews.on;
+
+/** Hears a file taken out of a draft before it was sent. */
+export const onAttachmentRemoved = removedNews.on;
 
 const text = signal("");
 const waiting = signal<DraftAttachment[]>([]);
@@ -139,6 +149,7 @@ export function removeAttachment(id: string) {
   animateLayout();
   waiting.update((list) => list.filter((a) => a.id !== id));
   if (gone.preview) URL.revokeObjectURL(gone.preview);
+  removedNews.emit(id);
 }
 
 /** Empties the composer for a send: its text and attachments (their previews stay with the message sent). */
@@ -232,6 +243,7 @@ async function attach(offered: readonly Offered[]) {
     if (added.length) waiting.update((list) => [...list, ...added]);
     refused.set(reasons.length ? reasons.join(" ") : null);
   });
+  if (added.length) addedNews.emit(added);
 }
 
 function list(names: readonly string[]): string {

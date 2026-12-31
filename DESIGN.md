@@ -351,10 +351,14 @@ attached, nor an image past the ten a message carries (Hermes refuses more): the
 which. While files are dragged over the conversation, a drop zone
 covers it (a dashed border, "Drop to attach"). The sent message shows its images as thumbnails and its files as
 chips above the bubble, right-aligned with it; a reopened conversation shows the same, its images read back from the
-gateway (a muted tile with an image icon until they arrive, and if they do not). While its attachments go to the
+gateway (a muted tile with an image icon until they arrive, and if they do not). An image goes to the gateway as soon
+as it is attached, one after the other in the row's order, while the message is still being written: until it is
+there its thumbnail is dimmed to 60%, the one on its way with a small spinner at its center, and it comes back to full
+once there. One that could not go then goes with the message, as does one attached to a new conversation whose agent
+changes before it is sent, or one kept more than 12 hours in a draft. While its attachments go to the
 gateway, one after the other, before the message itself, a line under the dimmed bubble counts them, the one on its way
 included: "Sending 3 of 20 attachments" ("Sending the attachment" for one), muted `text-xs` as the steer's caption; it
-goes once the last one is there. Left meanwhile and opened again, the conversation shows that bubble and its count as
+goes once the last one is there. Images already up when it is sent count at once. Left meanwhile and opened again, the conversation shows that bubble and its count as
 they are, at once: a new one is not on the gateway until its message is.
 
 While a turn runs, the composer stays open: a message sent then reaches Hermes in the turn (the gateway's steer),
@@ -536,6 +540,7 @@ shows the check once its turn ended meanwhile.
 | Context parts read | The meter's single fill is replaced by its parts and their lines come under it, at once; read again, they change in place |
 | Attachment added | Its tile fades in and grows from 0.9 at the end of the row, `base` ease-out; the frame grows with `LayoutAnimation`, `base`, for the first one |
 | Attachment removed | Its tile leaves fading, `fast`, and the others close the gap: `LayoutAnimation`, `base` |
+| Image going up as attached | Its thumbnail dims to 60% at once; the one on its way shows a spinner (`xs`, muted) at its center, on a small round of the background at 80% so it reads over any photo, which rests under reduced motion; once there it comes back to full, `fast` |
 | Files dragged over the conversation | The drop zone fades in, `fast`, and out when they leave or drop |
 | Attachment refused | The error line appears above the composer, color only, as a failed send's |
 | History image loading | A muted tile with an image icon, then the image fades in, `base` |
