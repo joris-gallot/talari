@@ -54,7 +54,7 @@ Download the DMG of the [latest release](https://github.com/joris-gallot/talari/
 
 Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by default) over its WebSocket API. You need two things:
 
-- **The address.** On the same machine, `http://127.0.0.1:9120`. For a gateway on a server, forward the port over SSH rather than exposing it (`ssh -N -L 19120:127.0.0.1:9120 you@server`), then use `http://127.0.0.1:19120`.
+- **The address.** On the same machine, `http://127.0.0.1:9120`. For a gateway on a server, forward the same port over SSH rather than exposing it (`ssh -N -L 9120:127.0.0.1:9120 you@server`), and use that same address.
 - **The session token.** On the server: `cat ~/.hermes/webapp/session-token`.
 
 The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.

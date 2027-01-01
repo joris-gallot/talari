@@ -238,7 +238,7 @@ function UpdateTokenDialog(props: { update: { gateway: SavedGateway; missing: bo
         }}
         error={error()}
         help="On the server: cat ~/.hermes/webapp/session-token"
-        copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
+        copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
         masked
         returnKeyType="done"
         onSubmit={() => void submit()}
@@ -318,6 +318,8 @@ function AddGatewayDialog(props: { address: string | null; onClose: () => void }
           }}
           placeholder="http://127.0.0.1:9120"
           error={addressError()}
+          help="On the machine Hermes runs on: hermes webapp"
+          copy={{ text: "hermes webapp", label: "Copy the Webapp command" }}
           keyboardType="url"
           returnKeyType="next"
         />
@@ -330,7 +332,7 @@ function AddGatewayDialog(props: { address: string | null; onClose: () => void }
           }}
           error={tokenError()}
           help="On the server: cat ~/.hermes/webapp/session-token"
-          copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
+          copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
           masked
           returnKeyType="next"
         />

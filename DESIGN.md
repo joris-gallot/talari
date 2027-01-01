@@ -59,7 +59,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Icons.** Lucide only, through `ui/Icon`, tinted from tokens. No text glyphs as icons.
 - **Selection.** As in a native app, chrome does not select: titles, labels, buttons, rows. What a user may want to copy
   does, as in a browser: messages, code, tool output, a field's help or error line and a card's note. A command a help
-  line names (the session token's `cat`) also has a copy button after it (an icon button, `sm`, its copy icon
+  line names (`hermes webapp`, the session token's `cat`) also has a copy button after it (an icon button, `sm`, its copy icon
   swapping to a check for 1.5 s, "Copied" in its tooltip).
 - **Confirmations.** An action that cannot be undone (deleting a conversation, resetting an agent's tools, dropping an
   edit, disconnecting) asks first in the app's dialog (`ui/ConfirmDialog`), never the system's alert: a title that asks
@@ -85,7 +85,9 @@ leaving eases in and is faster. Reduced motion turns every line below into an in
 ### Connect
 
 Task: point Talari at a gateway and get in. Object: the connection (URL and token). Always available: Connect.
-States: empty form, invalid URL, connecting, refused token, unreachable host. Under the form, once a gateway was saved
+States: empty form, invalid URL, connecting, refused token, unreachable host. Each field's help line names the
+command that gives it, with its copy button: `hermes webapp` under the address (filled with `http://127.0.0.1:9120`,
+the Webapp's port, which an SSH tunnel keeps), the token's `cat` under the token. Under the form, once a gateway was saved
 (the user disconnected from another, or the keychain lost the token), Saved Gateways: a row each, its name and address,
 with Connect; a gateway whose token the keychain no longer has fills the address and asks for the token again.
 

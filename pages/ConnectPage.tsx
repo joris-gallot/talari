@@ -84,6 +84,8 @@ export function ConnectPage() {
                 if (failure()?.field === "address") failure.set(null);
               }}
               error={addressError()}
+              help="On the machine Hermes runs on: hermes webapp"
+              copy={{ text: "hermes webapp", label: "Copy the Webapp command" }}
               keyboardType="url"
               returnKeyType="next"
               onSubmit={() => tokenField?.focus()}
@@ -98,7 +100,7 @@ export function ConnectPage() {
               }}
               error={tokenError()}
               help="On the server: cat ~/.hermes/webapp/session-token"
-              copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
+              copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
               masked
               returnKeyType="done"
               onSubmit={() => void submit()}

@@ -26,7 +26,7 @@ export const galleryShare = [
 
 export const steps = [
   ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
-  ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 19120:127.0.0.1:9120 you@server'],
+  ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 9120:127.0.0.1:9120 you@server'],
   ['Paste the session token in Talari. It stays in your Keychain.', 'cat ~/.hermes/webapp/session-token'],
 ] as const
 
