@@ -55,3 +55,13 @@ test("an action takes the controls it answers; a goal resumed sends its prompt w
   await runControl("goal.clear");
   expect(controlFailure()).toBe("Goal could not be cleared");
 });
+
+test("another gateway's update for a session id it shares leaves the open conversation's controls alone", async () => {
+  gateway.event("session.control.update", "live-c1", { control: snapshot("active") });
+  const other = new ScriptedGateway(() => ({ result: {} }));
+  other.push(gatewayReady(true));
+  adoptGateway(await GatewayClient.over(other), "http://127.0.0.1:8");
+  other.event("session.control.update", "live-c1", { control: snapshot("paused") });
+  await settle();
+  expect(openControls().goal?.state).toBe("active");
+});

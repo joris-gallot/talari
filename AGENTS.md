@@ -46,8 +46,8 @@ store/           connection (the gateways kept, each connected and reconnected o
                  written, the tasks a schedule card keeps),
                  connections (the open conversation's manage_connections cards as the user answers them: the credentials
                  typed, in memory only and dropped once sent, the answers on their way, and a refusal),
-                 notices (Hermes' notices by the session that sent them, replaced by key, gone after their time,
-                 withdrawn or dismissed),
+                 notices (Hermes' notices by the gateway and session that sent them, replaced by key, gone after their time,
+                 withdrawn, from one session or all of their gateway's, or dismissed),
                  provider-auth (the open conversation's agent's sign-ins to OAuth providers: read, followed through
                  Hermes' news of them, checked again, a stale one's card dismissed until it changes),
                  controls (the open conversation's goal, loop and heartbeat: read as it runs live, followed through

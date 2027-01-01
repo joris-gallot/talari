@@ -41,3 +41,17 @@ test("a notice goes after its time, or as Hermes withdraws it, for its session o
   await settle();
   expect(shown()).not.toContain("Account");
 });
+
+test("another gateway's notices stay its own: not shown for a session id it shares, nor withdrawn by its account-wide clear", async () => {
+  const other = new ScriptedGateway(() => ({ result: {} }));
+  other.push(gatewayReady(true));
+  adoptGateway(await GatewayClient.over(other), "http://127.0.0.1:8");
+  gateway.event("notification.show", "live-n1", { text: "Here", kind: "sticky", key: "here" });
+  other.event("notification.show", "live-n1", { text: "On the other gateway", kind: "sticky", key: "there" });
+  await settle();
+  expect(shown()).toContain("Here");
+  expect(shown()).not.toContain("On the other gateway");
+  other.event("notification.clear", "live-n1", { key: "here", scope: "account" });
+  await settle();
+  expect(shown()).toContain("Here");
+});
