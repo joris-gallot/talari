@@ -1,7 +1,7 @@
 // Images of stored messages, read back from the gateway once each and kept by agent and path for the app's run.
 import type { Agent } from "../gateway/agent";
 import { agentApi, onGatewayForgotten } from "./connection";
-import { keyed, load, type Loaded } from "./keyed";
+import { keyed, keyOfGateway, load, type Loaded } from "./keyed";
 
 /** A stored image: loading, a URL an `Image` shows, or failed. */
 export type StoredImage = Loaded<{ url: string }>;
@@ -34,8 +34,9 @@ export function objectUrlOf(dataUrl: string): string {
   return URL.createObjectURL(new Blob([bytes], { type }));
 }
 
-// Another gateway's images are not this one's, even at the same path.
-onGatewayForgotten(() => {
-  for (const image of Object.values(images.all())) if (image.state === "ready") URL.revokeObjectURL(image.url);
-  images.clear();
+// A gateway forgotten, its images go.
+onGatewayForgotten((gateway) => {
+  const gone = keyOfGateway(gateway);
+  for (const [key, image] of Object.entries(images.all())) if (gone(key) && image.state === "ready") URL.revokeObjectURL(image.url);
+  images.drop(gone);
 });

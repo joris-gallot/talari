@@ -1,12 +1,12 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
 import { batch, Picker, signal } from "nsh";
-import { type Agent, agentAt, profileOf } from "../gateway/agent";
+import { type Agent, agentAt, gatewayOf, profileOf } from "../gateway/agent";
 import { codeOf, messageOf, refusalText } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
 import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
-import { agentHere, gateway, gatewayApi, gatewayId, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed } from "./keyed";
+import { agentApi, clientAt, gatewayId, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
+import { keyed, keyOfGateway } from "./keyed";
 import { objectUrlOf } from "./media";
 import { emitter } from "./emitter";
 import base from "../theme.json";
@@ -20,21 +20,25 @@ const profileToneCount = tones.length;
 /** A profile the gateway lists, with the agent it is. */
 export type AgentRow = ProfileRow & { agent: Agent };
 
-const roster = signal<AgentRow[]>([]);
+// Each gateway's roster, by its id.
+const rosters = signal<Readonly<Record<string, readonly AgentRow[]>>>({});
 const avatars = keyed<string>();
 const askedAvatars = new Set<Agent>();
-const profilesLoaded = emitter<[rows: readonly AgentRow[]]>();
+const profilesLoaded = emitter<[rows: readonly AgentRow[], gateway: string]>();
 const agentDeleted = emitter<[agent: Agent]>();
-let revision = 0;
+const revisions = new Map<string, number>();
+const none: readonly AgentRow[] = [];
 
-/** The gateway's profiles, in its order (tracked where it is read). */
-export const profileList = () => roster();
+const rosterOf = (gateway: string | null) => (gateway === null ? none : (rosters()[gateway] ?? none));
 
-/** Whether the window works across several profiles: the gateway has more than one (tracked where it is read). */
-export const profilesShown = () => roster().length > 1;
+/** The profiles of the gateway the window shows, in its order (tracked where it is read). */
+export const profileList = () => rosterOf(gatewayId());
 
-/** An agent's row of the roster, `null` when its gateway does not list it (tracked where it is read). */
-export const profileRow = (agent: Agent | null) => (agent ? (roster().find((row) => row.agent === agent) ?? null) : null);
+/** Whether the window works across several profiles: the gateway it shows has more than one (tracked where it is read). */
+export const profilesShown = () => profileList().length > 1;
+
+/** An agent's row of its gateway's roster, `null` when the gateway does not list it (tracked where it is read). */
+export const profileRow = (agent: Agent | null) => (agent ? (rosterOf(gatewayOf(agent)).find((row) => row.agent === agent) ?? null) : null);
 
 /**
  * Whom a conversation of `profile` talks to, as the thread names it: its agent, when the gateway has several or the
@@ -54,7 +58,7 @@ export function agentLabel(agent: Agent): string {
 /** The agent a new conversation starts on when nothing else says (tracked where it is read). */
 export function defaultProfile(): Agent | null {
   const id = gatewayId();
-  const profile = defaultProfileOf(roster(), gateway()?.profile ?? null);
+  const profile = id === null ? null : defaultProfileOf(rosterOf(id), clientAt(id)?.profile ?? null);
   return id !== null && profile ? agentAt(id, profile) : null;
 }
 
@@ -75,27 +79,27 @@ export function pickedTone(agent: Agent): number | null {
 
 /** The color a profile's place in the gateway's order gives it (tracked where it is read). */
 export function orderTone(agent: Agent): number {
-  const index = roster().findIndex((row) => row.agent === agent);
+  const index = rosterOf(gatewayOf(agent)).findIndex((row) => row.agent === agent);
   return (Math.max(index, 0) % profileToneCount) + 1;
 }
 
 /** Hears each agent deleted: the stores let go of what they hold of it, so one created later under its name starts afresh. */
 export const onAgentDeleted = agentDeleted.on;
 
-/** Hears each roster the gateway answers with. */
+/** Hears each roster a gateway answers with, and which gateway. */
 export const onProfilesLoaded = profilesLoaded.on;
 
-/** Lists the profiles again; a gateway that does not list them keeps the window on its own. */
-export async function loadProfiles() {
-  const client = gateway();
-  const id = gatewayId();
+/** Lists the profiles of the gateway `id` (the shown one by default) again; one that does not list them keeps the window on its own. */
+export async function loadProfiles(id: string | null = gatewayId()) {
+  const client = id === null ? null : clientAt(id);
   if (!client || id === null) return;
-  const mine = ++revision;
+  const mine = (revisions.get(id) ?? 0) + 1;
+  revisions.set(id, mine);
   try {
     const rows = profileRows(await client.request("profiles.list", { include_sessions: false })).map((row) => ({ ...row, agent: agentAt(id, row.name) }));
-    if (mine !== revision) return;
-    roster.set(rows);
-    profilesLoaded.emit(rows);
+    if (mine !== revisions.get(id)) return;
+    rosters.set({ ...rosters(), [id]: rows });
+    profilesLoaded.emit(rows, id);
     for (const row of rows) if (row.has_avatar && !askedAvatars.has(row.agent)) void loadAvatar(row.agent);
   } catch {
     // Kept as it was: the next connection asks again.
@@ -138,27 +142,27 @@ const createTimeoutMs = 300_000;
 
 /** Makes an agent under `id`, then gives it `title` (the name the Hermes app shows) when that is not its id. */
 export async function createAgent(id: string, title: string, description: string): Promise<AgentCreation> {
-  const client = gateway();
   const here = gatewayId();
+  const client = here === null ? null : clientAt(here);
   if (!client || here === null) return { kind: "failed", message: offlineLine };
   const agent = agentAt(here, id);
   try {
     await client.request("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);
   } catch (error) {
     // A failure that is not a refusal (5062) may come after the profile was made.
-    await loadProfiles();
+    await loadProfiles(here);
     if (!profileRow(agent) || (codeOf(error) !== null && codeOf(error) !== 5062)) {
       return { kind: "failed", message: refusalText(error, "The gateway did not make this agent.") };
     }
   }
-  await loadProfiles();
+  await loadProfiles(here);
   if (title.trim() && title.trim() !== id) await renameAgent(agent, title.trim());
   return { kind: "created", agent };
 }
 
 /** Deletes an agent and all it holds; one the gateway no longer has counts as deleted. */
 export async function deleteAgent(agent: Agent): Promise<AgentChange> {
-  const api = agentHere(agent) ? gatewayApi() : null;
+  const api = agentApi(agent);
   if (!api) return offline;
   try {
     await api.removeProfile(profileOf(agent));
@@ -170,7 +174,7 @@ export async function deleteAgent(agent: Agent): Promise<AgentChange> {
     }
   }
   agentDeleted.emit(agent);
-  await loadProfiles();
+  await loadProfiles(gatewayOf(agent));
   return { kind: "saved" };
 }
 
@@ -229,7 +233,7 @@ export async function setAgentAvatar(agent: Agent, dataUrl: string | null): Prom
   }
   replaceAvatar(agent, dataUrl ? objectUrlOf(dataUrl) : null);
   askedAvatars.add(agent);
-  await loadProfiles();
+  await loadProfiles(gatewayOf(agent));
   return { kind: "saved" };
 }
 
@@ -268,19 +272,19 @@ async function configure(agent: Agent, change: Record<string, unknown>, section:
     const result = await client.request("profiles.configure", { name: profileOf(agent), ...change });
     if (result.confirm_required) return { kind: "confirm", message: result.confirm_message ?? "" };
     if (result.applied.ui_meta_conflicts) {
-      await loadProfiles();
+      await loadProfiles(gatewayOf(agent));
       return { kind: "failed", message: "It changed elsewhere meanwhile: try again." };
     }
     if (!result.applied[section]) return { kind: "failed", message: notSaved };
   } catch (error) {
     return { kind: "failed", message: refusalText(error, notSaved) };
   }
-  await loadProfiles();
+  await loadProfiles(gatewayOf(agent));
   return { kind: "saved" };
 }
 
-// The connected client, while `agent`'s gateway is the one connected.
-const clientOf = (agent: Agent) => (agentHere(agent) ? gateway() : null);
+// The client of `agent`'s gateway, while it is connected.
+const clientOf = (agent: Agent) => clientAt(gatewayOf(agent));
 
 async function loadAvatar(agent: Agent) {
   const client = clientOf(agent);
@@ -297,7 +301,7 @@ async function loadAvatar(agent: Agent) {
   }
 }
 
-onGatewayReady(() => void loadProfiles());
+onGatewayReady((gateway) => void loadProfiles(gateway));
 // A deleted agent's picture goes: an agent created later under its name starts without it.
 agentDeleted.on((agent) => {
   askedAvatars.delete(agent);
@@ -312,12 +316,14 @@ function replaceAvatar(agent: Agent, url: string | null) {
   if (previous) URL.revokeObjectURL(previous);
 }
 
-onGatewayForgotten(() => {
-  revision++;
-  askedAvatars.clear();
-  for (const url of Object.values(avatars.all())) URL.revokeObjectURL(url);
+onGatewayForgotten((gateway) => {
+  revisions.set(gateway, (revisions.get(gateway) ?? 0) + 1);
+  const gone = keyOfGateway(gateway);
+  for (const agent of askedAvatars) if (gone(agent)) askedAvatars.delete(agent);
+  for (const [agent, url] of Object.entries(avatars.all())) if (gone(agent)) URL.revokeObjectURL(url);
   batch(() => {
-    roster.set([]);
-    avatars.clear();
+    const { [gateway]: _, ...rest } = rosters();
+    rosters.set(rest);
+    avatars.drop(gone);
   });
 });

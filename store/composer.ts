@@ -4,7 +4,7 @@ import { batch, Picker, signal } from "nsh";
 import { fileURLToPath } from "url";
 import { Picture } from "talari-native";
 import { attachmentKind, attachmentMaxBytes, attachmentReadMaxBytes, fileSize, jpegName, messageImageLimit, redrawnAsJpeg, redrawnMaxSide, type ShownAttachment } from "../gateway/attachments";
-import { onGatewayForgotten } from "./connection";
+import { onGatewayShown } from "./connection";
 import { emitter } from "./emitter";
 import { animateLayout } from "../ui/motion";
 
@@ -267,7 +267,7 @@ function list(names: readonly string[]): string {
 }
 
 // The drafts were written to another gateway's conversations.
-onGatewayForgotten(() => {
+onGatewayShown(() => {
   shownFor = null;
   slot = { id: null, created: false };
   parked.clear();

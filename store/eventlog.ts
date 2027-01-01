@@ -3,7 +3,7 @@
 // to `logs/events.jsonl` beside it. Never on by default: events carry the user's messages.
 import fs from "fs/promises";
 import process from "process";
-import { profileOf } from "../gateway/agent";
+import { gatewayOf, profileOf } from "../gateway/agent";
 import type { RawEvent } from "../gateway/events";
 import { chatLiveId, chatAgent } from "./chat";
 import { onRawGatewayEvent } from "./connection";
@@ -22,9 +22,9 @@ export async function watchEventLog() {
   await fs.mkdir(`${root}/logs`, { recursive: true }).catch(() => {});
   const lines: string[] = [];
   let writing: ReturnType<typeof setTimeout> | null = null;
-  onRawGatewayEvent((raw: RawEvent) => {
+  onRawGatewayEvent((raw: RawEvent, gateway) => {
     const profile = profileOf(chatAgent());
-    if (!profiles.has(profile) || typeof raw.session_id !== "string" || raw.session_id !== chatLiveId()) return;
+    if (!profiles.has(profile) || gateway !== gatewayOf(chatAgent()) || typeof raw.session_id !== "string" || raw.session_id !== chatLiveId()) return;
     lines.push(JSON.stringify({ at: new Date().toISOString(), profile, ...raw }));
     if (lines.length > maxLines) lines.splice(0, lines.length - maxLines);
     writing ??= setTimeout(() => {

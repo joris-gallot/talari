@@ -122,7 +122,7 @@ const keptGateways = JSON.stringify([
   { id: "lab", name: "Lab", origin: lab },
 ]);
 
-test("Settings lists the gateways kept, connects to another, and removes one with its token", async () => {
+test("Settings lists the gateways kept, each connected, switches the window to another, and removes one with its token", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token", [`dev.jorisgallot.talari.dev ${lab}`]: "lab-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
@@ -134,17 +134,18 @@ test("Settings lists the gateways kept, connects to another, and removes one wit
   await app.press("label:Gateway");
   await app.waitFor("id:gateways >> text:Home");
   await app.waitFor(`text:${lab}`);
-  // The gateway does not answer: the error shows under its row, and Talari stays on Home.
-  await app.press("role:button[Connect to “Lab”]");
-  await app.waitFor("Could not reach the gateway. Check the address and your tunnel or network.");
-  expect(JSON.parse(app.storage()["talari.connection"]!)).toEqual({ origin });
-  await app.press("role:button[More for “Lab”]");
+  // Each row says how its own connection stands; Lab is already connected to, or trying to be.
+  expect(app.count("id:gateways >> text:Reconnecting")).toBe(2);
+  await app.press("role:button[Switch to “Lab”]");
+  await app.waitUntil(() => JSON.parse(app.storage()["talari.connection"]!).origin === lab);
+  await app.waitFor("role:button[Switch to “Home”]");
+  await app.press("role:button[More for “Home”]");
   await app.press("id:gateway-remove");
-  await app.waitFor("Remove “Lab”?");
+  await app.waitFor("Remove “Home”?");
   await app.press("id:remove-gateway-dialog >> role:button[Remove]");
-  await app.waitUntil(() => !app.storage()["talari.gateways"]?.includes(lab));
-  expect(Object.keys(store.saved)).toEqual([`dev.jorisgallot.talari.dev ${origin}`]);
-  expect(app.count(`text:${lab}`)).toBe(0);
+  await app.waitUntil(() => !app.storage()["talari.gateways"]?.includes(origin));
+  expect(Object.keys(store.saved)).toEqual([`dev.jorisgallot.talari.dev ${lab}`]);
+  expect(app.count("text:Home")).toBe(0);
 });
 
 test("a kept gateway whose token the keychain lost opens Add Gateway on its address", async () => {
@@ -157,7 +158,7 @@ test("a kept gateway whose token the keychain lost opens Add Gateway on its addr
   await app.waitFor("Reconnecting");
   await app.press("role:button[Settings]");
   await app.press("label:Gateway");
-  await app.press("role:button[Connect to “Lab”]");
+  await app.press("role:button[Switch to “Lab”]");
   await app.waitFor("id:add-gateway-dialog >> text:Talari no longer has this gateway's token. Paste it again.");
   expect(app.value("id:add-gateway-dialog >> label:Gateway address")).toBe(lab);
 });

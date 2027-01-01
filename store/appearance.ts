@@ -2,24 +2,29 @@
 // conversation's agent or a Talari skin laid over it, and the appearance it takes. The gateway gives each profile's
 // skin with its handshake and each change after it.
 import { colorScheme, computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import type { HermesSkin } from "../gateway/protocol";
 import { type SkinTheme, themeFromPalettes, themeFromSkin } from "../gateway/skin";
 import { type SkinBackground, skinAt, type TalariSkin } from "../gateway/skin-format";
 import base from "../theme.json";
 import { chatAgent } from "./chat";
-import { agentOf, gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentOn, clientAt, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { currentPreferences, type ThemeSource } from "./settings";
 import { findSkin, skinFile, skinMoment } from "./skins";
 
 // Each agent's skin; one the gateway gives without a profile is the socket's own.
 const skins = signal<Record<Agent, HermesSkin>>({});
 
-onGatewayReady(() => skins.set(Object.fromEntries(Object.entries(gateway()?.skins ?? {}).map(([profile, skin]) => [agentOf(profile), skin]))));
-onGatewayEvent((event) => {
-  if (event.type === "skin.changed") skins.update((all) => ({ ...all, [agentOf(event.profile)]: event.skin }));
+// The skins of the gateway's other agents stay.
+const othersOf = (gateway: string) => Object.fromEntries(Object.entries(skins()).filter(([agent]) => gatewayOf(agent as Agent) !== gateway));
+
+onGatewayReady((gateway) =>
+  skins.set({ ...othersOf(gateway), ...Object.fromEntries(Object.entries(clientAt(gateway)?.skins ?? {}).map(([profile, skin]) => [agentOn(gateway, profile), skin])) }),
+);
+onGatewayEvent((event, gateway) => {
+  if (event.type === "skin.changed") skins.update((all) => ({ ...all, [agentOn(gateway, event.profile)]: event.skin }));
 });
-onGatewayForgotten(() => skins.set({}));
+onGatewayForgotten((gateway) => skins.set(othersOf(gateway)));
 
 /** The open conversation's agent's skin and Talari's tokens for it; `null` on Hermes' stock skin (tracked where it is read). */
 export const agentSkin = computed((): { name: string; theme: SkinTheme } | null => {

@@ -6,7 +6,7 @@ import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf
 import { agentScoped } from "./agent-scoped";
 import { agentApi, offlineLine, onGatewayEvent } from "./connection";
 import { refreshInbox } from "./inbox";
-import { agentKey, keyed, load, type Loaded, type Note } from "./keyed";
+import { agentKey, keyed, keyOfGateway, load, type Loaded, type Note } from "./keyed";
 
 export type SchedulesRead = Loaded<{ schedules: Schedule[] }>;
 
@@ -112,9 +112,10 @@ export async function deleteSchedule(agent: Agent, schedule: Schedule) {
 agentScoped([reads, notes, starting], [reads]);
 
 // Hermes' list moved (the agent made one in a conversation, a run ended): the agents shown read theirs again.
-onGatewayEvent((event) => {
+onGatewayEvent((event, gateway) => {
   if (event.type !== "cron.changed") return;
-  for (const [agent, read] of Object.entries(reads.all())) if (read.state === "ready") void loadSchedules(agent as Agent, true);
+  const of = keyOfGateway(gateway);
+  for (const [agent, read] of Object.entries(reads.all())) if (read.state === "ready" && of(agent)) void loadSchedules(agent as Agent, true);
 });
 
 

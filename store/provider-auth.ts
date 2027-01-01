@@ -3,9 +3,10 @@
 import { effect, signal, untracked } from "nsh";
 import { type SignIn, signInOf, signInsOf } from "../gateway/provider-auth";
 import { record } from "../gateway/decode";
+import { keyOfGateway } from "./keyed";
 import { refusalText } from "../gateway/errors";
 import { chatAgent, chatRequests } from "./chat";
-import { agentOf, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { agentOn, onGatewayEvent, onGatewayForgotten, onGatewayShown } from "./connection";
 
 // By agent: the sign-ins Hermes checks for it, absent ones left out.
 const signIns = signal<Record<string, SignIn[]>>({});
@@ -84,21 +85,24 @@ export async function checkSignIn(provider: string) {
   }
 }
 
-onGatewayEvent((event) => {
+onGatewayEvent((event, gateway) => {
   if (event.type !== "provider.auth.changed") return;
-  take(agentOf(event.signIn.owner), event.signIn);
+  take(agentOn(gateway, event.signIn.owner), event.signIn);
   if (event.signIn.status !== "stale") untracked(() => failure.set(null));
   // Another agent may sign in through this one's login: the open one is read again.
   if (reread) clearTimeout(reread);
   reread = setTimeout(() => void read(), 300);
 });
 
-onGatewayForgotten(() => {
+onGatewayForgotten((gateway) => {
+  const gone = keyOfGateway(gateway);
+  for (const agent of reads.keys()) if (gone(agent)) reads.delete(agent);
+  signIns.set(Object.fromEntries(Object.entries(signIns()).filter(([agent]) => !gone(agent))));
+  dismissed.set(new Set([...dismissed()].filter((key) => !gone(key))));
+});
+onGatewayShown(() => {
   if (reread) clearTimeout(reread);
   reread = null;
-  reads.clear();
-  signIns.set({});
-  dismissed.set(new Set());
   checking.set(null);
   failure.set(null);
 });

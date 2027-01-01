@@ -4,8 +4,8 @@ import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { agentScoped } from "./agent-scoped";
 import { chatPolicy, chatAgent, currentSessionId, onPickToConfirm, setChatModel } from "./chat";
-import { agentApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
-import { keyed, type LoadPhase } from "./keyed";
+import { agentApi, onGatewayEvent, onGatewayReady, onGatewayShown } from "./connection";
+import { keyed, keyOfGateway, type LoadPhase } from "./keyed";
 
 export type CatalogState = "idle" | LoadPhase;
 
@@ -141,17 +141,16 @@ export function cancelModelSwitch() {
 }
 
 agentScoped([catalogs]);
-// Every profile's list may have changed while the connection was down: each loads again when next shown.
-onGatewayReady(() => {
-  catalogs.clear();
-});
-onGatewayForgotten(() => pendingSwitch.set(null));
+// Every profile's list may have changed while its gateway's connection was down: each loads again when next shown.
+onGatewayReady((gateway) => catalogs.drop(keyOfGateway(gateway)));
+onGatewayShown(() => pendingSwitch.set(null));
 // The turn went on with the model it had; confirming switches from the next one.
 onPickToConfirm((model, provider, ask) => {
   const choice = findChoice(modelList(), model, provider);
   if (choice) pendingSwitch.set({ choice, message: ask.message, token: ask.token, sessionId: currentSessionId() });
 });
-onGatewayEvent((event) => {
+onGatewayEvent((event, gateway) => {
   if (event.type !== "model_catalog.changed") return;
-  for (const key of Object.keys(catalogs.all())) void loadFor(key as Agent, false);
+  const of = keyOfGateway(gateway);
+  for (const key of Object.keys(catalogs.all())) if (of(key)) void loadFor(key as Agent, false);
 });

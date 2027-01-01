@@ -3,7 +3,7 @@ import { batch, signal } from "nsh";
 import type { Agent } from "../gateway/agent";
 import { Window } from "nsh/desktop";
 import { agentScoped } from "./agent-scoped";
-import { onGatewayForgotten } from "./connection";
+import { onGatewayShown } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, changeError, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
@@ -192,7 +192,7 @@ export function dismissTheirs(agent: Agent) {
 // edit, kept.
 agentScoped([souls], [souls]);
 // The window goes with the gateway, and so does every edit: another gateway's agent of the same name is another agent.
-onGatewayForgotten(() => {
+onGatewayShown(() => {
   batch(() => {
     shown.set(false);
     picked.set(null);

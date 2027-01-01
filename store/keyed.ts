@@ -1,6 +1,6 @@
 // Values kept by key in one signal (an agent's tools, a profile's models, a stored image...), and the reads that fill them.
 import { batch, type Signal, signal, untracked } from "nsh";
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { refusalText } from "../gateway/errors";
 
 /** A store's values by key, tracked where they are read, with a fence for the reads that fill them. */
@@ -24,8 +24,8 @@ export interface Keyed<T> {
   clear(): void;
   /** Starts a read of `key`: the check it returns says whether it is still the latest, so its answer may be put. */
   read(key: string): () => boolean;
-  /** Marks every value as possibly out of date: still shown, and read again by the next `load` of its key. */
-  stale(): void;
+  /** Marks every value (those of the keys `match` names) as possibly out of date: still shown, and read again by the next `load` of its key. */
+  stale(match?: (key: string) => boolean): void;
   /** Whether `key`'s value was marked out of date and not put since (not tracked). */
   isStale(key: string): boolean;
 }
@@ -64,6 +64,9 @@ export const agentKey = (agent: Agent, thing: string | number) => `${agent}\n${t
 
 /** Whether `key` is `agent`'s: the agent itself, or one of its things (`agent\n…`, as usage, schedules and the hub key them). */
 export const keyOfAgent = (agent: Agent) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
+
+/** Whether `key` is one of the gateway `gateway`'s agents' (the agent, or one of its things). */
+export const keyOfGateway = (gateway: string) => (key: string) => gatewayOf(key.split("\n", 1)[0] as Agent) === gateway;
 
 export function keyed<T>(): Keyed<T> {
   const values = signal<Record<string, T>>({});
@@ -135,8 +138,8 @@ export function keyed<T>(): Keyed<T> {
       const at = epoch;
       return () => reads.get(key) === mine && epoch === at;
     },
-    stale() {
-      for (const key of Object.keys(now())) outdated.add(key);
+    stale(match) {
+      for (const key of Object.keys(now())) if (!match || match(key)) outdated.add(key);
     },
     isStale: (key) => outdated.has(key),
   };

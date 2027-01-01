@@ -5,7 +5,7 @@ import type { Agent } from "../gateway/agent";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
-import { agentOf, agentRequests, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { agentOf, agentOn, agentRequests, gatewayId, onGatewayEvent, onGatewayShown } from "./connection";
 import { emitter } from "./emitter";
 import { keyed } from "./keyed";
 import { onProfilesLoaded, profileList } from "./profiles";
@@ -149,16 +149,19 @@ export function watchInbox(): void {
   });
 }
 
-onProfilesLoaded((rows) => {
-  runsOf.keep((_, key) => (rows.length ? rows.some((row) => row.agent === key) : key === agentOf(null)));
+// The Inbox lists the runs of the gateway the window shows.
+onProfilesLoaded((rows, gateway) => {
+  if (gateway !== gatewayId()) return;
+  runsOf.keep((_, key) => (rows.length ? rows.some((row) => row.agent === key) : key === agentOn(gateway, null)));
   refreshInbox();
 });
 
-onGatewayEvent((event) => {
-  if (event.type === "sessions.changed") refreshSoon(event.profiles && event.profiles.map((profile) => agentOf(profile)));
+onGatewayEvent((event, gateway) => {
+  if (gateway !== gatewayId()) return;
+  if (event.type === "sessions.changed") refreshSoon(event.profiles && event.profiles.map((profile) => agentOn(gateway, profile)));
 });
 
-onGatewayForgotten(() => {
+onGatewayShown((gateway) => {
   clearTimeout(refreshTimer);
   runsOf.clear();
   pendingReads.clear();
@@ -166,6 +169,7 @@ onGatewayForgotten(() => {
   waitingAll = false;
   unsupported = false;
   showingAll.set(false);
+  if (gateway !== null) refreshInbox();
 });
 
 // The section opens as the user left it.

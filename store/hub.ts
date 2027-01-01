@@ -1,6 +1,6 @@
 // Hermes' skills hub for each agent, as Agent Settings' Skills section shows it: what it offers, a search of its
 // sources, a skill's details and scan, and the skills being installed or removed, followed until Hermes is done.
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import {
   type ActionOutcome,
   type ActionStatus,
@@ -20,7 +20,7 @@ import { codeOf, refusalText } from "../gateway/errors";
 import type { GatewayRest } from "../gateway/rest";
 import { agentScoped } from "./agent-scoped";
 import { agentApi, onGatewayForgotten, onGatewayReady } from "./connection";
-import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
+import { agentKey, keyed, keyOfGateway, load, type Loaded, type LoadPhase } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
 
@@ -258,9 +258,13 @@ onAgentDeleted((agent) => {
   clearTimeout(searchTimers.get(agent));
   searchTimers.delete(agent);
 });
-onGatewayReady(() => {
-  jobs.keep((job) => job.running);
+onGatewayReady((gateway) => {
+  const of = keyOfGateway(gateway);
+  jobs.keep((job, key) => job.running || !of(key));
 });
-onGatewayForgotten(() => {
-  for (const timer of searchTimers.values()) clearTimeout(timer);
+onGatewayForgotten((gateway) => {
+  for (const [agent, timer] of searchTimers) if (gatewayOf(agent as Agent) === gateway) {
+    clearTimeout(timer);
+    searchTimers.delete(agent);
+  }
 });

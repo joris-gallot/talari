@@ -3,7 +3,7 @@
 import type { Agent } from "../gateway/agent";
 import { signal } from "nsh";
 import { type Uploaded, uploadOverHttp } from "../gateway/staging";
-import { agentApi, onGatewayForgotten } from "./connection";
+import { agentApi, onGatewayShown } from "./connection";
 import { type DraftAttachment, onAttachmentRemoved } from "./composer";
 
 /** Where an attachment uploaded early stands: waiting its turn, or on its way. Once up, or failed, it has none. */
@@ -90,7 +90,7 @@ export function forgetEarly(ids: readonly string[]) {
 // Taken out of its draft before it went: it does not go (one on its way ends, and the gateway prunes it).
 onAttachmentRemoved((id) => forgetEarly([id]));
 
-onGatewayForgotten(() => {
+onGatewayShown(() => {
   epoch++;
   early.clear();
   states.set({});

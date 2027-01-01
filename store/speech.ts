@@ -10,7 +10,7 @@ import { lastReply } from "../gateway/attention";
 import { refusalClause } from "../gateway/errors";
 import { spokenAudioOf, speechPieces, spokenText } from "../gateway/speech";
 import { chatItems, chatAgent, currentSessionId } from "./chat";
-import { agentApi, onGatewayForgotten } from "./connection";
+import { agentApi, onGatewayShown } from "./connection";
 import { onConversationEvent } from "./following";
 import { currentPreferences } from "./settings";
 
@@ -145,4 +145,4 @@ export function watchReplies(): void {
 /** Clears a reading's refusal (the user moved on). */
 export const forgetReadingError = () => refused.set(null);
 
-onGatewayForgotten(stopReading);
+onGatewayShown(stopReading);

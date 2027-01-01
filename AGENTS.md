@@ -25,7 +25,8 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
-store/           connection (the gateways kept, one connected at a time, each token in the keychain; reconnect), sessions (sidebar list, its profile filter),
+store/           connection (the gateways kept, each connected and reconnected on its own, the one the window shows, each
+                 token in the keychain), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),
                  reactions (whether each agent sees the user's reactions and reacts itself, its config's `display.message_reactions`),
@@ -242,11 +243,18 @@ decoder in `gateway/results.ts` (the type check says so), and a REST route reads
 - An agent is a profile of one gateway: `Agent` (gateway/agent.ts), `profile@gateway`, the gateway a kept one's id.
   What Talari keeps by agent is keyed by it, a conversation (`ConversationRef`), a sidebar row (`ListedSession`) and an
   Inbox run carry it, and its requests go by it: `agentRequests(agent)` and `agentApi(agent)` (store/connection.ts),
-  `null` while its gateway is not the one connected; `gatewayApi()` serves the routes of no agent. What the gateway
-  sends names a bare profile: `agentOf(profile)` makes it an agent of the gateway connected, the profile the socket
-  serves standing for a missing one (Hermes' default is `defaultProfileId`), and `profileOf(agent)` gives it back. A
+  `null` while Talari has no connection to its gateway; `gatewayApi(id)` serves the routes of no agent. What a gateway
+  sends names a bare profile: `agentOn(gateway, profile)` makes it an agent of that gateway, the profile its socket
+  serves standing for a missing one (Hermes' default is `defaultProfileId`), `agentOf(profile)` one of the gateway
+  the window shows, and `profileOf(agent)` gives it back. A
   field holding a bare profile is a `Profile`, which an `Agent` does not type-check as, so one cannot take the other's
   place; an `Agent` and a profile name still compare without a type error, so compare agents with agents.
+- Talari stays connected to every gateway it keeps, each socket reconnecting on its own, and the window shows one of
+  them (`gatewayId()`): its sidebar, Inbox, agents and Agent Settings. `onGatewayEvent`, `onGatewayReady` and
+  `onGatewayForgotten` name the gateway: a listener acts on that gateway's agents and conversations only (`gatewayOf`,
+  `keyOfGateway`), as a reconnection or a removed gateway leaves the others alone. What the window shows of a gateway
+  (drafts, the panel, lists) starts over with `onGatewayShown`. The conversations of the others stay followed, for
+  their activity and notifications, and opening one shows its gateway.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and

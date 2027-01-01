@@ -1,7 +1,6 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, signal, Storage } from "nsh";
-import { type Agent, profileOf } from "../gateway/agent";
-import type { SessionSummary } from "../gateway/protocol";
+import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import {
   appendPage,
   insertAt,
@@ -18,7 +17,7 @@ import {
 import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
-import { agentApi, agentOf, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, agentOn, gatewayApi, gatewayId, onGatewayEvent, onGatewayReady, onGatewayShown } from "./connection";
 import type { LoadPhase } from "./keyed";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 import { emitter } from "./emitter";
@@ -451,13 +450,12 @@ function failure(action: Action, session: ListedSession, error: unknown): string
 
 const api = () => gatewayApi();
 
-// A row as the sidebar keeps it: with its agent, its own profile's, else the one the socket serves.
-const listed = (session: SessionSummary): ListedSession => ({ ...session, agent: agentOf(session.profile) });
-
 /** A page of the sidebar's list: across profiles (or the filter's one) where the gateway lists them so. */
 async function listPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
+  const at = gatewayId() ?? "";
   const page = await listedPage(client, offset, shelf, limit);
-  return { ...page, sessions: page.sessions.map(listed) };
+  // A row as the sidebar keeps it: with its agent, its own profile's, else the one the socket serves.
+  return { ...page, sessions: page.sessions.map((session): ListedSession => ({ ...session, agent: agentOn(at, session.profile) })) };
 }
 
 async function listedPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit: number) {
@@ -554,21 +552,24 @@ void Storage.getItem(archivedOpenKey)
   .catch(() => {});
 
 // The sidebar shows the agent it was filtered to last, once: versions before several gateways kept a bare profile,
-// the connected gateway's.
+// the shown gateway's.
 let savedFilter: Promise<string | null> | null = Storage.getItem(filterKey).catch(() => null);
 
-onGatewayReady(() => {
+onGatewayReady((gateway) => {
+  if (gateway !== gatewayId()) return;
   acrossUnsupported = false;
   const saved = savedFilter;
   savedFilter = null;
   if (!saved) return void refreshSessions();
   void saved.then((name) => {
-    if (name && filter() === null) filter.set(name.includes("@") ? (name as Agent) : agentOf(name));
+    const agent = name && (name.includes("@") ? (name as Agent) : agentOn(gateway, name));
+    if (agent && gatewayOf(agent) === gatewayId() && filter() === null) filter.set(agent);
     return refreshSessions();
   });
 });
 // Another gateway's conversations and profiles are not this one's: the lists start over, on every profile.
-onGatewayForgotten(() => {
+onGatewayShown((gateway) => {
+  acrossUnsupported = false;
   restartLists();
   leaving.clear();
   renaming.clear();
@@ -581,12 +582,14 @@ onGatewayForgotten(() => {
     filter.set(null);
   });
   void Storage.removeItem(filterKey).catch(() => {});
+  if (gateway !== null) void refreshSessions();
 });
 // A filter on a profile the gateway no longer has shows them all again.
-onProfilesLoaded((rows) => {
+onProfilesLoaded((rows, gateway) => {
   const only = filter();
-  if (only && !rows.some((row) => row.agent === only)) setProfileFilter(null);
+  if (only && gatewayOf(only) === gateway && !rows.some((row) => row.agent === only)) setProfileFilter(null);
 });
-onGatewayEvent((event) => {
+onGatewayEvent((event, gateway) => {
+  if (gateway !== gatewayId()) return;
   if (event.type === "session.title" || event.type === "message.complete") void refreshSessions();
 });

@@ -2,7 +2,7 @@
 // notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
 // the window is back on that conversation. A scheduled task's run that ends tells the same way. The preferences choose
 // which of them chime and notify, and whether chimes play at all.
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import { effect, type NotificationPermission, Notifications, platform, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
@@ -10,7 +10,7 @@ import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
 import { chatTitle, currentConversation, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
-import { agentOf, gateway, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentOf, agentOn, agentRequests, onGatewayForgotten, onGatewayReady } from "./connection";
 import { conversationActivity } from "./activity";
 import { onInboxRunEnded } from "./inbox";
 import { type ConversationRef, sessionTitle } from "../gateway/sessions";
@@ -136,19 +136,26 @@ export function watchAttention(): void {
     if (!conversation) return;
     showMainWindow();
     if (conversation.id === currentSessionId()) return;
-    if (gateway()) void openConversation(conversation);
+    if (agentRequests(conversation.agent)) void openConversation(conversation);
     else pressed = conversation;
   });
 
-  onGatewayReady(() => {
+  onGatewayReady((gateway) => {
     const conversation = pressed;
+    // An earlier version's notification, pressed before any gateway was shown, names no gateway: the first one takes it.
+    const on = conversation && (gatewayOf(conversation.agent) ? conversation.agent : agentOn(gateway, profileOf(conversation.agent)));
+    if (!conversation || !on || gatewayOf(on) !== gateway) return;
     pressed = null;
-    if (conversation && conversation.id !== currentSessionId()) void openConversation(conversation);
+    if (conversation.id !== currentSessionId()) void openConversation({ id: conversation.id, agent: on });
   });
 
-  onGatewayForgotten(() => {
-    for (const id of shown) void Notifications.close(id).catch(() => {});
-    shown.clear();
-    pressed = null;
+  onGatewayForgotten((gateway) => {
+    for (const id of shown) {
+      const of = notifiedConversation(id);
+      if (of && gatewayOf(of.agent) !== gateway) continue;
+      void Notifications.close(id).catch(() => {});
+      shown.delete(id);
+    }
+    if (pressed && gatewayOf(pressed.agent) === gateway) pressed = null;
   });
 }

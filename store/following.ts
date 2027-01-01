@@ -1,6 +1,6 @@
 // The conversations the window follows: the open one and those opened earlier, whose events the gateway keeps sending
 // here until the connection drops, and what each asks of the user.
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { type Attention, attentionFor } from "../gateway/attention";
 import type { GatewayEvent } from "../gateway/events";
 import type { ConversationRef } from "../gateway/sessions";
@@ -31,7 +31,7 @@ const followed = new Map<string, ConversationRef>();
 // What each conversation in the background streamed since its turn started, for its notification's text.
 const backgroundItems = new Map<string, ChatItem[]>();
 const conversationEvents = emitter<[event: ConversationEvent]>();
-const conversationResumed = emitter<[sessionId: string, state: FollowedState]>();
+const conversationResumed = emitter<[sessionId: string, state: FollowedState, agent: Agent]>();
 const followLost = emitter<[conversations: ConversationRef[]]>();
 
 /** Runs `listener` for each event of the conversations the window follows. */
@@ -53,7 +53,7 @@ export function followedConversation(id: string): ConversationRef | undefined {
 export function follow(live: string, conversation: ConversationRef, state: FollowedState) {
   unfollow(conversation.id, live);
   followed.set(live, conversation);
-  conversationResumed.emit(conversation.id, state);
+  conversationResumed.emit(conversation.id, state, conversation.agent);
 }
 
 /** Stops following a conversation (archived or deleted), but for its live session `keep`. */
@@ -69,10 +69,10 @@ export function emitOpenEvent(conversation: ConversationRef, event: GatewayEvent
   emit({ sessionId: conversation.id, agent: conversation.agent, event, attention: attentionFor(event, items) });
 }
 
-/** An event of a conversation the window opened earlier: no items to show, only what it asks for. */
-export function onBackgroundEvent(event: GatewayEvent, live: string) {
+/** An event of `gateway`'s conversation the window opened earlier: no items to show, only what it asks for. */
+export function onBackgroundEvent(event: GatewayEvent, live: string, gateway: string) {
   const conversation = followed.get(live);
-  if (!conversation) return;
+  if (!conversation || gatewayOf(conversation.agent) !== gateway) return;
   if (event.type === "session.replay_gap" || event.type === "session.reclaimed") {
     followed.delete(live);
     backgroundItems.delete(live);
@@ -90,16 +90,21 @@ function emit(event: ConversationEvent) {
   conversationEvents.emit(event);
 }
 
-function forgetAll() {
-  followed.clear();
-  backgroundItems.clear();
+/** Stops following `gateway`'s conversations, and returns them. */
+function forgetOf(gateway: string): ConversationRef[] {
+  const gone: ConversationRef[] = [];
+  for (const [live, conversation] of followed) if (gatewayOf(conversation.agent) === gateway) {
+    gone.push(conversation);
+    followed.delete(live);
+    backgroundItems.delete(live);
+  }
+  return gone;
 }
 
-// A new socket is subscribed to nothing: each conversation is followed again once it is resumed.
-onGatewayReady(() => {
+// A new socket is subscribed to nothing: each of its gateway's conversations is followed again once it is resumed.
+onGatewayReady((gateway) => {
   // One live session each: `follow` drops the earlier ones.
-  const conversations = [...followed.values()];
-  forgetAll();
+  const conversations = forgetOf(gateway);
   if (conversations.length) followLost.emit(conversations);
 });
-onGatewayForgotten(forgetAll);
+onGatewayForgotten((gateway) => void forgetOf(gateway));

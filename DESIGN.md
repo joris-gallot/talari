@@ -980,18 +980,19 @@ first time.
   detail says each reply in the open conversation is read by its agent's voice as it ends, then a divider and Voices,
   its detail saying each agent reads with its own voice, picked in Agent Settings, and Agent Settings (`sm`), which
   opens that window on General.
-- **Gateway.** Gateways, the ones Talari keeps, one connected at a time, each token in the keychain under its address:
-  a row each, its name over its address, the connected one with the connection's state at its end, as the workspace's
-  header says it (Connecting, Connected, Reconnecting with Retry, Token refused), without Working, the others with
-  Connect; each row's menu renames it (its address until then) or removes it (asking first: its token goes with it).
-  Connect checks the gateway first: refused, the error shows under its row and Talari stays where it was; accepted,
-  what Talari showed of the previous one (conversations, agents, their settings) goes, and the workspace shows the
-  new one's, Settings staying open. A gateway whose token the keychain lost opens Add Gateway on its address. Add
+- **Gateway.** Gateways, the ones Talari keeps, each connected, each token in the keychain under its address: a row
+  each, its name over its address, then its own connection's state, as the workspace's header says it (Connecting,
+  Connected, Reconnecting with Retry, Token refused), without Working, and Switch on the ones the window does not show;
+  each row's menu renames it (its address until then) or removes it (asking first: its token goes with it). Switch
+  shows that gateway at once: what the window showed of the previous one (its conversation, drafts, lists, agents)
+  goes, and the workspace shows the new one's, Settings staying open; the previous one stays connected, its
+  conversations still heard for their activity and notifications. A gateway Talari has no connection to (its token
+  lost from the keychain) opens Add Gateway on its address. Add
   Gateway, the card's action, is a dialog: address, session token and an optional name, checked as the connect page
   does, then kept and connected to. Then a new session token for the connected gateway, checked against it before it
   replaces the one in the keychain, the connection moving to it without leaving the workspace; Disconnect, which asks
-  first in the confirmation dialog (the token is lost with it), then forgets the gateway and its token, closes the
-  window and goes back to the connect page, which lists the gateways left.
+  first in the confirmation dialog (the token is lost with it), then forgets the gateway and its token and closes the
+  window: the workspace shows another gateway kept, or the connect page, which lists the gateways left.
 
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out

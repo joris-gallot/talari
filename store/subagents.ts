@@ -4,7 +4,7 @@ import { computed, effect, signal, untracked } from "nsh";
 import { codeOf, refusalClause } from "../gateway/errors";
 import { steerTaken, transcriptLines } from "../gateway/subagents";
 import { chatItems, chatLiveId, chatRequests, currentSessionId } from "./chat";
-import { onGatewayForgotten } from "./connection";
+import { onGatewayShown } from "./connection";
 import { keyed, type Note } from "./keyed";
 import { isOpen } from "./thread";
 
@@ -142,7 +142,7 @@ function forget() {
   for (const store of [transcripts, stopping, stopFailures, drafts, sending, notes]) store.clear();
 }
 
-onGatewayForgotten(() => {
+onGatewayShown(() => {
   noTranscripts.set(false);
   forget();
 });

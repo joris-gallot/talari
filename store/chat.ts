@@ -1,5 +1,5 @@
 // The open conversation: its items, its running turn, and the commands on it.
-import { type Agent, profileOf } from "../gateway/agent";
+import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import { batch, computed, effect, signal, untracked } from "nsh";
 import { type LostTurn, lostTurnOf } from "../gateway/admissions";
 import { messageImageLimit, promptText } from "../gateway/attachments";
@@ -20,7 +20,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
-import { agentApi, agentOf, agentRequests, gateway, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, agentRequests, clientAt, gatewayId, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady, onGatewayShown, showGateway } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -52,8 +52,9 @@ const noPolicy: ChatPolicy = { model: null, provider: null, effort: null };
 const items = signal<ChatItem[]>([]);
 const storedId = signal<string | null>(null);
 const liveId = signal<string | null>(null);
-// This connection's subscription to each live session, by live id: what `session.detach` names.
-const subscriptions = new Map<string, string>();
+// This window's subscription to each live session, by live id, with its gateway: what `session.detach` names.
+const subscriptions = new Map<string, { subscription: string; gateway: string }>();
+const subscriptionOf = (live: string) => subscriptions.get(live)?.subscription;
 const title = signal<string | null>(null);
 const running = signal(false);
 // The tool whose call the model is writing, until the call starts or anything else of the turn comes.
@@ -352,7 +353,7 @@ function switchConversation(next: ConversationRef | null): number {
 function detachLeft() {
   const live = liveId();
   const id = storedId();
-  const subscription = live ? subscriptions.get(live) : undefined;
+  const subscription = live ? subscriptionOf(live) : undefined;
   const client = chatRequests();
   const waiting = items().some(waitsOnUser);
   if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn() || queue().messages.length) return;
@@ -377,6 +378,8 @@ export async function openConversation(conversation: ConversationRef) {
   const { id: sessionId, agent } = conversation;
   const client = agentRequests(agent);
   if (!client) return;
+  // A conversation of another gateway (a notification's) shows that gateway first.
+  if (gatewayOf(agent) !== gatewayId()) showGateway(gatewayOf(agent));
   const sending = outgoing.get(sessionId);
   if (sending?.fresh) return showOutgoing(sessionId, sending);
   const mine = switchConversation({ id: sessionId, agent });
@@ -591,7 +594,7 @@ async function createLive(client: ProfileRequests, mine: number, turn: boolean):
     ...(folder ? { cwd: folder.cwd, cwd_explicit: true } : {}),
   });
   if (mine !== opening) return null;
-  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
+  subscribed(snapshot, on);
   const stored = snapshot.stored_session_id ?? snapshot.session_id;
   created = stored;
   batch(() => {
@@ -707,8 +710,8 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
   const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
   if (mine !== opening) return snapshot.session_id;
   reclaimed = null;
-  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
-  deliverOpenRequests(snapshot);
+  subscribed(snapshot, chatAgent());
+  deliverOpenRequests(snapshot, chatAgent());
   follow(snapshot.session_id, { id, agent: chatAgent() }, standing(snapshot));
   generation = snapshot.execution_generation ?? generation;
   liveId.set(snapshot.session_id);
@@ -793,7 +796,8 @@ function reconnected(since: number): Promise<boolean> {
       off();
       resolve(false);
     }, reconnectWaitMs);
-    const off = onGatewayReady(() => {
+    const off = onGatewayReady((gateway) => {
+      if (gateway !== gatewayOf(chatAgent())) return;
       clearTimeout(timer);
       off();
       resolve(true);
@@ -1247,7 +1251,7 @@ const branchRefusal: Record<string, (agent: string) => string> = {
  * and opens it; the gateway titles it after this one.
  */
 export async function branchConversation(row: number | null): Promise<boolean> {
-  if (branching() || !gateway() || !storedId()) return false;
+  if (branching() || !chatRequests() || !storedId()) return false;
   const parent = title();
   batch(() => {
     branching.set(true);
@@ -1374,9 +1378,19 @@ function adoptQueue(pending: unknown, held: boolean | null | undefined) {
   queue.set({ messages, held: !!held });
 }
 
-/** Asks again what the gateway still waits on from its windows (a sudo password, a secret), lost with a socket. */
-function deliverOpenRequests(snapshot: SessionSnapshot) {
-  const client = gateway();
+/** Keeps the window's subscription to a session of `agent` it resumed or created. */
+function subscribed(snapshot: SessionSnapshot, agent: Agent) {
+  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, { subscription: snapshot.subscription_id, gateway: gatewayOf(agent) });
+}
+
+/** Lets go of the subscriptions to `gateway`'s sessions: its socket is gone. */
+function unsubscribeAll(gateway: string) {
+  for (const [live, of] of subscriptions) if (of.gateway === gateway) subscriptions.delete(live);
+}
+
+/** Asks again what `agent`'s gateway still waits on from its windows (a sudo password, a secret), lost with a socket. */
+function deliverOpenRequests(snapshot: SessionSnapshot, agent: Agent) {
+  const client = clientAt(gatewayOf(agent));
   for (const open of snapshot.open_requests ?? []) {
     if (typeof open.id === "string" && typeof open.method === "string") client?.deliverRequest({ id: open.id, method: open.method, params: record(open.params) });
   }
@@ -1390,8 +1404,8 @@ const standing = (snapshot: SessionSnapshot): FollowedState => ({
 });
 
 function adoptSnapshot(snapshot: SessionSnapshot) {
-  if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
-  deliverOpenRequests(snapshot);
+  subscribed(snapshot, chatAgent());
+  deliverOpenRequests(snapshot, chatAgent());
   const id = storedId();
   if (id) follow(snapshot.session_id, { id, agent: chatAgent() }, standing(snapshot));
   adoptInfo(snapshot.info);
@@ -1416,15 +1430,16 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   });
 }
 
-function onEvent(event: GatewayEvent) {
+function onEvent(event: GatewayEvent, gateway: string) {
   if (!event.sessionId) return;
+  const shown = event.sessionId === liveId() && gateway === gatewayOf(chatAgent());
   if (event.type === "session.reclaimed") {
     subscriptions.delete(event.sessionId);
-    if (event.sessionId === liveId()) reclaimed = event.sessionId;
-    else onBackgroundEvent(event, event.sessionId);
+    if (shown) reclaimed = event.sessionId;
+    else onBackgroundEvent(event, event.sessionId, gateway);
     return;
   }
-  if (event.sessionId !== liveId()) return onBackgroundEvent(event, event.sessionId);
+  if (!shown) return onBackgroundEvent(event, event.sessionId, gateway);
   // The gateway dropped this socket's subscription: nothing more comes until the conversation is resumed.
   if (event.type === "session.replay_gap") return void resync();
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);
@@ -1519,9 +1534,9 @@ onAttachmentsAdded((attachments) => uploadEarly(attachments, chatAgent()));
 // The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
 // gateway (it refuses to delete a session that is still live), stopping its turn first.
 // A conversation on an agent the gateway no longer has (deleted in Agent Settings) gives way to a new one.
-onProfilesLoaded((rows) => {
+onProfilesLoaded((rows, gateway) => {
   const on = chosenAgent();
-  if (on && rows.length > 0 && !rows.some((row) => row.agent === on)) newConversation();
+  if (on && gatewayOf(on) === gateway && rows.length > 0 && !rows.some((row) => row.agent === on)) newConversation();
 });
 
 onSessionLeaving(async (id, reason) => {
@@ -1538,7 +1553,7 @@ onSessionLeaving(async (id, reason) => {
   // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
   if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
   // The window lets go of it before the delete: a plain detach, as an end reason would have the owner end its row.
-  const subscription = subscriptions.get(live);
+  const subscription = subscriptionOf(live);
   subscriptions.delete(live);
   if (subscription) await client.request("session.detach", { session_id: live, subscription_id: subscription }).catch(() => {});
 });
@@ -1564,25 +1579,34 @@ async function refollow(conversation: ConversationRef) {
   try {
     const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
     if (storedId() === id) return;
-    if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
-    deliverOpenRequests(snapshot);
+    subscribed(snapshot, conversation.agent);
+    deliverOpenRequests(snapshot, conversation.agent);
     follow(snapshot.session_id, conversation, standing(snapshot));
   } catch {
     // Gone meanwhile (deleted elsewhere): it is no longer followed, as before it was opened.
   }
 }
 
-// How many sockets came up: a request lost with its own tells whether a newer one is there to ask.
+// How many sockets of the open conversation's gateway came up: a request lost with its own tells whether a newer one
+// is there to ask.
 let sockets = 0;
 
-// After a reconnection the socket is subscribed to nothing: resume the open conversation.
-onGatewayReady(() => {
+// After a reconnection the socket is subscribed to nothing: resume the open conversation when it is that gateway's.
+onGatewayReady((gateway) => {
+  unsubscribeAll(gateway);
+  if (gateway !== gatewayOf(chatAgent())) return;
   sockets++;
-  subscriptions.clear();
   void resync();
 });
-onGatewayForgotten(() => {
-  subscriptions.clear();
-  newConversation();
-  lastAgent.set(null);
+onGatewayForgotten((gateway) => {
+  unsubscribeAll(gateway);
+  if (gatewayOf(chatAgent()) === gateway) newConversation();
+  const last = lastAgent();
+  if (last && gatewayOf(last) === gateway) lastAgent.set(null);
+});
+// The window shows another gateway: a conversation of the one before gives way to a new one.
+onGatewayShown((gateway) => {
+  if (gatewayOf(chatAgent()) !== gateway) newConversation();
+  const last = lastAgent();
+  if (last && gatewayOf(last) !== gateway) lastAgent.set(null);
 });

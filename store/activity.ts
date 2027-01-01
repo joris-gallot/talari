@@ -4,6 +4,7 @@
 // Hermes' read mark moves the conversation's revision, which a model switch waiting to be confirmed is bound to: it is
 // written as a conversation opens and as the user leaves it, never as a turn ends, nor while a switch waits.
 import { batch, effect, Notifications, signal, untracked } from "nsh";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { currentSessionId } from "./chat";
 import { onConversationEvent, onConversationResumed, onFollowLost } from "./following";
 import { onGatewayForgotten } from "./connection";
@@ -18,6 +19,9 @@ const states = signal<Record<string, Activity>>({});
 const endedAt = new Map<string, number>();
 // The conversations shown whose replies the user saw end, to mark read as they leave them.
 const owedReads = new Set<string>();
+// The gateway of each conversation heard of, for what goes with a gateway.
+const gateways = new Map<string, string>();
+const heard = (sessionId: string, agent: Agent) => gateways.set(sessionId, gatewayOf(agent));
 // How long after the list was last read as the window came back it is read again.
 const frontGapMs = 5_000;
 
@@ -58,7 +62,8 @@ const watching = (sessionId: string) => untracked(() => inFront() && currentSess
 
 /** Follows the conversations' events, and clears what the user has seen. Call it once, from a component. */
 export function watchActivity(): void {
-  onConversationEvent(({ sessionId, event }) => {
+  onConversationEvent(({ sessionId, agent, event }) => {
+    heard(sessionId, agent);
     const now = untracked(() => states()[sessionId]);
     switch (event.type) {
       case "message.start":
@@ -92,7 +97,8 @@ export function watchActivity(): void {
 
   // Followed again after its events stopped: a turn that ended meanwhile shows as done, or failed, unseen.
   const resuming = new Set<string>();
-  onConversationResumed((sessionId, { running, waiting, failed }) => {
+  onConversationResumed((sessionId, { running, waiting, failed }, agent) => {
+    heard(sessionId, agent);
     const ended = resuming.delete(sessionId) && !running && !waiting && !watching(sessionId);
     set(sessionId, waiting ? "waiting" : running ? "running" : ended ? (failed ? "failed" : "done") : null);
   });
@@ -157,5 +163,12 @@ export function watchActivity(): void {
       }
     });
   });
-  onGatewayForgotten(() => states.set({}));
+  onGatewayForgotten((gateway) => {
+    batch(() => {
+      for (const [id, of] of gateways) if (of === gateway) {
+        gateways.delete(id);
+        set(id, null);
+      }
+    });
+  });
 }

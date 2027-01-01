@@ -19,7 +19,7 @@ import { type ActionOutcome, actionOutcome, hubUpdatesOf } from "../gateway/hub"
 import { skinSkillName } from "../gateway/tools";
 import { promptChoicesOf } from "../gateway/updates";
 import { agentScoped } from "./agent-scoped";
-import { agentApi, gatewayApi, onGatewayForgotten } from "./connection";
+import { agentApi, gatewayApi, onGatewayShown } from "./connection";
 import { followAction } from "./hub";
 import { keyed } from "./keyed";
 import { agentLabel, onProfilesLoaded, profileList } from "./profiles";
@@ -436,7 +436,7 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
 }
 
 agentScoped([hubOutdated, kept, work]);
-onGatewayForgotten(() => {
+onGatewayShown(() => {
   hermesRun++;
   batch(() => {
     unchecked.set([]);

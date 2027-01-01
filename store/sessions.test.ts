@@ -1,8 +1,14 @@
 import { expect, test } from "nsh/test";
-import { agentOf, disconnect } from "./connection";
+import { GatewayClient } from "../gateway/client";
+import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
+import { adoptGateway, agentOf, disconnect } from "./connection";
 import { addSession, allSessions, profileFilter, searchQuery, setProfileFilter, setSearchQuery } from "./sessions";
 
 test("disconnecting forgets the gateway's conversations, the agent filter and the search", async () => {
+  const gateway = new ScriptedGateway(() => ({ result: {} }));
+  gateway.push(gatewayReady(true));
+  adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", scriptedRest(() => [200, { sessions: [], total: 0 }]).fetch);
+  await new Promise((resolve) => setTimeout(resolve, 0));
   setProfileFilter(agentOf("work"));
   addSession({ id: "g1", title: "Kept from before", profile: "work", agent: agentOf("work") });
   setSearchQuery("deploy");

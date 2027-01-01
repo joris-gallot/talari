@@ -59,7 +59,7 @@ Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by de
 
 The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.
 
-More than one gateway, say one at home and one on a server? Settings > Gateway keeps them all: Add Gateway, then Connect to move from one to the other.
+More than one gateway, say one at home and one on a server? Settings > Gateway keeps them all, each connected: Add Gateway, then Switch to move the window from one to the other. A conversation still running on the other one keeps notifying you.
 
 ## Skins
 

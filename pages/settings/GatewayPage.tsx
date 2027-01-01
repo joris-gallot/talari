@@ -1,5 +1,5 @@
-// Settings, Gateway: the gateways Talari keeps, the one connected, a new session token for it, and disconnecting; on
-// the web, the demo's gateway only.
+// Settings, Gateway: the gateways Talari keeps, each connected, the one the window shows, a new session token for it,
+// and disconnecting; on the web, the demo's gateway only.
 import { effect, platform, signal, Text, untracked, View } from "nsh";
 import { ConnectionStatus } from "../../components/ConnectionStatus";
 import { parseAddress } from "../../gateway/protocol";
@@ -88,7 +88,7 @@ export function GatewayPage() {
         <SettingsGroup
           title="Gateways"
           action={<Button label="Add Gateway" icon="plus" size="sm" variant="ghost" onPress={() => adding.set("")} />}
-          footnote={<SettingsNote>Talari connects to one at a time, and keeps each token in your keychain.</SettingsNote>}
+          footnote={<SettingsNote>Talari stays connected to each and shows one at a time. It keeps each token in your keychain.</SettingsNote>}
           testID="gateways"
         >
           <SettingsList of={savedGateways()} key={(gateway) => gateway.id}>
@@ -156,7 +156,7 @@ export function GatewayPage() {
           </SettingsCell>
         </SettingsGroup>
         <SettingsGroup>
-          <SettingsRow label="Disconnect" detail="Forgets this gateway and its token, and goes back to the connect screen.">
+          <SettingsRow label="Disconnect" detail="Forgets this gateway and its token. Talari shows another gateway it keeps, or the connect screen.">
             <Button label="Disconnect" variant="danger" onPress={() => disconnecting.set(true)} />
           </SettingsRow>
         </SettingsGroup>
@@ -218,13 +218,11 @@ function GatewayRow(props: {
             </View>
           </If>
         </View>
-        <If
-          when={props.current}
-          else={<Button label="Connect" name={`Connect to “${props.gateway.name}”`} size="sm" loading={props.switching} onPress={props.onConnect} />}
-        >
-          <View class="flex-row items-center gap-2">
-            <ConnectionStatus />
-          </View>
+        <View class="flex-row items-center gap-2">
+          <ConnectionStatus gateway={props.gateway.id} />
+        </View>
+        <If when={!props.current}>
+          <Button label="Switch" name={`Switch to “${props.gateway.name}”`} size="sm" loading={props.switching} onPress={props.onConnect} />
         </If>
         <MenuButton icon="ellipsis" label={`More for “${props.gateway.name}”`}>
           <MenuItem icon="pencil" label="Rename" onSelect={props.onRename} testID="gateway-rename" />

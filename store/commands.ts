@@ -3,6 +3,7 @@
 import { isLocalCommand, type LocalCommand, type SlashChoice, slashChoicesOf, slashCommandOf, unavailableCommands } from "../gateway/slash";
 import { branchConversation, chatLiveId, chatAgent, chatRequests, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
 import { onGatewayEvent, onGatewayReady } from "./connection";
+import { keyOfGateway } from "./keyed";
 import { askModelPicker } from "./models";
 import { agentName } from "./profiles";
 import { findSession, renameSession } from "./sessions";
@@ -48,8 +49,12 @@ export async function runSlashLine(line: string) {
   else await runCommand(line);
 }
 
-onGatewayReady(() => unavailableByProfile.clear());
-// The event names no agent: every list is read again.
-onGatewayEvent((event) => {
-  if (event.type === "skills.changed") unavailableByProfile.clear();
+// Read again after a reconnection, and as skills change: the event names no agent, so each of its gateway's.
+const forget = (gateway: string) => {
+  const of = keyOfGateway(gateway);
+  for (const key of [...unavailableByProfile.keys()]) if (of(key)) unavailableByProfile.delete(key);
+};
+onGatewayReady(forget);
+onGatewayEvent((event, gateway) => {
+  if (event.type === "skills.changed") forget(gateway);
 });
