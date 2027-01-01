@@ -139,6 +139,21 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`text:You said: ${words}`, { timeout: 30000 });
   }, 90000);
 
+  test("the same Hermes reached over SSH as well as at its address is refused in Add Gateway, and kept once", async () => {
+    const talari = await opened(gateway);
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("role:button[Settings]");
+    await talari.press("label:Gateway");
+    await talari.press("role:button[Add Gateway]");
+    await talari.press("id:add-gateway-way >> text:SSH");
+    await talari.type("label:Server", gateway.ssh.replace("ssh://", ""));
+    await talari.press("id:add-gateway-dialog >> role:button[Connect]");
+    // Both sockets reach one Hermes process: its handshake names the same replay epoch.
+    await talari.waitFor(`text:This is the Hermes of “${new URL(gateway.origin).host}”, which Talari already keeps.`, { timeout: 30000 });
+    const kept = JSON.parse(talari.storage()["talari.gateways"]!) as { origin: string }[];
+    expect(kept.map((one) => one.origin)).toEqual([gateway.origin]);
+  }, 90000);
+
   test("a message in a new conversation gets its reply, and the conversation is listed", async () => {
     const talari = await opened(gateway);
     await talari.waitFor("text:Connected", { timeout: 20000 });

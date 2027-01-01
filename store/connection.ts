@@ -52,6 +52,14 @@ export type ConnectionState =
 /** The gateway took the token, but the system's credential store would not keep it. */
 export class TokenNotSaved extends Error {}
 
+/** A gateway that is a kept one's Hermes reached at another address (`name`, the kept one's). */
+export class SameGateway extends Error {
+  override name = "SameGateway";
+  constructor(readonly gateway: string) {
+    super(`The same Hermes as ${gateway}`);
+  }
+}
+
 /** A kept gateway whose token the system's credential store no longer has. */
 export class TokenMissing extends Error {
   override name = "TokenMissing";
@@ -104,6 +112,7 @@ export function connectFailure(error: unknown): { field: "address" | "token"; me
   if (error instanceof TokenNotSaved)
     return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
   if (error instanceof SshFailed) return { field: "address", message: error.message };
+  if (error instanceof SameGateway) return { field: "address", message: `This is the Hermes of “${error.gateway}”, which Talari already keeps.` };
   return connectFailures[causeOf(codeOf(error))];
 }
 
@@ -312,6 +321,7 @@ export async function restoreConnection() {
  */
 export async function connectWith(next: ConnectionSettings, name?: string): Promise<void> {
   const client = await connector(next.origin, next.token);
+  refuseTwin(client, next.origin);
   try {
     await keychain.set(secretService(), next.origin, next.token);
   } catch (error) {
@@ -387,6 +397,7 @@ export async function connectSsh(origin: string, name?: string): Promise<void> {
   try {
     reached = await reachGateway(id, origin, true);
     client = await connector(reached.address, reached.token);
+    refuseTwin(client, origin);
   } catch (error) {
     if (!known) closeTunnel(id);
     throw error;
@@ -396,6 +407,19 @@ export async function connectSsh(origin: string, name?: string): Promise<void> {
   const made = linkTo(id, origin, reached.token, reached.address);
   links.set([...links(), made]);
   adopt(made, client);
+}
+
+/**
+ * Closes `client` and refuses it when a gateway kept at another address reaches the same Hermes: kept twice, its
+ * conversations would show twice, and share their ids across the two.
+ */
+function refuseTwin(client: GatewayClient, origin: string) {
+  const instance = client.instance;
+  if (!instance) return;
+  const twin = untracked(links).find((link) => link.origin !== origin && untracked(link.client)?.instance === instance);
+  if (!twin) return;
+  void client.close();
+  throw new SameGateway(gateways().find((gateway) => gateway.id === twin.id)?.name ?? twin.origin);
 }
 
 /** Connects to a kept gateway Talari has no connection to, with the token the keychain has for it. */

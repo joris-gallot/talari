@@ -277,6 +277,7 @@ export function readyOf(raw: unknown): ReadyPayload {
     heartbeat: optionalBoolean(r.heartbeat),
     resumed_handshake: optionalBoolean(r.resumed_handshake),
     skin_profile: nullableText(r.skin_profile),
+    replay_epoch: nullableText(r.replay_epoch),
     skin: isRecord(r.skin) ? skinOf(r.skin) : undefined,
     profile_skins: isRecord(r.profile_skins) ? Object.fromEntries(Object.entries(skins).filter(([, skin]) => isRecord(skin)).map(([name, skin]) => [name, skinOf(skin)])) : undefined,
   };

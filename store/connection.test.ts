@@ -24,6 +24,7 @@ import {
   removeGateway,
   renameGateway,
   restoreConnection,
+  SameGateway,
   savedGateways,
   scriptConnections,
   TokenMissing,
@@ -178,6 +179,36 @@ test("a token kept before several gateways moves to the keychain, and the gatewa
   expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["http://127.0.0.1:9140"]);
   expect(secrets["http://127.0.0.1:9140"]).toBe("old-token");
   expect(await Storage.getItem("talari.connection")).toBe(null);
+});
+
+test("a gateway that is a kept one's Hermes at another address is refused, and nothing of it kept", async () => {
+  const secrets: Record<string, string> = {};
+  // Each origin's Hermes process, by the epoch its handshake names: the two first are one Hermes.
+  const epochs: Record<string, string> = { "http://127.0.0.1:9150": "hermes-a", "http://10.0.0.7:9120": "hermes-a", "http://127.0.0.1:9151": "hermes-b" };
+  scriptConnections(async (origin) => {
+    const gateway = new ScriptedGateway(() => ({ result: {} }));
+    gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { heartbeat: false, replay_epoch: epochs[origin] } } });
+    return GatewayClient.over(gateway);
+  }, keychainIn(secrets));
+  for (const id of gatewayIds()) await removeGateway(id);
+  await Storage.setItem("talari.gateways", "[]");
+
+  await connectWith({ origin: "http://127.0.0.1:9150", token: "a-token" }, "Home");
+  const twice = connectWith({ origin: "http://10.0.0.7:9120", token: "a-token" });
+  await expect(twice).rejects.toThrow(SameGateway);
+  expect(connectFailure(await twice.catch((error: unknown) => error))).toEqual({
+    field: "address",
+    message: "This is the Hermes of “Home”, which Talari already keeps.",
+  });
+  expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["http://127.0.0.1:9150"]);
+  expect(Object.keys(secrets)).toEqual(["http://127.0.0.1:9150"]);
+
+  // Another Hermes, and the same address with a new token, are kept as before.
+  await connectWith({ origin: "http://127.0.0.1:9151", token: "b-token" });
+  await connectWith({ origin: "http://127.0.0.1:9150", token: "new-a-token" });
+  expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["http://127.0.0.1:9150", "http://127.0.0.1:9151"]);
+  expect(secrets["http://127.0.0.1:9150"]).toBe("new-a-token");
+  for (const id of gatewayIds()) await removeGateway(id);
 });
 
 test("a gateway reached over SSH opens its tunnel, reads its token there, and never keeps it in the keychain", async () => {

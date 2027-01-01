@@ -280,7 +280,9 @@ decoder in `gateway/results.ts` (the type check says so), and a REST route reads
   Settings list every gateway's agents, an agent's name gaining ` · Gateway` only where two gateways' agents share it,
   and Updates offers each gateway's Hermes. `onGatewayEvent`, `onGatewayReady` and `onGatewayForgotten` name the
   gateway: a listener acts on that gateway's agents and conversations only (`gatewayOf`, `keyOfGateway`), as a
-  reconnection or a removed gateway leaves the others alone. What the window holds (drafts, the panel, lists) starts
+  reconnection or a removed gateway leaves the others alone. A gateway is one Hermes: one reached at another address
+  than a kept one's (its server over SSH, a tunnel) is refused as it connects, its handshake naming the same
+  `replay_epoch`, the process's, as the kept one's (`SameGateway`). What the window holds (drafts, the panel, lists) starts
   over with `onDisconnected`, once no gateway is left connected and the connect page shows.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.

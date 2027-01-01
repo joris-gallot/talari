@@ -15,6 +15,8 @@ export interface ReadyPayload {
   skin?: HermesSkin | Record<string, never>;
   /** The skins of the other profiles, by profile, those not on the stock skin only. */
   profile_skins?: Record<string, HermesSkin>;
+  /** The gateway process's numbering of events: every socket to one Hermes gets the same, until it restarts. */
+  replay_epoch?: string | null;
 }
 
 /**

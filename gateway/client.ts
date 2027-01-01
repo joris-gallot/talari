@@ -78,6 +78,7 @@ export class GatewayClient {
   private ended = false;
   private served: string | null = null;
   private readySkins: Record<string, HermesSkin> = {};
+  private epoch: string | null = null;
   private requestHandlers = new Set<ServerRequestHandler>();
   // The gateway's requests being answered here: one asked again (a resume's `open_requests`) is not asked twice.
   private answering = new Set<string>();
@@ -87,6 +88,11 @@ export class GatewayClient {
   /** The profile the socket serves, as the gateway named it in its handshake; `null` when it did not. */
   get profile(): string | null {
     return this.served;
+  }
+
+  /** Which Hermes process answers, as its handshake's replay epoch says: two sockets to one Hermes share it. `null` when it did not say. */
+  get instance(): string | null {
+    return this.epoch;
   }
 
   /** Each profile's skin as the handshake gave it, by profile (the socket's own as `default` when it named none). */
@@ -121,6 +127,7 @@ export class GatewayClient {
     try {
       const payload = await ready;
       client.served = typeof payload.skin_profile === "string" && payload.skin_profile ? payload.skin_profile : null;
+      client.epoch = typeof payload.replay_epoch === "string" && payload.replay_epoch ? payload.replay_epoch : null;
       client.readySkins = { ...(payload.skin?.name ? { [client.served ?? defaultProfileId]: payload.skin } : {}), ...payload.profile_skins };
       await client.hello(payload);
       if (payload.heartbeat) client.startHeartbeat(pingMs);
