@@ -25,6 +25,7 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  Files, with a file's tab; Changes, with a file's diff; Versions, a file's history; Processes; and parts,
                  the header, loading, failure and empty states they share),
                  ConnectFields (a gateway's address and token, or its server over SSH: the connect page's and Add Gateway's),
+                 LocalHermes (On This Mac: the Hermes whose token is on this Mac, in one press, on the connect page and Settings' Gateway),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),

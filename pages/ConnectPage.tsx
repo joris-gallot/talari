@@ -2,26 +2,14 @@
 // gateway kept before.
 import { signal, Text, View } from "nsh";
 import { ConnectFields, connectForm } from "../components/ConnectFields";
-import {
-  connectFailure,
-  connectKept,
-  connectLocal,
-  findLocalHermes,
-  localFailure,
-  localHermes,
-  localOrigin,
-  type SavedGateway,
-  savedGateways,
-  TokenMissing,
-} from "../store/connection";
+import { LocalHermes } from "../components/LocalHermes";
+import { connectFailure, connectKept, type SavedGateway, savedGateways, TokenMissing } from "../store/connection";
 import { Button, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
 
 export function ConnectPage() {
   const form = connectForm("http://127.0.0.1:9120");
   const switching = signal<string | null>(null);
   const switchErrors = signal<Record<string, string>>({});
-  const local = signal<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  void findLocalHermes();
   const submit = () => void form.submit();
 
   const connectSaved = async (gateway: SavedGateway) => {
@@ -38,17 +26,6 @@ export function ConnectPage() {
     }
   };
 
-  const connectHere = async () => {
-    if (local().busy || form.busy()) return;
-    local.set({ busy: true, error: null });
-    try {
-      await connectLocal();
-      local.set({ busy: false, error: null });
-    } catch (error) {
-      local.set({ busy: false, error: localFailure(error) });
-    }
-  };
-
   return (
     <View class="flex-1 bg-background">
       <WindowBar />
@@ -62,13 +39,7 @@ export function ConnectPage() {
               Talari talks to a running Hermes gateway: its Webapp's address, or its server over SSH.
             </Text>
           </View>
-          <If when={localHermes()}>
-            <SettingsGroup title="On This Mac" testID="local-hermes">
-              <SettingsRow label="Hermes" detail="Its Webapp's session token is on this Mac: no need to paste it." meta={localOrigin} error={local().error}>
-                <Button label="Connect" name="Connect to the Hermes on this Mac" size="sm" variant="primary" loading={local().busy} onPress={() => void connectHere()} />
-              </SettingsRow>
-            </SettingsGroup>
-          </If>
+          <LocalHermes busy={form.busy()} />
           <ConnectFields form={form} testID="connect" onDone={submit} />
           <Button label={form.busy() ? "Connecting" : "Connect"} variant="primary" loading={form.busy()} onPress={submit} />
           <If when={savedGateways().length}>

@@ -54,6 +54,64 @@ test("the Hermes on this Mac is offered with the token its Webapp wrote, and say
   expect(store.calls.filter(([call]) => call === "set")).toEqual([]);
 });
 
+test("Settings' Gateway offers the Hermes on this Mac beside the gateways kept, until one of them is it", async () => {
+  const home = "http://10.0.0.5:9120";
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${home}`]: "kept-token" });
+  const tokenFile = "/Users/me/.hermes/webapp/session-token";
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: {
+      "talari.connection": JSON.stringify({ origin: home }),
+      "talari.gateways": JSON.stringify([{ id: "home", name: "Home", origin: home }]),
+    },
+    modules: {
+      ...store.modules,
+      os: { homedir: () => "/Users/me" },
+      "fs/promises": {
+        stat: (path: string) => {
+          if (path !== tokenFile) throw missing(path);
+          return { size: 44 };
+        },
+        readFile: (path: string) => {
+          if (path !== tokenFile) throw missing(path);
+          return "local-token\n";
+        },
+      },
+    },
+  });
+  await app.waitFor("Reconnecting");
+  await app.press("role:button[Settings]");
+  await app.press("label:Gateway");
+  await app.waitFor("id:local-hermes >> text:http://127.0.0.1:9120");
+  await app.press("role:button[Connect to the Hermes on this Mac]");
+  await app.waitFor("Hermes' Webapp is not running on this Mac. Start it with hermes webapp.");
+  // Nothing kept for it while it does not answer.
+  expect(JSON.parse(app.storage()["talari.gateways"]!).map((gateway: { id: string }) => gateway.id)).toEqual(["home"]);
+});
+
+test("Settings' Gateway leaves out On This Mac once a gateway kept is at its address", async () => {
+  const local = "http://127.0.0.1:9120";
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${local}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: {
+      "talari.connection": JSON.stringify({ origin: local }),
+      "talari.gateways": JSON.stringify([{ id: "mac", name: "This Mac", origin: local }]),
+    },
+    modules: {
+      ...store.modules,
+      os: { homedir: () => "/Users/me" },
+      "fs/promises": { stat: () => ({ size: 44 }) },
+    },
+  });
+  await app.waitFor("Reconnecting");
+  await app.press("role:button[Settings]");
+  await app.press("label:Gateway");
+  await app.waitFor("id:gateways >> text:This Mac");
+  await app.wait(100);
+  expect(app.count("id:local-hermes")).toBe(0);
+});
+
 test("without the Webapp's token on this Mac, only the form shows", async () => {
   const app = await open("./App.tsx", {
     platform: "macos",

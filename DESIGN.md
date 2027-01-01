@@ -1055,7 +1055,9 @@ first time.
   agents and conversations leave the workspace; the last one connected gone, the window closes and the connect page
   shows, listing the gateways left. Add Gateway, the card's action, is a dialog: Connect With (Address or SSH) as on
   the connect page, then address and session token, or the server, and an optional name, checked as the connect page
-  does, then kept and connected to.
+  does, then kept and connected to. Above Gateways, when the session token `hermes webapp` writes is on this Mac and no
+  gateway kept has its address (looked for as the page shows), On This Mac, as on the connect page: Hermes, its address
+  and Connect, which keeps it as This Mac beside the others; once it is kept, the card leaves.
 
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out

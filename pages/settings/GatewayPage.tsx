@@ -1,8 +1,9 @@
-// Settings, Gateway: the gateways Talari keeps, each connected, with a new session token, a name, or forgotten; on the
-// web, the demo's gateway only.
+// Settings, Gateway: the gateways Talari keeps, each connected, with a new session token, a name, or forgotten, and the
+// Hermes on this Mac while none of them is it; on the web, the demo's gateway only.
 import { effect, platform, signal, Text, untracked, View } from "nsh";
 import { ConnectionStatus } from "../../components/ConnectionStatus";
 import { ConnectFields, connectForm } from "../../components/ConnectFields";
+import { LocalHermes } from "../../components/LocalHermes";
 import { isSshOrigin } from "../../gateway/ssh";
 import {
   connectFailure,
@@ -73,6 +74,7 @@ export function GatewayPage() {
   return (
     <PageColumn>
       <If when={!web}>
+        <LocalHermes />
         <SettingsGroup
           title="Gateways"
           action={<Button label="Add Gateway" icon="plus" size="sm" variant="ghost" onPress={() => adding.set("")} />}
