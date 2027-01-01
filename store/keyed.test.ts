@@ -108,3 +108,19 @@ test("a failed read keeps why with it, and a read that lands forgets it", async 
   await load(store, "a", () => Promise.reject(new Error("down")), true);
   expect(store.get("a")).toEqual({ state: "ready", n: 1 });
 });
+
+test("a value let go of is disposed once: replaced, removed, dropped or cleared, never while kept", () => {
+  const disposed: string[] = [];
+  const urls = keyed<string>((url) => disposed.push(url));
+  urls.put("a", "blob:1");
+  urls.put("a", "blob:1");
+  urls.put("b", "blob:2");
+  expect(disposed).toEqual([]);
+  urls.put("a", "blob:3");
+  urls.remove("b");
+  expect(disposed).toEqual(["blob:1", "blob:2"]);
+  urls.put("c", "blob:4");
+  urls.drop((key) => key === "a");
+  urls.clear();
+  expect(disposed).toEqual(["blob:1", "blob:2", "blob:3", "blob:4"]);
+});

@@ -6,11 +6,6 @@ import { keyOfAgent, keyOfGateway } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 
 /**
- * Drops the values `stores` keep by agent (keyed by the agent, or `agentKey`) with their agent and with its gateway.
- * After a reconnection of its gateway the values `reread` keeps stay shown, and the next `load` of each reads it
- * again: another client may have changed them meanwhile.
- */
-/**
  * The gateways that answered a method is missing (an older Hermes), until each connects again: it may have been updated
  * meanwhile, and another gateway is not concerned.
  */
@@ -29,6 +24,11 @@ export function gatewaysLacking() {
   };
 }
 
+/**
+ * Drops the values `stores` keep by agent (keyed by the agent, or `agentKey`) with their agent and with its gateway.
+ * After a reconnection of its gateway the values `reread` keeps stay shown, and the next `load` of each reads it
+ * again: another client may have changed them meanwhile.
+ */
 export function agentScoped(stores: readonly Keyed<unknown>[], reread: readonly Keyed<unknown>[] = []) {
   onAgentDeleted((agent) => {
     for (const store of stores) store.drop(keyOfAgent(agent));

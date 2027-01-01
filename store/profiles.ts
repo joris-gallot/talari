@@ -3,11 +3,11 @@ import { batch, computed, Picker, signal, untracked } from "nsh";
 import { type Agent, agentAt, gatewayOf, profileOf } from "../gateway/agent";
 import { codeOf, messageOf, refusalText } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
+import { objectUrlOf } from "../gateway/attachments";
 import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
 import { agentApi, agentOn, clientAt, gatewayIds, gatewayLabel, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, keyOfGateway } from "./keyed";
-import { objectUrlOf } from "./media";
 import { emitter } from "./emitter";
 import base from "../theme.json";
 
@@ -22,7 +22,7 @@ export type AgentRow = ProfileRow & { agent: Agent };
 
 // Each gateway's roster, by its id.
 const rosters = signal<Readonly<Record<string, readonly AgentRow[]>>>({});
-const avatars = keyed<string>();
+const avatars = keyed<string>((url) => URL.revokeObjectURL(url));
 const askedAvatars = new Set<Agent>();
 const profilesLoaded = emitter<[rows: readonly AgentRow[], gateway: string]>();
 const agentDeleted = emitter<[agent: Agent]>();
@@ -341,17 +341,14 @@ agentDeleted.on((agent) => {
 
 // Shows an agent's new picture (`null`: none), letting go of the one before; one still being read lands nowhere.
 function replaceAvatar(agent: Agent, url: string | null) {
-  const previous = avatars.get(agent);
   avatars.remove(agent);
   if (url) avatars.put(agent, url);
-  if (previous) URL.revokeObjectURL(previous);
 }
 
 onGatewayForgotten((gateway) => {
   revisions.set(gateway, (revisions.get(gateway) ?? 0) + 1);
   const gone = keyOfGateway(gateway);
   for (const agent of askedAvatars) if (gone(agent)) askedAvatars.delete(agent);
-  for (const [agent, url] of Object.entries(avatars.all())) if (gone(agent)) URL.revokeObjectURL(url);
   batch(() => {
     const { [gateway]: _, ...rest } = rosters();
     rosters.set(rest);

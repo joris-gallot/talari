@@ -155,3 +155,11 @@ export function splitAttachments(body: string, idPrefix: string, refs: readonly 
   const text = kept.join("\n").trim();
   return { text: found.length && captions.has(text) ? "" : text, attachments: found };
 }
+
+/** A base64 `data:` URL as an object URL an `Image` shows. */
+export function objectUrlOf(dataUrl: string): string {
+  const comma = dataUrl.indexOf(",");
+  const type = dataUrl.slice(5, dataUrl.indexOf(";"));
+  const bytes = Buffer.from(dataUrl.slice(comma + 1), "base64");
+  return URL.createObjectURL(new Blob([bytes], { type }));
+}

@@ -68,15 +68,19 @@ export const keyOfAgent = (agent: Agent) => (key: string) => key === agent || ke
 /** Whether `key` is one of the gateway `gateway`'s agents' (the agent, or one of its things). */
 export const keyOfGateway = (gateway: string) => (key: string) => gatewayOf(key.split("\n", 1)[0] as Agent) === gateway;
 
-export function keyed<T>(): Keyed<T> {
+/** Values by key; `dispose` lets go of what a value holds (an object URL) once the store no longer keeps it: replaced, removed, dropped or cleared. */
+export function keyed<T>(dispose?: (value: T) => void): Keyed<T> {
   const values = signal<Record<string, T>>({});
   // Each key read so far in a signal of its own, so a put reruns only the readers of its key.
   const cells = new Map<string, Signal<T | null>>();
-  const write = (next: Record<string, T>) =>
+  const write = (next: Record<string, T>) => {
+    const before = now();
     batch(() => {
       values.set(next);
       for (const [key, cell] of cells) cell.set(next[key] ?? null);
     });
+    if (dispose) for (const [key, value] of Object.entries(before)) if (next[key] !== value) dispose(value);
+  };
   const reads = new Map<string, number>();
   const outdated = new Set<string>();
   let epoch = 0;

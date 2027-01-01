@@ -4,8 +4,9 @@ import { signal, untracked } from "nsh";
 import type { Agent } from "../gateway/agent";
 import { canRecallNewer, canRecallOlder, historyEntries, notRecalling, type Recall, recallNewer, recallOlder, recallRing, sentTexts } from "../gateway/history";
 import { chatItems, chatAgent } from "./chat";
-import { agentRequests, onGatewayForgotten, onDisconnected } from "./connection";
-import { keyed, keyOfGateway } from "./keyed";
+import { agentScoped } from "./agent-scoped";
+import { agentRequests, onDisconnected } from "./connection";
+import { keyed } from "./keyed";
 
 // Each agent's prompt history, newest first, and when it was read.
 const histories = keyed<{ entries: string[]; readAt: number }>();
@@ -73,5 +74,6 @@ export function bringBackNewer(draft: string): string | null {
 /** Another conversation opened: its walk starts over. */
 export const forgetRecall = () => recall.set(notRecalling);
 
-onGatewayForgotten((gateway) => histories.drop(keyOfGateway(gateway)));
+// An agent deleted, or its gateway removed, takes its prompt history: an agent made later under its name starts without it.
+agentScoped([histories]);
 onDisconnected(() => recall.set(notRecalling));
