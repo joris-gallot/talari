@@ -260,10 +260,28 @@ test("a Stop the gateway refuses says why under the conversation", async () => {
   await openConversation({ id: "s1", agent: agentOf(null) });
   hold("session.interrupt");
   const stopping = stopTurn();
-  await waitFor(() => held.has("session.interrupt"));
+  // Read again, the conversation names no generation to stop either.
   await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation" } } });
   await stopping;
   expect(chatError()).toMatch(/did not stop: the turn changed elsewhere/);
+});
+
+test("a Stop refused as stale without its generation goes once more on the one the conversation runs", async () => {
+  snapshots.s1 = { ...snapshots.s1, execution_generation: 4 };
+  try {
+    await openConversation({ id: "s1", agent: agentOf(null) });
+    // A queued message started the next turn before its news came.
+    snapshots.s1 = { ...snapshots.s1, execution_generation: 5 };
+    hold("session.interrupt");
+    const stopping = stopTurn();
+    await release("session.interrupt", { error: { code: 4009, message: "stale", data: { reason: "stale_generation" } } });
+    await stopping;
+    expect(chatError()).toBe(null);
+    const sent = gateway.sent.filter((m) => m.method === "session.interrupt").slice(-2);
+    expect(sent.map((m) => (m.params as { execution_generation: number }).execution_generation)).toEqual([4, 5]);
+  } finally {
+    snapshots.s1 = { ...snapshots.s1, execution_generation: undefined };
+  }
 });
 
 test("a Stop refused as stale goes once more on the generation the refusal names", async () => {

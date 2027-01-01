@@ -837,10 +837,28 @@ async function fenced<T>(mine: number, send: (generation: number) => Promise<T>)
   try {
     return await send(generation);
   } catch (error) {
-    const fresh = refusalOf(error) === "stale_generation" && error instanceof GatewayError ? error.data?.execution_generation : undefined;
-    if (typeof fresh !== "number" || mine !== opening) throw error;
+    if (refusalOf(error) !== "stale_generation" || mine !== opening) throw error;
+    const named = error instanceof GatewayError ? error.data?.execution_generation : undefined;
+    // Hermes' interrupt and steer refuse without naming the turn: the conversation says which one runs now.
+    const fresh = typeof named === "number" ? named : await runningGeneration(mine);
+    if (fresh === null || mine !== opening) throw error;
     generation = Math.max(generation, fresh);
     return send(fresh);
+  }
+}
+
+/** The generation of the open conversation's turn, read from the gateway; `null` when none runs or it did not say. */
+async function runningGeneration(mine: number): Promise<number | null> {
+  const id = storedId();
+  const client = chatRequests();
+  if (!id || !client) return null;
+  try {
+    const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
+    if (mine !== opening) return null;
+    subscribed(snapshot, chatAgent());
+    return snapshot.running && typeof snapshot.execution_generation === "number" ? snapshot.execution_generation : null;
+  } catch {
+    return null;
   }
 }
 
