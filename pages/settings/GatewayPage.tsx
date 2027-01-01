@@ -2,17 +2,13 @@
 // web, the demo's gateway only.
 import { effect, platform, signal, Text, untracked, View } from "nsh";
 import { ConnectionStatus } from "../../components/ConnectionStatus";
-import { parseAddress } from "../../gateway/protocol";
-import { isSshOrigin, readDestination } from "../../gateway/ssh";
+import { ConnectFields, connectForm } from "../../components/ConnectFields";
+import { isSshOrigin } from "../../gateway/ssh";
 import {
-  addressErrors,
   connectFailure,
   connectionReason,
   connectionStateOf,
   connectKept,
-  connectSsh,
-  type ConnectWay,
-  connectWays,
   connectWith,
   gatewayIds,
   missingToken,
@@ -20,7 +16,6 @@ import {
   renameGateway,
   type SavedGateway,
   savedGateways,
-  serverHelp,
   TokenMissing,
 } from "../../store/connection";
 import { closeSettings } from "../../store/settings";
@@ -33,7 +28,6 @@ import {
   MenuItem,
   MenuSeparator,
   PageColumn,
-  Segmented,
   SettingsCell,
   SettingsDivider,
   SettingsGroup,
@@ -269,63 +263,21 @@ function UpdateTokenDialog(props: { update: { gateway: SavedGateway; missing: bo
 
 /** Add Gateway: an address, its session token and a name, checked, kept and connected to. */
 function AddGatewayDialog(props: { address: string | null; onClose: () => void }) {
-  const way = signal<ConnectWay>("address");
-  const address = signal("");
-  const server = signal("");
-  const token = signal("");
+  const form = connectForm();
   const name = signal("");
-  const tried = signal(false);
-  const busy = signal(false);
-  const failure = signal<{ field: "address" | "token"; message: string } | null>(null);
   effect(() => {
     const opened = props.address;
     if (opened === null) return;
     untracked(() => {
-      way.set("address");
-      address.set(opened);
-      server.set("");
-      token.set("");
+      form.reset(opened);
       name.set("");
-      tried.set(false);
-      failure.set(null);
     });
   });
-  const parsed = () => parseAddress(address());
-  const addressError = () => {
-    const result = parsed();
-    if (tried() && !result.ok) return addressErrors[result.reason];
-    return failure()?.field === "address" ? failure()!.message : null;
-  };
-  const tokenError = () => {
-    if (tried() && !token().trim()) return missingToken;
-    return failure()?.field === "token" ? failure()!.message : null;
-  };
-  const destination = () => readDestination(server());
-  const serverError = () => {
-    const result = destination();
-    if (tried() && !result.ok) return result.error;
-    return failure()?.message ?? null;
-  };
   const close = () => {
-    if (!busy()) props.onClose();
+    if (!form.busy()) props.onClose();
   };
   const submit = async () => {
-    if (busy()) return;
-    tried.set(true);
-    failure.set(null);
-    const ssh = way() === "ssh";
-    const origin = ssh ? destination() : parsed();
-    if (!origin.ok || (!ssh && !token().trim())) return;
-    busy.set(true);
-    try {
-      if (ssh) await connectSsh(origin.origin, name());
-      else await connectWith({ origin: origin.origin, token: token().trim() }, name());
-      busy.set(false);
-      close();
-    } catch (error) {
-      failure.set(connectFailure(error));
-      busy.set(false);
-    }
+    if (await form.submit(name())) close();
   };
   return (
     <Dialog
@@ -337,69 +289,12 @@ function AddGatewayDialog(props: { address: string | null; onClose: () => void }
       actions={
         <>
           <Button label="Cancel" variant="ghost" onPress={close} />
-          <Button label={busy() ? "Connecting" : "Connect"} variant="primary" loading={busy()} onPress={() => void submit()} />
+          <Button label={form.busy() ? "Connecting" : "Connect"} variant="primary" loading={form.busy()} onPress={() => void submit()} />
         </>
       }
     >
       <View class="gap-4">
-        <View class="flex-row">
-          <Segmented
-            label="Connect With"
-            options={connectWays}
-            value={way()}
-            onChange={(value) => {
-              way.set(value);
-              tried.set(false);
-              failure.set(null);
-            }}
-            testID="add-gateway-way"
-          />
-        </View>
-        <If when={way() === "ssh"}>
-          <Field
-            label="Server"
-            value={server()}
-            onChange={(value) => {
-              server.set(value);
-              failure.set(null);
-            }}
-            placeholder="you@server"
-            error={serverError()}
-            help={serverHelp}
-            keyboardType="url"
-            returnKeyType="next"
-            testID="add-gateway-server"
-          />
-        </If>
-        <If when={way() === "address"}>
-          <Field
-            label="Gateway address"
-            value={address()}
-            onChange={(value) => {
-              address.set(value);
-              if (failure()?.field === "address") failure.set(null);
-            }}
-            placeholder="http://127.0.0.1:9120"
-            error={addressError()}
-            help="On the machine Hermes runs on: hermes webapp"
-            copy={{ text: "hermes webapp", label: "Copy the Webapp command" }}
-            keyboardType="url"
-            returnKeyType="next"
-          />
-          <Field
-            label="Session token"
-            value={token()}
-            onChange={(value) => {
-              token.set(value);
-              if (failure()?.field === "token") failure.set(null);
-            }}
-            error={tokenError()}
-            help="On the server: cat ~/.hermes/webapp/session-token"
-            copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
-            masked
-            returnKeyType="next"
-          />
-        </If>
+        <ConnectFields form={form} testID="add-gateway" addressPlaceholder="http://127.0.0.1:9120" />
         <Field
           label="Name"
           value={name()}

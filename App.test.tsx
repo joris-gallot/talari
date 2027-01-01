@@ -124,6 +124,37 @@ test("a gateway kept over SSH says why its server is out of reach, and has no to
   expect(store.calls.some(([, , account]) => account === "ssh://you@lab")).toBe(false);
 });
 
+test("Add Gateway checks its fields, says why a server refused, and keeps nothing until it connects", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: {
+      "talari.connection": JSON.stringify({ origin }),
+      "talari.gateways": JSON.stringify([{ id: "home", name: "Home", origin }]),
+    },
+    modules: {
+      ...store.modules,
+      process: { run: () => ({ code: 255, signal: null, stdout: "", stderr: "you@lab: Permission denied (publickey).\n" }) },
+    },
+  });
+  await app.waitFor("Reconnecting");
+  await app.press("role:button[Settings]");
+  await app.press("label:Gateway");
+  await app.press("role:button[Add Gateway]");
+  await app.waitFor("id:add-gateway-dialog");
+  await app.press("id:add-gateway-dialog >> role:button[Connect]");
+  await app.waitFor("Enter the gateway's address, like http://127.0.0.1:9120.");
+  await app.waitFor("Paste the gateway's session token.");
+  // Another way starts unchecked.
+  await app.press("id:add-gateway-way >> text:SSH");
+  expect(app.count("text:Enter the server, like you@server.")).toBe(0);
+  await app.type("label:Server", "you@lab");
+  await app.press("id:add-gateway-dialog >> role:button[Connect]");
+  await app.waitFor("The server refused your SSH key. Connect once with ssh you@lab in Terminal, or add your key to ssh-agent.");
+  await app.waitFor("id:add-gateway-dialog");
+  expect(JSON.parse(app.storage()["talari.gateways"]!).map((gateway: { id: string }) => gateway.id)).toEqual(["home"]);
+});
+
 // The system's credential store, kept in the test: never the machine's own.
 function keychain(saved: Record<string, string> = {}) {
   const calls: string[][] = [];

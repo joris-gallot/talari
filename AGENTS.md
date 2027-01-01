@@ -23,6 +23,7 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
                  Processes and a file's history),
+                 ConnectFields (a gateway's address and token, or its server over SSH: the connect page's and Add Gateway's),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
