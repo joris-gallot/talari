@@ -1,17 +1,21 @@
 // The gateways' stored conversations, for the sidebar: every gateway's list merged, each with its own pages, search,
 // and the commands on a row.
 import { batch, computed, LayoutAnimation, type Signal, signal, Storage, untracked } from "nsh";
-import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
+import { gatewayOf, profileOf } from "../gateway/agent";
 import {
   appendPage,
+  inScope,
   insertAt,
   insertByActivity,
   interleave,
   lastActive,
   type ListedSession,
+  type ListScope,
   mergeFirstPage,
   mergeLists,
   mergeSearchResults,
+  scopeAgent,
+  scopeGateway,
   type SearchResult,
   searchResultOf,
   sessionTitle,
@@ -50,8 +54,8 @@ const actionError = signal<string | null>(null);
 const archivedOpen = signal(false);
 // The conversation archived last, while its Undo is offered.
 const undoable = signal<ListedSession | null>(null);
-// The one profile the sidebar shows, `null` for all of them.
-const filter = signal<Agent | null>(null);
+// The one agent the sidebar shows, or one gateway's agents, `null` for all of them.
+const filter = signal<ListScope>(null);
 let undoTimer: number | undefined;
 
 // Started here and not listed yet: the list skips a conversation until its first message is stored.
@@ -85,8 +89,8 @@ const archivedMore = (part: Part) => part.rows.length < part.total;
 
 /** The gateways the sidebar lists: the filter's, else every one kept (tracked where it is read). */
 function listedGateways(): string[] {
-  const only = filter();
-  return only ? [gatewayOf(only)] : gatewayIds();
+  const only = scopeGateway(filter());
+  return only ? [only] : gatewayIds();
 }
 
 /** The gateways' rows as one list, none shown before a gateway whose next page may hold newer ones has loaded it. */
@@ -177,14 +181,17 @@ export const sessionSearchState = () => searchState();
 /** Why the last command on a conversation failed, until the next one (tracked where it is read). */
 export const sessionActionError = () => actionError();
 
-/** The one profile the sidebar lists, `null` for all of them (tracked where it is read). */
-export const profileFilter = () => filter();
+/** What the sidebar lists: one agent, one gateway's agents, or `null` for all of them (tracked where it is read). */
+export const listScope = () => filter();
 
-/** Narrows the sidebar to one agent's conversations (`null`: every agent's), kept for the next launch. */
-export function setProfileFilter(agent: Agent | null) {
-  if (agent === filter()) return;
-  filter.set(agent);
-  void Storage.setItem(filterKey, agent ?? "").catch(() => {});
+/** The one agent the sidebar lists, `null` for a gateway's or all of them (tracked where it is read). */
+export const profileFilter = () => scopeAgent(filter());
+
+/** Narrows the sidebar to one agent's conversations or one gateway's (`null`: every agent's), kept for the next launch. */
+export function setListScope(scope: ListScope) {
+  if (scope === filter()) return;
+  filter.set(scope);
+  void Storage.setItem(filterKey, scope ?? "").catch(() => {});
   restartLists();
   void refreshSessions();
   if (query().trim()) setSearchQuery(query());
@@ -332,8 +339,7 @@ export async function setSessionRead(id: string, read: boolean, asked = false): 
 
 /** Puts a conversation the user just started at the top, before the list includes it. */
 export function addSession(session: ListedSession) {
-  const only = filter();
-  if (only && session.agent !== only) return;
+  if (!inScope(filter(), session.agent)) return;
   unlisted.set(session.id, session);
   animateLayout();
   patch(listed, gatewayOf(session.agent), (part) => ({ rows: [session, ...part.rows.filter((s) => s.id !== session.id)] }));
@@ -360,8 +366,8 @@ export function setSearchQuery(text: string) {
   });
   if (!trimmed || !untracked(gatewayIds).length) return;
   // Each profile has its own search: all of them are asked, on every gateway, their rankings interleaved.
-  const only = filter();
-  const scopes = only ? [only] : untracked(gatewayIds).flatMap(gatewayAgents);
+  const only = scopeAgent(filter());
+  const scopes = only ? [only] : untracked(listedGateways).flatMap(gatewayAgents);
   searchTimer = setTimeout(async () => {
     const answers = await Promise.allSettled(
       scopes.map(async (agent) => {
@@ -543,7 +549,7 @@ async function listPage(client: GatewayRest, gateway: string, offset: number, sh
 async function listedPage(client: GatewayRest, gateway: string, offset: number, shelf: SessionShelf, limit: number) {
   if (!acrossUnsupported.has(gateway)) {
     try {
-      const only = filter();
+      const only = scopeAgent(filter());
       return await client.listAcross(offset, shelf, only && profileOf(only), limit);
     } catch (error) {
       // An older gateway has no such route (FastAPI's bare "Not Found"); a 404 naming a profile is about the filter.
@@ -629,8 +635,8 @@ void Storage.getItem(archivedOpenKey)
   })
   .catch(() => {});
 
-// The sidebar shows the agent it was filtered to last, once its gateway is kept: versions before several gateways kept
-// a bare profile, of the gateway then shown.
+// The sidebar shows the agent or gateway it was filtered to last, once its gateway is kept: versions before several
+// gateways kept a bare profile, of the gateway then shown.
 let savedFilter: Promise<string | null> | null = Storage.getItem(filterKey).catch(() => null);
 
 onGatewayReady((gateway) => {
@@ -640,14 +646,14 @@ onGatewayReady((gateway) => {
   void saved.then((name) => {
     if (savedFilter !== saved) return refreshSessions(gateway);
     savedFilter = null;
-    const agent = name && (name.includes("@") ? (name as Agent) : agentOn(gateway, name));
-    if (!agent || filter() !== null || !untracked(gatewayIds).includes(gatewayOf(agent))) return refreshSessions(gateway);
-    filter.set(agent);
+    const scope = name ? (name.includes("@") ? (name as ListScope) : agentOn(gateway, name)) : null;
+    if (!scope || filter() !== null || !untracked(gatewayIds).includes(scopeGateway(scope)!)) return refreshSessions(gateway);
+    filter.set(scope);
     restartLists();
     return refreshSessions();
   });
 });
-// A gateway removed takes its conversations with it, and the filter on one of its agents.
+// A gateway removed takes its conversations with it, and the filter on it or one of its agents.
 onGatewayForgotten((gateway) => {
   acrossUnsupported.delete(gateway);
   listLoads.delete(gateway);
@@ -662,8 +668,7 @@ onGatewayForgotten((gateway) => {
     const undo = undoable();
     if (undo && gatewayOf(undo.agent) === gateway) undoable.set(null);
   });
-  const only = filter();
-  if (only && gatewayOf(only) === gateway) setProfileFilter(null);
+  if (scopeGateway(filter()) === gateway) setListScope(null);
 });
 // No gateway left: nothing to list.
 onDisconnected(() => {
@@ -684,8 +689,8 @@ onDisconnected(() => {
 });
 // A filter on a profile the gateway no longer has shows them all again.
 onProfilesLoaded((rows, gateway) => {
-  const only = filter();
-  if (only && gatewayOf(only) === gateway && !rows.some((row) => row.agent === only)) setProfileFilter(null);
+  const only = scopeAgent(filter());
+  if (only && gatewayOf(only) === gateway && !rows.some((row) => row.agent === only)) setListScope(null);
 });
 onGatewayEvent((event, gateway) => {
   if (event.type === "session.title" || event.type === "message.complete") void refreshSessions(gateway);

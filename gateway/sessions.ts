@@ -14,6 +14,25 @@ import { defaultProfileId } from "./profiles";
 /** A conversation of the sidebar's list, with the agent it is with. */
 export type ListedSession = SessionSummary & { agent: Agent };
 
+/** A gateway's agents all together, as the sidebar's filter names them: `@gateway`, an agent without its profile. */
+export type GatewayScope = `@${string}`;
+
+/** What the sidebar lists: one agent's conversations, one gateway's agents', or `null`, every agent's. */
+export type ListScope = Agent | GatewayScope | null;
+
+/** The scope of the gateway `id`'s agents. */
+export const gatewayScope = (id: string): GatewayScope => `@${id}`;
+
+/** The one agent a scope lists, `null` for a gateway's or every one. */
+export const scopeAgent = (scope: ListScope): Agent | null => (scope && !scope.startsWith("@") ? (scope as Agent) : null);
+
+/** The one gateway a scope lists, `null` for every one. */
+export const scopeGateway = (scope: ListScope): string | null => (scope ? scope.slice(scope.indexOf("@") + 1) : null);
+
+/** Whether an agent's conversations are in a scope. */
+export const inScope = (scope: ListScope, agent: Agent): boolean =>
+  !scope || (scopeAgent(scope) ? agent === scope : gatewayOf(agent) === scopeGateway(scope));
+
 export interface ConversationRef {
   id: string;
   agent: Agent;
@@ -220,8 +239,8 @@ export interface SidebarState {
   /** The listed conversations, most recently active first. */
   sessions: readonly ListedSession[];
   now: number;
-  /** The scheduled tasks' runs, newest first; `only` is the agent filter. */
-  inbox: { runs: readonly InboxRun[]; only: Agent | null; open: boolean; all: boolean };
+  /** The scheduled tasks' runs, newest first; `only` is the filter. */
+  inbox: { runs: readonly InboxRun[]; only: ListScope; open: boolean; all: boolean };
   /** The Archived section, `null` until every listed conversation is loaded and some are archived. */
   archived: { open: boolean; state: "idle" | "loading" | "ready" | "failed"; sessions: readonly ListedSession[] } | null;
 }
@@ -241,7 +260,7 @@ export function sidebarRows(state: SidebarState): SidebarRow[] {
 
 // The Inbox section, once the filter's agents have runs: its header, and while open, the newest runs or all of them.
 function inboxRows(inbox: SidebarState["inbox"]): SidebarRow[] {
-  const runs = inbox.runs.filter((run) => !inbox.only || run.agent === inbox.only);
+  const runs = inbox.runs.filter((run) => inScope(inbox.only, run.agent));
   if (!runs.length) return [];
   const out: SidebarRow[] = [{ kind: "inbox", id: "section:inbox", count: runs.length, unread: runs.filter((run) => run.unread).length }];
   if (!inbox.open) return out;

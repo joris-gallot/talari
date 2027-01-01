@@ -9,7 +9,7 @@ import { codeOf, GatewayError, messageOf, refusalClause, refusalOf, refusalText 
 import { integer, record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
-import type { ConversationRef } from "../gateway/sessions";
+import { type ConversationRef, inScope, scopeAgent, scopeGateway } from "../gateway/sessions";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
 import type { AdmissionStatus, ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { admittedMessage, emptyQueue, type Queue, queuedOf, withQueued } from "../gateway/queue";
@@ -26,7 +26,7 @@ import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowL
 import { endPlan, resetPlan, takePlan } from "./plan";
 import { approvalKeeps } from "./thread";
 import { agentName, defaultProfile, onProfilesLoaded, profileList, profileRow } from "./profiles";
-import { addSession, dropAddedSession, onSessionLeaving, onSessionRenamed, onSessionRestored, profileFilter, refreshSessions } from "./sessions";
+import { addSession, dropAddedSession, onSessionLeaving, onSessionRenamed, onSessionRestored, listScope, refreshSessions } from "./sessions";
 import { emitter } from "./emitter";
 import { earlyUpload, uploadEarly } from "./uploads";
 import { animateLayout } from "../ui/motion";
@@ -129,7 +129,10 @@ export const chatItems = () => items();
 export const chatAgent = computed((): Agent => {
   const chosen = chosenAgent();
   if (storedId() || chosen) return chosen ?? agentOf(null);
-  return newConversationProfile(profileList().map((row) => row.agent), profileFilter(), lastAgent(), defaultProfile()) ?? agentOf(null);
+  // A filter on a gateway starts it on one of that gateway's agents.
+  const scope = listScope();
+  const listed = profileList().flatMap((row) => (inScope(scope, row.agent) ? [row.agent] : []));
+  return newConversationProfile(listed, scopeAgent(scope), lastAgent(), defaultProfile(scopeGateway(scope))) ?? agentOf(null);
 });
 
 /** Whether the open conversation can still move to another agent: it has no message yet (tracked where it is read). */

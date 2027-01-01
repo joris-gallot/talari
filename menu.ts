@@ -2,14 +2,14 @@
 import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
-import { profileLabel } from "./gateway/profiles";
-import type { Agent } from "./gateway/agent";
-import { hasGateways } from "./store/connection";
+import { gatewayOf } from "./gateway/agent";
+import { gatewayScope, type ListScope } from "./gateway/sessions";
+import { gatewayLabel, hasGateways } from "./store/connection";
 import { exportable, exportConversation } from "./store/export";
 import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
-import { type AgentRow, profileList } from "./store/profiles";
-import { profileFilter, setProfileFilter } from "./store/sessions";
+import { type AgentRow, agentLabel, profileList } from "./store/profiles";
+import { listScope, setListScope } from "./store/sessions";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { menuShortcut } from "./store/shortcuts";
@@ -32,28 +32,42 @@ export function setAppMenu(): void {
     const profiles = workspace ? profileList() : [];
     const dictation = dictationAvailable() ? { on: dictating() } : null;
     const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable() };
-    Menu.setApplicationMenu(items(workspace, { sidebar: sidebarShown(), panel: panelShown() }, last, dictation, profileMenu(profiles, profileFilter())));
+    Menu.setApplicationMenu(items(workspace, { sidebar: sidebarShown(), panel: panelShown() }, last, dictation, profileMenu(profiles, listScope())));
   });
 }
 
 /**
- * The Agent menu: the sidebar's filter, every profile (⌃⌘0) or one of the gateway's (⌃⌘1 to ⌃⌘9), with more than one;
- * then Agent Settings. None on a gateway that lists no profiles.
+ * The Agent menu: the sidebar's filter, every profile (⌃⌘0) or one of the gateway's (⌃⌘1 to ⌃⌘9), with more than one,
+ * and with several gateways each one's agents after the choice of them all; then Agent Settings. None on a gateway that
+ * lists no profiles.
  */
-function profileMenu(profiles: readonly AgentRow[], filter: Agent | null): MenuItem[] {
+function profileMenu(profiles: readonly AgentRow[], scope: ListScope): MenuItem[] {
   if (!profiles.length) return [];
-  const current = profiles.some((row) => row.agent === filter) ? filter : null;
   const edit: MenuItem = { label: "Agent Settings", shortcut: menuShortcut("agentSettings"), onSelect: () => openAgents() };
   if (profiles.length < 2) return [{ label: "Agent", submenu: [edit] }];
-  const submenu: MenuItem[] = [
-    { label: "All Agents", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setProfileFilter(null)) },
-    separator,
-    ...profiles.map((row, index) => ({
-      label: profileLabel(row),
+  const gateways = [...new Set(profiles.map((row) => gatewayOf(row.agent)))];
+  const scopes = new Set<ListScope>([...profiles.map((row) => row.agent), ...(gateways.length > 1 ? gateways.map(gatewayScope) : [])]);
+  const current = scopes.has(scope) ? scope : null;
+  const agentItem = (row: AgentRow): MenuItem => {
+    const index = profiles.indexOf(row);
+    return {
+      label: agentLabel(row.agent),
       checked: row.agent === current,
       shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
-      onSelect: inWindow(() => setProfileFilter(row.agent)),
-    })),
+      onSelect: inWindow(() => setListScope(row.agent)),
+    };
+  };
+  const groups: MenuItem[] =
+    gateways.length > 1
+      ? gateways.flatMap((gateway) => [
+          separator,
+          { label: `All Agents on ${gatewayLabel(gateway)}`, checked: current === gatewayScope(gateway), onSelect: inWindow(() => setListScope(gatewayScope(gateway))) },
+          ...profiles.filter((row) => gatewayOf(row.agent) === gateway).map(agentItem),
+        ])
+      : [separator, ...profiles.map(agentItem)];
+  const submenu: MenuItem[] = [
+    { label: "All Agents", checked: current === null, shortcut: "ctrl+mod+0", onSelect: inWindow(() => setListScope(null)) },
+    ...groups,
     separator,
     edit,
   ];

@@ -131,16 +131,18 @@ protocol. An agent reads by the name the Hermes app gave it (its title), else it
 machine's, for an untitled default agent), else its id. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
 agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, the one
 picked for it, else given in the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
-Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
-agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in each gateway's order, gateway after gateway
-(with several gateways kept, each gateway's agents under its name, `xs` `muted-foreground`, as the composer's agent menu does),
+Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc), a
+gateway's name on that icon, or one agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in each gateway's order, gateway after gateway
+(with several gateways kept, each gateway's agents under its name, `xs` `muted-foreground`, as the composer's agent menu does;
+here the name is a choice too, checked as the others, for all that gateway's agents),
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
 checked, and Agent Settings after a separator (it opens the Agent Settings window on the filter's agent); the Agent menu of the
-menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
-list and its search to that agent; the open conversation stays. The filter is kept for the next launch; an agent the
-gateway no longer has falls back to all.
+menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9, with several gateways each one's agents after "All Agents on"
+its name. Filtering narrows the list, its search and the Inbox to that agent or gateway; the open conversation stays. The
+filter is kept for the next launch; an agent the gateway no longer has, or a gateway removed, falls back to all.
 A new conversation (⌘N, the bar's plus) starts on the filter's agent; with no filter, on the agent of the
-conversation opened last; else on the gateway's default one. Until its first message, the line under the composer starts
+conversation opened last; else on the gateway's default one. Filtered to a gateway, on the agent of the conversation
+opened last if it is one of that gateway's, else on its default one. Until its first message, the line under the composer starts
 with an agent button (its avatar and name, no chevrons), which opens the same menu without "All agents", upward;
 picking one moves the new conversation there and its model to that agent's default. Once the first message is sent,
 the conversation's agent is fixed and the button goes; from then on the window's bar names it before the
@@ -180,7 +182,7 @@ the rest. A run's row reads like a conversation's: the agent's avatar (with seve
 first words muted under it, and its age at the end, or a spinner while it runs, or a `primary` dot while unread (its
 title in the text's full color). Its context menu offers Mark as Read or Mark as Unread. Opening a run reads it. A run
 still going opens read-only: its composer says so and sends nothing until it ends; a finished one takes a reply, and
-becomes a conversation the user carries on (it stays in the Inbox). The filter narrows the Inbox to its agent, and the
+becomes a conversation the user carries on (it stays in the Inbox). The filter narrows the Inbox to its agent or gateway, and the
 search leaves it out.
 
 A row's end shows its conversation's age, or what it is doing, for the conversations this window opened since it
@@ -537,7 +539,7 @@ shows the check once its turn ended meanwhile.
 | Current conversation changes | The new row's fill sweeps in from the side of the previous row (above or below), clipped to the row, `base` ease-out, as the previous row's fades out `instant`: it reads as the selection moving there without covering the rows between. From more than 4 rows away, or with no previous row, it fades in `instant`; the titles' colors change at once |
 | Sidebar collapses or opens | It slides out to the left under the bar (its content keeps its width, clipped by the window's edge) as the conversation widens into its place, and back in the same way, on a spring with no bounce that settles in `slow` (most of the way in the first third). The bar's title glides with the sidebar's edge, on the same spring, to rest after the bar's buttons; the buttons stay where they are. With reduced motion it goes or comes at once |
 | Agent menu opens | Menu motion (grows from 0.97, fades in, slides 4pt from the filter downward, or from the composer's agent button upward), `fast`; leaves fading, `instant` |
-| Filter picked | The filter's avatar and name change at once; the list loads as below, then the agent's rows appear at once. The open conversation stays as it is |
+| Filter picked | The filter's avatar and name change at once; the list loads as below, then the agent's or gateway's rows appear at once. The open conversation stays as it is |
 | Agent picked in the composer | The button's avatar and name change at once, and the model button's label with them, `instant` |
 | First message sent | The agent button goes at once, the model button taking its place, as the message appears |
 | Another agent's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |

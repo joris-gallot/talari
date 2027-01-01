@@ -5,7 +5,8 @@ import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted
 import { chatItems, currentConversation, openConversation } from "./chat";
 import { adoptGateway, removeGateway } from "./connection";
 import { type ConversationEvent, onConversationEvent } from "./following";
-import { allSessions, hasMoreSessions, loadMoreSessions, refreshSessions } from "./sessions";
+import { gatewayScope } from "../gateway/sessions";
+import { allSessions, hasMoreSessions, listScope, loadMoreSessions, refreshSessions, setListScope, setSearchQuery } from "./sessions";
 
 // Two gateways, each with one conversation: Home's `h1` runs on `live-h`, Lab's `l1` on `live-l`.
 function gatewayWith(live: string, stored: string) {
@@ -99,4 +100,31 @@ test("the sidebar lists every gateway's conversations as one, a gateway's older 
   // A gateway removed takes its conversations with it.
   await removeGateway(home);
   expect(allSessions().map((session) => session.id)).toEqual(["l1", "l2"]);
+});
+
+test("the sidebar filtered to a gateway lists and searches all its agents, and no other gateway's", async () => {
+  for (const origin of [home, lab]) await removeGateway(origin);
+  const homeRest = scriptedRest((_, url) =>
+    new URL(url).pathname.endsWith("/search") ? [200, { results: [] }] : [200, { sessions: [row("h1", 100)], total: 1 }],
+  );
+  const labRest = scriptedRest(() => [200, { sessions: [row("l1", 90)], total: 1 }]);
+  for (const [origin, rest] of [[home, homeRest], [lab, labRest]] as const) {
+    const socket = new ScriptedGateway(() => ({ result: {} }));
+    socket.push(gatewayReady(true));
+    adoptGateway(await GatewayClient.over(socket), origin, rest.fetch);
+  }
+  await refreshSessions();
+  expect(allSessions().map((session) => session.id)).toEqual(["h1", "l1"]);
+  const labAsked = labRest.sent.length;
+  setListScope(gatewayScope(home));
+  await waitFor(() => allSessions().length === 1);
+  expect(allSessions().map((session) => session.id)).toEqual(["h1"]);
+  expect(homeRest.sent.at(-1)?.url).toContain("profile=all");
+  setSearchQuery("deploy");
+  await waitFor(() => homeRest.sent.some((request) => request.url.includes("/search")));
+  expect(labRest.sent.length).toBe(labAsked);
+  // Its gateway removed, the filter lists every one again.
+  await removeGateway(home);
+  expect(listScope()).toBe(null);
+  setSearchQuery("");
 });

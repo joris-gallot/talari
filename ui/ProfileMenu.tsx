@@ -17,8 +17,8 @@ export interface ProfileMenuItem {
   /** The model as people call it, and its provider's id for the logo. */
   model?: string | null;
   provider?: string | null;
-  /** The name of the group it starts (its gateway's, with several), shown above it. */
-  section?: string | null;
+  /** The group it starts (its gateway, with several), named above it: picked too where the menu has `allLabel`. */
+  section?: { id: string; label: string } | null;
   /** Its name in the menu's list, under its group's name, where `label` says the group too. */
   rowLabel?: string | null;
 }
@@ -62,7 +62,8 @@ const triggerText: Record<ProfileMenuPlace, string> = {
 
 /**
  * A pick among the gateway's profiles: the current one's avatar and name open a menu of them all, each with its model.
- * With `allLabel`, a first item stands for every profile, picked as `null`.
+ * With `allLabel`, a first item stands for every profile, picked as `null`, and a group's name for its profiles, picked
+ * as its id.
  */
 export function ProfileMenu(props: {
   items: readonly ProfileMenuItem[];
@@ -79,7 +80,8 @@ export function ProfileMenu(props: {
   const open = signal(false);
   const place = () => props.place ?? "sidebar";
   const current = () => props.items.find((item) => item.id === props.value) ?? null;
-  const label = () => current()?.label ?? props.allLabel ?? "";
+  const group = () => props.items.find((item) => item.section?.id === props.value)?.section ?? null;
+  const label = () => current()?.label ?? group()?.label ?? props.allLabel ?? "";
   return (
     <Menu
       popupClass={`w-62 gap-px ${popupSurface}`}
@@ -135,11 +137,31 @@ export function ProfileMenu(props: {
           <>
             <If when={item().section}>
               {(section) => (
-                <MenuItem disabled role="header" accessibilityLabel={section()} class="h-7 justify-end px-2 pt-1">
-                  <Text class="text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
-                    {section()}
-                  </Text>
-                </MenuItem>
+                <If
+                  when={props.allLabel}
+                  else={
+                    <MenuItem disabled role="header" accessibilityLabel={section().label} class="h-7 justify-end px-2 pt-1">
+                      <Text class="text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
+                        {section().label}
+                      </Text>
+                    </MenuItem>
+                  }
+                >
+                  <MenuItem
+                    checked={section().id === props.value}
+                    role="menuitemradio"
+                    onSelect={() => props.onSelect(section().id)}
+                    accessibilityLabel={section().label}
+                    accessibilityDescription="All its agents"
+                    testID={`profile-${section().id}`}
+                    class={`mt-1 h-7 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
+                  >
+                    <Text class="flex-1 text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
+                      {section().label}
+                    </Text>
+                    <Check shown={section().id === props.value} />
+                  </MenuItem>
+                </If>
               )}
             </If>
             <MenuItem

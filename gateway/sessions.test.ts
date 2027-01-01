@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { type Agent, agentAt } from "./agent";
 import type { SessionSummary } from "./protocol";
 import type { InboxRun } from "./inbox";
-import { ageLabel, appendPage, insertByActivity, interleave, type ListedSession, mergeFirstPage, mergeLists, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, settledRows, sidebarRows, unreadProfiles } from "./sessions";
+import { ageLabel, appendPage, gatewayScope, inScope, insertByActivity, interleave, type ListedSession, mergeFirstPage, mergeLists, mergeSearchResults, plainSnippet, scopeAgent, scopeGateway, searchResultOf, sessionGroup, type SidebarState, sessionTitle, settledRows, sidebarRows, unreadProfiles } from "./sessions";
 
 const agent = (profile: string): Agent => agentAt("g", profile);
 
@@ -143,6 +143,17 @@ test("the Inbox shows the filter's runs, the newest five until all are asked for
   expect(rowIds(sidebar({ inbox: { runs, only: agent("work"), open: true, all: true }, sessions: [] })).length).toBe(7);
   expect(rowIds(sidebar({ inbox: { runs, only: null, open: false, all: false }, sessions: [] }))).toEqual(["section:inbox"]);
   expect(rowIds(sidebar({ inbox: { runs, only: agent("travel"), open: true, all: false }, sessions: [] }))).toEqual([]);
+});
+
+test("a filter lists one agent, one gateway's agents or every agent, and the Inbox follows it", () => {
+  const lab = agentAt("lab", "default");
+  expect([scopeAgent(agent("work")), scopeGateway(agent("work"))]).toEqual([agent("work"), "g"]);
+  expect([scopeAgent(gatewayScope("lab")), scopeGateway(gatewayScope("lab"))]).toEqual([null, "lab"]);
+  expect([scopeAgent(null), scopeGateway(null)]).toEqual([null, null]);
+  expect([inScope(gatewayScope("lab"), lab), inScope(gatewayScope("lab"), agent("work")), inScope(null, lab)]).toEqual([true, false, true]);
+  expect(inScope(agent("work"), agent("home"))).toBe(false);
+  const runs = [run("w", "work"), { ...run("l", "default"), agent: lab }];
+  expect(rowIds(sidebar({ inbox: { runs, only: gatewayScope("lab"), open: true, all: false }, sessions: [] }))).toEqual(["section:inbox", "run:l"]);
 });
 
 test("the Archived section comes last, its rows once read and without the listed ones", () => {

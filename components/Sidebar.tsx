@@ -19,7 +19,7 @@ import {
   hasMoreSessions,
   loadMoreSessions,
   loadingMoreSessions,
-  profileFilter,
+  listScope,
   refreshArchived,
   refreshSessions,
   searchQuery,
@@ -69,7 +69,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
       : sidebarRows({
           sessions: allSessions(),
           now: now(),
-          inbox: { runs: inboxRuns(), only: profileFilter(), open: inboxOpen(), all: inboxShowingAll() },
+          inbox: { runs: inboxRuns(), only: listScope(), open: inboxOpen(), all: inboxShowingAll() },
           archived: hasMoreSessions() || !archivedCount() ? null : { open: archivedSectionOpen(), state: archivedListState(), sessions: archivedSessions() },
         }),
   );

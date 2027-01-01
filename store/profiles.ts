@@ -84,9 +84,9 @@ export function agentLabel(agent: Agent, bare = false): string {
   return bare ? profileLabel(row) : toldApart(agent, profileLabel(row));
 }
 
-/** The agent a new conversation starts on when nothing else says: the first gateway's default (tracked where it is read). */
-export function defaultProfile(): Agent | null {
-  for (const id of gatewayIds()) {
+/** The agent a new conversation starts on when nothing else says: the first gateway's default, or `gateway`'s (tracked where it is read). */
+export function defaultProfile(gateway: string | null = null): Agent | null {
+  for (const id of gateway ? [gateway] : gatewayIds()) {
     const profile = defaultProfileOf(rosterOf(id), clientAt(id)?.profile ?? null);
     if (profile) return agentAt(id, profile);
   }

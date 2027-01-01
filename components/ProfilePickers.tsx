@@ -7,7 +7,8 @@ import { openAgents } from "../store/agents";
 import { chatAgent, chatAgentOpen, setChatAgent } from "../store/chat";
 import { gatewayLabel } from "../store/connection";
 import { agentLabel, agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
-import { profileFilter, setProfileFilter } from "../store/sessions";
+import { gatewayScope, type ListScope } from "../gateway/sessions";
+import { listScope, profileFilter, setListScope } from "../store/sessions";
 import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
 /** The roster as the menus show it (tracked where it is read). */
@@ -18,7 +19,8 @@ const menuItems = computed<ProfileMenuItem[]>(() => {
   return rows.map((row, index) => {
     const gateway = gatewayOf(row.agent);
     const starts = several && (index === 0 || gatewayOf(rows[index - 1]!.agent) !== gateway);
-    return { ...itemOf(row.agent)!, rowLabel: several ? agentLabel(row.agent, true) : null, section: starts ? gatewayLabel(gateway) : null };
+    const section = starts ? { id: gatewayScope(gateway), label: gatewayLabel(gateway) } : null;
+    return { ...itemOf(row.agent)!, rowLabel: several ? agentLabel(row.agent, true) : null, section };
   });
 });
 
@@ -37,14 +39,21 @@ export function itemOf(agent: Agent | null): ProfileMenuItem | null {
   };
 }
 
-/** Which profiles the sidebar lists: all of them, or one. */
+// The filter as the menu shows it: an agent it lists, a gateway it heads, else all of them.
+const shownScope = computed((): ListScope => {
+  const scope = listScope();
+  if (profileFilter()) return profileRow(profileFilter()) ? scope : null;
+  return menuItems().some((item) => item.section?.id === scope) ? scope : null;
+});
+
+/** Which profiles the sidebar lists: all of them, one gateway's, or one. */
 export function ProfileFilter() {
   return (
     <ProfileMenu
       items={menuItems()}
-      value={profileRow(profileFilter()) ? profileFilter() : null}
+      value={shownScope()}
       allLabel="All agents"
-      onSelect={(id) => setProfileFilter(id as Agent | null)}
+      onSelect={(id) => setListScope(id as ListScope)}
       onOpen={() => void loadProfiles()}
       onEdit={() => openAgents(profileFilter())}
       testID="profile-filter"
