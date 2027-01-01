@@ -139,15 +139,19 @@ test("a conversation whose turn failed out of sight says why once opened", async
   expect(chatItems()[1]).toMatchObject({ text: "HTTP 400: refused" });
 });
 
-test("a message steered into a turn that ended goes nowhere once another conversation opened", async () => {
+test("a message for the running turn, admitted as the user left its conversation, is not handed to another one", async () => {
   await openConversation({ id: "s1", agent: agentOf(null) });
-  hold("session.steer");
+  const handed = gateway.sent.filter((m) => m.method === "prompt.steer_queued").length;
+  hold("prompt.submit");
   const sending = sendMessage("And check the logs");
+  await waitFor(() => held.has("prompt.submit"));
   await openConversation({ id: "s2", agent: agentOf(null) });
-  // The turn ended as it was steered: before, the message then went out as the next prompt of the open conversation.
-  await release("session.steer", { result: { status: "ended" } });
-  expect(await sending).toBe(false);
+  await release("prompt.submit", { result: { admission_id: "adm-1", status: "queued" } });
+  // Queued on its own conversation, it runs there after the turn.
+  expect(await sending).toBe(true);
   expect(submitsTo("live-2")).toBe(0);
+  expect(gateway.sent.filter((m) => m.method === "prompt.steer_queued").length).toBe(handed);
+  expect(chatItems().some((item) => item.kind === "user")).toBe(false);
 });
 
 test("a send that fails after the user left its conversation shows no error on the next one", async () => {
@@ -217,43 +221,48 @@ test("/goal's message carries its resume token, and a goal gone meanwhile sends 
   expect(note?.kind === "command" && note.output).toMatch(/goal was cleared or changed/);
 });
 
-test("a steer the running agent turned down is not sent again: it may have been read", async () => {
+test("a message for the running turn is queued under its submission id and handed to the turn, its bubble standing for it, not the queue card", async () => {
   await openConversation({ id: "s1", agent: agentOf(null) });
-  hold("session.steer");
-  const sending = sendMessage("And check the logs");
-  await waitFor(() => held.has("session.steer"));
-  await release("session.steer", { result: { status: "rejected" } });
-  expect(await sending).toBe(false);
-  expect(submitsTo("live-1")).toBe(0);
-  expect(chatError()).toMatch(/may have read this message already/);
+  expect(await sendMessage("And check the logs")).toBe(true);
+  const submit = gateway.sent.findLast((m) => m.method === "prompt.submit");
+  expect(submit?.params).toMatchObject({ session_id: "live-1", text: "And check the logs", queued: true });
+  expect(typeof (submit?.params as { submission_id?: unknown }).submission_id).toBe("string");
+  expect(gateway.sent.findLast((m) => m.method === "prompt.steer_queued")?.params).toMatchObject({ session_id: "live-1", admission_id: "adm-1" });
+  expect(chatItems().at(-1)).toMatchObject({ kind: "user", text: "And check the logs", steer: true });
+  gateway.event("session.info", "live-1", { pending: [{ admission_id: "adm-1", status: "started", steering: true, sequence: 1, text: "And check the logs" }] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(chatQueue().messages).toEqual([]);
+  // The turn never read it: back in the queue, it runs after the turn, from the card.
+  gateway.event("session.info", "live-1", { pending: [{ admission_id: "adm-1", status: "queued", sequence: 1, text: "And check the logs", controls: ["steer"] }] });
+  await waitFor(() => chatQueue().messages.length === 1);
+  expect(chatQueue().messages[0]).toMatchObject({ admission: "adm-1", text: "And check the logs", steering: false });
+  expect(chatItems().some((item) => item.kind === "user" && item.text === "And check the logs")).toBe(false);
+  gateway.event("session.info", "live-1", { pending: [] });
 });
 
-test("a steer nothing live took goes as the next prompt", async () => {
+test("a message handed to a turn that just ended waits in the queue, to run after it, with nothing to say", async () => {
   await openConversation({ id: "s1", agent: agentOf(null) });
-  hold("session.steer");
-  const sending = sendMessage("And check the logs");
-  await waitFor(() => held.has("session.steer"));
-  await release("session.steer", { result: { status: "rejected", delivered: false } });
-  gateway.event("message.complete", "live-1", { status: "complete" });
-  await sending;
-  expect(submitsTo("live-1")).toBe(1);
-});
-
-test("a turn whose end never arrived is read back from the gateway, and the message goes as the next prompt", async () => {
-  await openConversation({ id: "s1", agent: agentOf(null) });
-  const before = submitsTo("live-1");
-  hold("session.steer");
+  hold("prompt.steer_queued");
   const sending = sendMessage("Option 3");
-  await waitFor(() => held.has("session.steer"));
-  // The gateway has no turn running any more, and its message.complete was lost on the way.
-  snapshots.s1 = { ...snapshots.s1, running: false };
-  await release("session.steer", { error: { code: 4009, message: "session idle", data: { reason: "execution_not_ready" } } });
-  try {
-    expect(await sending).toBe(true);
-    expect(submitsTo("live-1")).toBe(before + 1);
-  } finally {
-    snapshots.s1 = { ...snapshots.s1, running: true };
-  }
+  await waitFor(() => held.has("prompt.steer_queued"));
+  await release("prompt.steer_queued", { error: { code: 4009, message: "session idle", data: { reason: "session_idle" } } });
+  expect(await sending).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(chatItems().some((item) => item.kind === "user" && item.text === "Option 3")).toBe(false);
+  expect(chatQueue().messages.map((m) => m.admission)).toEqual(["adm-1"]);
+  gateway.event("session.info", "live-1", { pending: [] });
+});
+
+test("a message the turn refused for another reason says why, and waits in the queue", async () => {
+  await openConversation({ id: "s1", agent: agentOf(null) });
+  hold("prompt.steer_queued");
+  const sending = sendMessage("Option 4");
+  await waitFor(() => held.has("prompt.steer_queued"));
+  await release("prompt.steer_queued", { error: { code: 4030, message: "not yours", data: { reason: "permission_denied" } } });
+  expect(await sending).toBe(true);
+  expect(chatError()).toMatch(/^The message was not sent in this turn: .+\. It waits in the queue\.$/);
+  expect(chatQueue().messages.map((m) => m.admission)).toEqual(["adm-1"]);
+  gateway.event("session.info", "live-1", { pending: [] });
 });
 
 test("a Stop the gateway refuses says why under the conversation", async () => {

@@ -12,8 +12,8 @@ export interface GatewayUnderTest {
   cuttableOrigin: string;
   /**
    * Words that drop the link `cuttableOrigin` relays: `streaming` a moment after the turn of a message holding it starts
-   * (once); `unanswered` as the gateway takes a message holding it the first time its text comes, before its answer
-   * comes back; `dropped` as one holding it goes the second time its text comes, before the gateway sees it; `control`
+   * (once); `unanswered` as the gateway takes a message holding it (sent, or steered into a turn) the first time its text
+   * comes, before its answer comes back; `dropped` as one holding it goes the second time its text comes, before the gateway sees it; `control`
    * as the gateway takes the first control of a queued message sent after one holding it, before its answer comes back.
    */
   cuts: { streaming: string; unanswered: string; dropped: string; control: string };
@@ -745,6 +745,23 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.wait(2000);
     expect(talari.count(`text:You said: ${queued}`)).toBe(1);
   }, 120000);
+
+  for (const cut of ["unanswered", "control"] as const) {
+    test(`a message sent during a turn, the network dropping before its ${cut === "unanswered" ? "admission" : "hand over to the turn"} is answered, is read in that turn once, never said maybe read`, async () => {
+      const talari = await opened(gateway, gateway.cuttableOrigin);
+      const stamp = Date.now();
+      await started(talari, `Wait for it ${stamp}`);
+      const said = `Also ${gateway.cuts[cut]} ${stamp}`;
+      await talari.type("label:Message", said);
+      await talari.keyboard.press("enter");
+      await talari.waitFor(`text:You said: ${said}`, { timeout: 60000 });
+      await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+      await talari.wait(2000);
+      expect(talari.count(`text:You said: ${said}`)).toBe(1);
+      expect(talari.count(`text:${said}`)).toBe(1);
+      expect(talari.count("text:/may have read|not sent in this turn|connection dropped/")).toBe(0);
+    }, 120000);
+  }
 
   test("a queued message handed to the running turn as the network dropped is read in that turn, and never said unsent", async () => {
     const talari = await opened(gateway, gateway.cuttableOrigin);

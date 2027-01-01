@@ -9,8 +9,8 @@ RATE 0 relays at full speed. The words drop the link, as a network that drops:
 
 - CUT: once the gateway starts a turn on a message holding it (`message.start`'s `user_text`), every connection relayed
   then is reset a second and a half later, once.
-- UNANSWERED: the gateway takes a message holding it (`prompt.submit`) the first time its text comes, but its answer
-  never comes back: the link drops a second later.
+- UNANSWERED: the gateway takes a message holding it (`prompt.submit`, or `session.steer` into a running turn) the
+  first time its text comes, but its answer never comes back: the link drops a second later.
 - DROPPED: a message holding it, the second time its text comes, never reaches the gateway: the link drops instead.
 - CONTROL: the first control of a queued message (`prompt.steer_queued`, `prompt.send_queued_next`, `prompt.cancel`)
   sent on the connection that sent a message holding it is taken, but its answer never comes back, as UNANSWERED.
@@ -32,6 +32,7 @@ cut_done = False
 # How many times each message's text was sent.
 said: dict[str, int] = {}
 queue_controls = {"prompt.steer_queued", "prompt.send_queued_next", "prompt.cancel"}
+messages = {"prompt.submit", "session.steer"}
 
 
 def cut_all() -> None:
@@ -118,7 +119,7 @@ async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rate:
                 if method in queue_controls and conn.armed:
                     conn.armed = False
                     conn.unanswered()
-                if method != "prompt.submit" or not words:
+                if method not in messages or not words:
                     continue
                 text = str((request.get("params") or {}).get("text") or "")
                 said[text] = said.get(text, 0) + 1

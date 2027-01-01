@@ -57,7 +57,8 @@ async function connect() {
     if (method === "session.resume") return { result: snapshot() };
     if (method === "session.events.since") return { result: { events: replay?.missed ?? [], truncated: false, snapshot_required: false } };
     if (method === "prompt.submit") {
-      take(lastSubmit);
+      // A queued one waits for the turn: it is not stored yet.
+      if (!(params as { queued?: boolean }).queued) take(lastSubmit);
       return { result: { admission_id: "a1", status: "queued" } };
     }
     return { result: {} };
@@ -170,15 +171,33 @@ test("a queued message handed to the turn as the socket dropped is handed again 
   expect(asked.filter((method) => method === "prompt.steer_queued")).toHaveLength(2);
 });
 
-test("a message for the running turn, lost with its socket, may have been read: the user decides", async () => {
+test("a message for the running turn whose admission was lost with its socket is admitted again under its submission id, then handed", async () => {
   await opened({ running: true });
-  holding.add("session.steer");
+  holding.add("prompt.submit");
   const sending = sendMessage("And check the logs");
-  await waitFor(() => held.has("session.steer"));
+  await waitFor(() => held.has("prompt.submit"));
   drop();
   await connect();
-  expect(await sending).toBe(false);
-  expect(chatError()).toMatch(/may have read it/);
+  expect(await sending).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(submissions).toEqual([submissions[0], submissions[0]]);
+  expect(asked.filter((method) => method === "prompt.steer_queued")).toHaveLength(1);
+  // Read back, the conversation shows the message once, waiting for the turn to read it.
+  expect(chatItems().filter((item) => item.kind === "user" && item.text === "And check the logs")).toHaveLength(1);
+});
+
+test("a message for the running turn, lost with its socket as it was handed, is handed again, never said maybe read", async () => {
+  await opened({ running: true });
+  holding.add("prompt.steer_queued");
+  const sending = sendMessage("And check the logs");
+  await waitFor(() => held.has("prompt.steer_queued"));
+  drop();
+  await connect();
+  expect(await sending).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(submissions).toHaveLength(1);
+  expect(asked.filter((method) => method === "prompt.steer_queued")).toHaveLength(2);
+  expect(chatItems().filter((item) => item.kind === "user" && item.text === "And check the logs")).toHaveLength(1);
 });
 
 test("a reconnection as a reply streams reads back what the socket missed onto the words shown, each event once", async () => {

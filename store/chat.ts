@@ -354,6 +354,7 @@ function switchConversation(next: ConversationRef | null): number {
     chatFailure.set(null);
     lostTurn.set(null);
     queue.set(emptyQueue);
+    handedOver.clear();
     compacting.set(false);
     waiting.set(null);
     suggestion.set(noSuggestion);
@@ -790,10 +791,12 @@ function lastSaid(prompt: string): boolean {
 const undeliveredSteer = new Set(["execution_not_ready", "stale_generation", "unsupported_control"]);
 
 /**
- * Hands a message to the running turn (`session.steer`): Hermes reads it with its tools' next results, or starts the
- * next turn from it. `"ended"` when the gateway has no turn running any more.
+ * Hands a message to the running turn: Hermes reads it with its tools' next results, or starts the next turn from it.
+ * One without attachments goes through the queue (`handOver`); one with them as `session.steer`, `"ended"` when the
+ * gateway has no turn running any more.
  */
 async function steer(client: ProfileRequests, live: string, prompt: string, attachments: readonly DraftAttachment[], bubble: string): Promise<boolean | "ended"> {
+  if (!attachments.length) return handOver(client, live, prompt, bubble);
   const pendingId = sentPromptId(pendingIds++);
   const mine = opening;
   const socket = sockets;
@@ -839,6 +842,102 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       chatFailure.set(refusalText(error, "The message was not sent."));
     });
     return false;
+  }
+}
+
+/**
+ * The messages handed to the running turn through the queue, by admission, with their bubble: the bubble stands for
+ * one in the conversation, not the queue card, until it is read or comes back to the queue. `handed` once
+ * `prompt.steer_queued` was answered.
+ */
+const handedOver = new Map<string, { item: string; handed: boolean }>();
+
+// Refusals of `prompt.steer_queued` that leave the message queued, to run once the turn ends, with nothing to say.
+const runsAfter = new Set(["session_idle", "steer_unavailable"]);
+
+/**
+ * Hands a message without attachments to the running turn through the queue: admitted under its submission id
+ * (`prompt.submit`, `queued`), then handed to the turn (`prompt.steer_queued`). Hermes answers both again as it did the
+ * first time, so a dropped socket sends them again without a doubt; a message the turn never reads runs after it.
+ */
+async function handOver(client: ProfileRequests, live: string, prompt: string, bubble: string): Promise<boolean> {
+  const pendingId = sentPromptId(pendingIds++);
+  const mine = opening;
+  const socket = sockets;
+  const submission = crypto.randomUUID();
+  batch(() => {
+    items.update((list) => withSteer(list, pendingId, bubble, Date.now() / 1000));
+    chatFailure.set(null);
+  });
+  const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
+  let admission: AdmissionStatus;
+  try {
+    admission = await retried(mine, socket, client, live, (via, session) =>
+      via.request("prompt.submit", { session_id: session, text: prompt, submission_id: submission, queued: true }),
+    );
+  } catch (error) {
+    if (mine === opening)
+      batch(() => {
+        drop();
+        chatFailure.set(lostOnTheWay(error) ? lostMessage : refusalText(error, "The message was not sent."));
+      });
+    return false;
+  }
+  if (mine !== opening) return true;
+  const id = admission.admission_id;
+  if (admission.status === "cancelled") {
+    batch(() => {
+      drop();
+      chatFailure.set("The message was not sent.");
+    });
+    return false;
+  }
+  // The turn ended as it went: it starts the next one, which its bubble stands for.
+  if (admission.status !== "queued" || !id) return true;
+  // A conversation read back drops its bubble: shown again while the turn that will read it runs.
+  const shown = () => {
+    if (items().some((item) => item.id === pendingId) || !running() || lastSaid(prompt)) return;
+    items.update((list) => withSteer(list, pendingId, bubble, Date.now() / 1000));
+  };
+  const standsFor = (handed: boolean) => {
+    handedOver.set(id, { item: pendingId, handed });
+    shown();
+    queue.update(without(id));
+  };
+  standsFor(false);
+  try {
+    await retried(mine, socket, client, live, (via, session) => via.request("prompt.steer_queued", { session_id: session, admission_id: id }));
+    if (mine === opening) standsFor(true);
+    return true;
+  } catch (error) {
+    if (mine !== opening) return true;
+    handedOver.delete(id);
+    const refusal = refusalOf(error) ?? "";
+    const lost = lostOnTheWay(error);
+    // Started on its own meanwhile, or gone, it is not queued; else it waits in the queue.
+    const queued = !lost && refusal !== "admission_started" && refusal !== "not_found";
+    animateLayout();
+    batch(() => {
+      drop();
+      if (queued) queue.update((now) => withQueued(now, admittedMessage(id, prompt, 0)));
+      if (lost) chatFailure.set(lostHandOver);
+      else if (refusal === "not_found") chatFailure.set(`${queueFailure["prompt.steer_queued"]}: ${refusalClause(error, "the gateway did not take it")}.`);
+      else if (queued && !runsAfter.has(refusal)) chatFailure.set(`${queueFailure["prompt.steer_queued"]}: ${refusalClause(error, "the gateway did not take it")}. It waits in the queue.`);
+    });
+    return true;
+  }
+}
+
+const lostHandOver = "The connection dropped as the message went to this turn: it runs after the turn if the turn did not read it.";
+
+/** Sends `send`, and once more when its answer was lost with the socket (`sentAgain`); the refusal is thrown. */
+async function retried<T>(mine: number, socket: number, client: ProfileRequests, live: string, send: (via: ProfileRequests, session: string) => Promise<T>): Promise<T> {
+  try {
+    return await send(client, live);
+  } catch (error) {
+    const again = await sentAgain(error, socket, () => mine === opening, send);
+    if (again) return again.answer;
+    throw error;
   }
 }
 
@@ -1449,8 +1548,20 @@ function adoptInfo(info: SessionInfo | null | undefined) {
 
 /** The queue as Hermes lists it now, when the list is there; its moves close up the card. */
 function adoptQueue(pending: unknown, held: boolean | null | undefined) {
-  const messages = queuedOf(pending);
-  if (!messages) return;
+  const listed = queuedOf(pending);
+  if (!listed) return;
+  const back: string[] = [];
+  const messages = listed.filter((message) => {
+    const mine = handedOver.get(message.admission);
+    if (!mine) return true;
+    if (!mine.handed || message.steering) return false;
+    // Back in the queue, the turn never read it: it runs after it, from the card.
+    handedOver.delete(message.admission);
+    back.push(mine.item);
+    return true;
+  });
+  for (const [admission, mine] of handedOver) if (mine.handed && !listed.some((message) => message.admission === admission)) handedOver.delete(admission);
+  if (back.length) items.update((list) => list.filter((item) => !back.includes(item.id)));
   const now = queue();
   const same = messages.length === now.messages.length && messages.every((message, i) => message.admission === now.messages[i]?.admission && message.steering === now.messages[i]?.steering);
   if (same && !!held === now.held) return;
@@ -1494,6 +1605,8 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     liveId.set(snapshot.session_id);
     lostTurn.set(lostTurnOf(snapshot.pending) ?? null);
     queue.set(emptyQueue);
+    // The bubbles go with the items read again: a message still handed to the turn shows in the queue card.
+    handedOver.clear();
     adoptQueue(snapshot.pending, snapshot.queue_held);
     const stored = fromRows(snapshot.messages ?? []);
     const turn = snapshot.running ? withInflight(stored, snapshot.inflight) : withFailedTurn(stored, snapshot.inflight);
