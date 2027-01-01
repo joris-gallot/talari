@@ -54,6 +54,7 @@ import { exportError } from "../store/export";
 import { inboxRunGoing } from "../store/inbox";
 import { allowNotifications } from "../store/notifications";
 import { chatPlan, chatPlanOpen, setChatPlanOpen } from "../store/plan";
+import { watchSignIns } from "../store/provider-auth";
 import { profilesShown } from "../store/profiles";
 import { forgetReadingError, readingError, stopReading } from "../store/speech";
 import { typed } from "../store/stir";
@@ -66,6 +67,7 @@ import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput,
 import { AskCard } from "./AskCard";
 import { Notices } from "./Notices";
 import { SessionControls } from "./SessionControls";
+import { SignIns } from "./SignIns";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 
@@ -93,6 +95,7 @@ export function Composer(props: { onSend: () => void }) {
   const found = signal<PromptCompletion[]>([]);
   const completions = () => (asking() && !completionsClosed() ? found() : []);
   watchControls();
+  watchSignIns();
   let asked = 0;
   effect(() => {
     const line = draftText();
@@ -198,6 +201,7 @@ export function Composer(props: { onSend: () => void }) {
   return (
     <>
     <Notices />
+    <SignIns />
     <Each of={openAsks()} key={(ask) => ask.id}>
       {(ask) => <AskCard ask={ask} />}
     </Each>

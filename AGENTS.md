@@ -16,7 +16,7 @@ App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each, Shortcuts among them),
                  AgentsWindow (Agent Settings, ⇧⌘A)
-components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SessionControls (the conversation's goal, loop and heartbeat above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SessionControls (the conversation's goal, loop and heartbeat above the composer), SignIns (the agent's expired sign-ins to providers above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
@@ -37,6 +37,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  typed, in memory only and dropped once sent, the answers on their way, and a refusal),
                  notices (Hermes' notices by the session that sent them, replaced by key, gone after their time,
                  withdrawn or dismissed),
+                 provider-auth (the open conversation's agent's sign-ins to OAuth providers: read, followed through
+                 Hermes' news of them, checked again, a stale one's card dismissed until it changes),
                  controls (the open conversation's goal, loop and heartbeat: read as it runs live, followed through
                  their updates, paused, resumed, cleared or stopped),
                  subagents (the open conversation's subagents at work: stopped, handed a message, and the end of their live
@@ -128,6 +130,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  connections.ts (Hermes' manage_connections card: an operation's targets, their states and the credentials
                  they ask for, and what a row's answer sends),
                  notices.ts (what Hermes says outside the messages: its notices, and what its background review of a turn saved),
+                 provider-auth.ts (an agent's sign-in to a provider it reaches over OAuth: where it stands, the command
+                 that signs in again, whose login it is),
                  controls.ts (Hermes' session controls: a conversation's goal, loop and heartbeat, where each stands,
                  the actions offered on them and what an action answers),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),

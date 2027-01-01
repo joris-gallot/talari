@@ -481,6 +481,10 @@ export interface RpcMethods {
    * keeps no checkpoints (decoded by `gateway/checkpoints.ts`).
    */
   "rollback.session_diff": { params: { session_id: string }; result: unknown };
+  /** The agent's sign-ins to OAuth providers, read by `signInsOf` (provider-auth.ts). */
+  "provider.auth.status": { params: Record<string, never>; result: unknown };
+  /** Checks one again; read by `signInOf` on its `health`. */
+  "provider.auth.refresh": { params: { provider: string }; result: unknown };
   /** The session's goal, loop and heartbeat, read by `controlsOf` (controls.ts). */
   "session.control.read": { params: { session_id: string }; result: unknown };
   /** Acts on one of them; read by `controlResultOf` (controls.ts). */

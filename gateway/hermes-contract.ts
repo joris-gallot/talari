@@ -1169,6 +1169,30 @@ export interface PromptResponseResult {
   status: 'resolved' | 'already_resolved'
   prompt_id: string
 }
+/** ``tui_gateway/methods_provider_auth.py``: live OAuth provider auth-health snapshot/transition. */
+export interface ProviderAuthChangedPayload {
+  provider: string
+  provider_label: string
+  status: 'healthy' | 'stale' | 'absent'
+  cli_command: string
+  checked_at: number
+  reason?: string | null
+  detail?: string | null
+  profile?: string | null
+}
+export interface ProviderAuthRefreshParams {
+  provider: string
+  profile?: string | null
+}
+export interface ProviderAuthRefreshResult {
+  health: ProviderAuthChangedPayload
+}
+export interface ProviderAuthStatusParams {
+  profile?: string | null
+}
+export interface ProviderAuthStatusResult {
+  providers: ProviderAuthChangedPayload[]
+}
 export interface QueuedPrompt {
   user: string
 }
@@ -1673,6 +1697,10 @@ export interface HermesMethods {
   /** Hand a still-queued admission's text to the running turn's agent as a steer. The admission reads 'started' with that turn (pending snapshots mark it 'steering') and never runs on its own; it settles terminal 'steered' when the turn completes with its text, else 'interrupted' (its completion frame says 'cancelled', as an interrupted turn's does); a text the turn never consumed goes back to its queue place. Refusals: admission_started (after a delivered transfer ended 'interrupted': field admission_id, detail 'steer_evidence=<state>: ...', as prompt.receipt answers it), session_idle, steer_unavailable (no agent to take it: the admission stays queued), unsupported_control, not_found. */
   'prompt.steer_queued': { params: CanonicalSteerQueuedParams; result: AdmissionStatus }
   'prompt.submit': { params: CanonicalSubmitParams; result: CanonicalSubmitResult }
+  /** Re-read, verify, and hot-swap OAuth credentials for a provider, broadcasting the updated health. */
+  'provider.auth.refresh': { params: ProviderAuthRefreshParams; result: ProviderAuthRefreshResult }
+  /** Current OAuth auth-health snapshots for watched providers in the active profile. */
+  'provider.auth.status': { params: ProviderAuthStatusParams; result: ProviderAuthStatusResult }
   /** One file's retained checkpoint versions, and with a hash that version's content and diff. */
   'rollback.file_history': { params: RollbackFileHistoryParams; result: RollbackFileHistoryResult }
   /** Replace one file with a checkpoint version, unless it changed since current_hash was read. */

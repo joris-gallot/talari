@@ -7,6 +7,7 @@ import { controlsOf, type SessionControls } from "./controls";
 import { compact, integer, isRecord, record, strings, text } from "./decode";
 import { type DesktopPane, paneOf } from "./desktop-ui";
 import { type Notice, noticeOf } from "./notices";
+import { type SignIn, signInOf } from "./provider-auth";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { type Reaction, reactionsOf } from "./reactions";
 import { readyOf, sessionInfoOf, skinOf, usageOf } from "./results";
@@ -164,6 +165,8 @@ export type GatewayEvent = {
   | { type: "notification.clear"; key: string; scope: "session" | "all" }
   /** Hermes' background review of the last turn saved something (its memory, a skill): what, in its words. */
   | { type: "review.summary"; text: string }
+  /** An agent's sign-in to a provider expired, could not be checked, or came back. */
+  | { type: "provider.auth.changed"; signIn: SignIn }
   /** The session's goal, loop or heartbeat changed: all three as they are now. */
   | { type: "session.control.update"; controls: SessionControls }
   /** The gateway dropped this socket's subscription to the session (its backlog overflowed): nothing more comes of it. */
@@ -380,6 +383,10 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, key: text(p.key), scope: p.scope === "session" ? "session" : "all" };
     case "review.summary":
       return { ...envelope, type, text: text(p.text) };
+    case "provider.auth.changed": {
+      const signIn = signInOf(p);
+      return signIn ? { ...envelope, type, signIn } : { ...envelope, type: "other", name: type };
+    }
     case "session.control.update": {
       const controls = controlsOf(p.control);
       return controls ? { ...envelope, type, controls } : { ...envelope, type: "other", name: type };

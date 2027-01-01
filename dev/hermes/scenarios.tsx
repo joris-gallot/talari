@@ -426,6 +426,24 @@ export function scenarios(gateway: GatewayUnderTest) {
     while (talari.count("id:hermes-notice")) await talari.press("label:Dismiss");
   }, 90000);
 
+  test("an agent's sign-in that expires shows above the composer with the command that signs in again, and goes once it is back", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Expire the Codex sign-in ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:ChatGPT or Codex Subscription sign-in expired", { timeout: 30000 });
+    await talari.waitFor("text:hermes auth add openai-codex --type oauth");
+    // Hermes checks it again, and it is still expired.
+    await talari.press("label:Check Again");
+    await talari.waitUntil(() => talari.accessibility("label:Check Again")?.busy === false, { timeout: 15000 });
+    expect(talari.count("text:ChatGPT or Codex Subscription sign-in expired")).toBe(1);
+    await talari.type("label:Message", `Sign in to Codex again ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitUntil(() => talari.count("text:ChatGPT or Codex Subscription sign-in expired") === 0, { timeout: 30000 });
+  }, 90000);
+
   test("a goal set with /goal shows above the composer, waiting on what its judge said, then paused, resumed and cleared there", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

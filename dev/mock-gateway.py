@@ -35,6 +35,8 @@ A message with "install" in it asks to install GitHub's MCP server (manage_conne
 the card: a token starting with ghp_ installs it, another fails it, and Skip or Continue lets the turn end.
 A message with "remember" in it is answered, then its background review saves it (review.summary); with "notice" too,
 Hermes warns first that the memory provider is down (notification.show).
+A message with "expired" in it is answered with a 401 from Codex, whose sign-in Hermes then says expired
+(provider.auth.changed, provider.auth.status); "signed in" brings it back, as does Check Again (provider.auth.refresh).
 `/goal <text>` sets a goal (session.control.update) and sends it; once its turn ends, its judge waits ten minutes for
 the deploy. `/loop 5m <prompt>` and `/heartbeat 30m <prompt>` set a loop and a heartbeat; session.control.read reads
 all three, and session.control pauses, resumes, clears and stops them.
@@ -206,6 +208,8 @@ STRICT_PARAMS.update({
     "commands.catalog": {"profile", "session_id"},
     "slash.exec": {"profile", "session_id", "command", "ask_owner", "attachments"},
     "command.dispatch": {"profile", "name", "arg", "session_id"},
+    "provider.auth.status": {"profile"},
+    "provider.auth.refresh": {"profile", "provider"},
     "session.control.read": {"profile", "session_id"},
     "session.control": {"profile", "session_id", "action", "args"},
 })
@@ -529,6 +533,33 @@ def react(params):
         reactions.append({"emoji": emoji, "author": author, "at": time.time()})
     row["display_metadata"] = {"reactions": reactions}
     return {"row_id": target, "reactions": reactions}
+
+
+# Each profile's OAuth sign-ins (hermes_cli/provider_auth_health.py) that are not absent.
+SIGN_INS = {}
+CODEX_SIGN_IN = {"provider": "openai-codex", "provider_label": "ChatGPT or Codex Subscription",
+                 "cli_command": "hermes auth add openai-codex --type oauth"}
+
+
+def sign_in_turn(conn, text, turn_id="t29"):
+    """A turn Codex refuses as its sign-in expired, then Hermes' news of it; with "signed in", the sign-in back."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    back = "signed in" in text.lower()
+    streamed(conn, turn_id, "message.delta", "Codex answers again." if back else "Codex refused the request (HTTP 401).", 0.04)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
+    set_sign_in(conn, "openai-codex", "absent" if back else "stale")
+
+
+def set_sign_in(conn, provider, status):
+    health = {**CODEX_SIGN_IN, "status": status, "checked_at": time.time()}
+    if status == "stale":
+        health.update(reason="refresh_rejected", detail="Codex OAuth session expired. Sign in again.")
+        SIGN_INS[provider] = health
+    else:
+        SIGN_INS.pop(provider, None)
+    event(conn, "provider.auth.changed", health, "")
+    return health
 
 
 def remember_turn(conn, text, turn_id="t28"):
@@ -1533,6 +1564,8 @@ def turn(conn, text, images=()):
         return connection_turn(conn, text)
     if "remember" in text.lower():
         return remember_turn(conn, text)
+    if "expired" in text.lower() or "signed in" in text.lower():
+        return sign_in_turn(conn, text)
     if "what can you do" in text.lower():
         return abilities_turn(conn, text)
     if "lighthouse" in text.lower():
@@ -3106,6 +3139,11 @@ def handle(conn):
             result = process_control(method, params)
         elif method == "rollback.session_diff":
             result = session_diff(params)
+        elif method == "provider.auth.status":
+            result = {"providers": list(SIGN_INS.values())}
+        elif method == "provider.auth.refresh":
+            time.sleep(0.6)
+            result = {"health": set_sign_in(conn, params.get("provider", ""), "absent")}
         elif method == "session.control.read":
             result = {"control": control_of(params["session_id"])}
         elif method == "session.control":

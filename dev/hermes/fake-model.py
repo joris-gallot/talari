@@ -21,6 +21,8 @@ What a turn does follows the last message the user wrote:
   then a reply that quotes what the call answered;
 - "keep a notice": a reply, once it kept a notice in Hermes' home (cache/left-core-notices.jsonl), which Hermes shows
   the next turn as a notification (notification.show);
+- "expire the codex sign-in": a reply, once it left an expired Codex sign-in in Hermes' auth.json, which Hermes
+  reports as provider.auth.changed; "sign in to codex again" takes it away;
 - "remember": a reply; then Hermes' background review (memory.nudge_interval is 1) saves the message to the user's
   memory, which Hermes reports as review.summary. Any other review saves nothing;
 - a goal (/goal) is judged after each turn by what it says: with "wait", wait ten minutes; with "finish", done; any
@@ -64,6 +66,21 @@ def unmarked(said: str) -> str:
     return "\n".join(line for line in said.splitlines() if not line.startswith(("[OUT-OF-BAND USER MESSAGE", "[/OUT-OF-BAND USER MESSAGE"))).strip()
 
 
+def codex_sign_in(expired: bool) -> None:
+    """Leaves an expired Codex sign-in in Hermes' auth.json, or takes it away."""
+    store = Path("/opt/data/auth.json")
+    data = json.loads(store.read_text()) if store.exists() else {"version": 1}
+    providers = data.setdefault("providers", {})
+    if expired:
+        providers["openai-codex"] = {"tokens": {"access_token": "expired", "refresh_token": "revoked"},
+                                     "last_auth_error": {"relogin_required": True, "message": "Codex OAuth session expired. Sign in again."}}
+    else:
+        providers.pop("openai-codex", None)
+    kept = store.with_suffix(".tmp")
+    kept.write_text(json.dumps(data, indent=2))
+    kept.replace(store)
+
+
 def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     """What the model answers now: its turn's step is how many tool results followed the user's last message."""
     last = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=-1)
@@ -83,6 +100,8 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
         notices.parent.mkdir(parents=True, exist_ok=True)
         with notices.open("a") as kept:
             kept.write(json.dumps(f"A notice kept for the next turn: {said.splitlines()[0]}") + "\n")
+    if "expire the codex sign-in" in lowered or "sign in to codex again" in lowered:
+        codex_sign_in("expire" in lowered)
     if "fail" in lowered:
         return {"error": 500}
     if "refuse" in lowered:

@@ -99,7 +99,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a notice from Hermes (info, warning, error, recovered), what a turn's review saved, a goal, loop or heartbeat (working, waiting, waiting on the user, paused, out of turns, done), a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
+empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a notice from Hermes (info, warning, error, recovered), an agent's sign-in expired (or not checked, checking again), what a turn's review saved, a goal, loop or heartbeat (working, waiting, waiting on the user, paused, out of turns, done), a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -468,6 +468,14 @@ the cards there, for the conversation whose session sent them: a bordered row on
 muted under it, and a × that closes it. A notice of the same key replaces it; Hermes withdraws it, or it goes after
 its time when it has one.
 
+When a provider the agent signs in to over OAuth (Codex, Claude, Nous Portal) says its sign-in expired, a card shows
+above the composer of that agent's conversations, under the notices, as the other asks do: "ChatGPT or Codex
+Subscription sign-in expired" (or "Could not check the ... sign-in" when Hermes could not reach it), Hermes' words
+muted under it, then "On the gateway's machine, run:" and the command that signs in again in a code block, with a
+copy button beside it, and Check Again (outline, small, a spinner while Hermes checks). The × at its top closes it
+until the sign-in changes. It goes by itself once Hermes sees the sign-in back; a check that fails says why in
+`destructive` beside the button.
+
 After a turn, Hermes' background review may save something: a quiet line under the turn (after a message sent since,
 when there is one) says what in Hermes' words, without its emoji ("Self-improvement review: User profile updated"),
 muted and small beside a `brain` icon, with View memory (View skills, when it speaks of a skill), which opens Agent
@@ -569,6 +577,7 @@ shows the check once its turn ended meanwhile.
 | Connection card asked or moved | The card appears in the flow at once, like an approval; a row's end, fields and buttons change in place, `instant`, as Hermes reports each step |
 | Hermes notice shown, replaced or withdrawn | Above the composer at once; replaced in place, and gone at once when closed, withdrawn or out of time |
 | Review line after a turn | Comes in under the turn at once |
+| Sign-in expired or back | Its card shows above the composer at once, and goes at once once back or closed |
 | Goal, loop or heartbeat changed | The card appears above the composer at once; a row's icon tone, line and buttons change in place, `instant`, as Hermes reports each change; gone at once when none is left |
 | Secret or sudo password asked | Its card shows above the composer at once, and goes at once once answered, skipped or withdrawn |
 | Message lost as the gateway restarted | Its card shows above the composer at once, and goes at once once retried, discarded or no longer listed |
