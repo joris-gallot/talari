@@ -21,7 +21,7 @@ export function LocalHermes(props: { busy?: boolean }) {
   return (
     <If when={localHermes()}>
       <SettingsGroup title="On This Mac" testID="local-hermes">
-        <SettingsRow label="Hermes" detail="Its Webapp's session token is on this Mac: no need to paste it." meta={localOrigin} error={local().error}>
+        <SettingsRow label="Hermes" detail="Its Webapp's session token is on this Mac: no need to paste it." address={localOrigin} error={local().error}>
           <Button label="Connect" name="Connect to the Hermes on this Mac" size="sm" variant="primary" loading={local().busy} onPress={() => void connect()} />
         </SettingsRow>
       </SettingsGroup>

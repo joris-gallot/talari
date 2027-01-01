@@ -202,6 +202,8 @@ export function SettingsRow(props: {
   detailLines?: number;
   /** A second muted line, after `detail` (where an item comes from). */
   meta?: string | null;
+  /** An address the row stands for (a gateway's), after `detail`, in monospace as identifiers are. */
+  address?: string | null;
   /** Why the row's action failed, under the rest, in `destructive`. */
   error?: string | null;
   children?: JSX.Element;
@@ -218,6 +220,11 @@ export function SettingsRow(props: {
           </If>
           <If when={props.meta}>
             <Text class="text-xs text-muted-foreground">{props.meta}</Text>
+          </If>
+          <If when={props.address}>
+            <Text class="font-mono text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {props.address}
+            </Text>
           </If>
           <If when={props.error}>
             <View selectable>

@@ -46,7 +46,7 @@ export function ConnectPage() {
             <SettingsGroup title="Saved Gateways" testID="saved-gateways">
               <SettingsList of={savedGateways()} key={(gateway) => gateway.id}>
                 {(gateway) => (
-                  <SettingsRow label={gateway().name} meta={gateway().origin} error={switchErrors()[gateway().id] ?? null}>
+                  <SettingsRow label={gateway().name} address={gateway().origin} error={switchErrors()[gateway().id] ?? null}>
                     <Button
                       label="Connect"
                       name={`Connect to “${gateway().name}”`}

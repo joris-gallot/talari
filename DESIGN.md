@@ -48,7 +48,7 @@ persistent sidebar, hidden system title bar. Mobile and TUI are not targets yet;
 - **Borders over shadows.** Borders and inputs are the foreground at 7 to 12%. Shadows only on what floats over
   content: popups and the conversation's jump button.
 - **Washes.** Hover and pressed fills are `foreground/5` and `foreground/10`; tool cards and code are `foreground/5`.
-- **Type.** The platform UI font, monospace for code, tool names and identifiers. Body 15/24 in messages, `text-sm`
+- **Type.** The platform UI font, monospace for code, tool names and identifiers (a gateway's address among them). Body 15/24 in messages, `text-sm`
   in chrome, `text-xs` for metadata. Weights 400 to 600.
 - **Radius.** `radius` 8 for controls and popups, `radius-sm` 6 for small controls, `radius-lg` 12 for cards,
   `radius-bubble` 18 for the user's message, the agent's replies in Bubble (Settings, Appearance; the default) and the composer past one line (a pill on one).
