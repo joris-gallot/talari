@@ -36,6 +36,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  subagents (the open conversation's subagents at work: stopped, handed a message, and the end of their live
                  transcripts read while their card is open),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
+                 desktop-ui (Hermes Desktop's own tools played in the open conversation: a pane or a file shown in the
+                 panel, set_theme's appearance),
                  export (the open conversation saved as a Markdown file where the user picks),
                  plan (Hermes' plan for the open conversation's turn), following (the conversations the window follows, each with its profile, and their events),
                  updates (what has a newer version, in the window's Updates: the app, from the GitHub releases, Hermes
@@ -116,6 +118,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  attention.ts (what of a conversation's events is worth a notification),
                  tasks.ts (Hermes' plan for a turn, from the todo tool),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),
+                 desktop-ui.ts (Hermes Desktop's own tools, which Hermes offers Talari's conversations: the panes and files
+                 they show, set_theme's values and what Talari answers them),
                  tool-output.ts (what a tool call's card shows opened: its input, output, diff, and why it failed),
                  bridge.ts (Hermes' `tool_call` bridge: the tool a call runs through it, shown as its own),
                  subagents.ts (a delegate_task call's subagents: from its goals, its result and the subagent.* events, and the end of

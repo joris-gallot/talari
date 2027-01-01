@@ -140,7 +140,16 @@ test("a server request is answered by the handler, or declined without one", asy
   answer({ value: "hunter2" });
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(replies().at(-1)).toEqual({ jsonrpc: "2.0", id: "r2", result: { value: "hunter2" } });
+  // A second handler answers what the first declines.
+  const stopTheme = client.onServerRequest(({ method }) => (method === "theme.apply" ? Promise.resolve({ value: "{}" }) : null));
+  gateway.push({ jsonrpc: "2.0", id: "r4", method: "theme.apply", params: { session_id: "live-1", mode: "dark" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(replies().at(-1)).toEqual({ jsonrpc: "2.0", id: "r4", result: { value: "{}" } });
   stop();
+  stopTheme();
+  gateway.push({ jsonrpc: "2.0", id: "r5", method: "theme.apply", params: { session_id: "live-1", mode: "dark" } });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(replies().at(-1)).toMatchObject({ id: "r5", error: { code: -32601 } });
 });
 
 test("a silent gateway is let go at its heartbeat, unless a file is still on its way to it", async () => {

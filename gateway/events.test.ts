@@ -121,3 +121,10 @@ test("a schedule card names what it asks and its tasks", () => {
   expect(event).toMatchObject({ approvalKind: "schedule", jobs: [{ index: 1, name: "Brief", summary: "Every day at 7am" }] });
   expect(decodeEvent({ type: "approval.request", payload: { prompt_id: "p2" } })).toMatchObject({ approvalKind: null, jobs: [] });
 });
+
+test("Hermes Desktop's pane and preview events name a pane Talari knows, and the preview's address", () => {
+  expect(decodeEvent({ type: "pane.reveal", session_id: "s1", payload: { pane: "Review" } })).toEqual({ sessionId: "s1", type: "pane.reveal", pane: "review" });
+  expect(decodeEvent({ type: "pane.reveal", payload: { pane: "inspector" } })).toEqual({ type: "other", name: "pane.reveal" });
+  expect(decodeEvent({ type: "preview.open", payload: { url: "/srv/app/index.html", label: "App" } })).toEqual({ type: "preview.open", url: "/srv/app/index.html" });
+  expect(decodeEvent({ type: "preview.close", payload: {} })).toEqual({ type: "preview.close", url: "" });
+});

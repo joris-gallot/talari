@@ -158,6 +158,11 @@ export function toggleSidebar() {
   saveLayout(showing);
 }
 
+/** Shows the sidebar when it is hidden. */
+export function showSidebar() {
+  if (!sidebar()) toggleSidebar();
+}
+
 /** Whether the window offers the panel: not on the web, whose demo has no files to show. */
 export const panelOffered = () => platform.os !== "web";
 
@@ -198,6 +203,11 @@ export function togglePanel() {
   const mine = ++panelSlide;
   slidePane(showing, (value) => panel.set(value), (value) => panelSliding.set(value), () => mine === panelSlide);
   saveLayout(sidebar(), showing);
+}
+
+/** Shows the panel when it is hidden. */
+export function showPanel() {
+  if (!panel()) togglePanel();
 }
 
 /** Hides the panel when it shows: its last tab closed. */

@@ -617,6 +617,13 @@ Files in a new tab, after the others, even when one is open: two Files tabs each
 entry selected. Changes and Processes keep nothing of their own, so a conversation has one of each: opened again, its
 tab is brought to the front.
 
+The agent can open the panel too, with the tools Hermes offers its own Desktop app, in the open conversation only:
+focus_pane shows Files (its first tab brought to the front, else a new one), Changes ("review"), Processes
+("terminal") or the sidebar ("sessions"), the panel sliding in when hidden; desktop_preview opens a file in its tab,
+a path relative to the conversation's folder, and closes it. A web address it previews shows nowhere, as Talari has no
+browser. Its set_theme picks the appearance (Light, Dark or System, as Settings does), and refuses an accent color or
+a layout, which Talari has not, pointing the agent to a talari-skin block instead.
+
 Files shows the conversation's folder as a tree: its name over it (`text-sm`, medium) with Reload at the end, then a
 row of 28 per entry, indented 14 per level, folders first: a chevron for a folder (turned 90° while open), a folder or
 file icon (`sm`, muted) and its name (`text-sm`, truncated in the middle). The selected row takes the

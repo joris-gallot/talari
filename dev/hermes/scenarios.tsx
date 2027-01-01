@@ -265,6 +265,38 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count("label:Stop")).toBe(0);
   }, 90000);
 
+  test("Hermes Desktop's focus_pane and desktop_preview show the panel's Processes and a file's tab beside the conversation", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Show the pane terminal ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^Done\\. You said: Show the pane terminal ${stamp}/`, { timeout: 30000 });
+    await talari.waitFor("label:Hide panel", { timeout: 5000 });
+    await talari.waitFor("label:Close Processes");
+    await talari.type("label:Message", `Open a preview ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^Done\\. You said: Open a preview ${stamp}/`, { timeout: 30000 });
+    await talari.waitFor("label:Close hostname", { timeout: 5000 });
+  }, 90000);
+
+  test("Hermes Desktop's set_theme picks Talari's appearance, and an accent is refused as Talari has none", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    const appearance = () => JSON.parse(talari.storage()["talari.preferences"] ?? "{}").appearance;
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Go dark theme ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor('text:/^The theme tool said: .*"success": true/', { timeout: 30000 });
+    expect(appearance()).toBe("dark");
+    await talari.type("label:Message", `Light theme with an accent ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor("text:/^The theme tool said: .*Talari has no accent colors/", { timeout: 30000 });
+    expect(appearance()).toBe("dark");
+  }, 90000);
+
   test("a turn with a tool call shows its card, then the reply written once its output is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

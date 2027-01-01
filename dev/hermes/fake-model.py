@@ -11,6 +11,10 @@ What a turn does follows the last message the user wrote:
 - "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder, then a reply;
 - "danger": a terminal call Hermes asks the user to approve (`rm -rf` of a folder that is not there), then a reply;
 - "wait": a terminal call that takes five seconds, then a reply: a message sent meanwhile is read with its output;
+- "pane": a focus_pane call showing the pane named after it (files, review, terminal, sessions), then a reply;
+- "preview": a desktop_preview call opening /etc/hostname, then a reply;
+- "theme": a set_theme call to dark ("dark" in the message) or light, with an accent when it holds "accent", then a reply
+  that quotes what the call answered;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
@@ -60,6 +64,18 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
         return {"error": 500}
     if "refuse" in lowered:
         return {"error": 400}
+    if "pane" in lowered and step == 0:
+        words = lowered.split()
+        named = words[words.index("pane") + 1] if "pane" in words[:-1] else "files"
+        return {"tool": ("focus_pane", {"pane": named})}
+    if "preview" in lowered and step == 0:
+        return {"tool": ("desktop_preview", {"action": "open", "url": "/etc/hostname"})}
+    if "theme" in lowered and step == 0:
+        args = {"mode": "dark" if "dark" in lowered else "light", **({"accent": "violet"} if "accent" in lowered else {})}
+        return {"tool": ("set_theme", args)}
+    if "theme" in lowered and step:
+        answer = text_of(messages[-1].get("content"))
+        return {"text": f"The theme tool said: {answer}", "delay": 0.02}
     if "background" in lowered and step == 0:
         loop = "for i in $(seq 1 600); do echo tick $i; sleep 1; done"
         return {"tool": ("terminal", {"command": loop, "background": True})}

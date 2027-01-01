@@ -103,6 +103,13 @@ export function openFiles() {
   append({ id: tabId(), kind: "files", expanded: [], entry: null });
 }
 
+/** Brings the conversation's first Files tab to the front, else opens one. */
+export function revealFiles() {
+  const open = untracked(current).tabs.find((tab) => tab.kind === "files");
+  if (open) selectTab(open.id);
+  else openFiles();
+}
+
 // Opens the view of `kind` the conversation has once: its tab brought to the front, else a new one after the others. A
 // second would show the same, as these views keep nothing of their own.
 function openSingle(made: Extract<PanelTab, { kind: "changes" | "processes" }>) {
@@ -132,6 +139,11 @@ export function openFile(path: string) {
   const open = untracked(current).tabs.find((tab) => tab.kind === "file" && tab.path === path);
   if (open) selectTab(open.id);
   else append({ id: tabId(), kind: "file", path });
+}
+
+/** Closes the tab of the file at `path`, or every file's tab with `null`. */
+export function closeFileTabs(path: string | null) {
+  for (const tab of untracked(current).tabs) if (tab.kind === "file" && (path === null || tab.path === path)) closeTab(tab.id);
 }
 
 const filesTab = (id: string) => {

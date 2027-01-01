@@ -3,6 +3,7 @@
 import { unbridged } from "./bridge";
 import type { HermesEventName } from "./hermes-contract";
 import { compact, integer, isRecord, record, strings, text } from "./decode";
+import { type DesktopPane, paneOf } from "./desktop-ui";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { type Reaction, reactionsOf } from "./reactions";
 import { readyOf, sessionInfoOf, skinOf, usageOf } from "./results";
@@ -147,6 +148,11 @@ export type GatewayEvent = {
   | { type: "error"; message: string }
   /** The gateway withdrew a request it sent (answered elsewhere, timed out, the turn ended). */
   | { type: "request.cancel"; requestId: string }
+  /** Hermes Desktop's focus_pane asked the window to show a pane (the model was told it showed). */
+  | { type: "pane.reveal"; pane: DesktopPane }
+  /** desktop_preview opened a web address or a file beside the conversation, or closed one (`url` empty: all of them). */
+  | { type: "preview.open"; url: string }
+  | { type: "preview.close"; url: string }
   /** The gateway dropped this socket's subscription to the session (its backlog overflowed): nothing more comes of it. */
   | { type: "session.replay_gap" }
   /** Any other type: Talari reads none of its fields. */
@@ -344,6 +350,13 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, message: text(p.message) };
     case "request.cancel":
       return { ...envelope, type, requestId: text(p.id) };
+    case "pane.reveal": {
+      const pane = paneOf(p.pane);
+      return pane ? { ...envelope, type, pane } : { ...envelope, type: "other", name: type };
+    }
+    case "preview.open":
+    case "preview.close":
+      return { ...envelope, type, url: text(p.url) };
     default:
       return { ...envelope, type: "other", name: type };
   }

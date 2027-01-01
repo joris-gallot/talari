@@ -9,6 +9,7 @@ import { WorkspacePage } from "./pages/WorkspacePage";
 import { watchActivity } from "./store/activity";
 import { watchAppearance } from "./store/appearance";
 import { restoreCaptureMode, windowGlass } from "./store/backdrop";
+import { watchDesktopTools } from "./store/desktop-ui";
 import { bridgeReady, watchBridge } from "./store/bridge";
 import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
 import { watchInbox } from "./store/inbox";
@@ -36,6 +37,7 @@ function App() {
   watchAttention();
   watchReplies();
   watchSubagents();
+  watchDesktopTools();
   watchInbox();
   return (
     <View class="flex-1">

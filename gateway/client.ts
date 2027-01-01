@@ -77,7 +77,7 @@ export class GatewayClient {
   private ended = false;
   private served: string | null = null;
   private readySkins: Record<string, HermesSkin> = {};
-  private requestHandler: ServerRequestHandler | null = null;
+  private requestHandlers = new Set<ServerRequestHandler>();
   // The gateway's requests being answered here: one asked again (a resume's `open_requests`) is not asked twice.
   private answering = new Set<string>();
 
@@ -205,12 +205,10 @@ export class GatewayClient {
     return () => this.listeners.delete(listener);
   }
 
-  /** Answers the gateway's requests with `handler`; without one, each is declined. */
+  /** Answers the gateway's requests with `handler`, the first that does not decline one answering it; with none, each is declined. */
   onServerRequest(handler: ServerRequestHandler): () => void {
-    this.requestHandler = handler;
-    return () => {
-      if (this.requestHandler === handler) this.requestHandler = null;
-    };
+    this.requestHandlers.add(handler);
+    return () => this.requestHandlers.delete(handler);
   }
 
   /** Listens for the connection's end, once. */
@@ -308,7 +306,8 @@ export class GatewayClient {
     const { id } = request;
     if (this.answering.has(id)) return;
     this.answering.add(id);
-    const answer = this.requestHandler?.(request) ?? null;
+    let answer: Promise<unknown> | null = null;
+    for (const handler of this.requestHandlers) if ((answer = handler(request))) break;
     const reply = (frame: Record<string, unknown>) => {
       this.answering.delete(id);
       this.reply({ id, ...frame });
