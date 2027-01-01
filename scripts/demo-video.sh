@@ -3,7 +3,8 @@
 #
 # The real app plays a scene on this Mac, by day: under Ciel, the Inbox open on its two unread runs, a new conversation
 # asks Atlas what it can do, then for a skin by the sea; Atlas writes Rivage, and Apply puts the window under it.
-# --skin-first asks for the skin at once, for a shorter film.
+# --skin-first asks for the skin at once, from the empty conversation's Ask Atlas for a Skin (which installs the Talari
+# Skins skill the mock's Atlas lacks, then writes the start of the message), for a shorter film.
 # The desktop follows: scripts/demo/backdrop.swift covers every screen with Ciel's day picture in dots
 # (scripts/demo/wallpaper.py), under the app and without touching the desktop itself, and fades to Rivage's as the skin
 # is applied. scripts/demo/record.py films the window's screen while the scene plays, and scripts/demo/cut.py frames
@@ -66,8 +67,11 @@ zone_at() {
 }
 
 if $skin_first; then
-  intro=""
-  ask="Make me a skin with a lighthouse by the sea"
+  intro='await app.wait(600);
+  await app.press("role:button[Ask Atlas for a Skin]");
+  await app.waitUntil(() => app.value("label:Message") === "Make me a Talari skin: ", { timeout: 10000 });
+  await app.wait(400);'
+  ask="a lighthouse by the sea"
 else
   intro='await write("What can you do?");
   await app.waitFor("I can also change how Talari looks: describe a place or a mood, and I will make you a skin for it.", { timeout: 30000 });
