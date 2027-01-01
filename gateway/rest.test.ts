@@ -171,11 +171,11 @@ test("an agent's scheduled tasks are read and changed on its own routes", async 
   expect(gateway.sent.map((r) => `${r.method} ${r.url}`)).toEqual([
     "GET http://gw/api/cron/jobs?profile=work",
     "POST http://gw/api/cron/jobs?profile=work",
-    "PUT http://gw/api/cron/jobs/digest%201?profile=work",
-    "POST http://gw/api/cron/jobs/digest%201/pause?profile=work",
-    "POST http://gw/api/cron/jobs/digest%201/resume?profile=work",
-    "POST http://gw/api/cron/jobs/digest%201/trigger?profile=work",
-    "DELETE http://gw/api/cron/jobs/digest%201?profile=work",
+    "PUT http://gw/api/cron/jobs/digest%201?exact_profile=true&profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/pause?exact_profile=true&profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/resume?exact_profile=true&profile=work",
+    "POST http://gw/api/cron/jobs/digest%201/trigger?exact_profile=true&profile=work",
+    "DELETE http://gw/api/cron/jobs/digest%201?exact_profile=true&profile=work",
   ]);
   expect(gateway.sent[1].body).toEqual({ prompt: "Sum up the mail", schedule: "weekdays at 8am", deliver: "inbox" });
 });

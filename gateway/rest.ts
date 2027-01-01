@@ -53,7 +53,9 @@ const listQuery = (offset: number, limit: number, shelf: SessionShelf) =>
   `limit=${limit}&offset=${offset}&min_messages=1&archived=${archivedParam[shelf]}&order=recent&${backgroundSources}`;
 
 const sessionPath = (id: string) => `/api/sessions/${encodeURIComponent(id)}`;
-const cronPath = (id: string, verb?: "pause" | "resume" | "trigger") => `/api/cron/jobs/${encodeURIComponent(id)}${verb ? `/${verb}` : ""}`;
+// Each task was read from its profile's own list, so only that profile's store answers (a copied profile holds the same ids).
+const cronPath = (id: string, verb?: "pause" | "resume" | "trigger") =>
+  `/api/cron/jobs/${encodeURIComponent(id)}${verb ? `/${verb}` : ""}?exact_profile=true`;
 const toolsetPath = (name: string, route: "config" | "provider" | "env" | "models" | "model" | "post-setup") =>
   `/api/tools/toolsets/${encodeURIComponent(name)}/${route}`;
 const hubPath = (route: HubRoute, params: Record<string, string> = {}) => `/api/skills/hub/${route}${Object.keys(params).length ? `?${query(params)}` : ""}`;

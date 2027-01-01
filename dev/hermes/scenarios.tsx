@@ -508,6 +508,32 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`text:/green tea ${stamp}/`, { timeout: 15000 });
   }, 90000);
 
+  test("a scheduled task made in Agent Settings is paused, resumed and removed on its agent's own store", async () => {
+    const talari = await opened(gateway);
+    const name = `Digest ${Date.now()}`;
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.keyboard.press("mod+k");
+    await talari.type("label:Search conversations and commands", "schedules");
+    await talari.waitFor("id:command-palette >> text:Schedules");
+    await talari.keyboard.press("enter");
+    await talari.waitFor("id:agent-schedules", { timeout: 15000 });
+    await talari.press("label:New Schedule");
+    await talari.type("id:schedule-name", name);
+    await talari.type("id:schedule-prompt", "Sum up the day");
+    await talari.type("id:schedule-when", "0 7 * * *");
+    await talari.press("id:schedule-dialog >> role:button[Create]");
+    await talari.waitFor(`text:${name}`, { timeout: 15000 });
+    // A press on its name switches it; earlier runs may have left tasks of their own, none paused.
+    await talari.press(`text:${name}`);
+    await talari.waitFor("text:0 7 * * * · Paused", { timeout: 15000 });
+    await talari.press(`text:${name}`);
+    await talari.waitUntil(() => !talari.shows("text:0 7 * * * · Paused"), { timeout: 15000 });
+    await talari.press(`label:More for “${name}”`);
+    await talari.press("id:schedule-remove");
+    await talari.press("id:schedule-remove-confirm >> role:button[Remove]");
+    await talari.waitUntil(() => !talari.shows(`text:${name}`), { timeout: 15000 });
+  }, 60000);
+
   test("a notice Hermes kept shows above the composer on the next turn, until it is dismissed", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();
