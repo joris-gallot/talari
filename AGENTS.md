@@ -180,8 +180,9 @@ ui/              styled controls over nsh/base: features import from ui/ only; c
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app: Ciel, Rivage and Plume, a folder each with its WebP pictures;
                  wgsl.ts, Talari's own WGSL for skins (`treatment`, the dots and fade it draws a background through,
-                 and `emblemDots`); shipped.ts (a skin with its pictures, as the store reads it); examples/ holds skins
-                 to add by hand (Dunes), packed into .talari-skin files by examples/make.py
+                 and `emblemDots`); shipped.ts (a skin with its pictures, as the store reads it); gallery/ holds the
+                 skins talari.dev's Skins page offers, one .talari-skin file each (a PR adds one): gallery/make.py packs
+                 Dunes from its folder and Horizon from demo/horizon.ts
 skills/          talari-skins, the Hermes skill that teaches an agent to theme Talari (a Hermes skin, or a talari-skin block);
                  the app ships it and writes it to an agent (Agent Settings, Skills): bump its `version` when it changes
 ext/             talari-native, the app's Rust (an nshm): Secrets, the system's credential store, Wgsl, nsh-core's
@@ -207,7 +208,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
                  resized for each screen at build (src/lib/posters.ts), shown on phones and until the live app, framed
                  over them on a computer (src/lib/demo.ts), runs; public/demo/
                  is that app, packaged by scripts/demo.sh and kept out of git; public/og.png, the link preview, is drawn
-                 by scripts/og.sh from the Ciel poster
+                 by scripts/og.sh from the Ciel poster; /skins offers skins/gallery's files (src/lib/gallery.ts reads
+                 them at build), each at /skins/<id>.talari-skin for Add from Link, over the window under it
+                 (src/assets/gallery/)
 ```
 
 ## Rules
@@ -298,7 +301,8 @@ usually waiting on that prompt: ask the user to answer it rather than debugging 
 
 The README's pictures (`.github/assets/readme-hero-*.png`, the hero, and `readme-skins.png`) are redrawn by
 `scripts/hero.sh readme`, talari.dev's posters (`website/src/assets/posters/`) and its `og.png` by `scripts/hero.sh site`,
-both by `scripts/hero.sh` (needs uv, the mock's port free, and `website/node_modules` for `og.png`). The hero plays a scene against a fresh mock for each
+the Skins page's windows (`website/src/assets/gallery/`) by `scripts/hero.sh gallery`, each skin added from its file
+as a user adds it, all three by `scripts/hero.sh` (needs uv, the mock's port free, and `website/node_modules` for `og.png`). The hero plays a scene against a fresh mock for each
 appearance, under Ciel with replies in bubbles, by day in light and at dusk in dark: a skin's hour comes from the
 time zone each capture runs in (`TZ`). The skins' picture shows Talari's own look with Frosted Glass, Rivage and
 Plume. `compose.py` lays the hero on Ciel's sky in dots, fading as the skin does (`scripts/demo/wallpaper.py`), and the
@@ -307,7 +311,8 @@ demo opens under Talari's own look and each shipped skin, by day in light and at
 shadow macOS bakes into their corners. Each capture sets `talari.capture` in
 the app's storage so the window draws no system material (`compose.py` blurs the background under Frosted Glass); that
 flag also shows the dictation microphone, which `nsh run`'s host hides. Redraw them when the workspace's look or a
-shipped skin changes (a new shipped skin also needs its posters: add it to the list in `scripts/hero.sh`), and keep
+shipped skin changes (a new shipped skin also needs its posters: add it to the list in `scripts/hero.sh`; a skin added
+to skins/gallery, its window: `scripts/hero.sh gallery`, else the page shows its colors), and keep
 the scene's conversations and agents in the mock.
 
 `scripts/demo-video.sh [output.mp4]` films a demo video for posting (1920x1080, no sound, by default in

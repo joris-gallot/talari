@@ -6,4 +6,6 @@
 website/node_modules
 website/dist
 website/.astro
-skins/examples
+# The gallery's files only, not the folders they are packed from.
+skins/gallery/*
+!skins/gallery/*.talari-skin

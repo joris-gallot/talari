@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the example skins' pictures and packs each example folder into a .talari-skin beside it.
+"""Draws the gallery skins' pictures and packs each skin's folder into a .talari-skin beside it, the files talari.dev's
+Skins page offers. Horizon, the skin the web demo's agent writes, is packed from demo/horizon.ts (through node).
 
-    python3 skins/examples/make.py
+    python3 skins/gallery/make.py
 
 A folder holds skin.json, its pictures and videos under assets/, and optionally background.wgsl and effect.wgsl,
 which go in as its background's source and effect. The .talari-skin is that JSON, its assets in base64 under their
@@ -13,6 +14,7 @@ import json
 import math
 import random
 import struct
+import subprocess
 import zlib
 from pathlib import Path
 
@@ -83,12 +85,23 @@ def pack(folder: Path) -> None:
             skin["background"][field] = (folder / name).read_text()
     assets = sorted((folder / "assets").glob("*")) if (folder / "assets").exists() else []
     skin["assets"] = {f"assets/{asset.name}": base64.b64encode(asset.read_bytes()).decode() for asset in assets}
-    out = folder.with_suffix(".talari-skin")
+    write(folder.with_suffix(".talari-skin"), skin)
+
+
+def write(out: Path, skin: dict) -> None:
     out.write_bytes(gzip.compress(json.dumps(skin).encode(), mtime=0))
     print(f"{out.relative_to(HERE.parent.parent)}: {out.stat().st_size // 1024} KB")
+
+
+def horizon() -> None:
+    root = HERE.parent.parent
+    script = 'import("./demo/horizon.ts").then(m => process.stdout.write(JSON.stringify(m.horizon)))'
+    skin = json.loads(subprocess.run(["node", "-e", script], cwd=root, check=True, capture_output=True, text=True).stdout)
+    write(HERE / "horizon.talari-skin", {**skin, "assets": {}})
 
 
 if __name__ == "__main__":
     dunes()
     for folder in sorted(path for path in HERE.iterdir() if (path / "skin.json").exists()):
         pack(folder)
+    horizon()

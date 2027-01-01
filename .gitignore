@@ -2,5 +2,5 @@
 target/
 .DS_Store
 
-# Drawn by skins/examples/make.py, which packs it into dunes.talari-skin
-skins/examples/dunes/assets/
+# Drawn by skins/gallery/make.py, which packs it into dunes.talari-skin
+skins/gallery/dunes/assets/

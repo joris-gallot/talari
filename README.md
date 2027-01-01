@@ -71,6 +71,8 @@ Settings > Appearance (⌘,) picks Talari's colors, the Hermes skin of the open 
 
 Hermes can write you one. Install the Talari Skins skill on the agent (Agent Settings > Skills), then ask, say, for "a Talari skin with an autumn forest that moves while you work". The skin shows in the reply with a live preview, ready to apply.
 
+More skins are on [talari.dev/skins](https://talari.dev/skins), to download or add from their link. To share yours, export it in Settings > Appearance and open a pull request adding the file to `skins/gallery`.
+
 ## Development
 
 TSX on [Native Shell](https://nsh.dev), with a small Rust module in `ext/` for the system's credential store.
@@ -85,7 +87,7 @@ nsh test                    # headless tests: CI runs these three
 python3 dev/mock-gateway.py # a fake gateway at http://127.0.0.1:19777, any token
 ```
 
-`skills/talari-skins/SKILL.md` documents the `talari-skin/1` format for anyone writing a skin by hand; `skins/examples/make.py` packs a skin's folder into a `.talari-skin` file.
+`skills/talari-skins/SKILL.md` documents the `talari-skin/1` format for anyone writing a skin by hand; `skins/gallery/make.py` packs a skin's folder into a `.talari-skin` file.
 
 ## License
 

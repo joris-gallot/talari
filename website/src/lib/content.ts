@@ -17,6 +17,13 @@ export const features = [
 export const skins = 'Talari wears skins, and so does this page. Ciel, Rivage and Plume come with the app. Install the Talari Skins skill on an agent, then ask it for one of your own.'
 export const skinsPreview = 'The skin shows in the reply with a live preview. Nothing changes until you press Apply.'
 
+export const galleryIntro = 'A skin changes Talari\'s colors and what lies behind the conversation: a picture, a video or a shader that follows the hour and what the agent is doing. Download one and add it in Settings, Appearance, or paste its link in Add from Link.'
+export const galleryShare = [
+  'Ask your agent for a skin, or write one by hand.',
+  'In Settings, Appearance, pick it and press Export. The .talari-skin file carries its pictures and videos.',
+  'Open a pull request adding the file to skins/gallery, or an issue with the file attached.',
+] as const
+
 export const steps = [
   ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
   ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 19120:127.0.0.1:9120 you@server'],
@@ -40,6 +47,8 @@ ${features.map(([name, text]) => `- ${name}: ${text}`).join('\n')}
 
 ${skins} ${skinsPreview}
 
+Skins people share are on [the Skins page](${origin}/skins), each a .talari-skin file to download or add from its link.
+
 ## Connect it to a gateway
 
 ${steps.map(([text, command], index) => `${index + 1}. ${text.replace(/\.$/, ':')} \`${command}\``).join('\n')}
@@ -47,6 +56,7 @@ ${steps.map(([text, command], index) => `${index + 1}. ${text.replace(/\.$/, ':'
 ## Links
 
 - [Website](${origin}/): the page this file summarizes
+- [Skins](${origin}/skins): skins to download, and how to share one
 - [Download for macOS](${download}): the latest release's DMG
 - [Source code](${repository}): MIT licensed
 - [Releases](${releases}): every version and what changed

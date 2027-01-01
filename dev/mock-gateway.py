@@ -1730,8 +1730,8 @@ LANTERN = dict(AURORA, id="lantern", name="Lantern", description="A lantern that
 
 # A picture image_generate left in the agent's cache, as a skin shows it: Dunes' own.
 GENERATED_IMAGE = "/home/hermes/.hermes/cache/images/dunes_1a2b.png"
-DUNES_PNG = Path(__file__).parent.parent / "skins/examples/dunes/assets/dunes.png"
-# skins/examples/make.py draws Dunes' picture, which git ignores: a fresh checkout or worktree gets plain dunes instead.
+DUNES_PNG = Path(__file__).parent.parent / "skins/gallery/dunes/assets/dunes.png"
+# skins/gallery/make.py draws Dunes' picture, which git ignores: a fresh checkout or worktree gets plain dunes instead.
 GENERATED_PNG = DUNES_PNG.read_bytes() if DUNES_PNG.exists() else png(
     320, 180, lambda x, y: (217, 180, 138) if y > 120 + 18 * math.sin(x / 40) else (238, 214, 186))
 SNOW_EFFECT = """struct Uniforms { busy_time: f32 }

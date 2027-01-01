@@ -6,7 +6,9 @@
 #   scripts/hero.sh site     talari.dev's: the window under each theme (website/src/assets/posters/<theme>-light.webp
 #                            and -dark.webp, resized at build), then the link preview (website/public/og.png, by
 #                            website/scripts/og.sh, from Ciel's)
-#   scripts/hero.sh          both
+#   scripts/hero.sh gallery  talari.dev's Skins page: the window under each skin of skins/gallery, added as a user adds
+#                            it (website/src/assets/gallery/<id>-light.webp and -dark.webp)
+#   scripts/hero.sh          all three
 #
 # The hero, for each appearance, plays a scene on a fresh mock (one conversation planning a fix, and in the sidebar the
 # Inbox folded, one working, one done and one waiting on an answer) under Ciel, with replies in bubbles: by day in
@@ -17,6 +19,7 @@
 #
 # The posters show the stored conversation the demo opens, replies in bubbles, under Talari's own look and each shipped
 # skin, by day in light and at dusk in dark; scripts/hero/posters.py clears the shadow macOS bakes into their corners.
+# The gallery's are the same window under each .talari-skin of skins/gallery (run skins/gallery/make.py first).
 #
 # The hour a skin shows comes from the app's time zone: each capture runs in a zone where it is that hour now.
 #
@@ -28,8 +31,8 @@ cd "$(dirname "$0")/.."
 
 readonly WHAT=${1:-all}
 case "$WHAT" in
-  readme | site | all) ;;
-  *) echo "usage: scripts/hero.sh [readme|site]" >&2; exit 2 ;;
+  readme | site | gallery | all) ;;
+  *) echo "usage: scripts/hero.sh [readme|site|gallery]" >&2; exit 2 ;;
 esac
 
 readonly PORT=19777
@@ -220,7 +223,62 @@ site() {
   echo "wrote website/src/assets/posters/*.webp and website/public/og.png"
 }
 
-[[ "$WHAT" == site ]] || readme
-[[ "$WHAT" == readme ]] || site
+# The gallery's skins in an appearance ($1), each added from its file in Settings, Appearance, as a user adds it. The
+# files go in the test in base64: it cannot read the repository.
+gallery_posters() {
+  cat <<EOF
+import { open, test } from "nsh/test";
+
+const files: Record<string, string> = {
+EOF
+  for file in skins/gallery/*.talari-skin; do
+    echo "  \"$(basename "$file" .talari-skin)\": \"$(base64 -i "$file" | tr -d '\n')\","
+  done
+  cat <<EOF
+};
+
+for (const [id, data] of Object.entries(files)) {
+  test(\`gallery \${id} $1\`, async () => {
+    const app = await open("../../App.tsx", {
+      platform: "macos",
+      network: "live",
+      colorScheme: "$1",
+      width: 960,
+      height: 680,
+$(storage '{ replyStyle: "bubble" }' | sed 's/^/  /')
+    });
+    await app.waitFor("id:session-s2", { timeout: 20000 });
+    app.onPick(() => [{ name: \`\${id}.talari-skin\`, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }]);
+    await app.keyboard.press("mod+,");
+    await app.press("label:Appearance");
+    await app.press("role:button[Add Skin]");
+    await app.waitUntil(() => (app.storage()["talari.preferences"] ?? "").includes(\`skin:\${id}\`), { timeout: 10000 });
+    await app.press("id:session-s2");
+    await app.hover("text:Connected");
+    await app.wait(2500);
+    await app.window("main").screenshot(\`$PWD/$WORK/gallery/poster-\${id}-$1.png\`);
+  }, 60000);
+}
+EOF
+}
+
+gallery() {
+  mkdir -p "$WORK/gallery"
+  start_mock gallery
+  for scheme in light dark; do
+    gallery_posters "$scheme" >"$WORK/gallery-$scheme.test.tsx"
+    hour=14
+    [[ "$scheme" == dark ]] && hour=19
+    TZ=$(zone_at "$hour") nsh test "$WORK/gallery-$scheme.test.tsx" --target macos
+  done
+  stop_mock
+  rm -f website/src/assets/gallery/*.webp
+  uv run scripts/hero/posters.py "$WORK/gallery" website/src/assets/gallery
+  echo "wrote website/src/assets/gallery/*.webp"
+}
+
+[[ "$WHAT" == site || "$WHAT" == gallery ]] || readme
+[[ "$WHAT" == readme || "$WHAT" == gallery ]] || site
+[[ "$WHAT" == readme || "$WHAT" == site ]] || gallery
 rm -rf "$WORK"
 

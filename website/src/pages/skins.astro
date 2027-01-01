@@ -1,0 +1,176 @@
+---
+import type { Preview } from '../lib/gallery'
+import { Check, Download, Link } from '@lucide/astro'
+import SiteFooter from '../components/SiteFooter.astro'
+import SiteHeader from '../components/SiteHeader.astro'
+import Base from '../layouts/Base.astro'
+import { galleryIntro, galleryShare } from '../lib/content'
+import { gallerySkins, loadPreviews, previewSizes } from '../lib/gallery'
+import { loadPosters } from '../lib/posters'
+import { repository } from '../lib/site'
+import { posterKey, siteThemes } from '../lib/themes'
+
+const previews = await loadPreviews()
+const posters = await loadPosters()
+const shipped = siteThemes.filter(theme => theme.id !== 'talari')
+
+const link = (id: string) => new URL(`/skins/${id}.talari-skin`, Astro.site).href
+const weight = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+/** Its capture in each appearance, the one it has standing for the other. */
+const pair = (light?: Preview, dark?: Preview) => light || dark ? { light: (light ?? dark)!, dark: (dark ?? light)! } : null
+
+const gallery = `${repository}/tree/main/skins/gallery`
+const format = `${repository}/blob/main/skills/talari-skins/SKILL.md`
+const issue = `${repository}/issues/new?title=${encodeURIComponent('Skin: ')}`
+---
+
+<Base title="Skins | Talari" description="Skins people made for Talari, to download or add from their link, and how to share yours.">
+  <div class="flex min-h-svh flex-col">
+    <SiteHeader />
+    <main class="mx-auto w-full max-w-6xl flex-1 px-6 pt-16 pb-28 sm:pt-24">
+      <h1 class="max-w-[14ch] text-[clamp(2.5rem,6vw,4.5rem)] leading-[1.02] font-medium tracking-[-0.04em] text-balance">
+        Skins for Talari.
+      </h1>
+      <p class="mt-6 max-w-[52ch] text-[19px] leading-relaxed text-muted text-pretty">{galleryIntro}</p>
+
+      <section class="mt-20" aria-labelledby="shared">
+        <h2 id="shared" class="text-[26px] leading-tight font-medium tracking-[-0.03em]">Shared skins</h2>
+        <ul class="mt-8 grid gap-x-8 gap-y-14 md:grid-cols-2 lg:grid-cols-3">
+          {gallerySkins.map((skin) => {
+            const shown = pair(previews[`${skin.id}-light`], previews[`${skin.id}-dark`])
+            const swatch = skin.colors.light ?? skin.colors.dark
+            return (
+              <li class="flex flex-col">
+                {shown
+                  ? (
+                      <picture>
+                        <source media="(prefers-color-scheme: dark)" srcset={shown.dark.srcset} sizes={previewSizes} />
+                        <img
+                          src={shown.light.src}
+                          srcset={shown.light.srcset}
+                          sizes={previewSizes}
+                          width="1920"
+                          height="1360"
+                          loading="lazy"
+                          alt={`Talari's window under ${skin.name}`}
+                          class="w-full drop-shadow-[0_12px_20px_rgb(0_0_0/0.22)]"
+                        />
+                      </picture>
+                    )
+                  : (
+                      <div
+                        class="grid aspect-[1920/1360] place-items-center rounded-2xl ring-1 ring-line"
+                        style={swatch && `background: ${swatch.background}; color: ${swatch.foreground}`}
+                        aria-hidden="true"
+                      >
+                        <span class="size-10 rounded-full" style={swatch && `background: ${swatch.primary}`} />
+                      </div>
+                    )}
+                <h3 class="mt-6 font-medium">
+                  {skin.name}
+                  {skin.author && <span class="font-normal text-muted"> by {skin.author}</span>}
+                </h3>
+                {skin.description && <p class="mt-1 text-muted text-pretty">{skin.description}</p>}
+                <div class="mt-auto flex flex-wrap items-center gap-2 pt-5">
+                  <a
+                    href={`/skins/${skin.id}.talari-skin`}
+                    download
+                    data-umami-event={`gallery-download-${skin.id}`}
+                    class="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-[15px] font-medium text-on-primary transition-opacity hover:opacity-90"
+                  >
+                    <Download class="size-4" aria-hidden="true" />
+                    Download
+                    <span class="font-normal opacity-75">{weight(skin.size)}</span>
+                  </a>
+                  <button
+                    type="button"
+                    data-copy-link={link(skin.id)}
+                    data-umami-event={`gallery-link-${skin.id}`}
+                    class="group inline-flex items-center gap-2 rounded-full px-4 py-2 text-[15px] text-muted ring-1 ring-line transition-colors hover:text-fg"
+                  >
+                    <Link class="size-4 group-data-copied:hidden" aria-hidden="true" />
+                    <Check class="hidden size-4 group-data-copied:block" aria-hidden="true" />
+                    <span data-label>Copy link</span>
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      <section class="mt-28 grid gap-10 border-t border-line pt-16 md:grid-cols-[1fr_2fr]" aria-labelledby="share">
+        <h2 id="share" class="text-[26px] leading-tight font-medium tracking-[-0.03em]">Share yours</h2>
+        <div class="max-w-[60ch]">
+          <ol class="grid gap-6">
+            {galleryShare.map((text, index) => (
+              <li class="grid grid-cols-[2rem_1fr] gap-x-2">
+                <span class="font-medium text-muted tabular-nums">{index + 1}</span>
+                <p class="text-pretty">{text}</p>
+              </li>
+            ))}
+          </ol>
+          <p class="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-[15px] text-muted">
+            <a href={gallery} data-umami-event="gallery-folder" class="underline decoration-line underline-offset-4 hover:text-fg">The gallery's folder</a>
+            <a href={issue} data-umami-event="gallery-issue" class="underline decoration-line underline-offset-4 hover:text-fg">Open an issue</a>
+            <a href={format} data-umami-event="gallery-format" class="underline decoration-line underline-offset-4 hover:text-fg">The skin format</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="mt-28 border-t border-line pt-16" aria-labelledby="shipped">
+        <h2 id="shipped" class="text-[26px] leading-tight font-medium tracking-[-0.03em]">Comes with Talari</h2>
+        <p class="mt-3 max-w-[52ch] text-muted text-pretty">Already in the app: pick one in Settings, Appearance.</p>
+        <ul class="mt-8 grid gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+          {shipped.map((theme) => {
+            const shown = pair(posters[posterKey(theme.id, 'light')], posters[posterKey(theme.id, 'dark')])
+            return (
+              <li>
+                {shown && (
+                  <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset={shown.dark.srcset} sizes={previewSizes} />
+                    <img
+                      src={shown.light.src}
+                      srcset={shown.light.srcset}
+                      sizes={previewSizes}
+                      width="1920"
+                      height="1360"
+                      loading="lazy"
+                      alt={`Talari's window under ${theme.name}`}
+                      class="w-full drop-shadow-[0_12px_20px_rgb(0_0_0/0.22)]"
+                    />
+                  </picture>
+                )}
+                <h3 class="mt-6 font-medium">{theme.name}</h3>
+                <p class="mt-1 text-muted text-pretty">{theme.description}</p>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+    </main>
+    <SiteFooter />
+  </div>
+</Base>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
+    const label = button.querySelector('[data-label]')!
+    let reset: number | undefined
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyLink!)
+      }
+      catch {
+        return
+      }
+      button.dataset.copied = ''
+      label.textContent = 'Copied'
+      clearTimeout(reset)
+      reset = window.setTimeout(() => {
+        delete button.dataset.copied
+        label.textContent = 'Copy link'
+      }, 2000)
+    })
+  }
+</script>
