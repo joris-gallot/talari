@@ -50,3 +50,27 @@ test("on the web Settings leaves out what only the Mac app does", async () => {
   expect(app.shows("Disconnect")).toBe(false);
   expect(app.shows("Save Token")).toBe(false);
 });
+
+test("an empty conversation offers to ask its agent for a skin, installing the Talari Skins skill first, until a reply's skin is applied", async () => {
+  const app = await open("../App.tsx", { platform: "web", width: 1180, height: 780, host: { params: { conversation: "new" } } });
+  await app.waitFor("role:button[Ask Atlas for a Skin]");
+  await app.waitFor("text:Installs the Talari Skins skill on Atlas first.");
+  await app.press("role:button[Ask Atlas for a Skin]");
+  await app.waitUntil(() => app.value("label:Message") === "Make me a Talari skin: ");
+  expect(app.shows("text:Installs the Talari Skins skill on Atlas first.")).toBe(false);
+
+  // Installed, Appearance says so for the open conversation's agent.
+  await app.press("Settings");
+  await app.waitFor("text:Installed on Atlas");
+  await app.keyboard.press("escape");
+
+  await app.type("label:Message", "the evening");
+  await app.keyboard.press("enter");
+  await app.waitFor("role:button[Apply]", { timeout: 30_000 });
+  await app.press("role:button[Apply]");
+  await app.waitFor("text:Applied");
+  await app.press("label:New conversation");
+  await app.waitFor("What should Atlas do?");
+  await app.wait(100);
+  expect(app.shows("role:button[Ask Atlas for a Skin]")).toBe(false);
+});

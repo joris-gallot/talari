@@ -237,7 +237,12 @@ start, the field, then the microphone and Send, round, at its end. The field's p
 to, "Message Noa" ("while it works" during a turn), as the empty conversation asks "What should Noa do?": the
 conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Under a Talari skin with an
 emblem (Plume's is Talari's wing), the empty conversation shows it above that question, at the skin's size, drawn as
-dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Over a picture or a video, the user's or a skin's (not a skin's shader), the question and its line sit in a bubble of `background`
+dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Under the
+question's line, until a skin from a reply was applied or saved once, Ask Noa for a Skin (`sm`, `ghost`, a palette):
+it writes "Make me a Talari skin: " in the composer and gives it the focus. While the agent lacks the Talari Skins
+skill a line under it says "Installs the Talari Skins skill on Noa first.", and the press installs it (a spinner), then
+writes; refused, the gateway's reason replaces that line in `destructive`. Hidden while Talari reads whether the agent
+has the skill, or cannot. Over a picture or a video, the user's or a skin's (not a skin's shader), the question and its line sit in a bubble of `background`
 at 85%, `radius-bubble`, as replies do in Bubble, so a busy ground stays behind them. Once the text wraps or holds a line break, or files
 wait above it, it takes `radius-bubble` and the field spans the card over a row of the same buttons, Attach on the
 left, the microphone and Send on the right, at once; it goes back to a pill once the text is shorter than when it
@@ -572,6 +577,7 @@ shows the check once its turn ended meanwhile.
 | A skin's block being written | Its card shows Writing a Skin, the same band sweeping across the label as Thinking's |
 | A skin's block ends | The card takes the skin's window, name and buttons at once; its background starts moving |
 | Apply or Save pressed | The button shows its spinner while the skin's pictures are copied (at once without any), then becomes Applied or Saved, disabled; Apply: every window takes the skin's colors at the next frame |
+| Ask for a Skin pressed | A spinner replaces its palette while the skill installs; then the composer's text and focus at once; once a reply's skin is applied or saved the button and its line leave at once |
 | View JSON pressed | The code opens under the card: `LayoutAnimation`, `base`; closed the same way |
 | Ask for a Fix pressed | The reason is in the composer at once, the caret at its end and the field focused |
 | React opened | Menu motion, from the button (grows from 0.97, fades in, slides 4pt), `fast`; leaves fading, `instant` |
@@ -960,8 +966,9 @@ first time.
   its name, its author and weight, its line, and Add (`primary`: downloads it, keeps it and picks it), Use once added,
   In Use (disabled) while it is picked; why one is refused shows under its line in `destructive`. The dialog's Share
   Yours… opens the Skins page where sharing one is explained; then Skins by Hermes: an agent with the Talari Skins skill
-  writes skins in its replies, and Install Skill… opens Agent Settings on the Skills section of the agent it shows
-  (disabled while no agent is listed). A skin file dropped on the card adds it too, the card taking a
+  writes skins in its replies, and the row acts on the open conversation's agent, at once: Install on Noa while it lacks
+  the skill, Update on Noa while its copy is older (both a spinner while the gateway writes it, a refusal in the row's
+  line in `destructive`), else "Installed on Noa" in `muted-foreground`; nothing while Talari reads it. A skin file dropped on the card adds it too, the card taking a
   `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
   picked; one with the id of a skin added before replaces it; a file that cannot be read, or whose shader does not
   compile, says why in the card's footnote, as an export that fails does. Removed while picked, Talari's colors come back. Then Colors: System (the default,
@@ -1038,6 +1045,7 @@ refused says the same here as on the connect page.
 | Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
 | More Skins opens or a gallery skin added | The dialog's own motion; while the list is read a spinner at its center; a row's Add shows a spinner while the skin downloads and is kept, then reads In Use at once, its tile appearing and every window taking its colors at the next frame |
 | Skin exported | The system's save dialog; nothing moves in the card, a failure's line appears in its footnote, color only |
+| Skins by Hermes' Install or Update pressed | A spinner replaces its label's icon while the gateway writes the skill, then "Installed on Noa" at once; refused, its line in `destructive`, color only |
 | Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |
 | A Talari skin's picture loads | Its effect and its sprites wait for it over the skin's color, then fade in with it, 240 ms; at once under reduced motion |
 | A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |

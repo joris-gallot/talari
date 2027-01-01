@@ -2,12 +2,27 @@
 import type { JSX, ListRef } from "nsh";
 import { cleanup, computed, effect, List, signal, Text, untracked, View } from "nsh";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
-import { chatDrafting, chatItems, chatLoad, chatShowsMessages, chatWait, chatWorksUnseen, currentConversation, currentSessionId, openConversation, turnRunning } from "../store/chat";
-import { attachDropped } from "../store/composer";
+import {
+  chatAgent,
+  chatDrafting,
+  chatItems,
+  chatLoad,
+  chatOnline,
+  chatShowsMessages,
+  chatWait,
+  chatWorksUnseen,
+  currentConversation,
+  currentSessionId,
+  openConversation,
+  turnRunning,
+} from "../store/chat";
+import { attachDropped, writeIntoDraft } from "../store/composer";
+import { currentPreferences } from "../store/settings";
+import { checkSkinSkill, installSkinSkill, skinSkill } from "../store/tools";
 import { groundPictured, skinEmblem, windowGlass } from "../store/backdrop";
 import { onConversationEvent } from "../store/following";
 import { dropQuoteOffer, isOpen, quoteOffer, quoteOffered } from "../store/thread";
-import { Icon, IconButton, keptOf, LoadFailed, LoadingSpinner, SelectionAction } from "../ui";
+import { Button, Icon, IconButton, keptOf, LoadFailed, LoadingSpinner, SelectionAction } from "../ui";
 import { Composer } from "./Composer";
 import { ConnectionCard } from "./ConnectionCard";
 import { SkinEmblem } from "./SkinEmblem";
@@ -209,9 +224,44 @@ function EmptyConversation() {
           <Text class="text-center text-sm text-muted-foreground">
             Write a message below. The conversation is saved on your gateway, like the ones you start from any other Hermes app.
           </Text>
+          <SkinPrompt />
         </View>
       </View>
     </Centered>
+  );
+}
+
+/** Asks the agent for a skin, its Talari Skins skill installed first when it lacks it, until a reply's skin was kept once. */
+function SkinPrompt() {
+  effect(() => {
+    const agent = chatAgent();
+    if (chatOnline()) untracked(() => void checkSkinSkill(agent));
+  });
+  const skill = () => skinSkill(chatAgent());
+  const known = () => {
+    const standing = skill()?.standing;
+    return standing === "missing" || standing === "outdated" || standing === "current";
+  };
+  const line = () => {
+    const now = skill();
+    if (now?.error) return { text: now.error, error: true };
+    return now?.standing === "missing" ? { text: `Installs the Talari Skins skill on ${chatAgentName()} first.`, error: false } : null;
+  };
+  const ask = async () => {
+    const agent = chatAgent();
+    if (skill()?.standing === "missing") await installSkinSkill(agent);
+    if (skinSkill(agent)?.standing === "missing") return;
+    writeIntoDraft("Make me a Talari skin: ");
+  };
+  return (
+    <If when={!currentPreferences().skinFromReply && known()}>
+      <View class="items-center gap-1 pt-2">
+        <Button label={`Ask ${chatAgentName()} for a Skin`} icon="palette" size="sm" variant="ghost" loading={!!skill()?.installing} onPress={() => void ask()} />
+        <If when={line()}>
+          {(shown) => <Text class={`text-center text-xs ${shown().error ? "text-destructive" : "text-muted-foreground"}`}>{shown().text}</Text>}
+        </If>
+      </View>
+    </If>
   );
 }
 

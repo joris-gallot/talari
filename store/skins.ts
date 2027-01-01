@@ -188,11 +188,14 @@ export async function addReplySkin(code: string, pick: boolean, agent: Agent): P
   // Kept as it is already: picking it is all that is left.
   if (keptSkinSource(reading.skin.id) === reading.json) {
     if (pick) setPreference("theme", `skin:${reading.skin.id}`);
+    setPreference("skinFromReply", true);
     return null;
   }
   const fetched = await fetchAll(reading.skin, agent);
   if (typeof fetched === "string") return fetched;
-  return keep(fetched.size ? withFetched(reading.json, fetched) : reading, pick, reading.json);
+  const refused = await keep(fetched.size ? withFetched(reading.json, fetched) : reading, pick, reading.json);
+  if (!refused) setPreference("skinFromReply", true);
+  return refused;
 }
 
 /**

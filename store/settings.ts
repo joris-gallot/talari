@@ -41,6 +41,8 @@ export interface Preferences {
   menuBar: boolean;
   /** The keystroke that brings Talari forward from any app (`"alt+space"`); `null` for none. */
   shortcut: string | null;
+  /** A skin from a reply was applied or saved: the empty conversation no longer offers to ask for one. */
+  skinFromReply: boolean;
 }
 
 export type SettingsPage = "general" | "appearance" | "notifications" | "voice" | "shortcuts" | "gateway";
@@ -62,6 +64,7 @@ const defaults: Preferences = {
   dictationLanguage: null,
   menuBar: true,
   shortcut: "alt+space",
+  skinFromReply: false,
 };
 export const settingsWindowId = "settings";
 

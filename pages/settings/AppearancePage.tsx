@@ -1,9 +1,9 @@
 // Settings, Appearance: the theme (Talari's, the Hermes skin, or a Talari skin, added and removed here), light or dark,
 // and the main window's background with its veil.
-import { computed, Image, platform, signal, Text, View } from "nsh";
+import { computed, effect, Image, platform, signal, Text, untracked, View } from "nsh";
 import { SkinGround } from "../../components/Backdrop";
 import { MoreSkinsDialog } from "../../components/MoreSkins";
-import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../../store/agents";
+import { chatAgentName } from "../../components/ProfilePickers";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../../store/appearance";
 import {
   backdropSource,
@@ -20,8 +20,10 @@ import {
   veilPercent,
   windowGlass,
 } from "../../store/backdrop";
+import { chatAgent, chatOnline } from "../../store/chat";
 import { type Appearance, currentPreferences, type ReplyStyle, setPreference, type ThemeSource } from "../../store/settings";
 import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, exportSkin, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
+import { checkSkinSkill, installSkinSkill, skinSkill } from "../../store/tools";
 import { Button, ConfirmDialog, Dialog, Field, type FileDrop, MenuItem, PageColumn, Segmented, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Slider, Switch, themeSwatch, ThemeTiles } from "../../ui";
 
 // The web keeps no files: a skin added lasts the visit, and no picture is kept.
@@ -120,13 +122,30 @@ export function AppearancePage() {
   );
 }
 
-// Agent Settings, on the Skills section of the agent it shows, where the talari-skins skill installs.
-function installSkill() {
-  const agent = shownAgent();
-  if (!agent) return;
-  showAgentSection(agent, "skills");
-  showSkillsTab("installed");
-  openAgents();
+/** The Talari Skins skill on the open conversation's agent: installed or updated from here, else said to be there. */
+function SkinSkillAction() {
+  effect(() => {
+    const agent = chatAgent();
+    if (chatOnline()) untracked(() => void checkSkinSkill(agent));
+  });
+  const skill = () => skinSkill(chatAgent());
+  const offered = () => skill()?.standing === "missing" || skill()?.standing === "outdated";
+  return (
+    <>
+      <If when={offered()}>
+        <Button
+          label={`${skill()?.standing === "outdated" ? "Update" : "Install"} on ${chatAgentName()}`}
+          size="sm"
+          variant="ghost"
+          loading={!!skill()?.installing}
+          onPress={() => void installSkinSkill(chatAgent())}
+        />
+      </If>
+      <If when={skill()?.standing === "current"}>
+        <Text class="text-sm text-muted-foreground">{`Installed on ${chatAgentName()}`}</Text>
+      </If>
+    </>
+  );
 }
 
 /** Appearance's Theme card: the tiles, then the skins the user adds (a file picked or dropped, a link) and removes. */
@@ -196,8 +215,8 @@ function ThemeGroup() {
           </SettingsRow>
         </If>
         <SettingsDivider />
-        <SettingsRow label="Skins by Hermes" detail="An agent with the Talari Skins skill writes skins when asked, in a reply to apply or save.">
-          <Button label="Install Skill…" size="sm" variant="ghost" disabled={!shownAgent()} onPress={installSkill} />
+        <SettingsRow label="Skins by Hermes" detail="An agent with the Talari Skins skill writes skins when asked, in a reply to apply or save." error={skinSkill(chatAgent())?.error ?? null}>
+          <SkinSkillAction />
         </SettingsRow>
       </SettingsGroup>
       <LinkDialog open={linking()} onClose={() => linking.set(false)} onAdded={() => error.set(null)} />

@@ -320,7 +320,7 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.waitFor("Play sounds");
   expect(app.accessibility("id:setting-replies")?.checked).toBe("false");
   await app.press("id:setting-sounds");
-  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, backdropDots: false, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, readReplies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
+  expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, backdropDots: false, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, readReplies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space", skinFromReply: false });
   await app.press("label:Gateway");
   await app.press("role:button[More for “127.0.0.1:9120”]");
   await app.press("id:gateway-token");
