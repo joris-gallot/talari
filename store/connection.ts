@@ -384,11 +384,22 @@ export async function connectLocal(): Promise<void> {
   await connectWith({ origin: localOrigin, token }, "This Mac");
 }
 
+// The connections over SSH under way, by server: a second press waits for the first rather than opening another tunnel.
+const reachingSsh = new Map<string, Promise<void>>();
+
 /**
  * Connects to a gateway over SSH (`ssh://you@server`): the tunnel opened to its server's Webapp, with the token read
  * there, then kept, `name` naming a new one. Its token stays out of the keychain.
  */
-export async function connectSsh(origin: string, name?: string): Promise<void> {
+export function connectSsh(origin: string, name?: string): Promise<void> {
+  const under = reachingSsh.get(origin);
+  if (under) return under;
+  const attempt = sshConnection(origin, name).finally(() => reachingSsh.delete(origin));
+  reachingSsh.set(origin, attempt);
+  return attempt;
+}
+
+async function sshConnection(origin: string, name?: string): Promise<void> {
   const known = gateways().find((gateway) => gateway.origin === origin);
   if (known && linkOf(known.id)) return;
   const id = known?.id ?? crypto.randomUUID();

@@ -274,6 +274,14 @@ test("a gateway reached over SSH opens its tunnel, reads its token there, and ne
   await waitUntil(() => connectionStateOf("lab").kind === "ready");
   expect(connectionReason("lab")).toBe(null);
   await removeGateway("lab");
+
+  // Pressed twice while its connection is under way: one tunnel, one gateway kept.
+  reached.length = 0;
+  await Promise.all([connectSsh("ssh://you@edge", "Edge"), connectSsh("ssh://you@edge")]);
+  expect(reached).toEqual(["ssh://you@edge fresh"]);
+  expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["ssh://you@edge"]);
+  expect(gatewayIds()).toEqual([savedGateways()[0]!.id]);
+  await removeGateway(savedGateways()[0]!.id);
 });
 
 async function waitUntil(condition: () => boolean) {
