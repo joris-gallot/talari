@@ -58,13 +58,16 @@ const script = [
 /** The arguments that read the server's Webapp: its status, then its session token. */
 export const discoveryArgs = (origin: string) => [...options, "--", origin, `sh -c '${script}'`];
 
-/** The arguments of the tunnel from `localPort` on this Mac to the server's Webapp. */
+/**
+ * The arguments of the tunnel from `localPort` on this Mac to the server's Webapp. Its session reads ssh's stdin until
+ * it ends: given a pipe Talari holds, the tunnel ends with Talari, even killed, rather than keeping its port.
+ */
 export const tunnelArgs = (origin: string, localPort: number, webapp: { host: string; port: number }) => [
   ...options,
   "-o", "ExitOnForwardFailure=yes",
-  "-N",
   "-L", `127.0.0.1:${localPort}:${webapp.host}:${webapp.port}`,
   "--", origin,
+  "cat >/dev/null",
 ];
 
 export type Discovery = { ok: true; host: string; port: number; token: string } | { ok: false; error: string };

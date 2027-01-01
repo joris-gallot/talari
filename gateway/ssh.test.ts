@@ -19,7 +19,7 @@ test("ssh never prompts, and gets the server after its options", () => {
   expect(args.at(-2)).toBe("ssh://you@server");
   expect(args.at(-1)!.startsWith("sh -c '")).toBe(true);
   const tunnel = tunnelArgs("ssh://you@server", 19205, { host: "127.0.0.1", port: 9120 });
-  expect(tunnel.slice(-4)).toEqual(["-L", "127.0.0.1:19205:127.0.0.1:9120", "--", "ssh://you@server"]);
+  expect(tunnel.slice(-5)).toEqual(["-L", "127.0.0.1:19205:127.0.0.1:9120", "--", "ssh://you@server", "cat >/dev/null"]);
   expect(tunnel).toContain("ExitOnForwardFailure=yes");
 });
 

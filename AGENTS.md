@@ -31,7 +31,8 @@ store/           connection (the gateways kept, each connected and reconnected o
                  one reached over SSH through its tunnel, and the Hermes on this Mac, offered when its Webapp's token is
                  in `~/.hermes/webapp`),
                  tunnels (the SSH tunnels of the gateways reached over SSH: the server's Webapp and token read with the
-                 system's ssh, a tunnel from a local port of 19200-19299 to it, opened again once it ends),
+                 system's ssh, a tunnel from a local port of 19200-19299 to it, opened again once it ends, and ending with the app,
+                 even killed: ssh reads the app's pipe),
                  sessions (the sidebar's list, every gateway's merged with its own pages, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),

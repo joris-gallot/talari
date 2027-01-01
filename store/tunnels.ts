@@ -62,7 +62,8 @@ async function reachOverSsh(id: string, origin: string, fresh: boolean): Promise
   endTunnel(id);
   const webapp = await discover(origin);
   let port = firstPort(id);
-  for (let tries = 0; tries < 8; tries++, port = tunnelPorts.first + ((port - tunnelPorts.first + 1) % tunnelPorts.count)) {
+  // Every port of the range, from the gateway's own: others may hold some (another app, another copy of Talari).
+  for (let tries = 0; tries < tunnelPorts.count; tries++, port = tunnelPorts.first + ((port - tunnelPorts.first + 1) % tunnelPorts.count)) {
     if (await answers(port)) continue;
     const tunnel = await dig(id, origin, port, webapp);
     if (tunnel) return { address: addressOf(port), token: tunnel.token };
@@ -102,7 +103,7 @@ const readyWithinMs = 20_000;
 async function dig(id: string, origin: string, port: number, webapp: { host: string; port: number; token: string }): Promise<Tunnel | null> {
   let child: ChildProcess;
   try {
-    child = process.spawn(sshProgram, tunnelArgs(origin, port, webapp));
+    child = process.spawn(sshProgram, tunnelArgs(origin, port, webapp), { stdin: "pipe" });
   } catch {
     throw new SshFailed("Talari could not run ssh.");
   }
