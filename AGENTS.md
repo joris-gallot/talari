@@ -18,6 +18,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
                  AgentsWindow (Agent Settings, ⇧⌘A)
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SessionControls (the conversation's goal, loop and heartbeat above the composer), SignIns (the agent's expired sign-ins to providers above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
+                 MoreSkins (Appearance's More Skins: the skins shared on talari.dev, added in one press),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
                  Processes and a file's history),
@@ -82,6 +83,8 @@ store/           connection (the gateways kept, each connected and reconnected o
                  appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
                  skins (the Talari skins offered, shipped or added by the user and kept in the app's data, and the moment they
                  follow: hour, season, what the agent is doing),
+                 gallery (More Skins: talari.dev's index of the skins people share, read as it opens, each added from its
+                 link and picked),
                  stir (what a skin's shader hears besides the clock: the pointer over the main window, the user typing,
                  the open conversation's reply coming in and its end, the time its agent spent working, as animated values),
                  backdrop (the main window's ground: a background picture, a file in the app's data, else the skin's, else the
@@ -171,6 +174,7 @@ gateway/         agent.ts (`Agent`, a profile of one gateway, and `Profile`, a p
                  skin-format.ts (a Talari skin, `talari-skin/1`: palettes, background and its sprites, variants by moment, read and checked),
                  skin-package.ts (a `.talari-skin` file: the skin's JSON with its pictures and videos, gzipped; sprites keyed as kept),
                  skin-blocks.ts (a reply's `talari-skin` code blocks, cut out of its Markdown and read as skins without files),
+                 gallery.ts (talari.dev's index of the skins people share, `talari-gallery/1`, as More Skins lists them),
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share;
                  FileTree, CodeView, ChangeList, PatchView, ProcessRow, VersionRow and PanelTabs, the panel's tree, read-only
@@ -210,7 +214,8 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
                  is that app, packaged by scripts/demo.sh and kept out of git; public/og.png, the link preview, is drawn
                  by scripts/og.sh from the Ciel poster; /skins offers skins/gallery's files (src/lib/gallery.ts reads
                  them at build), each at /skins/<id>.talari-skin for Add from Link, over the window under it
-                 (src/assets/gallery/)
+                 (src/assets/gallery/), and /skins/index.json lists them for the app's More Skins (gateway/gallery.ts
+                 reads it): its shape changes with both
 ```
 
 ## Rules

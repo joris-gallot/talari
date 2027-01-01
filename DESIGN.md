@@ -941,7 +941,13 @@ first time.
   a row for the skin the user added that is picked (its name, its author, Export…, which saves it where the user picks
   as a `.talari-skin` file with its pictures and videos, to share, and Remove, which asks first), then Skins: Add
   Skin (the system's file picker, `.talari-skin` or its plain JSON) and Add from Link (a dialog asking for the https
-  link of one, which says there why a link is refused); then Skins by Hermes: an agent with the Talari Skins skill
+  link of one, which says there why a link is refused); then Shared skins (not on the web): More Skins… opens a wide
+  dialog listing the skins people share on talari.dev, read from its index each time it opens (a spinner, then
+  "Talari could not reach talari.dev." with Try again), in a list of fixed height between two `border` lines, scrolled:
+  each row the window under that skin (160 wide, 1920:1360, the capture of the appearance shown, `muted` without one),
+  its name, its author and weight, its line, and Add (`primary`: downloads it, keeps it and picks it), Use once added,
+  In Use (disabled) while it is picked; why one is refused shows under its line in `destructive`. The dialog's Share
+  Yours… opens the Skins page where sharing one is explained; then Skins by Hermes: an agent with the Talari Skins skill
   writes skins in its replies, and Install Skill… opens Agent Settings on the Skills section of the agent it shows
   (disabled while no agent is listed). A skin file dropped on the card adds it too, the card taking a
   `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
@@ -1015,6 +1021,7 @@ refused says the same here as on the connect page.
 | Shortcut field records | Its `primary` ring fades in (`duration.fast`) |
 | Skin file dragged over the Theme card | The card takes a `primary` ring at once; it goes when the drag leaves or drops |
 | Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
+| More Skins opens or a gallery skin added | The dialog's own motion; while the list is read a spinner at its center; a row's Add shows a spinner while the skin downloads and is kept, then reads In Use at once, its tile appearing and every window taking its colors at the next frame |
 | Skin exported | The system's save dialog; nothing moves in the card, a failure's line appears in its footnote, color only |
 | Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |
 | A Talari skin's picture loads | Its effect and its sprites wait for it over the skin's color, then fade in with it, 240 ms; at once under reduced motion |

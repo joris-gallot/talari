@@ -71,7 +71,7 @@ Settings > Appearance (⌘,) picks Talari's colors, the Hermes skin of the open 
 
 Hermes can write you one. Install the Talari Skins skill on the agent (Agent Settings > Skills), then ask, say, for "a Talari skin with an autumn forest that moves while you work". The skin shows in the reply with a live preview, ready to apply.
 
-More skins are on [talari.dev/skins](https://talari.dev/skins), to download or add from their link. To share yours, export it in Settings > Appearance and open a pull request adding the file to `skins/gallery`.
+More skins are on [talari.dev/skins](https://talari.dev/skins), and in Settings > Appearance > More Skins, where one press adds one. To share yours, export it in Settings > Appearance and open a pull request adding the file to `skins/gallery`.
 
 ## Development
 

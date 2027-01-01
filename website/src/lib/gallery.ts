@@ -50,14 +50,17 @@ export const gallerySkins: readonly GallerySkin[] = readdirSync(folder)
 
 const files = import.meta.glob<ImageMetadata>('../assets/gallery/*.webp', { eager: true, import: 'default' })
 
+/** The captures as files, by `<id>-<scheme>`. */
+export const previewFiles: Record<string, ImageMetadata> = Object.fromEntries(Object.entries(files).map(([path, file]) => [path.replace(/^.*\/|\.webp$/g, ''), file]))
+
 // A card spans a third of the page's column on a computer, the column on a phone.
 export const previewSizes = '(min-width: 72rem) 22rem, (min-width: 48rem) calc((100vw - 5rem) / 2), calc(100vw - 3rem)'
 
 /** The captures of the gallery's skins, by `<id>-<scheme>`; a skin without one shows its colors instead. */
 export async function loadPreviews(): Promise<Record<string, Preview>> {
-  const entries = await Promise.all(Object.entries(files).map(async ([path, file]) => {
+  const entries = await Promise.all(Object.entries(previewFiles).map(async ([key, file]) => {
     const image = await getImage({ src: file, format: 'webp', widths: [480, 720, 960] })
-    return [path.replace(/^.*\/|\.webp$/g, ''), { src: image.src, srcset: image.srcSet.attribute }] as const
+    return [key, { src: image.src, srcset: image.srcSet.attribute }] as const
   }))
   return Object.fromEntries(entries)
 }

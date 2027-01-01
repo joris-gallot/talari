@@ -2,6 +2,7 @@
 // and the main window's background with its veil.
 import { computed, Image, platform, signal, Text, View } from "nsh";
 import { SkinGround } from "../../components/Backdrop";
+import { MoreSkinsDialog } from "../../components/MoreSkins";
 import { openAgents, showAgentSection, showSkillsTab, shownAgent } from "../../store/agents";
 import { agentSkin, shownSkin, skinScheme, talariSkinNow, themeTokens } from "../../store/appearance";
 import {
@@ -136,6 +137,7 @@ function ThemeGroup() {
   const adding = signal(false);
   const error = signal<string | null>(null);
   const linking = signal(false);
+  const browsing = signal(false);
   const add = async (reading: () => Promise<string | null>) => {
     adding.set(true);
     error.set(null);
@@ -187,12 +189,19 @@ function ThemeGroup() {
             <Button label="Add Skin" size="sm" loading={adding()} onPress={() => void add(addSkinFromFile)} />
           </View>
         </SettingsRow>
+        <If when={!web}>
+          <SettingsDivider />
+          <SettingsRow label="Shared skins" detail="Skins people share on talari.dev, each added in one press.">
+            <Button label="More Skins…" size="sm" variant="ghost" onPress={() => browsing.set(true)} />
+          </SettingsRow>
+        </If>
         <SettingsDivider />
         <SettingsRow label="Skins by Hermes" detail="An agent with the Talari Skins skill writes skins when asked, in a reply to apply or save.">
           <Button label="Install Skill…" size="sm" variant="ghost" disabled={!shownAgent()} onPress={installSkill} />
         </SettingsRow>
       </SettingsGroup>
       <LinkDialog open={linking()} onClose={() => linking.set(false)} onAdded={() => error.set(null)} />
+      <MoreSkinsDialog open={browsing()} onClose={() => browsing.set(false)} />
       <ConfirmDialog
         open={removing() !== null}
         title={`Remove ${findSkin(removing() ?? "")?.name ?? "this skin"}?`}

@@ -365,6 +365,49 @@ test("a skin file picked in Appearance is kept with its picture and picked, and 
   for (const path of ["dunes/assets/dunes.png", "dunes/assets/", "dunes/skin.json", "dunes/"]) expect(removed).toContain(path);
 });
 
+test("More Skins lists the skins shared on talari.dev, adds one and picks it, and says why one is refused", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const pond = { ...dunesSkin, id: "pond", name: "Pond", author: "Someone", background: { kind: "color", color: "#0f1a2b" } };
+  const entry = (id: string, name: string) => ({ id, name, author: "Someone", description: `The ${name} skin`, link: `https://talari.dev/skins/${id}.talari-skin`, size: 2048 });
+  let reads = 0;
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    network: {
+      // The first read fails, as offline.
+      "https://talari.dev/skins/index.json": () =>
+        ++reads === 1 ? { error: "offline" } : { body: { format: "talari-gallery/1", page: "https://talari.dev/skins", skins: [entry("pond", "Pond"), entry("gone", "Gone")] } },
+      "https://talari.dev/skins/pond.talari-skin": { body: pond },
+      "https://talari.dev/skins/gone.talari-skin": { status: 404 },
+    },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
+  await app.press("role:button[More Skins…]");
+  await app.waitFor("Talari could not reach talari.dev.");
+  await app.press("id:more-skins >> role:button[Try again]");
+  await app.waitFor("The Pond skin");
+  await app.waitFor("By Someone · 2 KB");
+
+  await app.press("role:button[Add Gone]");
+  await app.waitFor("The link answered 404.");
+  await app.press("role:button[Add Pond]");
+  await app.waitFor("role:button[In Use Pond]");
+  const theme = () => (JSON.parse(app.storage()["talari.preferences"]!) as { theme: string }).theme;
+  expect(theme()).toBe("skin:pond");
+
+  // Added, it is picked again from the list once another theme shows.
+  await app.press("role:button[Done]");
+  await app.press("id:setting-theme-talari");
+  await app.press("role:button[More Skins…]");
+  await app.waitFor("The Pond skin");
+  await app.press("role:button[Use Pond]");
+  await app.waitFor("role:button[In Use Pond]");
+  expect(theme()).toBe("skin:pond");
+});
+
 test("a skin added is exported as a .talari-skin file with its picture, to share", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const asked: unknown[] = [];
