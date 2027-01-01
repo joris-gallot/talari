@@ -2,7 +2,7 @@
 // usage Hermes reports leaves the context out (no model call counted it yet in this run of the agent).
 import { type ContextPart, contextParts, type ContextWindow, contextWindow } from "../gateway/context";
 import { chatLiveId, chatRequests } from "./chat";
-import { onGatewayShown } from "./connection";
+import { onDisconnected } from "./connection";
 import { keyed, load, type Loaded } from "./keyed";
 
 type Breakdown = { parts: ContextPart[]; window: ContextWindow | null };
@@ -39,4 +39,4 @@ export function readContextBreakdown() {
   );
 }
 
-onGatewayShown(() => breakdowns.clear());
+onDisconnected(() => breakdowns.clear());

@@ -1,11 +1,11 @@
-// The gateway's profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
+// The gateways' profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
 import type { Agent } from "../gateway/agent";
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
-import { profileInitial, profileLabel } from "../gateway/profiles";
+import { profileInitial } from "../gateway/profiles";
 import { openAgents } from "../store/agents";
 import { chatAgent, chatAgentOpen, setChatAgent } from "../store/chat";
-import { agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
+import { agentLabel, agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
 import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
@@ -18,7 +18,7 @@ export function itemOf(agent: Agent | null): ProfileMenuItem | null {
   if (!row) return null;
   return {
     id: row.agent,
-    label: profileLabel(row),
+    label: agentLabel(row.agent),
     initial: profileInitial(row),
     avatar: profileAvatar(row.agent),
     tone: profileTone(row.agent),
@@ -56,12 +56,12 @@ export function ComposerProfilePicker() {
   );
 }
 
-/** The avatar leading a conversation's row: its agent's, when the gateway has several and lists it. */
+/** The avatar leading a conversation's row: its agent's, when the gateways have several and list it. */
 export function RowAvatar(props: { agent: Agent }) {
   return <If when={profileList().length > 1 ? itemOf(props.agent) : null}>{(item) => <ProfileAvatar item={item()} size="xs" />}</If>;
 }
 
-/** The open conversation's agent once its first message fixed it, when the gateway has several (tracked where it is read). */
+/** The open conversation's agent once its first message fixed it, when the gateways have several (tracked where it is read). */
 export const conversationAgent = () => (profilesShown() && !chatAgentOpen() ? itemOf(chatAgent()) : null);
 
 /** Whom the open conversation talks to, as the composer, the empty conversation and the thread name it (tracked where it is read). */

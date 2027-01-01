@@ -3,7 +3,7 @@
 import { signal, untracked } from "nsh";
 import type { Notice } from "../gateway/notices";
 import { chatLiveId } from "./chat";
-import { onGatewayEvent, onGatewayShown } from "./connection";
+import { onGatewayEvent, onDisconnected } from "./connection";
 
 const notices = signal<Record<string, Notice[]>>({});
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -40,7 +40,7 @@ onGatewayEvent((event) => {
   if (event.type === "notification.clear") withdraw(event.key, event.scope === "session" ? (event.sessionId ?? null) : null);
 });
 
-onGatewayShown(() => {
+onDisconnected(() => {
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
   notices.set({});

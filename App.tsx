@@ -11,7 +11,7 @@ import { watchAppearance } from "./store/appearance";
 import { restoreCaptureMode, windowGlass } from "./store/backdrop";
 import { watchDesktopTools } from "./store/desktop-ui";
 import { bridgeReady, watchBridge } from "./store/bridge";
-import { connectionSettings, connectionState, restoreConnection } from "./store/connection";
+import { hasGateways, restoreConnection, restoringGateways } from "./store/connection";
 import { watchInbox } from "./store/inbox";
 import { watchAttention } from "./store/notifications";
 import { watchQuickAccess } from "./store/quickaccess";
@@ -41,8 +41,8 @@ function App() {
   watchInbox();
   return (
     <View class="flex-1">
-      <If when={connectionState().kind !== "loading"} else={<View class="flex-1 items-center justify-center bg-background"><LoadingSpinner label="Loading" /></View>}>
-        <If when={connectionSettings()} else={<ConnectPage />}>
+      <If when={!restoringGateways()} else={<View class="flex-1 items-center justify-center bg-background"><LoadingSpinner label="Loading" /></View>}>
+        <If when={hasGateways()} else={<ConnectPage />}>
           <WorkspacePage />
         </If>
       </If>

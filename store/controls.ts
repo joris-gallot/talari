@@ -5,7 +5,7 @@ import { type ControlAction, controlActionLabels, controlResultOf, controlsOf, n
 import { record } from "../gateway/decode";
 import { codeOf, refusalText } from "../gateway/errors";
 import { chatLiveId, chatRequests, sendMessage } from "./chat";
-import { onGatewayEvent, onGatewayShown } from "./connection";
+import { onGatewayEvent, onDisconnected } from "./connection";
 
 // By live session: what a read, an action or an update last said.
 const controls = signal<Record<string, SessionControls>>({});
@@ -77,7 +77,7 @@ onGatewayEvent((event) => {
   take(event.sessionId, event.controls);
 });
 
-onGatewayShown(() => {
+onDisconnected(() => {
   controls.set({});
   updates.clear();
   pending.set(null);

@@ -20,7 +20,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
-import { agentApi, agentOf, agentRequests, clientAt, gatewayId, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady, onGatewayShown, showGateway } from "./connection";
+import { agentApi, agentOf, agentRequests, clientAt, connectionStateOf, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -146,6 +146,9 @@ export function setChatAgent(agent: Agent) {
     if (!workdirPicked()) workdir.set(null);
   });
 }
+
+/** Whether the open conversation's gateway is connected (tracked where it is read). */
+export const chatOnline = () => connectionStateOf(gatewayOf(chatAgent())).kind === "ready";
 
 /** The open conversation's requests over the socket, on its agent; `null` while offline. */
 export const chatRequests = (): ProfileRequests | null => agentRequests(chatAgent());
@@ -378,8 +381,6 @@ export async function openConversation(conversation: ConversationRef) {
   const { id: sessionId, agent } = conversation;
   const client = agentRequests(agent);
   if (!client) return;
-  // A conversation of another gateway (a notification's) shows that gateway first.
-  if (gatewayOf(agent) !== gatewayId()) showGateway(gatewayOf(agent));
   const sending = outgoing.get(sessionId);
   if (sending?.fresh) return showOutgoing(sessionId, sending);
   const mine = switchConversation({ id: sessionId, agent });
@@ -1603,10 +1604,4 @@ onGatewayForgotten((gateway) => {
   if (gatewayOf(chatAgent()) === gateway) newConversation();
   const last = lastAgent();
   if (last && gatewayOf(last) === gateway) lastAgent.set(null);
-});
-// The window shows another gateway: a conversation of the one before gives way to a new one.
-onGatewayShown((gateway) => {
-  if (gatewayOf(chatAgent()) !== gateway) newConversation();
-  const last = lastAgent();
-  if (last && gatewayOf(last) !== gateway) lastAgent.set(null);
 });

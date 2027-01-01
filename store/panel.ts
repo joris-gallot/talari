@@ -2,7 +2,7 @@
 // staying with it as its first message creates it. A tab is Files, a file, Changes, a file's diff, Processes or a file's
 // version history; with none selected, the launcher shows.
 import { signal, untracked } from "nsh";
-import { onGatewayShown } from "./connection";
+import { onDisconnected } from "./connection";
 import { keyed } from "./keyed";
 import { hidePanel } from "./workspace";
 
@@ -196,7 +196,7 @@ export function showChangesScope(id: string, scope: ChangesScope) {
   change((tabs) => ({ ...tabs, tabs: tabs.tabs.map((tab) => (tab.id === id && tab.kind === "changes" ? { ...tab, scope } : tab)) }));
 }
 
-onGatewayShown(() => {
+onDisconnected(() => {
   byConversation.clear();
   byConversation.put(untracked(shownKey), fresh());
 });

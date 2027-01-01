@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { adoptGateway, disconnect } from "./connection";
+import { adoptGateway, removeGateway } from "./connection";
 import { platform } from "os";
 import { Picture } from "talari-native";
 import { asQuote, attachDropped, attachmentError, composerFocusAsked, draftAttachments, draftText, quoteIntoDraft, referInDraft, restoreDraft, setDraftText, showDraftOf, takeDraft, writeIntoDraft } from "./composer";
@@ -79,7 +79,7 @@ test("a send takes the draft, and one that failed comes back before what was wri
   expect(draftText()).toBe("Deploy it\nand tell me");
 });
 
-test("disconnecting drops every draft: they were written to that gateway's conversations", async () => {
+test("removing the last gateway drops every draft: they were written to its conversations", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(gatewayReady(true));
   adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", scriptedRest(() => [200, { sessions: [], total: 0 }]).fetch);
@@ -87,7 +87,7 @@ test("disconnecting drops every draft: they were written to that gateway's conve
   setDraftText("Half a question for d1");
   showDraftOf("d2");
   setDraftText("Another for d2");
-  await disconnect();
+  await removeGateway("http://127.0.0.1:9");
   expect(draftText()).toBe("");
   showDraftOf("d1");
   expect(draftText()).toBe("");

@@ -1,6 +1,6 @@
 // The gateway's stored conversations as the sidebar lists them: titles, pages merged, search results, ages and date
 // groups. Pure functions.
-import { type Agent, profileOf } from "./agent";
+import { type Agent, gatewayOf, profileOf } from "./agent";
 import { previewText } from "./attachments";
 import { type InboxRun, inboxShown } from "./inbox";
 import { isRecord, text } from "./decode";
@@ -62,6 +62,42 @@ export function mergeFirstPage(
   // Older ones are already in, with the pages after it.
   const kept = previous.filter((s) => !ids.has(s.id) && unread.has(s.profile || defaultProfileId) && lastActive(s) > boundary);
   return kept.reduce((list, s) => insertByActivity(list, s, complete), merged);
+}
+
+/**
+ * Several gateways' lists as one, most recently active first, each list's own order kept; a conversation two of them
+ * list (one Hermes kept under two addresses) shows once, as the first list has it.
+ */
+export function mergeLists(lists: readonly (readonly ListedSession[])[]): ListedSession[] {
+  const at = lists.map(() => 0);
+  const out: ListedSession[] = [];
+  const seen = new Set<string>();
+  for (;;) {
+    let next = -1;
+    lists.forEach((list, i) => {
+      if (at[i]! < list.length && (next < 0 || lastActive(list[at[i]!]!) > lastActive(lists[next]![at[next]!]!))) next = i;
+    });
+    if (next < 0) return out;
+    const session = lists[next]![at[next]!++]!;
+    if (!seen.has(session.id)) {
+      seen.add(session.id);
+      out.push(session);
+    }
+  }
+}
+
+/**
+ * A merged list without the rows whose place is not sure yet: a gateway's row older than the last one loaded of another
+ * gateway with more pages, whose next page may hold newer ones. `frontiers`: those last rows' times, by gateway.
+ */
+export function settledRows(list: ListedSession[], frontiers: ReadonlyMap<string, number>): ListedSession[] {
+  if (!frontiers.size) return list;
+  return list.filter((session) => {
+    const own = gatewayOf(session.agent);
+    let boundary = 0;
+    for (const [gateway, at] of frontiers) if (gateway !== own) boundary = Math.max(boundary, at);
+    return lastActive(session) >= boundary;
+  });
 }
 
 /** The list with a later page after it; a row that moved up between the two loads stays where it is. */

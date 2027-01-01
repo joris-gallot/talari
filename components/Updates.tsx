@@ -15,6 +15,7 @@ import {
   closeHermesConfirmation,
   type HermesWork,
   hermesConfirmation,
+  hermesName,
   inUpdateAll,
   provideUpdates,
   setUpdatesOpen,
@@ -48,10 +49,10 @@ export function Updates() {
       </If>
       <ConfirmDialog
         open={confirm()?.kind === "update"}
-        title="Update Hermes?"
+        title={`Update ${confirm() ? hermesName(confirm()!.gateway) : "Hermes"}?`}
         description="Hermes updates on the gateway's machine, then restarts the gateway: every agent goes offline for a moment, here and on its other apps and chats. Work running now finishes first."
         confirmLabel="Update"
-        onConfirm={() => void updateHermes()}
+        onConfirm={() => void updateHermes(confirm()!.gateway)}
         onClose={closeHermesConfirmation}
         testID="confirm-hermes-update"
       />
@@ -60,7 +61,7 @@ export function Updates() {
         title="Stop the running work and update now?"
         description={stopLine(confirm())}
         confirmLabel="Stop and Update"
-        onConfirm={() => void stopForHermes()}
+        onConfirm={() => void stopForHermes(confirm()!.gateway)}
         onClose={closeHermesConfirmation}
         testID="confirm-hermes-stop"
       />
@@ -89,7 +90,7 @@ function UpdatesPanel() {
         else={<Text class="px-3 pb-3 pt-1 text-sm text-muted-foreground">{updatesChecking() ? "Checking…" : "Everything is up to date."}</Text>}
       >
         <View class="pb-1">
-          <Each of={items()} key={(item) => (item.kind === "agent" ? item.agent : item.kind)}>
+          <Each of={items()} key={(item) => (item.kind === "agent" ? item.agent : item.kind === "hermes" ? `hermes:${item.gateway}` : item.kind)}>
             {(item) => <ItemRow item={item} />}
           </Each>
         </View>
@@ -111,7 +112,7 @@ type Of<K extends UpdateItem["kind"]> = () => Extract<UpdateItem, { kind: K }>;
 // The row each kind of item shows as, reading its item as it changes: a status poll does not build it again.
 const rowViews: { [K in UpdateItem["kind"]]: (item: Of<K>) => JSX.Element } = {
   app: (item) => <AppRow version={() => item().version} />,
-  hermes: (item) => <HermesRow check={() => item().check} work={() => item().work} />,
+  hermes: (item) => <HermesRow gateway={item().gateway} check={() => item().check} work={() => item().work} />,
   agent: (item) => <AgentRow agent={item().agent} skills={() => item().skills} work={() => item().work} />,
 };
 
@@ -164,7 +165,7 @@ function hermesWorkLine(check: HermesCheck, work: HermesWork | null): string {
   return work.message;
 }
 
-function HermesRow(props: { check: () => HermesCheck; work: () => HermesWork | null }) {
+function HermesRow(props: { gateway: string; check: () => HermesCheck; work: () => HermesWork | null }) {
   const waiting = () => {
     const work = props.work();
     return work?.phase === "waiting" ? work : null;
@@ -174,12 +175,12 @@ function HermesRow(props: { check: () => HermesCheck; work: () => HermesWork | n
     const check = props.check();
     if (work && work.phase !== "failed") return null;
     if (!check.canApply) return check.command ? { label: "Copy Command", onPress: () => void Clipboard.writeText(check.command!) } : null;
-    return { label: work ? "Retry" : "Update", onPress: askHermesUpdate };
+    return { label: work ? "Retry" : "Update", onPress: () => askHermesUpdate(props.gateway) };
   };
   return (
     <UpdateRow
       leading={<HermesIcon />}
-      title="Hermes"
+      title={hermesName(props.gateway)}
       line={hermesWorkLine(props.check(), props.work())}
       tone={props.work()?.phase === "failed" ? "destructive" : "muted"}
       state={hermesState[props.work()?.phase ?? "offered"]}
@@ -193,9 +194,9 @@ function HermesRow(props: { check: () => HermesCheck; work: () => HermesWork | n
             <If when={!now().stopping}>
               <UpdateRowCommands>
                 <If when={now().canCancel}>
-                  <Button label="Cancel" name="Cancel the update" size="sm" variant="ghost" onPress={() => void cancelHermesUpdate()} />
+                  <Button label="Cancel" name="Cancel the update" size="sm" variant="ghost" onPress={() => void cancelHermesUpdate(props.gateway)} />
                 </If>
-                <Button label="Update Now" name="Stop the running work and update now" size="sm" variant="ghost" onPress={askStopForHermes} />
+                <Button label="Update Now" name="Stop the running work and update now" size="sm" variant="ghost" onPress={() => askStopForHermes(props.gateway)} />
               </UpdateRowCommands>
             </If>
           </>

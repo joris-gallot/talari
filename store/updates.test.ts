@@ -100,7 +100,7 @@ test("Hermes updates through its wait and the gateway's restart, and says the ve
     if (work && seen.at(-1) !== work.phase) seen.push(work.phase);
   };
   const watching = setInterval(look, 50);
-  await updateHermes();
+  await updateHermes("http://127.0.0.1:9");
   clearInterval(watching);
   look();
   expect(seen).toEqual(["starting", "waiting", "restarting", "done"]);

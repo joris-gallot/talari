@@ -1,14 +1,14 @@
 // The runs of Hermes' scheduled tasks, every agent's, for the sidebar's Inbox: read again as the gateway's
 // conversations move and as the window comes back to the front, and marked read as the user opens them.
 import { computed, effect, signal, Storage, untracked } from "nsh";
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
-import { agentOf, agentOn, agentRequests, gatewayId, onGatewayEvent, onGatewayShown } from "./connection";
+import { agentOn, agentRequests, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { emitter } from "./emitter";
-import { keyed } from "./keyed";
-import { onProfilesLoaded, profileList } from "./profiles";
+import { keyed, keyOfGateway } from "./keyed";
+import { gatewayAgents, onProfilesLoaded } from "./profiles";
 import { animateLayout } from "../ui/motion";
 import { inFront } from "./workspace";
 
@@ -19,8 +19,8 @@ const showingAll = signal(false);
 const ended = emitter<[run: InboxRun]>();
 // Read states sent and not answered yet, laid over every list that comes meanwhile.
 const pendingReads = new Map<string, boolean>();
-// The gateway keeps no inbox (`inbox.list` is not a method): nothing to ask until another gateway.
-let unsupported = false;
+// The gateways that keep no inbox (`inbox.list` is not a method): nothing to ask them.
+const unsupported = new Set<string>();
 let refreshTimer: number | undefined;
 let lastRefresh = 0;
 const waitingProfiles = new Set<Agent>();
@@ -74,7 +74,7 @@ export function showAllInbox() {
 
 async function load(agent: Agent) {
   const client = agentRequests(agent);
-  if (!client || unsupported) return;
+  if (!client || unsupported.has(gatewayOf(agent))) return;
   const key = agent;
   const latest = runsOf.read(key);
   try {
@@ -88,15 +88,14 @@ async function load(agent: Agent) {
     // The first list is where the Inbox starts: what ended before it is not news.
     if (before) for (const run of endedRuns(before, runs)) ended.emit(run);
   } catch (error) {
-    if (codeOf(error) === -32601) unsupported = true;
+    if (codeOf(error) === -32601) unsupported.add(gatewayOf(agent));
   }
 }
 
 /** Reads every agent's runs again, or only `agents`'. */
 export function refreshInbox(agents?: readonly Agent[]) {
   lastRefresh = Date.now();
-  const rows = untracked(profileList);
-  const all = rows.length ? rows.map((row) => row.agent) : [agentOf(null)];
+  const all = untracked(gatewayIds).flatMap(gatewayAgents);
   const asked = agents ? all.filter((agent) => agents.includes(agent)) : all;
   for (const agent of asked) void load(agent);
 }
@@ -149,27 +148,33 @@ export function watchInbox(): void {
   });
 }
 
-// The Inbox lists the runs of the gateway the window shows.
+// A gateway's agents listed: the runs of those it no longer has go, and theirs are read.
 onProfilesLoaded((rows, gateway) => {
-  if (gateway !== gatewayId()) return;
-  runsOf.keep((_, key) => (rows.length ? rows.some((row) => row.agent === key) : key === agentOn(gateway, null)));
-  refreshInbox();
+  const of = keyOfGateway(gateway);
+  runsOf.keep((_, key) => !of(key) || (rows.length ? rows.some((row) => row.agent === key) : key === agentOn(gateway, null)));
+  refreshInbox(rows.length ? rows.map((row) => row.agent) : [agentOn(gateway, null)]);
 });
 
 onGatewayEvent((event, gateway) => {
-  if (gateway !== gatewayId()) return;
-  if (event.type === "sessions.changed") refreshSoon(event.profiles && event.profiles.map((profile) => agentOn(gateway, profile)));
+  if (event.type !== "sessions.changed") return;
+  refreshSoon(event.profiles ? event.profiles.map((profile) => agentOn(gateway, profile)) : gatewayAgents(gateway));
 });
 
-onGatewayShown((gateway) => {
+// Every agent of the gateway `id`: its roster's, else (not read yet, or none) the one its socket serves.
+
+onGatewayForgotten((gateway) => {
+  runsOf.drop(keyOfGateway(gateway));
+  unsupported.delete(gateway);
+});
+
+onDisconnected(() => {
   clearTimeout(refreshTimer);
   runsOf.clear();
   pendingReads.clear();
   waitingProfiles.clear();
   waitingAll = false;
-  unsupported = false;
+  unsupported.clear();
   showingAll.set(false);
-  if (gateway !== null) refreshInbox();
 });
 
 // The section opens as the user left it.

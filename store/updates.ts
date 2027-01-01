@@ -1,5 +1,5 @@
 // What has a newer version, gathered in the window's Updates: the app, from its GitHub releases (NSH's update window
-// installs it), Hermes on the gateway's machine (it waits for the running work, then restarts the gateway), and each
+// installs it), Hermes on each gateway's machine (it waits for the running work, then restarts the gateway), and each
 // agent's skills, the talari-skins skill the app ships and those it took from Hermes' skills hub.
 import type { Agent } from "../gateway/agent";
 import fs from "fs/promises";
@@ -19,7 +19,7 @@ import { type ActionOutcome, actionOutcome, hubUpdatesOf } from "../gateway/hub"
 import { skinSkillName } from "../gateway/tools";
 import { promptChoicesOf } from "../gateway/updates";
 import { agentScoped } from "./agent-scoped";
-import { agentApi, gatewayApi, onGatewayShown } from "./connection";
+import { agentApi, gatewayApi, gatewayIds, gatewayLabel, onDisconnected, onGatewayForgotten } from "./connection";
 import { followAction } from "./hub";
 import { keyed } from "./keyed";
 import { agentLabel, onProfilesLoaded, profileList } from "./profiles";
@@ -45,13 +45,13 @@ export type HermesWork =
   | { phase: "done"; version: string | null }
   | { phase: "failed"; message: string };
 
-/** What a confirmation asks before Hermes' update: to start it, or to stop the running work it waits for. */
-export type HermesConfirm = { kind: "update" } | { kind: "stop"; activeWork: number };
+/** What a confirmation asks before a gateway's Hermes update: to start it, or to stop the running work it waits for. */
+export type HermesConfirm = { kind: "update"; gateway: string } | { kind: "stop"; gateway: string; activeWork: number };
 
 /** One thing the window offers to update. */
 export type UpdateItem =
   | { kind: "app"; version: AppVersion }
-  | { kind: "hermes"; check: HermesCheck; work: HermesWork | null }
+  | { kind: "hermes"; gateway: string; check: HermesCheck; work: HermesWork | null }
   | { kind: "agent"; agent: Agent; skills: string[]; work: AgentUpdateWork | null };
 
 const app = signal<AppVersion | null>(null);
@@ -65,13 +65,15 @@ const unchecked = signal<Agent[]>([]);
 const checking = signal(false);
 const checkedAt = signal<number | null>(null);
 const open = signal(false);
-const hermes = signal<HermesCheck | null>(null);
-const hermesWork = signal<HermesWork | null>(null);
-const hermesUnchecked = signal(false);
+// Each gateway's Hermes: its check, its update as it runs, and the gateways whose check did not answer.
+const hermes = signal<Record<string, HermesCheck | null>>({});
+const hermesWork = signal<Record<string, HermesWork>>({});
+const hermesUnchecked = signal<string[]>([]);
 const hermesConfirm = signal<HermesConfirm | null>(null);
-// The update being followed: its action's id, and the run that follows it (a new gateway ends the old run).
-let hermesAction: string | null = null;
-let hermesRun = 0;
+// Each gateway's update being followed: its action's id, and the run that follows it (a gateway removed ends its run).
+const hermesAction = new Map<string, string | null>();
+const hermesRun = new Map<string, number>();
+let runs = 0;
 let inWorkspace = 0;
 // Hermes runs a hub update as one action of the gateway, whatever the profile: one at a time.
 let hubTurn: Promise<unknown> = Promise.resolve();
@@ -91,9 +93,11 @@ export function updateItems(): UpdateItem[] {
     const now = work.get(row.agent);
     return skills.length || now ? [{ kind: "agent", agent: row.agent, skills, work: now }] : [];
   });
-  const check = hermes();
-  const running = hermesWork();
-  const server: UpdateItem[] = (check?.available || running) && check ? [{ kind: "hermes", check, work: running }] : [];
+  const server = gatewayIds().flatMap((gateway): UpdateItem[] => {
+    const check = hermes()[gateway];
+    const running = hermesWork()[gateway] ?? null;
+    return (check?.available || running) && check ? [{ kind: "hermes", gateway, check, work: running }] : [];
+  });
   return [...(version ? [{ kind: "app" as const, version }] : []), ...server, ...agents];
 }
 
@@ -116,11 +120,15 @@ export const updatesChecking = () => checking();
 /** When the last check ended (tracked where it is read). */
 export const updatesCheckedAt = () => checkedAt();
 
-/** The names of what the last check could not reach: Talari, then agents (tracked where it is read). */
+/** The names of what the last check could not reach: Talari, then each gateway's Hermes, then agents (tracked where it is read). */
 export function updatesUnchecked(): string[] {
   const agents = new Set(profileList().map((row) => row.agent));
-  return [...(appUnchecked() ? ["Talari"] : []), ...(hermesUnchecked() ? ["Hermes"] : []), ...unchecked().filter((agent) => agents.has(agent)).map(agentLabel)];
+  const servers = hermesUnchecked().filter((gateway) => gatewayIds().includes(gateway)).map(hermesName);
+  return [...(appUnchecked() ? ["Talari"] : []), ...servers, ...unchecked().filter((agent) => agents.has(agent)).map(agentLabel)];
 }
+
+/** A gateway's Hermes as the user reads it: "Hermes", else with the gateway's name once several are kept (tracked where it is read). */
+export const hermesName = (gateway: string) => (gatewayIds().length > 1 ? `Hermes on ${gatewayLabel(gateway)}` : "Hermes");
 
 /** Whether the Updates popover shows (tracked where it is read). */
 export const updatesOpen = () => open();
@@ -130,7 +138,7 @@ export function setUpdatesOpen(next: boolean) {
   batch(() => {
     open.set(next);
     if (!next) work.keep((now) => now.state !== "updated");
-    if (!next && untracked(hermesWork)?.phase === "done") hermesWork.set(null);
+    if (!next) hermesWork.update((all) => Object.fromEntries(Object.entries(all).filter(([, now]) => now.phase !== "done")));
   });
   if (next) void hideSkippedApp();
 }
@@ -158,11 +166,15 @@ export function watchForUpdates(): void {
   setInterval(() => void checkUpdates(), 6 * hour);
 }
 
-/** Checks Talari, Hermes and every agent of the gateway; `asked`, the user asked: Hermes asks GitHub again over its cache. */
+/** Checks Talari, each gateway's Hermes and every agent; `asked`, the user asked: Hermes asks GitHub again over its cache. */
 export async function checkUpdates(asked = false): Promise<void> {
   if (untracked(checking)) return;
   checking.set(true);
-  await Promise.all([checkApp(), checkHermes(asked), ...untracked(profileList).map((row) => checkAgent(row.agent))]);
+  await Promise.all([
+    checkApp(),
+    ...untracked(gatewayIds).map((gateway) => checkHermes(gateway, asked)),
+    ...untracked(profileList).map((row) => checkAgent(row.agent)),
+  ]);
   batch(() => {
     checking.set(false);
     checkedAt.set(Date.now());
@@ -231,67 +243,75 @@ export function updateApp(): void {
 /** The confirmation asked before Hermes' update (tracked where it is read). */
 export const hermesConfirmation = () => hermesConfirm();
 
-/** Asks before Hermes' update, the popover closed under the dialog. */
-export function askHermesUpdate() {
+/** Asks before a gateway's Hermes update, the popover closed under the dialog. */
+export function askHermesUpdate(gateway: string) {
   setUpdatesOpen(false);
-  hermesConfirm.set({ kind: "update" });
+  hermesConfirm.set({ kind: "update", gateway });
 }
 
-/** Asks before stopping the running work Hermes' update waits for. */
-export function askStopForHermes() {
-  const now = untracked(hermesWork);
+/** Asks before stopping the running work a gateway's Hermes update waits for. */
+export function askStopForHermes(gateway: string) {
+  const now = workOf(gateway);
   setUpdatesOpen(false);
-  hermesConfirm.set({ kind: "stop", activeWork: now?.phase === "waiting" ? now.activeWork : 0 });
+  hermesConfirm.set({ kind: "stop", gateway, activeWork: now?.phase === "waiting" ? now.activeWork : 0 });
+}
+
+const workOf = (gateway: string) => untracked(hermesWork)[gateway] ?? null;
+
+function setWork(gateway: string, now: HermesWork | null) {
+  hermesWork.update(({ [gateway]: _was, ...rest }) => (now ? { ...rest, [gateway]: now } : rest));
 }
 
 export function closeHermesConfirmation() {
   hermesConfirm.set(null);
 }
 
-/** Starts Hermes' update on the gateway's machine, then follows it through its wait and the gateway's restart. */
-export async function updateHermes(): Promise<void> {
-  const api = gatewayApi();
-  const now = untracked(hermesWork);
+/** Starts Hermes' update on a gateway's machine, then follows it through its wait and the gateway's restart. */
+export async function updateHermes(gateway: string): Promise<void> {
+  const api = gatewayApi(gateway);
+  const now = workOf(gateway);
   if (!api || (now && now.phase !== "failed" && now.phase !== "done")) return;
-  const run = ++hermesRun;
-  hermesAction = null;
-  hermesWork.set({ phase: "starting" });
+  const run = ++runs;
+  hermesRun.set(gateway, run);
+  hermesAction.set(gateway, null);
+  const current = () => hermesRun.get(gateway) === run;
+  setWork(gateway, { phase: "starting" });
   try {
     const start = hermesStartOf(await api.startHermesUpdate());
-    if (run !== hermesRun) return;
-    if (!start.ok) return void hermesWork.set({ phase: "failed", message: start.message });
-    hermesAction = start.actionId;
+    if (!current()) return;
+    if (!start.ok) return void setWork(gateway, { phase: "failed", message: start.message });
+    hermesAction.set(gateway, start.actionId);
   } catch (error) {
-    if (run === hermesRun) hermesWork.set({ phase: "failed", message: refusalText(error, "Hermes did not start the update.") });
+    if (current()) setWork(gateway, { phase: "failed", message: refusalText(error, "Hermes did not start the update.") });
     return;
   }
-  await followHermes(run);
+  await followHermes(gateway, run);
 }
 
-/** Stops the running work Hermes' update waits for, so the gateway restarts now. */
-export async function stopForHermes(): Promise<void> {
-  const api = gatewayApi();
-  const now = untracked(hermesWork);
+/** Stops the running work a gateway's Hermes update waits for, so the gateway restarts now. */
+export async function stopForHermes(gateway: string): Promise<void> {
+  const api = gatewayApi(gateway);
+  const now = workOf(gateway);
   if (!api || now?.phase !== "waiting" || now.stopping) return;
-  hermesWork.set({ ...now, stopping: true, note: null });
+  setWork(gateway, { ...now, stopping: true, note: null });
   try {
-    await api.startHermesUpdate({ escalate: true, actionId: hermesAction });
+    await api.startHermesUpdate({ escalate: true, actionId: hermesAction.get(gateway) ?? null });
   } catch (error) {
-    const latest = untracked(hermesWork);
-    if (latest?.phase === "waiting") hermesWork.set({ ...latest, stopping: false, note: refusalText(error, "Hermes did not stop the running work.") });
+    const latest = workOf(gateway);
+    if (latest?.phase === "waiting") setWork(gateway, { ...latest, stopping: false, note: refusalText(error, "Hermes did not stop the running work.") });
   }
 }
 
-/** Cancels Hermes' update while it waits, before it changes any file. */
-export async function cancelHermesUpdate(): Promise<void> {
-  const api = gatewayApi();
-  const now = untracked(hermesWork);
+/** Cancels a gateway's Hermes update while it waits, before it changes any file. */
+export async function cancelHermesUpdate(gateway: string): Promise<void> {
+  const api = gatewayApi(gateway);
+  const now = workOf(gateway);
   if (!api || now?.phase !== "waiting" || !now.canCancel) return;
   try {
-    await api.cancelHermesUpdate(hermesAction);
+    await api.cancelHermesUpdate(hermesAction.get(gateway) ?? null);
   } catch (error) {
-    const latest = untracked(hermesWork);
-    if (latest?.phase === "waiting") hermesWork.set({ ...latest, note: refusalText(error, "Hermes could not cancel the update.") });
+    const latest = workOf(gateway);
+    if (latest?.phase === "waiting") setWork(gateway, { ...latest, note: refusalText(error, "Hermes could not cancel the update.") });
   }
 }
 
@@ -299,33 +319,36 @@ export async function cancelHermesUpdate(): Promise<void> {
 const hermesPollMs = 1500;
 const hermesDownMs = 4 * 60 * 1000;
 
-async function followHermes(run: number) {
+async function followHermes(gateway: string, run: number) {
+  const current = () => hermesRun.get(gateway) === run;
   let downSince: number | null = null;
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve, hermesPollMs));
-    if (run !== hermesRun) return;
-    const api = gatewayApi();
+    if (!current()) return;
+    const api = gatewayApi(gateway);
     if (!api) return;
     let raw: unknown;
     try {
-      raw = await api.hermesUpdateStatus(hermesAction);
+      raw = await api.hermesUpdateStatus(hermesAction.get(gateway) ?? null);
     } catch (error) {
-      if (run !== hermesRun) return;
+      if (!current()) return;
       // The new gateway may not know the action the old one ran: what Hermes runs now says how it ended.
-      if (codeOf(error) === 404) return endHermes(run, null);
+      if (codeOf(error) === 404) return endHermes(gateway, run, null);
       downSince ??= Date.now();
-      hermesWork.set({ phase: "restarting" });
-      if (Date.now() - downSince > hermesDownMs) return endHermes(run, { kind: "failed", message: "The gateway did not come back. Check the machine it runs on." });
+      setWork(gateway, { phase: "restarting" });
+      if (Date.now() - downSince > hermesDownMs)
+        return endHermes(gateway, run, { kind: "failed", message: "The gateway did not come back. Check the machine it runs on." });
       continue;
     }
-    if (run !== hermesRun) return;
+    if (!current()) return;
     downSince = null;
     const status = hermesUpdateStatusOf(raw);
-    hermesAction ??= status.actionId;
-    const end = hermesEndOf(status, hermesAction);
-    if (end) return endHermes(run, end);
-    const before = untracked(hermesWork);
-    hermesWork.set(
+    if (!hermesAction.get(gateway)) hermesAction.set(gateway, status.actionId);
+    const end = hermesEndOf(status, hermesAction.get(gateway) ?? null);
+    if (end) return endHermes(gateway, run, end);
+    const before = workOf(gateway);
+    setWork(
+      gateway,
       status.waiting
         ? {
             phase: "waiting",
@@ -341,29 +364,32 @@ async function followHermes(run: number) {
 }
 
 // What the update ended with, `null` when the gateway lost it: Hermes is then judged by its check, asked again.
-async function endHermes(run: number, end: HermesEnd | null) {
-  if (end?.kind === "cancelled") return void hermesWork.set(null);
-  if (end?.kind === "failed") return void hermesWork.set({ phase: "failed", message: end.message });
-  const check = await readHermes(true);
-  if (run !== hermesRun) return;
-  if (check) hermes.set(check);
-  if (!end && (!check || check.available)) return void hermesWork.set({ phase: "failed", message: "The gateway restarted, but Hermes did not say whether it updated." });
-  hermesWork.set({ phase: "done", version: check?.current ?? null });
+async function endHermes(gateway: string, run: number, end: HermesEnd | null) {
+  if (end?.kind === "cancelled") return void setWork(gateway, null);
+  if (end?.kind === "failed") return void setWork(gateway, { phase: "failed", message: end.message });
+  const check = await readHermes(gateway, true);
+  if (hermesRun.get(gateway) !== run) return;
+  if (check) hermes.update((all) => ({ ...all, [gateway]: check }));
+  if (!end && (!check || check.available))
+    return void setWork(gateway, { phase: "failed", message: "The gateway restarted, but Hermes did not say whether it updated." });
+  setWork(gateway, { phase: "done", version: check?.current ?? null });
 }
 
-async function checkHermes(force: boolean) {
-  const now = untracked(hermesWork);
+async function checkHermes(gateway: string, force: boolean) {
+  const now = workOf(gateway);
   if (now && now.phase !== "failed") return;
-  const check = await readHermes(force);
+  const check = await readHermes(gateway, force);
+  if (!untracked(gatewayIds).includes(gateway)) return;
+  const missed = check === undefined || (!!check?.canApply && check.behind === null);
   batch(() => {
-    hermesUnchecked.set(check === undefined || (!!check?.canApply && check.behind === null));
-    if (check !== undefined) hermes.set(check);
+    hermesUnchecked.update((all) => [...all.filter((id) => id !== gateway), ...(missed ? [gateway] : [])]);
+    if (check !== undefined) hermes.update((all) => ({ ...all, [gateway]: check }));
   });
 }
 
-// Hermes' check; `null` from a gateway without the route, `undefined` when it could not answer.
-async function readHermes(force: boolean): Promise<HermesCheck | null | undefined> {
-  const api = gatewayApi();
+// A gateway's Hermes check; `null` from a gateway without the route, `undefined` when it could not answer.
+async function readHermes(gateway: string, force: boolean): Promise<HermesCheck | null | undefined> {
+  const api = gatewayApi(gateway);
   if (!api) return undefined;
   try {
     return hermesCheckOf(await api.hermesUpdateCheck(force));
@@ -436,14 +462,19 @@ function inTurn<T>(run: () => Promise<T>): Promise<T> {
 }
 
 agentScoped([hubOutdated, kept, work]);
-onGatewayShown(() => {
-  hermesRun++;
+onGatewayForgotten((gateway) => {
+  hermesRun.delete(gateway);
+  hermesAction.delete(gateway);
+  batch(() => {
+    hermes.update(({ [gateway]: _gone, ...rest }) => rest);
+    setWork(gateway, null);
+    hermesUnchecked.update((all) => all.filter((id) => id !== gateway));
+    if (hermesConfirm()?.gateway === gateway) hermesConfirm.set(null);
+  });
+});
+onDisconnected(() => {
   batch(() => {
     unchecked.set([]);
     checkedAt.set(null);
-    hermes.set(null);
-    hermesWork.set(null);
-    hermesUnchecked.set(false);
-    hermesConfirm.set(null);
   });
 });

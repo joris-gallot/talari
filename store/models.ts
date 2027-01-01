@@ -4,7 +4,7 @@ import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { agentScoped } from "./agent-scoped";
 import { chatPolicy, chatAgent, currentSessionId, onPickToConfirm, setChatModel } from "./chat";
-import { agentApi, onGatewayEvent, onGatewayReady, onGatewayShown } from "./connection";
+import { agentApi, onGatewayEvent, onGatewayReady, onDisconnected } from "./connection";
 import { keyed, keyOfGateway, type LoadPhase } from "./keyed";
 
 export type CatalogState = "idle" | LoadPhase;
@@ -143,7 +143,7 @@ export function cancelModelSwitch() {
 agentScoped([catalogs]);
 // Every profile's list may have changed while its gateway's connection was down: each loads again when next shown.
 onGatewayReady((gateway) => catalogs.drop(keyOfGateway(gateway)));
-onGatewayShown(() => pendingSwitch.set(null));
+onDisconnected(() => pendingSwitch.set(null));
 // The turn went on with the model it had; confirming switches from the next one.
 onPickToConfirm((model, provider, ask) => {
   const choice = findChoice(modelList(), model, provider);

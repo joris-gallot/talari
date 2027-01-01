@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { type Agent, agentAt } from "./agent";
 import type { SessionSummary } from "./protocol";
 import type { InboxRun } from "./inbox";
-import { ageLabel, appendPage, insertByActivity, interleave, type ListedSession, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows, unreadProfiles } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, interleave, type ListedSession, mergeFirstPage, mergeLists, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, settledRows, sidebarRows, unreadProfiles } from "./sessions";
 
 const agent = (profile: string): Agent => agentAt("g", profile);
 
@@ -150,4 +150,26 @@ test("the Archived section comes last, its rows once read and without the listed
   expect(rowIds(sidebar({ archived })).slice(-2)).toEqual(["section:archived", "z"]);
   expect(rowIds(sidebar({ archived: { ...archived, open: false } })).at(-1)).toBe("section:archived");
   expect(sidebarRows(sidebar({ archived: { ...archived, state: "failed" } })).at(-1)).toEqual({ kind: "archived-status", id: "section:archived-status", failed: true });
+});
+
+const on = (gateway: string, id: string, at: number): ListedSession => ({ id, title: id, profile: "default", agent: agentAt(gateway, "default"), last_active: at });
+
+test("gateways' lists merge most recent first, each keeping its own order, a conversation two list shown once", () => {
+  const home = [on("home", "h1", 100), on("home", "h2", 60)];
+  const lab = [on("lab", "l1", 80), on("lab", "h2", 70), on("lab", "l2", 20)];
+  expect(ids(mergeLists([home]))).toEqual(["h1", "h2"]);
+  expect(ids(mergeLists([home, lab]))).toEqual(["h1", "l1", "h2", "l2"]);
+  expect(mergeLists([home, lab]).find((session) => session.id === "h2")?.agent).toBe(agentAt("lab", "default"));
+  expect(mergeLists([[], []])).toEqual([]);
+});
+
+test("a gateway's rows older than another's last loaded row wait while that one has more pages", () => {
+  const list = mergeLists([
+    [on("home", "h1", 100), on("home", "h2", 80)],
+    [on("lab", "l1", 90), on("lab", "l2", 50)],
+  ]);
+  expect(ids(settledRows(list, new Map()))).toEqual(["h1", "l1", "h2", "l2"]);
+  expect(ids(settledRows(list, new Map([["home", 80_000]])))).toEqual(["h1", "l1", "h2"]);
+  // A gateway's own rows are never held back by its own frontier.
+  expect(ids(settledRows(list, new Map([["lab", 50_000]])))).toEqual(["h1", "l1", "h2", "l2"]);
 });

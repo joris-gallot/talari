@@ -1,22 +1,20 @@
-// Settings, Gateway: the gateways Talari keeps, each connected, the one the window shows, a new session token for it,
-// and disconnecting; on the web, the demo's gateway only.
+// Settings, Gateway: the gateways Talari keeps, each connected, with a new session token, a name, or forgotten; on the
+// web, the demo's gateway only.
 import { effect, platform, signal, Text, untracked, View } from "nsh";
 import { ConnectionStatus } from "../../components/ConnectionStatus";
 import { parseAddress } from "../../gateway/protocol";
 import {
   addressErrors,
   connectFailure,
-  connectionSettings,
+  connectionStateOf,
+  connectKept,
   connectWith,
-  currentGateway,
-  disconnect,
+  gatewayIds,
   missingToken,
   removeGateway,
   renameGateway,
-  replaceToken,
   type SavedGateway,
   savedGateways,
-  switchGateway,
   TokenMissing,
 } from "../../store/connection";
 import { closeSettings } from "../../store/settings";
@@ -40,46 +38,34 @@ import {
 const web = platform.os === "web";
 
 export function GatewayPage() {
-  const token = signal("");
-  const disconnecting = signal(false);
-  const busy = signal(false);
-  const error = signal<string | null>(null);
-  const saved = signal(false);
-  // Add Gateway's dialog: closed (`null`), or open on an address (a kept gateway's whose token is gone, else empty).
+  // Add Gateway's dialog: closed (`null`), or open (an empty address).
   const adding = signal<string | null>(null);
+  // Update Token's dialog, and whether it opened as the keychain had no token for the gateway.
+  const updating = signal<{ gateway: SavedGateway; missing: boolean } | null>(null);
   const renaming = signal<SavedGateway | null>(null);
   const removing = signal<SavedGateway | null>(null);
-  const switching = signal<string | null>(null);
-  const switchErrors = signal<Record<string, string>>({});
+  const connecting = signal<string | null>(null);
+  const connectErrors = signal<Record<string, string>>({});
 
-  const save = async () => {
-    saved.set(false);
-    if (!token().trim()) return error.set(missingToken);
-    error.set(null);
-    busy.set(true);
+  const connect = async (gateway: SavedGateway) => {
+    if (connecting()) return;
+    connecting.set(gateway.id);
+    connectErrors.set({});
     try {
-      await replaceToken(token().trim());
-      token.set("");
-      saved.set(true);
+      await connectKept(gateway.id);
     } catch (failure) {
-      error.set(connectFailure(failure).message);
+      if (failure instanceof TokenMissing) updating.set({ gateway, missing: true });
+      else connectErrors.set({ [gateway.id]: connectFailure(failure).message });
     } finally {
-      busy.set(false);
+      connecting.set(null);
     }
   };
 
-  const connect = async (gateway: SavedGateway) => {
-    if (switching()) return;
-    switching.set(gateway.id);
-    switchErrors.set({});
-    try {
-      await switchGateway(gateway.id);
-    } catch (failure) {
-      if (failure instanceof TokenMissing) adding.set(gateway.origin);
-      else switchErrors.set({ [gateway.id]: connectFailure(failure).message });
-    } finally {
-      switching.set(null);
-    }
+  // The last gateway connected gone, the window shows the connect page.
+  const last = (gateway: SavedGateway) => !gatewayIds().some((id) => id !== gateway.id);
+  const remove = (gateway: SavedGateway) => {
+    if (last(gateway)) closeSettings();
+    void removeGateway(gateway.id);
   };
 
   return (
@@ -88,19 +74,19 @@ export function GatewayPage() {
         <SettingsGroup
           title="Gateways"
           action={<Button label="Add Gateway" icon="plus" size="sm" variant="ghost" onPress={() => adding.set("")} />}
-          footnote={<SettingsNote>Talari stays connected to each and shows one at a time. It keeps each token in your keychain.</SettingsNote>}
+          footnote={<SettingsNote>Talari stays connected to each and lists their agents and conversations together. It keeps each token in your keychain.</SettingsNote>}
           testID="gateways"
         >
           <SettingsList of={savedGateways()} key={(gateway) => gateway.id}>
             {(gateway) => (
               <GatewayRow
                 gateway={gateway()}
-                current={currentGateway()?.id === gateway().id}
-                switching={switching() === gateway().id}
-                error={switchErrors()[gateway().id] ?? null}
+                connecting={connecting() === gateway().id}
+                error={connectErrors()[gateway().id] ?? null}
                 onConnect={() => void connect(gateway())}
+                onUpdateToken={() => updating.set({ gateway: gateway(), missing: false })}
                 onRename={() => renaming.set(gateway())}
-                onRemove={() => (currentGateway()?.id === gateway().id ? disconnecting.set(true) : removing.set(gateway()))}
+                onRemove={() => removing.set(gateway())}
               />
             )}
           </SettingsList>
@@ -122,71 +108,25 @@ export function GatewayPage() {
           </SettingsRow>
         </SettingsGroup>
       </If>
-      <If when={!web && connectionSettings()}>
-        <SettingsGroup
-          title="Session token"
-          footnote={<SettingsNote>Talari keeps it in your keychain. The gateway checks a new one before it replaces the old.</SettingsNote>}
-        >
-          <SettingsCell>
-            <View class="gap-3 py-1">
-              <Field
-                label="New token"
-                value={token()}
-                onChange={(value) => {
-                  token.set(value);
-                  error.set(null);
-                  saved.set(false);
-                }}
-                error={error()}
-                help="On the server: cat ~/.hermes/webapp/session-token"
-                copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
-                masked
-                returnKeyType="done"
-                onSubmit={() => void save()}
-              />
-              <View class="flex-row items-center justify-end gap-2">
-                <If when={saved()}>
-                  <Text class="text-xs text-muted-foreground" accessibilityLiveRegion="polite">
-                    Saved
-                  </Text>
-                </If>
-                <Button label={busy() ? "Checking" : "Save Token"} loading={busy()} onPress={() => void save()} />
-              </View>
-            </View>
-          </SettingsCell>
-        </SettingsGroup>
-        <SettingsGroup>
-          <SettingsRow label="Disconnect" detail="Forgets this gateway and its token. Talari shows another gateway it keeps, or the connect screen.">
-            <Button label="Disconnect" variant="danger" onPress={() => disconnecting.set(true)} />
-          </SettingsRow>
-        </SettingsGroup>
-      </If>
       <If when={!web}>
-        <ConfirmDialog
-          open={disconnecting()}
-          title="Disconnect from this gateway?"
-          description="Talari forgets its address and its token. To connect again, you will need the session token from the gateway."
-          confirmLabel="Disconnect"
-          onConfirm={() => {
-            closeSettings();
-            void disconnect();
-          }}
-          onClose={() => disconnecting.set(false)}
-          testID="disconnect-dialog"
-        />
         <ConfirmDialog
           open={!!removing()}
           title={`Remove “${removing()?.name ?? ""}”?`}
-          description="Talari forgets its address and its token. To connect to it again, you will need the session token from the gateway."
+          description={
+            removing() && last(removing()!)
+              ? "Talari forgets its address and its token, and shows the connect screen. To connect to it again, you will need the session token from the gateway."
+              : "Talari forgets its address and its token, and no longer lists its agents and conversations. To connect to it again, you will need the session token from the gateway."
+          }
           confirmLabel="Remove"
           onConfirm={() => {
             const gateway = removing();
-            if (gateway) void removeGateway(gateway.id);
+            if (gateway) remove(gateway);
           }}
           onClose={() => removing.set(null)}
           testID="remove-gateway-dialog"
         />
         <AddGatewayDialog address={adding()} onClose={() => adding.set(null)} />
+        <UpdateTokenDialog update={updating()} onClose={() => updating.set(null)} />
         <RenameGatewayDialog gateway={renaming()} onClose={() => renaming.set(null)} />
       </If>
     </PageColumn>
@@ -195,13 +135,15 @@ export function GatewayPage() {
 
 function GatewayRow(props: {
   gateway: SavedGateway;
-  current: boolean;
-  switching: boolean;
+  connecting: boolean;
   error: string | null;
   onConnect: () => void;
+  onUpdateToken: () => void;
   onRename: () => void;
   onRemove: () => void;
 }) {
+  // Kept without a connection: its token was missing at launch.
+  const unconnected = () => connectionStateOf(props.gateway.id).kind === "setup";
   return (
     <SettingsCell>
       <View class="flex-row items-center gap-3">
@@ -218,19 +160,90 @@ function GatewayRow(props: {
             </View>
           </If>
         </View>
-        <View class="flex-row items-center gap-2">
-          <ConnectionStatus gateway={props.gateway.id} />
-        </View>
-        <If when={!props.current}>
-          <Button label="Switch" name={`Switch to “${props.gateway.name}”`} size="sm" loading={props.switching} onPress={props.onConnect} />
+        <If
+          when={unconnected()}
+          else={
+            <View class="flex-row items-center gap-2">
+              <ConnectionStatus gateway={props.gateway.id} />
+            </View>
+          }
+        >
+          <Button label="Connect" name={`Connect to “${props.gateway.name}”`} size="sm" loading={props.connecting} onPress={props.onConnect} />
         </If>
         <MenuButton icon="ellipsis" label={`More for “${props.gateway.name}”`}>
+          <MenuItem icon="key-round" label="Update Token" onSelect={props.onUpdateToken} testID="gateway-token" />
           <MenuItem icon="pencil" label="Rename" onSelect={props.onRename} testID="gateway-rename" />
           <MenuSeparator />
-          <MenuItem icon="trash-2" label={props.current ? "Disconnect" : "Remove"} destructive onSelect={props.onRemove} testID="gateway-remove" />
+          <MenuItem icon="trash-2" label="Remove" destructive onSelect={props.onRemove} testID="gateway-remove" />
         </MenuButton>
       </View>
     </SettingsCell>
+  );
+}
+
+/** Update Token: a kept gateway's new session token, checked by the gateway before it replaces the old one. */
+function UpdateTokenDialog(props: { update: { gateway: SavedGateway; missing: boolean } | null; onClose: () => void }) {
+  const token = signal("");
+  const tried = signal(false);
+  const busy = signal(false);
+  const failure = signal<string | null>(null);
+  effect(() => {
+    const opened = props.update;
+    if (!opened) return;
+    untracked(() => {
+      token.set("");
+      tried.set(false);
+      failure.set(opened.missing ? connectFailure(new TokenMissing()).message : null);
+    });
+  });
+  const error = () => (tried() && !token().trim() ? missingToken : failure());
+  const close = () => {
+    if (!busy()) props.onClose();
+  };
+  const submit = async () => {
+    const gateway = props.update?.gateway;
+    tried.set(true);
+    failure.set(null);
+    if (!gateway || !token().trim() || busy()) return;
+    busy.set(true);
+    try {
+      await connectWith({ origin: gateway.origin, token: token().trim() });
+      busy.set(false);
+      close();
+    } catch (error) {
+      failure.set(connectFailure(error).message);
+      busy.set(false);
+    }
+  };
+  return (
+    <Dialog
+      open={!!props.update}
+      title="Update Token"
+      description="The gateway checks the new token before it replaces the old one. Talari keeps it in your keychain."
+      onClose={close}
+      testID="update-token-dialog"
+      actions={
+        <>
+          <Button label="Cancel" variant="ghost" onPress={close} />
+          <Button label={busy() ? "Checking" : "Save Token"} variant="primary" loading={busy()} onPress={() => void submit()} />
+        </>
+      }
+    >
+      <Field
+        label={`Session token of “${props.update?.gateway.name ?? ""}”`}
+        value={token()}
+        onChange={(value) => {
+          token.set(value);
+          failure.set(null);
+        }}
+        error={error()}
+        help="On the server: cat ~/.hermes/webapp/session-token"
+        copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the command" }}
+        masked
+        returnKeyType="done"
+        onSubmit={() => void submit()}
+      />
+    </Dialog>
   );
 }
 
@@ -242,7 +255,6 @@ function AddGatewayDialog(props: { address: string | null; onClose: () => void }
   const tried = signal(false);
   const busy = signal(false);
   const failure = signal<{ field: "address" | "token"; message: string } | null>(null);
-  // A kept gateway's address, when its token is gone, tells why the dialog opened.
   effect(() => {
     const opened = props.address;
     if (opened === null) return;
@@ -251,7 +263,7 @@ function AddGatewayDialog(props: { address: string | null; onClose: () => void }
       token.set("");
       name.set("");
       tried.set(false);
-      failure.set(opened ? connectFailure(new TokenMissing()) : null);
+      failure.set(null);
     });
   });
   const parsed = () => parseAddress(address());

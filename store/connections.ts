@@ -3,7 +3,7 @@
 import { type ConnectionOperation, type ConnectionTarget, connectionAnswer } from "../gateway/connections";
 import { refusalClause } from "../gateway/errors";
 import { chatLiveId, chatRequests } from "./chat";
-import { onGatewayShown } from "./connection";
+import { onDisconnected } from "./connection";
 import { keyed } from "./keyed";
 
 const typed = keyed<Record<string, string>>();
@@ -52,7 +52,7 @@ async function respond(operation: ConnectionOperation, key: string, result: { ta
   }
 }
 
-onGatewayShown(() => {
+onDisconnected(() => {
   typed.clear();
   sending.clear();
   refused.clear();

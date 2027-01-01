@@ -8,7 +8,7 @@ import { waitingConversations } from "./activity";
 import { currentSessionId, newConversation, openConversation } from "./chat";
 import { followedConversation } from "./following";
 import { draftText } from "./composer";
-import { connectionSettings } from "./connection";
+import { hasGateways } from "./connection";
 import { inboxUnread, showInbox } from "./inbox";
 import { findSession } from "./sessions";
 import { currentPreferences, openSettings } from "./settings";
@@ -43,7 +43,7 @@ const mainShowing = () => {
  * new conversation, Talari hides.
  */
 function quickAsk() {
-  const connected = !!connectionSettings();
+  const connected = !!hasGateways();
   const empty = currentSessionId() === null && !draftText().trim();
   if (connected && empty && mainShowing()) return Menu.perform("hide");
   showMainWindow();
@@ -61,7 +61,7 @@ export function watchQuickAccess(): void {
       icon: symbol,
       tooltip: "Talari",
       title: waiting.length ? [{ text: String(waiting.length) }] : undefined,
-      menu: trayMenu(!!connectionSettings(), waiting),
+      menu: trayMenu(!!hasGateways(), waiting),
     });
   });
 

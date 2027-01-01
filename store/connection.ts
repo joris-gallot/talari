@@ -1,4 +1,4 @@
-// The gateway connections: the gateways kept, each connected and reconnected on its own, and the one the window shows.
+// The gateway connections: the gateways kept, each connected and reconnected on its own.
 import { appInfo, batch, platform, type Signal, signal, Storage } from "nsh";
 import { Secrets, type SecretsModule } from "talari-native";
 import { type Agent, agentAt, gatewayOf, type Profile, profileOf } from "../gateway/agent";
@@ -59,26 +59,38 @@ export interface ConnectionStatus {
   label: string;
   /** What helps: trying again now, or another token. */
   remedy: "retry" | "token" | null;
+  /** The gateway it is about, the one the remedy helps; `null` for none. */
+  gateway: string | null;
 }
 
-const settingUp: ConnectionStatus = { tone: "off", label: "Not connected", remedy: null };
-const connecting: ConnectionStatus = { tone: "busy", label: "Connecting", remedy: null };
+/**
+ * How the connection of the gateway `id` stands, in words; without `id`, Talari's as a whole: every gateway's when
+ * they all stand alike, else the first one that is not connected, named when there are several (tracked where it is read).
+ */
+export function connectionStatus(id?: string): ConnectionStatus {
+  if (id !== undefined) return statusOf(connectionStateOf(id), id);
+  if (restoring()) return statusOf(loading, null);
+  const all = links();
+  if (!all.length) return statusOf(setup, null);
+  const troubled = all.find((link) => link.state().kind !== "ready");
+  if (!troubled) return statusOf({ kind: "ready" }, all.length === 1 ? all[0]!.id : null);
+  const status = statusOf(troubled.state(), troubled.id);
+  return all.length > 1 ? { ...status, label: `${gatewayLabel(troubled.id)}: ${status.label}` } : status;
+}
 
-/** How the connection of `id` (the gateway the window shows, by default) stands, in words (tracked where it is read). */
-export function connectionStatus(id: string | null = shown()): ConnectionStatus {
-  const now = id === shown() ? connectionState() : connectionStateOf(id);
+function statusOf(now: ConnectionState, gateway: string | null): ConnectionStatus {
   switch (now.kind) {
     case "ready":
-      return { tone: "ok", label: "Connected", remedy: null };
+      return { tone: "ok", label: "Connected", remedy: null, gateway };
     case "offline":
       return now.cause === "unauthorized"
-        ? { tone: "error", label: "Token refused", remedy: "token" }
-        : { tone: "off", label: "Reconnecting", remedy: "retry" };
+        ? { tone: "error", label: "Token refused", remedy: "token", gateway }
+        : { tone: "off", label: "Reconnecting", remedy: "retry", gateway };
     case "setup":
-      return settingUp;
+      return { tone: "off", label: "Not connected", remedy: null, gateway };
     case "loading":
     case "connecting":
-      return connecting;
+      return { tone: "busy", label: "Connecting", remedy: null, gateway };
   }
 }
 
@@ -113,8 +125,8 @@ export const addressErrors: Record<Exclude<ParsedAddress, { ok: true }>["reason"
   scheme: "Use an http:// or https:// address.",
 };
 
-// The gateway the window shows is kept in the app's storage by its origin, and the gateways kept beside it; each token
-// in the system's credential store, under its origin.
+// The gateways kept are in the app's storage, each token in the system's credential store, under its origin. Versions
+// before several gateways kept the connected one's origin (and before that its token) under `storageKey`.
 const storageKey = "talari.connection";
 const gatewaysKey = "talari.gateways";
 const secretService = () => appInfo().id ?? "talari";
@@ -141,40 +153,36 @@ const setup: ConnectionState = { kind: "setup" };
 
 const gateways = signal<SavedGateway[]>([]);
 const links = signal<readonly Link[]>([]);
-const shown = signal<string | null>(null);
 const restoring = signal(true);
 
 const gatewayEvents = emitter<[event: GatewayEvent, gateway: string]>();
 const rawGatewayEvents = emitter<[raw: RawEvent, gateway: string]>();
 const gatewayReady = emitter<[gateway: string]>();
 const gatewayForgotten = emitter<[gateway: string]>();
-const gatewayShown = emitter<[gateway: string | null]>();
+const disconnected = emitter<[]>();
 const gatewayRequests = emitter<[record: RequestRecord]>();
 
 const linkOf = (id: string | null) => (id === null ? null : (links().find((link) => link.id === id) ?? null));
 
-/** The shown gateway's address and token, `null` while the window shows none (tracked where it is read). */
-export function connectionSettings(): ConnectionSettings | null {
-  const link = linkOf(shown());
-  return link ? { origin: link.origin, token: link.token } : null;
-}
+/** Whether Talari keeps a connection to a gateway, else the connect page shows (tracked where it is read). */
+export const hasGateways = () => links().length > 0;
+
+/** Whether Talari is still reading the gateways it keeps, at launch (tracked where it is read). */
+export const restoringGateways = () => restoring();
+
+/** The gateways Talari keeps a connection to, in the order they were added (tracked where it is read). */
+export const gatewayIds = (): string[] => links().map((link) => link.id);
 
 /** The gateways kept, in the order they were added (tracked where it is read). */
 export const savedGateways = () => gateways();
 
-/** The kept gateway the window shows (tracked where it is read). */
-export function currentGateway(): SavedGateway | null {
-  const id = shown();
-  return id === null ? null : (gateways().find((gateway) => gateway.id === id) ?? null);
-}
-
 /** A gateway's name until the user gives one: its address without the scheme. */
 export const gatewayName = (origin: string) => origin.replace(/^https?:\/\//, "");
 
-/** Where the shown gateway's connection stands (tracked where it is read). */
-export function connectionState(): ConnectionState {
-  if (restoring()) return loading;
-  return linkOf(shown())?.state() ?? setup;
+/** What the user calls the gateway `id`: its name, else its address (tracked where it is read). */
+export function gatewayLabel(id: string): string {
+  const kept = gateways().find((gateway) => gateway.id === id);
+  return kept?.name ?? gatewayName(linkOf(id)?.origin ?? id);
 }
 
 /** Where the connection of the gateway `id` stands: `setup` when Talari has none to it (tracked where it is read). */
@@ -182,14 +190,8 @@ export function connectionStateOf(id: string | null): ConnectionState {
   return linkOf(id)?.state() ?? setup;
 }
 
-/** The shown gateway's client, `null` while it is down (tracked where it is read). */
-export const gateway = () => linkOf(shown())?.client() ?? null;
-
 /** The client of the gateway `id`, `null` while it is down or not kept (tracked where it is read). */
 export const clientAt = (id: string) => linkOf(id)?.client() ?? null;
-
-/** The id of the gateway the window shows: a kept gateway's, else (a test's, the demo's) its origin; `null` for none. */
-export const gatewayId = (): string | null => shown();
 
 /**
  * The agent `profile` names on the gateway `id`: itself, else the profile its socket serves (a gateway without
@@ -197,11 +199,11 @@ export const gatewayId = (): string | null => shown();
  */
 export const agentOn = (id: string, profile: Profile | null | undefined): Agent => agentAt(id, profile || linkOf(id)?.served || defaultProfileId);
 
-/** The agent `profile` names on the gateway the window shows, as `agentOn` says. */
-export const agentOf = (profile: Profile | null | undefined): Agent => agentOn(shown() ?? "", profile);
+/** The agent `profile` names on the first gateway kept, as `agentOn` says: where nothing says which gateway. */
+export const agentOf = (profile: Profile | null | undefined): Agent => agentOn(links()[0]?.id ?? "", profile);
 
-/** The REST routes of the gateway `id` (the shown one by default) of no agent; `null` when Talari has no connection to it. */
-export const gatewayApi = (id: string | null = shown()): GatewayRest | null => restOf(linkOf(id), null);
+/** The REST routes of the gateway `id` of no agent; `null` when Talari has no connection to it. */
+export const gatewayApi = (id: string): GatewayRest | null => restOf(linkOf(id), null);
 
 /** `agent`'s REST routes; `null` when Talari has no connection to its gateway. */
 export const agentApi = (agent: Agent): GatewayRest | null => restOf(linkOf(gatewayOf(agent)), profileOf(agent));
@@ -227,8 +229,8 @@ export const onGatewayReady = gatewayReady.on;
 /** Runs once a gateway is removed or disconnected from: what a store kept of it goes with it. */
 export const onGatewayForgotten = gatewayForgotten.on;
 
-/** Runs when the window moves to another gateway, or to none: what it showed of the one before goes. */
-export const onGatewayShown = gatewayShown.on;
+/** Runs once Talari keeps no gateway: the window goes back to the connect page, and what it showed goes. */
+export const onDisconnected = disconnected.on;
 
 // Whether something hears the requests (the request log): until then, they are not described.
 let requestsHeard = false;
@@ -240,35 +242,32 @@ export function onGatewayRequest(listener: (record: RequestRecord) => void): () 
   return gatewayRequests.on(listener);
 }
 
-/** Reads the kept gateways and connects to each whose token the keychain has, showing the one shown last. */
+/** Reads the kept gateways and connects to each whose token the keychain has. */
 export async function restoreConnection() {
   gateways.set(await readGateways());
   const saved = await Storage.getItem(storageKey).catch(() => null);
-  // Versions before the credential store saved the token here too: it moves there now.
   const parsed = saved ? (JSON.parse(saved) as { origin?: string; token?: string }) : null;
   const origin = parsed?.origin;
   const token = parsed?.token ?? null;
-  // Versions before several gateways kept only the connected one: it becomes the first kept.
   if (origin) await remember(origin);
-  if (origin && token) await moveToken(origin, token);
+  // Its token moves to the keychain; should it refuse, it stays here until the next launch.
+  if (origin && token) await keychain.set(secretService(), origin, token).then(() => Storage.removeItem(storageKey)).catch(() => {});
+  else if (origin) await Storage.removeItem(storageKey).catch(() => {});
   const opened: Link[] = [];
   for (const kept of gateways()) {
     const secret = kept.origin === origin && token ? token : await keychain.get(secretService(), kept.origin).catch(() => null);
     if (secret) opened.push(linkTo(kept.id, kept.origin, secret));
   }
-  const first = opened.find((link) => link.origin === origin) ?? opened[0] ?? null;
   batch(() => {
     links.set(opened);
-    shown.set(first?.id ?? null);
     restoring.set(false);
   });
-  if (first && first.origin !== origin) await save(first.origin);
   for (const link of opened) void open(link, 0);
 }
 
 /**
- * Connects to a gateway, a new one or one kept with a new token, keeps it once it accepted the token and the keychain
- * kept it, and shows it; `name` names a new one. The other gateways stay connected.
+ * Connects to a gateway, a new one or one kept with a new token, and keeps it once it accepted the token and the
+ * keychain kept it; `name` names a new one. The other gateways stay connected.
  */
 export async function connectWith(next: ConnectionSettings, name?: string): Promise<void> {
   const client = await connector(next.origin, next.token);
@@ -290,31 +289,19 @@ export async function connectWith(next: ConnectionSettings, name?: string): Prom
     links.set([...links(), made]);
     adopt(made, client);
   }
-  show(kept.id);
 }
 
-/**
- * Shows a kept gateway. One Talari is not connected to yet is connected to first, with the token the keychain has
- * for it; refused, the window stays where it was.
- */
-export async function switchGateway(id: string): Promise<void> {
+/** Connects to a kept gateway Talari has no connection to, with the token the keychain has for it. */
+export async function connectKept(id: string): Promise<void> {
   const kept = gateways().find((gateway) => gateway.id === id);
-  if (!kept) return;
-  if (linkOf(id)) return show(id);
+  if (!kept || linkOf(id)) return;
   const token = await keychain.get(secretService(), kept.origin).catch(() => null);
   if (!token) throw new TokenMissing();
   const client = await connector(kept.origin, token);
-  if (!linkOf(id)) {
-    const made = linkTo(id, kept.origin, token);
-    links.set([...links(), made]);
-    adopt(made, client);
-  } else void client.close();
-  show(id);
-}
-
-/** Shows the gateway `id` when Talari is connected to it, as a conversation of one of its agents opens. */
-export function showGateway(id: string) {
-  if (linkOf(id)) show(id);
+  if (linkOf(id)) return void client.close();
+  const made = linkTo(id, kept.origin, token);
+  links.set([...links(), made]);
+  adopt(made, client);
 }
 
 /** Names a kept gateway; an empty name gives it back its address. */
@@ -323,7 +310,7 @@ export async function renameGateway(id: string, name: string): Promise<void> {
   await keepGateways(gateways().map((gateway) => (gateway.id === id ? { ...gateway, name: trimmed || gatewayName(gateway.origin) } : gateway)));
 }
 
-/** Forgets a kept gateway and its token; the window, when it showed it, moves to another, else to the connect page. */
+/** Forgets a gateway and its token; the last one gone, the window goes back to the connect page. */
 export async function removeGateway(id: string): Promise<void> {
   const link = linkOf(id);
   const kept = gateways().find((gateway) => gateway.id === id);
@@ -343,30 +330,7 @@ export async function removeGateway(id: string): Promise<void> {
     await keepGateways(gateways().filter((gateway) => gateway.id !== id));
   }
   gatewayForgotten.emit(id);
-  if (shown() !== id) return;
-  const next = links()[0] ?? null;
-  if (next) await save(next.origin);
-  else await Storage.removeItem(storageKey).catch(() => {});
-  shown.set(next?.id ?? null);
-  gatewayShown.emit(next?.id ?? null);
-}
-
-/** Forgets the gateway the window shows and its token. */
-export async function disconnect() {
-  const id = shown();
-  if (id !== null) await removeGateway(id);
-}
-
-function show(id: string) {
-  const link = linkOf(id);
-  if (!link || shown() === id) return;
-  shown.set(id);
-  void save(link.origin);
-  gatewayShown.emit(id);
-}
-
-function save(origin: string): Promise<void> {
-  return Storage.setItem(storageKey, JSON.stringify({ origin })).catch(() => {});
+  if (!links().length) disconnected.emit();
 }
 
 async function readGateways(): Promise<SavedGateway[]> {
@@ -375,7 +339,7 @@ async function readGateways(): Promise<SavedGateway[]> {
   try {
     parsed = saved ? JSON.parse(saved) : null;
   } catch {
-    // Unreadable: the gateways start over, and the shown one is kept again below.
+    // Unreadable: the gateways start over.
   }
   if (!Array.isArray(parsed)) return [];
   const kept: SavedGateway[] = [];
@@ -399,24 +363,6 @@ async function remember(origin: string, name?: string) {
   else if (named && named !== known.name) await renameGateway(known.id, named);
 }
 
-/**
- * Moves the shown gateway's connection to a new token once the gateway accepted it and the keychain kept it. Until
- * then the current connection carries on; a refusal throws as `connectWith` does.
- */
-export async function replaceToken(token: string): Promise<void> {
-  const link = linkOf(shown());
-  if (!link) return;
-  const client = await connector(link.origin, token);
-  try {
-    await keychain.set(secretService(), link.origin, token);
-  } catch (error) {
-    void client.close();
-    throw new TokenNotSaved(messageOf(error, String(error)));
-  }
-  link.token = token;
-  takeOver(link, client);
-}
-
 // The gateway's connection moves to `client`, the one before closed.
 function takeOver(link: Link, client: GatewayClient) {
   link.generation++;
@@ -425,15 +371,6 @@ function takeOver(link: Link, client: GatewayClient) {
   link.client.set(null);
   void previous?.close();
   adopt(link, client);
-}
-
-async function moveToken(origin: string, token: string) {
-  try {
-    await keychain.set(secretService(), origin, token);
-    await save(origin);
-  } catch {
-    // The store did not answer: the token stays where it was until the next start.
-  }
 }
 
 function linkTo(id: string, origin: string, token: string): Link {
@@ -450,8 +387,8 @@ export function scriptConnections(connect: Connector, secrets: SecretsModule) {
 }
 
 /**
- * Takes a client already connected to `origin` as that gateway's connection, and shows it: tests give one over a
- * scripted gateway, and `fetch` for its REST routes. Adopted again, it stands for a reconnection: the window stays.
+ * Takes a client already connected to `origin` as that gateway's connection: tests give one over a scripted gateway,
+ * and `fetch` for its REST routes. Adopted again, it stands for a reconnection.
  */
 export function adoptGateway(client: GatewayClient, origin: string, fetch?: Fetch) {
   const known = linkOf(origin);
@@ -462,11 +399,10 @@ export function adoptGateway(client: GatewayClient, origin: string, fetch?: Fetc
   link.generation++;
   clearTimeout(link.retryTimer);
   adopt(link, client);
-  if (!known || shown() === null) show(origin);
 }
 
-/** Retries now the connection of the gateway `id` (the shown one by default), while it is down. */
-export function reconnectNow(id: string | null = shown()) {
+/** Retries now the connection of the gateway `id`, while it is down. */
+export function reconnectNow(id: string) {
   const link = linkOf(id);
   if (link && link.state().kind === "offline") void open(link, 0);
 }

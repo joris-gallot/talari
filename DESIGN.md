@@ -113,14 +113,14 @@ title takes the text's color, on the `sidebar-accent` fill (the foreground at 10
 Its search field is the foreground at 5% under its hairline, not an opaque fill, so the ground shows through it too
 (a touch darker than the sidebar in light, lighter in dark, as macOS's sidebar fields).
 
-A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations.
+A gateway can hold several Hermes profiles, each its own agent (config, model, skills) with its own conversations; with several gateways kept, the sidebar lists all their agents and conversations as one, most recent first, a gateway's older rows waiting until the other gateways' pages before them have loaded, and an agent's name gains " · " and its gateway's name where two gateways' agents share it.
 The interface calls them agents, the word a user thinks in; "profile" stays Hermes' own name, in the code and the
 protocol. An agent reads by the name the Hermes app gave it (its title), else its display name (the
 machine's, for an untitled default agent), else its id. With more than one, the sidebar lists every agent's conversations together, by activity, each row led by its
 agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, the one
 picked for it, else given in the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
 Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
-agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in the gateway's order,
+agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in each gateway's order, gateway after gateway,
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
 checked, and Agent Settings after a separator (it opens the Agent Settings window on the filter's agent); the Agent menu of the
 menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
@@ -808,7 +808,7 @@ an Issue). The app's commands are the ones its buttons and shortcuts run, disabl
 the sidebar hidden shows it first.
 
 Updates gather in one place, the window bar's Updates button, left of the connection's status: Talari itself, Hermes
-on the gateway's machine, and on each agent the skills with a newer version, the talari-skins skill the app ships and those it took from Hermes' skills
+on each gateway's machine ("Hermes on" and the gateway's name once several are kept), and on each agent the skills with a newer version, the talari-skins skill the app ships and those it took from Hermes' skills
 hub. Task: bring them up to date. Object: what has a newer version. States: nothing to update (no button), some
 (the button: a circle with an arrow down and how many), checking, an agent's skills updating, updated (and the skills
 Hermes kept, edited on the gateway), failed, a check that failed, opened from the menu with nothing to update.
@@ -980,19 +980,16 @@ first time.
   detail says each reply in the open conversation is read by its agent's voice as it ends, then a divider and Voices,
   its detail saying each agent reads with its own voice, picked in Agent Settings, and Agent Settings (`sm`), which
   opens that window on General.
-- **Gateway.** Gateways, the ones Talari keeps, each connected, each token in the keychain under its address: a row
-  each, its name over its address, then its own connection's state, as the workspace's header says it (Connecting,
-  Connected, Reconnecting with Retry, Token refused), without Working, and Switch on the ones the window does not show;
-  each row's menu renames it (its address until then) or removes it (asking first: its token goes with it). Switch
-  shows that gateway at once: what the window showed of the previous one (its conversation, drafts, lists, agents)
-  goes, and the workspace shows the new one's, Settings staying open; the previous one stays connected, its
-  conversations still heard for their activity and notifications. A gateway Talari has no connection to (its token
-  lost from the keychain) opens Add Gateway on its address. Add
-  Gateway, the card's action, is a dialog: address, session token and an optional name, checked as the connect page
-  does, then kept and connected to. Then a new session token for the connected gateway, checked against it before it
-  replaces the one in the keychain, the connection moving to it without leaving the workspace; Disconnect, which asks
-  first in the confirmation dialog (the token is lost with it), then forgets the gateway and its token and closes the
-  window: the workspace shows another gateway kept, or the connect page, which lists the gateways left.
+- **Gateway.** Gateways, the ones Talari keeps, each connected, their agents and conversations listed together in the
+  workspace, each token in the keychain under its address: a row each, its name over its address, then its own
+  connection's state, as the workspace's header says it (Connecting, Connected, Reconnecting with Retry, Token
+  refused), without Working; a gateway Talari has no connection to (its token lost from the keychain) shows Connect
+  instead, which asks for its token in Update Token. Each row's menu: Update Token, a dialog whose new session token
+  the gateway checks before it replaces the one in the keychain, the connection moving to it without leaving the
+  workspace; Rename (its address until then); and Remove, asking first (its token goes with it), after which its
+  agents and conversations leave the workspace; the last one connected gone, the window closes and the connect page
+  shows, listing the gateways left. Add Gateway, the card's action, is a dialog: address, session token and an
+  optional name, checked as the connect page does, then kept and connected to.
 
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out
@@ -1038,8 +1035,7 @@ refused says the same here as on the connect page.
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
 | Another gateway's Connect pressed | It keeps its size, a spinner replaces its label's icon; accepted, the status moves to its row and the workspace shows the new gateway's lists at once; refused, the error line under its row, color only |
-| Add Gateway, or Remove, asked | The dialog, as Disconnect's below |
-| Disconnect asked | The confirmation dialog: scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
+| Add Gateway, Update Token, or Remove, asked | The dialog: scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Reduced motion | All of the above instant |
 
 ### Agent Settings
@@ -1061,7 +1057,8 @@ or empty for the period, its cost estimated or nothing billed.
 A window of its own (Agent Settings ⇧⌘A in the Agent menu, or Agent Settings at the foot of the sidebar's filter menu), 860 by 640 the
 first time, centered on the main window, above it and closing with it, resizable down to 720 by 520. Opening it again
 brings it to the front; asked from the filter, it shows the filter's agent. A 220 wide sidebar on the `sidebar`
-surface lists the agents in the gateway's order as a tree: each agent a row 44 high with its avatar, its name, its
+surface lists the agents in the gateway's order as a tree, each gateway's under its name (a muted `xs` header) once
+several are kept: each agent a row 44 high with its avatar, its name, its
 model (muted, after its provider's logo, as in the agent menus) and a chevron at its end, which unfolds its sections under it, rows 28 high lined up with its name:
 General, Personality, Memory, Skills, Tools, MCP Servers, Schedules and Usage. The picked section is on the selection fill (the agent's row instead, while it is folded).
 Pressing an agent's row shows that agent on the section shown and unfolds it; pressing the shown agent's row folds or
@@ -1070,7 +1067,8 @@ The default agent shows the first time, on General, and an agent the gateway no 
 sidebar's foot, under a hairline, New Agent (a plus, `ghost`, the sidebar's width) opens a dialog: Name (free text,
 the title the Hermes app shows) with, under it, the id Hermes will know the agent by, made from the name (lowercase
 letters, digits, `-` and `_`, 64 at most: "Hermes knows it as `work-assistant`"), or why it cannot be one (no letter
-or digit, taken by another agent, kept by Hermes); Description, optional, as General's. Create (`primary`) is disabled
+or digit, taken by another agent, kept by Hermes); Description, optional, as General's; with several gateways kept,
+Gateway, a select of them, on the shown agent's gateway at first. Create (`primary`) is disabled
 until the id can be made, shows a spinner while the gateway makes the agent (it copies Hermes' skills in, which can
 take a while), then the dialog closes and the new agent shows in the tree, unfolded, on General. A refusal shows under
 the fields, in `destructive`, the dialog staying open. The new agent starts with Hermes' bundled skills, the default

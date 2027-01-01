@@ -1,9 +1,9 @@
 // The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
 import { batch, signal } from "nsh";
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { Window } from "nsh/desktop";
 import { agentScoped } from "./agent-scoped";
-import { onGatewayShown } from "./connection";
+import { onDisconnected, onGatewayForgotten } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 import { animateLayout, layoutFold, layoutUnfold } from "../ui/motion";
 import { type AgentChange, type AgentCreation, changeError, createAgent, defaultProfile, deleteAgent, profileRow, readSoul, writeSoul } from "./profiles";
@@ -78,9 +78,9 @@ export function showAgentSection(agent: Agent, next: AgentSection) {
   section.set(next);
 }
 
-/** Makes an agent under `id`, named `title`; once made, the window shows it, unfolded, on General. */
-export async function newAgent(id: string, title: string, description: string): Promise<AgentCreation> {
-  const made = await createAgent(id, title, description);
+/** Makes an agent under `id` on the gateway `gateway`, named `title`; once made, the window shows it, unfolded, on General. */
+export async function newAgent(gateway: string, id: string, title: string, description: string): Promise<AgentCreation> {
+  const made = await createAgent(gateway, id, title, description);
   if (made.kind === "created") {
     keepShownUnfolded();
     picked.set(made.agent);
@@ -192,7 +192,18 @@ export function dismissTheirs(agent: Agent) {
 // edit, kept.
 agentScoped([souls], [souls]);
 // The window goes with the gateway, and so does every edit: another gateway's agent of the same name is another agent.
-onGatewayShown(() => {
+// A gateway removed takes its agents: the window shows another gateway's.
+onGatewayForgotten((gateway) => {
+  const agent = picked();
+  batch(() => {
+    if (agent && gatewayOf(agent) === gateway) {
+      picked.set(null);
+      section.set("general");
+    }
+    unfolded.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => gatewayOf(key as Agent) !== gateway)));
+  });
+});
+onDisconnected(() => {
   batch(() => {
     shown.set(false);
     picked.set(null);

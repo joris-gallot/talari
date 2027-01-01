@@ -4,8 +4,8 @@ import { openSettings } from "../store/settings";
 import { Button, StatusDot } from "../ui";
 
 /**
- * A gateway's connection (the shown one's by default) in a dot and words, with what helps: Retry while offline, Update
- * Token once refused when `offerToken`.
+ * A gateway's connection (Talari's as a whole by default) in a dot and words, with what helps: Retry while offline,
+ * Update Token once refused when `offerToken`.
  */
 export function ConnectionStatus(props: { gateway?: string; working?: boolean; offerToken?: boolean }) {
   const status = () => {
@@ -16,7 +16,10 @@ export function ConnectionStatus(props: { gateway?: string; working?: boolean; o
     <View class="flex-row items-center gap-2">
       <StatusDot tone={status().tone} label={status().label} />
       <If when={status().remedy === "retry"}>
-        <Button label="Retry" size="sm" variant="ghost" onPress={() => reconnectNow(props.gateway)} />
+        <Button label="Retry" size="sm" variant="ghost" onPress={() => {
+          const gateway = status().gateway;
+          if (gateway) reconnectNow(gateway);
+        }} />
       </If>
       <If when={props.offerToken && status().remedy === "token"}>
         <Button label="Update Token" size="sm" variant="ghost" onPress={() => openSettings("gateway")} />

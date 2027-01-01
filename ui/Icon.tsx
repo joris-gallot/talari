@@ -41,6 +41,7 @@ import heartPulse from "./icons/heart-pulse.svg";
 import history from "./icons/history.svg";
 import image from "./icons/image.svg";
 import info from "./icons/info.svg";
+import keyRound from "./icons/key-round.svg";
 import keyboard from "./icons/keyboard.svg";
 import layers from "./icons/layers.svg";
 import listChecks from "./icons/list-checks.svg";
@@ -121,6 +122,7 @@ const icons = {
   "history": history,
   "image": image,
   "info": info,
+  "key-round": keyRound,
   "keyboard": keyboard,
   "layers": layers,
   "list-checks": listChecks,

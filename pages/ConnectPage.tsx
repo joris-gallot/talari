@@ -2,7 +2,7 @@
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { parseAddress } from "../gateway/protocol";
-import { addressErrors, connectFailure, connectWith, missingToken, type SavedGateway, savedGateways, switchGateway, TokenMissing } from "../store/connection";
+import { addressErrors, connectFailure, connectKept, connectWith, missingToken, type SavedGateway, savedGateways, TokenMissing } from "../store/connection";
 import { Button, Field, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
 
 export function ConnectPage() {
@@ -45,12 +45,12 @@ export function ConnectPage() {
     }
   };
 
-  const connectKept = async (gateway: SavedGateway) => {
+  const connectSaved = async (gateway: SavedGateway) => {
     if (switching() || busy()) return;
     switching.set(gateway.id);
     switchErrors.set({});
     try {
-      await switchGateway(gateway.id);
+      await connectKept(gateway.id);
     } catch (error) {
       if (!(error instanceof TokenMissing)) return void switchErrors.set({ [gateway.id]: connectFailure(error).message });
       address.set(gateway.origin);
@@ -116,7 +116,7 @@ export function ConnectPage() {
                       name={`Connect to “${gateway().name}”`}
                       size="sm"
                       loading={switching() === gateway().id}
-                      onPress={() => void connectKept(gateway())}
+                      onPress={() => void connectSaved(gateway())}
                     />
                   </SettingsRow>
                 )}

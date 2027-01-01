@@ -4,7 +4,7 @@ import { type Bounds, signal } from "nsh";
 import type { ChatItem } from "../gateway/transcript";
 import type { TextSelection } from "../ui";
 import { quoteIntoDraft } from "./composer";
-import { onGatewayShown } from "./connection";
+import { onDisconnected } from "./connection";
 import { keyed } from "./keyed";
 
 const opened = keyed<boolean>();
@@ -75,7 +75,7 @@ const noDraft: ClarifyDraft = { picked: [], typed: "" };
 export const clarifyDraft = (id: string) => drafts.get(id) ?? noDraft;
 export const changeClarifyDraft = (id: string, change: Partial<ClarifyDraft>) => drafts.put(id, { ...(drafts.get(id) ?? noDraft), ...change });
 
-onGatewayShown(() => {
+onDisconnected(() => {
   opened.clear();
   keptJobs.clear();
   drafts.clear();

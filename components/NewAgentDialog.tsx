@@ -1,9 +1,11 @@
-// New Agent in Agent Settings: a name, the id Hermes will know the agent by, and what it is for.
-import { computed, signal, View } from "nsh";
+// New Agent in Agent Settings: a name, the id Hermes will know the agent by, what it is for, and with several gateways
+// the one it lives on.
+import { computed, signal, Text, View } from "nsh";
 import { newAgentId, type NewAgentProblem } from "../gateway/profiles";
 import { newAgent } from "../store/agents";
-import { profileList } from "../store/profiles";
-import { Button, Dialog, Field, SettingsNote } from "../ui";
+import { gatewayIds, gatewayLabel } from "../store/connection";
+import { gatewayProfiles } from "../store/profiles";
+import { Button, Dialog, Field, Select, SettingsNote } from "../ui";
 
 const problemText: Record<NewAgentProblem, (id: string) => string> = {
   empty: () => "Use at least one letter or digit.",
@@ -11,12 +13,19 @@ const problemText: Record<NewAgentProblem, (id: string) => string> = {
   reserved: (id) => `Hermes keeps ${id} for itself: pick another name.`,
 };
 
-export function NewAgentDialog(props: { open: boolean; onClose: () => void }) {
+/** `gateway`: the one it is made on, until the user picks another; `null` for the first. */
+export function NewAgentDialog(props: { open: boolean; gateway: string | null; onClose: () => void }) {
   const name = signal("");
   const description = signal("");
   const making = signal(false);
   const error = signal<string | null>(null);
-  const made = computed(() => newAgentId(name(), profileList().map((row) => row.name)));
+  const picked = signal<string | null>(null);
+  const on = () => {
+    const ids = gatewayIds();
+    const chosen = picked() ?? props.gateway;
+    return chosen && ids.includes(chosen) ? chosen : (ids[0] ?? null);
+  };
+  const made = computed(() => newAgentId(name(), gatewayProfiles(on() ?? "").map((row) => row.name)));
   const typed = () => name().trim() !== "";
   const help = () => {
     if (!typed()) return "The name the agent goes by in Talari and the Hermes app.";
@@ -28,14 +37,16 @@ export function NewAgentDialog(props: { open: boolean; onClose: () => void }) {
     name.set("");
     description.set("");
     error.set(null);
+    picked.set(null);
     props.onClose();
   };
   const create = async () => {
     const { id, problem } = made();
-    if (making() || !typed() || problem) return;
+    const gateway = on();
+    if (making() || !typed() || problem || !gateway) return;
     making.set(true);
     error.set(null);
-    const result = await newAgent(id, name(), description());
+    const result = await newAgent(gateway, id, name(), description());
     making.set(false);
     if (result.kind === "failed") error.set(result.message);
     else close();
@@ -80,6 +91,18 @@ export function NewAgentDialog(props: { open: boolean; onClose: () => void }) {
           onSubmit={() => void create()}
           testID="new-agent-description"
         />
+        <If when={gatewayIds().length > 1}>
+          <View class="flex-row items-center justify-between gap-3">
+            <Text class="text-sm font-medium text-foreground">Gateway</Text>
+            <Select
+              label="Gateway"
+              value={on()}
+              options={gatewayIds().map((id) => ({ value: id, title: gatewayLabel(id) }))}
+              onChange={(value) => picked.set(value)}
+              testID="new-agent-gateway"
+            />
+          </View>
+        </If>
         <If when={error()}>
           <SettingsNote tone="destructive">{error()}</SettingsNote>
         </If>

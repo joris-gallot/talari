@@ -6,7 +6,7 @@ import { record } from "../gateway/decode";
 import { keyOfGateway } from "./keyed";
 import { refusalText } from "../gateway/errors";
 import { chatAgent, chatRequests } from "./chat";
-import { agentOn, onGatewayEvent, onGatewayForgotten, onGatewayShown } from "./connection";
+import { agentOn, onGatewayEvent, onGatewayForgotten, onDisconnected } from "./connection";
 
 // By agent: the sign-ins Hermes checks for it, absent ones left out.
 const signIns = signal<Record<string, SignIn[]>>({});
@@ -100,7 +100,7 @@ onGatewayForgotten((gateway) => {
   signIns.set(Object.fromEntries(Object.entries(signIns()).filter(([agent]) => !gone(agent))));
   dismissed.set(new Set([...dismissed()].filter((key) => !gone(key))));
 });
-onGatewayShown(() => {
+onDisconnected(() => {
   if (reread) clearTimeout(reread);
   reread = null;
   checking.set(null);

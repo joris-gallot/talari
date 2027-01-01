@@ -56,8 +56,8 @@ test("a token an earlier version saved in the app's storage moves to the keychai
     storage: { "talari.connection": JSON.stringify({ origin, token: "old-token" }) },
     modules: store.modules,
   });
-  await app.waitUntil(() => !app.storage()["talari.connection"]?.includes("token"));
-  expect(JSON.parse(app.storage()["talari.connection"]!)).toEqual({ origin });
+  await app.waitUntil(() => app.storage()["talari.connection"] === undefined);
+  expect(app.storage()["talari.gateways"]).toContain(origin);
   expect(Object.entries(store.saved)).toEqual([[`dev.jorisgallot.talari.dev ${origin}`, "old-token"]]);
   // It still connects with it: the workspace shows, reconnecting to the unreachable gateway.
   await app.waitFor("Reconnecting");
@@ -82,7 +82,7 @@ test("a gateway whose token is gone from the keychain is asked for again", async
   await app.waitFor("Connect to Hermes");
 });
 
-test("disconnecting asks first, then forgets the token in the keychain and the address", async () => {
+test("removing the last gateway asks first, then forgets its token in the keychain and its address", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
@@ -93,15 +93,17 @@ test("disconnecting asks first, then forgets the token in the keychain and the a
   await app.press("role:button[Settings]");
   await app.press("label:Gateway");
   await app.waitFor(`text:${origin}`);
-  await app.press("role:button[Disconnect]");
-  await app.waitFor("Disconnect from this gateway?");
-  await app.press("role:button[Cancel]");
+  await app.press("role:button[More for “127.0.0.1:9120”]");
+  await app.press("id:gateway-remove");
+  await app.waitFor("Remove “127.0.0.1:9120”?");
+  await app.press("id:remove-gateway-dialog >> role:button[Cancel]");
   expect(store.saved).not.toEqual({});
-  await app.press("role:button[Disconnect]");
-  await app.press("id:disconnect-dialog >> role:button[Disconnect]");
+  await app.press("role:button[More for “127.0.0.1:9120”]");
+  await app.press("id:gateway-remove");
+  await app.press("id:remove-gateway-dialog >> role:button[Remove]");
   await app.waitFor("Connect to Hermes");
   expect(store.saved).toEqual({});
-  expect(app.storage()["talari.connection"]).toBe(undefined);
+  expect(app.storage()["talari.gateways"]).not.toContain(origin);
   expect(app.windowIds()).toEqual(["main"]);
 });
 
@@ -122,23 +124,21 @@ const keptGateways = JSON.stringify([
   { id: "lab", name: "Lab", origin: lab },
 ]);
 
-test("Settings lists the gateways kept, each connected, switches the window to another, and removes one with its token", async () => {
+test("Settings lists the gateways kept, each with its connection, and removes one with its token", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token", [`dev.jorisgallot.talari.dev ${lab}`]: "lab-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
     storage: { "talari.connection": JSON.stringify({ origin }), "talari.gateways": keptGateways },
     modules: store.modules,
   });
-  await app.waitFor("Reconnecting");
+  // With several, the window bar names the gateway its status is about.
+  await app.waitFor("Home: Reconnecting");
   await app.press("role:button[Settings]");
   await app.press("label:Gateway");
   await app.waitFor("id:gateways >> text:Home");
   await app.waitFor(`text:${lab}`);
   // Each row says how its own connection stands; Lab is already connected to, or trying to be.
   expect(app.count("id:gateways >> text:Reconnecting")).toBe(2);
-  await app.press("role:button[Switch to “Lab”]");
-  await app.waitUntil(() => JSON.parse(app.storage()["talari.connection"]!).origin === lab);
-  await app.waitFor("role:button[Switch to “Home”]");
   await app.press("role:button[More for “Home”]");
   await app.press("id:gateway-remove");
   await app.waitFor("Remove “Home”?");
@@ -148,7 +148,7 @@ test("Settings lists the gateways kept, each connected, switches the window to a
   expect(app.count("text:Home")).toBe(0);
 });
 
-test("a kept gateway whose token the keychain lost opens Add Gateway on its address", async () => {
+test("a kept gateway whose token the keychain lost offers Connect, which asks for its token", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
@@ -158,12 +158,12 @@ test("a kept gateway whose token the keychain lost opens Add Gateway on its addr
   await app.waitFor("Reconnecting");
   await app.press("role:button[Settings]");
   await app.press("label:Gateway");
-  await app.press("role:button[Switch to “Lab”]");
-  await app.waitFor("id:add-gateway-dialog >> text:Talari no longer has this gateway's token. Paste it again.");
-  expect(app.value("id:add-gateway-dialog >> label:Gateway address")).toBe(lab);
+  await app.press("role:button[Connect to “Lab”]");
+  await app.waitFor("id:update-token-dialog >> text:Talari no longer has this gateway's token. Paste it again.");
+  await app.waitFor("id:update-token-dialog >> text:Session token of “Lab”");
 });
 
-test("after a disconnect, the connect page lists the gateways still kept", async () => {
+test("once no gateway is connected, the connect page lists the gateways still kept", async () => {
   const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
   const app = await open("./App.tsx", {
     platform: "macos",
@@ -173,8 +173,9 @@ test("after a disconnect, the connect page lists the gateways still kept", async
   await app.waitFor("Reconnecting");
   await app.press("role:button[Settings]");
   await app.press("label:Gateway");
-  await app.press("role:button[Disconnect]");
-  await app.press("id:disconnect-dialog >> role:button[Disconnect]");
+  await app.press("role:button[More for “Home”]");
+  await app.press("id:gateway-remove");
+  await app.press("id:remove-gateway-dialog >> role:button[Remove]");
   await app.waitFor("Connect to Hermes");
   await app.waitFor("id:saved-gateways >> text:Lab");
   expect(app.count("id:saved-gateways >> text:Home")).toBe(0);
@@ -219,12 +220,14 @@ test("Settings opens once, on the page it was left on, and keeps the preferences
   await app.press("id:setting-sounds");
   expect(JSON.parse(app.storage()["talari.preferences"]!)).toEqual({ appearance: "dark", theme: "talari", backdrop: null, backdropDots: false, veil: null, chrome: null, glass: false, replyStyle: "bubble", sounds: false, needsYou: true, replies: false, readReplies: false, dictationLanguage: null, menuBar: false, shortcut: "alt+space" });
   await app.press("label:Gateway");
-  await app.waitFor("Session token");
-  await app.press("role:button[Save Token]");
+  await app.press("role:button[More for “127.0.0.1:9120”]");
+  await app.press("id:gateway-token");
+  await app.press("id:update-token-dialog >> role:button[Save Token]");
   await app.waitFor("Paste the gateway's session token.");
+  await app.press("id:update-token-dialog >> role:button[Cancel]");
   await app.keyboard.press("mod+,");
   expect(app.windowIds()).toEqual(["main", "settings"]);
-  await app.waitFor("Session token");
+  await app.waitFor("id:gateways");
   await app.window("settings").pressClose();
   expect(app.windowIds()).toEqual(["main"]);
 

@@ -3,8 +3,9 @@ import { agentAt } from "../gateway/agent";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { chatItems, currentConversation, openConversation } from "./chat";
-import { adoptGateway, gatewayId } from "./connection";
+import { adoptGateway, removeGateway } from "./connection";
 import { type ConversationEvent, onConversationEvent } from "./following";
+import { allSessions, hasMoreSessions, loadMoreSessions, refreshSessions } from "./sessions";
 
 // Two gateways, each with one conversation: Home's `h1` runs on `live-h`, Lab's `l1` on `live-l`.
 function gatewayWith(live: string, stored: string) {
@@ -31,7 +32,7 @@ async function waitFor(condition: () => boolean) {
 
 const resumes = (socket: ScriptedGateway) => socket.sent.filter((message) => message.method === "session.resume").length;
 
-test("a conversation of a gateway the window no longer shows is still heard, and opening it shows its gateway", async () => {
+test("a conversation of another gateway than the open one's is still heard", async () => {
   const homeSocket = gatewayWith("live-h", "h1");
   const labSocket = gatewayWith("live-l", "l1");
   await connect(labSocket, lab);
@@ -43,10 +44,9 @@ test("a conversation of a gateway the window no longer shows is still heard, and
 
   await openConversation({ id: "h1", agent: onHome });
   await waitFor(() => currentConversation()?.id === "h1");
-  // Lab's conversation opens: the window shows Lab, and Home's goes on in the background.
+  // Lab's conversation opens, and Home's goes on in the background.
   await openConversation({ id: "l1", agent: onLab });
   await waitFor(() => currentConversation()?.id === "l1");
-  expect(gatewayId()).toBe(lab);
 
   homeSocket.event("approval.request", "live-h", { command: "rm -rf build", description: "clean" });
   await waitFor(() => heard.some((event) => event.event.type === "approval.request"));
@@ -69,10 +69,34 @@ test("a conversation of a gateway the window no longer shows is still heard, and
   await waitFor(() => resumes(homeAgain) > 0);
   expect(homeAgain.sent.find((message) => message.method === "session.resume")?.params).toEqual({ session_id: "h1", omit_messages: true, profile: "default" });
   expect(resumes(labSocket)).toBe(labReads);
-  expect(gatewayId()).toBe(lab);
+  expect(currentConversation()).toEqual({ id: "l1", agent: onLab });
+});
 
-  // Opening Home's conversation again (a notification pressed) shows Home.
-  await openConversation({ id: "h1", agent: onHome });
-  await waitFor(() => currentConversation()?.id === "h1");
-  expect(gatewayId()).toBe(home);
+// A stored conversation, last active `at` seconds after the epoch.
+const row = (id: string, at: number) => ({ id, title: id, profile: "default", last_active: at, started_at: at });
+
+test("the sidebar lists every gateway's conversations as one, a gateway's older rows waiting for the page that places them", async () => {
+  for (const origin of [home, lab]) await removeGateway(origin);
+  const homePages: Record<string, unknown[]> = { "0": [row("h1", 100), row("h2", 80)], "2": [row("h3", 60), row("h4", 40)] };
+  const homeRest = scriptedRest((_, url) => [200, { sessions: homePages[new URL(url).searchParams.get("offset") ?? "0"] ?? [], total: 4 }]);
+  const labRest = scriptedRest(() => [200, { sessions: [row("l1", 90), row("l2", 50)], total: 2 }]);
+  for (const [origin, rest] of [[home, homeRest], [lab, labRest]] as const) {
+    const socket = new ScriptedGateway(() => ({ result: {} }));
+    socket.push(gatewayReady(true));
+    adoptGateway(await GatewayClient.over(socket), origin, rest.fetch);
+  }
+  await refreshSessions();
+  // Home has older pages: Lab's l2 is older than the last row Home loaded, so it waits.
+  expect(allSessions().map((session) => session.id)).toEqual(["h1", "l1", "h2"]);
+  expect(allSessions().map((session) => session.agent)).toEqual([agentAt(home, "default"), agentAt(lab, "default"), agentAt(home, "default")]);
+  expect(hasMoreSessions()).toBe(true);
+
+  await loadMoreSessions();
+  expect(homeRest.sent.at(-1)?.url).toContain("offset=2");
+  expect(allSessions().map((session) => session.id)).toEqual(["h1", "l1", "h2", "h3", "l2", "h4"]);
+  expect(hasMoreSessions()).toBe(false);
+
+  // A gateway removed takes its conversations with it.
+  await removeGateway(home);
+  expect(allSessions().map((session) => session.id)).toEqual(["l1", "l2"]);
 });

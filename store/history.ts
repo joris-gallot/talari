@@ -4,7 +4,7 @@ import { signal, untracked } from "nsh";
 import type { Agent } from "../gateway/agent";
 import { canRecallNewer, canRecallOlder, historyEntries, notRecalling, type Recall, recallNewer, recallOlder, recallRing, sentTexts } from "../gateway/history";
 import { chatItems, chatAgent } from "./chat";
-import { agentRequests, onGatewayForgotten, onGatewayShown } from "./connection";
+import { agentRequests, onGatewayForgotten, onDisconnected } from "./connection";
 import { keyed, keyOfGateway } from "./keyed";
 
 // Each agent's prompt history, newest first, and when it was read.
@@ -74,4 +74,4 @@ export function bringBackNewer(draft: string): string | null {
 export const forgetRecall = () => recall.set(notRecalling);
 
 onGatewayForgotten((gateway) => histories.drop(keyOfGateway(gateway)));
-onGatewayShown(() => recall.set(notRecalling));
+onDisconnected(() => recall.set(notRecalling));

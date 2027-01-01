@@ -11,20 +11,19 @@ import {
   clientAt,
   connectionStateOf,
   connectFailure,
+  connectKept,
   connectionStatus,
   connectWith,
-  currentGateway,
-  gateway,
+  gatewayIds,
+  onDisconnected,
   onGatewayEvent,
   onGatewayForgotten,
   onGatewayReady,
-  onGatewayShown,
   removeGateway,
   renameGateway,
   restoreConnection,
   savedGateways,
   scriptConnections,
-  switchGateway,
   TokenMissing,
   TokenNotSaved,
 } from "./connection";
@@ -33,10 +32,10 @@ test("the status says what the connection is, and what helps", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push(gatewayReady(true));
   adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
-  expect(connectionStatus()).toEqual({ tone: "ok", label: "Connected", remedy: null });
+  expect(connectionStatus()).toEqual({ tone: "ok", label: "Connected", remedy: null, gateway: "http://127.0.0.1:9" });
   gateway.end(4401);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(connectionStatus()).toEqual({ tone: "error", label: "Token refused", remedy: "token" });
+  expect(connectionStatus()).toEqual({ tone: "error", label: "Token refused", remedy: "token", gateway: "http://127.0.0.1:9" });
 });
 
 test("a failed connection names the field to fix", () => {
@@ -46,7 +45,7 @@ test("a failed connection names the field to fix", () => {
   expect(connectFailure(new Error("socket")).message).toBe("Could not reach the gateway. Check the address and your tunnel or network.");
 });
 
-test("an agent is a profile of the connected gateway: its own, else the one the socket serves, else Hermes' default", async () => {
+test("an agent is a profile of a connected gateway: its own, else the one the socket serves, else Hermes' default", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { heartbeat: false, skin_profile: "atlas" } } });
   adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
@@ -56,10 +55,10 @@ test("an agent is a profile of the connected gateway: its own, else the one the 
   const plain = new ScriptedGateway(() => ({ result: {} }));
   plain.push(gatewayReady(false));
   adoptGateway(await GatewayClient.over(plain), "http://127.0.0.1:8");
-  expect(agentOf(null)).toBe(agentAt("http://127.0.0.1:8", "default"));
+  expect(agentOn("http://127.0.0.1:8", null)).toBe(agentAt("http://127.0.0.1:8", "default"));
 });
 
-test("each gateway kept stays connected, the window showing one, each token in the keychain under its address", async () => {
+test("each gateway kept stays connected, each token in the keychain under its address", async () => {
   const secrets: Record<string, string> = {};
   const opened: string[] = [];
   scriptConnections(
@@ -74,61 +73,53 @@ test("each gateway kept stays connected, the window showing one, each token in t
   // The gateways the tests above adopted go first.
   for (const origin of ["http://127.0.0.1:9", "http://127.0.0.1:8"]) await removeGateway(origin);
   const forgotten: string[] = [];
-  const shownTo: (string | null)[] = [];
+  let disconnected = 0;
   onGatewayForgotten((id) => forgotten.push(id));
-  onGatewayShown((id) => shownTo.push(id));
+  onDisconnected(() => disconnected++);
   const home = "http://127.0.0.1:9120";
   const lab = "https://lab.example";
 
   await connectWith({ origin: home, token: "home-token" });
   expect(savedGateways().map(({ name, origin }) => ({ name, origin }))).toEqual([{ name: "127.0.0.1:9120", origin: home }]);
-  expect(currentGateway()?.origin).toBe(home);
 
-  // Another gateway: the window shows it, and the first stays connected.
+  // Another gateway: both stay connected.
   await connectWith({ origin: lab, token: "lab-token" }, " Lab ");
   const [homeId, labId] = savedGateways().map((gateway) => gateway.id);
   expect(savedGateways().map((gateway) => gateway.name)).toEqual(["127.0.0.1:9120", "Lab"]);
-  expect(currentGateway()?.name).toBe("Lab");
-  expect(shownTo.at(-1)).toBe(labId);
-  expect(clientAt(homeId!)).not.toBe(null);
+  expect(gatewayIds()).toEqual([homeId, labId]);
   expect(connectionStateOf(homeId!).kind).toBe("ready");
+  expect(connectionStateOf(labId!).kind).toBe("ready");
   expect(forgotten).toEqual([]);
   expect(secrets).toEqual({ [home]: "home-token", [lab]: "lab-token" });
 
-  // Back to the first: nothing is opened again.
-  const count = opened.length;
-  await switchGateway(homeId!);
-  expect(opened.length).toBe(count);
-  expect(currentGateway()?.id).toBe(homeId);
-  expect(shownTo.at(-1)).toBe(homeId);
-
   // The same address again takes the new token, and keeps the one gateway.
+  const count = opened.length;
   await connectWith({ origin: lab, token: "new-lab-token" });
+  expect(opened.length).toBe(count + 1);
   expect(savedGateways().map((gateway) => gateway.id)).toEqual([homeId, labId]);
   expect(secrets[lab]).toBe("new-lab-token");
-  expect(currentGateway()?.id).toBe(labId);
+  expect(clientAt(labId!)).not.toBe(null);
 
   await renameGateway(homeId!, "Home");
   expect(savedGateways()[0]!.name).toBe("Home");
   await renameGateway(homeId!, "  ");
   expect(savedGateways()[0]!.name).toBe("127.0.0.1:9120");
 
-  // Removing one not shown forgets it and its token, and the window stays; the shown one, the window shows none.
+  // Removing one forgets it and its token, the other stays; the last one gone, Talari has none.
   await removeGateway(homeId!);
   expect(savedGateways().map((gateway) => gateway.id)).toEqual([labId]);
   expect(secrets[home]).toBe(undefined);
   expect(clientAt(homeId!)).toBe(null);
   expect(forgotten).toEqual([homeId]);
-  expect(currentGateway()?.id).toBe(labId);
+  expect(disconnected).toBe(0);
   await removeGateway(labId!);
   expect(savedGateways()).toEqual([]);
-  expect(gateway()).toBe(null);
-  expect(currentGateway()).toBe(null);
+  expect(gatewayIds()).toEqual([]);
   expect(forgotten).toEqual([homeId, labId]);
-  expect(shownTo.at(-1)).toBe(null);
+  expect(disconnected).toBe(1);
 });
 
-test("at launch each kept gateway whose token the keychain has is connected, the one shown last shown, and its events say which", async () => {
+test("at launch each kept gateway whose token the keychain has is connected, and its events say which", async () => {
   const origins = { a: "http://127.0.0.1:9131", b: "http://127.0.0.1:9132", c: "http://127.0.0.1:9133" };
   const secrets: Record<string, string> = { [origins.a]: "a-token", [origins.b]: "b-token" };
   const refused = new Set<string>();
@@ -141,14 +132,13 @@ test("at launch each kept gateway whose token the keychain has is connected, the
     return GatewayClient.over(gateway);
   }, keychainIn(secrets));
   await Storage.setItem("talari.gateways", JSON.stringify(Object.entries(origins).map(([id, origin]) => ({ id, name: id.toUpperCase(), origin }))));
-  await Storage.setItem("talari.connection", JSON.stringify({ origin: origins.b }));
   const ready: string[] = [];
   onGatewayReady((id) => ready.push(id));
 
   await restoreConnection();
   await waitUntil(() => ready.includes("a") && ready.includes("b"));
-  expect(currentGateway()?.id).toBe("b");
   expect(connectionStateOf("c").kind).toBe("setup");
+  expect(connectionStatus("c").label).toBe("Not connected");
 
   const heard: string[] = [];
   onGatewayEvent((event, id) => heard.push(`${id} ${event.type}`));
@@ -157,16 +147,34 @@ test("at launch each kept gateway whose token the keychain has is connected, the
   expect(heard).toEqual(["a message.start"]);
   expect(agentOn("a", null)).toBe(agentAt("a", "default"));
 
-  // A kept gateway without a token is asked for one; refused, the window stays where it was.
-  await expect(switchGateway("c")).rejects.toThrow(TokenMissing);
+  // A kept gateway without a token is asked for one; refused, it stays unconnected.
+  await expect(connectKept("c")).rejects.toThrow(TokenMissing);
   secrets[origins.c] = "c-token";
   refused.add(origins.c);
-  await expect(switchGateway("c")).rejects.toThrow("no");
-  expect(currentGateway()?.id).toBe("b");
+  await expect(connectKept("c")).rejects.toThrow("no");
+  expect(clientAt("c")).toBe(null);
   refused.clear();
-  await switchGateway("c");
-  expect(currentGateway()?.id).toBe("c");
+  await connectKept("c");
+  await waitUntil(() => ready.includes("c"));
   expect(clientAt("c")).not.toBe(null);
+});
+
+test("a token kept before several gateways moves to the keychain, and the gateway is kept", async () => {
+  const secrets: Record<string, string> = {};
+  scriptConnections(async () => {
+    const gateway = new ScriptedGateway(() => ({ result: {} }));
+    gateway.push(gatewayReady(true));
+    return GatewayClient.over(gateway);
+  }, keychainIn(secrets));
+  for (const id of gatewayIds()) await removeGateway(id);
+  await Storage.setItem("talari.gateways", "[]");
+  await Storage.setItem("talari.connection", JSON.stringify({ origin: "http://127.0.0.1:9140", token: "old-token" }));
+
+  await restoreConnection();
+  await waitUntil(() => gatewayIds().length === 1);
+  expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["http://127.0.0.1:9140"]);
+  expect(secrets["http://127.0.0.1:9140"]).toBe("old-token");
+  expect(await Storage.getItem("talari.connection")).toBe(null);
 });
 
 async function waitUntil(condition: () => boolean) {

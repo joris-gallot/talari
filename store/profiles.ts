@@ -1,11 +1,11 @@
 // The gateway's Hermes profiles: their roster, pictures and colors, and the changes the Agents settings make to them.
-import { batch, Picker, signal } from "nsh";
+import { batch, computed, Picker, signal, untracked } from "nsh";
 import { type Agent, agentAt, gatewayOf, profileOf } from "../gateway/agent";
 import { codeOf, messageOf, refusalText } from "../gateway/errors";
 import { hex, parseOklch } from "../gateway/color";
 import { coloredMeta, defaultProfileOf, nearestTone, pickedColor, profileLabel, profileRows, profileTitle, titledMeta } from "../gateway/profiles";
 import type { ProfileConfigured, ProfileDescription, ProfileRow } from "../gateway/protocol";
-import { agentApi, clientAt, gatewayId, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOn, clientAt, gatewayIds, gatewayLabel, offlineLine, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, keyOfGateway } from "./keyed";
 import { objectUrlOf } from "./media";
 import { emitter } from "./emitter";
@@ -31,35 +31,62 @@ const none: readonly AgentRow[] = [];
 
 const rosterOf = (gateway: string | null) => (gateway === null ? none : (rosters()[gateway] ?? none));
 
-/** The profiles of the gateway the window shows, in its order (tracked where it is read). */
-export const profileList = () => rosterOf(gatewayId());
+/** Every gateway's profiles, gateway after gateway in the order they were added, each in its order (tracked where it is read). */
+export const profileList = computed((): readonly AgentRow[] => gatewayIds().flatMap((id) => rosterOf(id)));
 
-/** Whether the window works across several profiles: the gateway it shows has more than one (tracked where it is read). */
+/** Whether the window works across several profiles: the gateways have more than one (tracked where it is read). */
 export const profilesShown = () => profileList().length > 1;
 
+/** The profiles of the gateway `id`, in its order (tracked where it is read). */
+export const gatewayProfiles = (id: string) => rosterOf(id);
+
 /** An agent's row of its gateway's roster, `null` when the gateway does not list it (tracked where it is read). */
+/** The agents of the gateway `id`, or the one its socket serves before its roster loads (untracked). */
+export function gatewayAgents(id: string): Agent[] {
+  const rows = untracked(() => rosterOf(id));
+  return rows.length ? rows.map((row) => row.agent) : [agentOn(id, null)];
+}
+
 export const profileRow = (agent: Agent | null) => (agent ? (rosterOf(gatewayOf(agent)).find((row) => row.agent === agent) ?? null) : null);
 
-/**
- * Whom a conversation of `profile` talks to, as the thread names it: its agent, when the gateway has several or the
- * Hermes app named it, else Hermes (an untitled lone default reads as the machine's name) (tracked where it is read).
- */
+// An agent's name on its gateway alone: its label when the gateway has several or the Hermes app named it, else Hermes
+// (an untitled lone default reads as the machine's name).
+const plainName = (row: AgentRow) => (rosterOf(gatewayOf(row.agent)).length > 1 || profileTitle(row) ? profileLabel(row) : "Hermes");
+
+// The names agents of several gateways share: each of them is told apart by its gateway's name.
+const sharedNames = computed(() => {
+  const gateways = new Map<string, Set<string>>();
+  for (const row of profileList()) {
+    for (const name of new Set([plainName(row), profileLabel(row)])) {
+      const of = gateways.get(name) ?? new Set<string>();
+      of.add(gatewayOf(row.agent));
+      gateways.set(name, of);
+    }
+  }
+  return new Set([...gateways].filter(([, of]) => of.size > 1).map(([name]) => name));
+});
+
+const toldApart = (agent: Agent, name: string) => (sharedNames().has(name) ? `${name} · ${gatewayLabel(gatewayOf(agent))}` : name);
+
+/** Whom a conversation of `agent` talks to, as the thread names it, with its gateway's name when another's has it too (tracked where it is read). */
 export function agentName(agent: Agent | null): string {
   const row = profileRow(agent);
-  return row && (profilesShown() || profileTitle(row)) ? profileLabel(row) : "Hermes";
+  return row ? toldApart(row.agent, plainName(row)) : "Hermes";
 }
 
-/** An agent's name as Agent Settings shows it: its label, else its id (tracked where it is read). */
+/** An agent's name as Agent Settings shows it: its label, else its id, told apart as `agentName` (tracked where it is read). */
 export function agentLabel(agent: Agent): string {
   const row = profileRow(agent);
-  return row ? profileLabel(row) : profileOf(agent);
+  return row ? toldApart(agent, profileLabel(row)) : profileOf(agent);
 }
 
-/** The agent a new conversation starts on when nothing else says (tracked where it is read). */
+/** The agent a new conversation starts on when nothing else says: the first gateway's default (tracked where it is read). */
 export function defaultProfile(): Agent | null {
-  const id = gatewayId();
-  const profile = id === null ? null : defaultProfileOf(rosterOf(id), clientAt(id)?.profile ?? null);
-  return id !== null && profile ? agentAt(id, profile) : null;
+  for (const id of gatewayIds()) {
+    const profile = defaultProfileOf(rosterOf(id), clientAt(id)?.profile ?? null);
+    if (profile) return agentAt(id, profile);
+  }
+  return null;
 }
 
 /** An agent's picture as an `Image` source, `null` while it has none or it has not arrived (tracked where it is read). */
@@ -79,7 +106,7 @@ export function pickedTone(agent: Agent): number | null {
 
 /** The color a profile's place in the gateway's order gives it (tracked where it is read). */
 export function orderTone(agent: Agent): number {
-  const index = rosterOf(gatewayOf(agent)).findIndex((row) => row.agent === agent);
+  const index = profileList().findIndex((row) => row.agent === agent);
   return (Math.max(index, 0) % profileToneCount) + 1;
 }
 
@@ -89,10 +116,11 @@ export const onAgentDeleted = agentDeleted.on;
 /** Hears each roster a gateway answers with, and which gateway. */
 export const onProfilesLoaded = profilesLoaded.on;
 
-/** Lists the profiles of the gateway `id` (the shown one by default) again; one that does not list them keeps the window on its own. */
-export async function loadProfiles(id: string | null = gatewayId()) {
-  const client = id === null ? null : clientAt(id);
-  if (!client || id === null) return;
+/** Lists the profiles of the gateway `id` (of each, without) again; one that does not list them keeps the window on its own. */
+export async function loadProfiles(id?: string) {
+  if (id === undefined) return void (await Promise.all(gatewayIds().map((each) => loadProfiles(each))));
+  const client = clientAt(id);
+  if (!client) return;
   const mine = (revisions.get(id) ?? 0) + 1;
   revisions.set(id, mine);
   try {
@@ -140,11 +168,10 @@ export type AgentCreation = { kind: "created"; agent: Agent } | { kind: "failed"
 // Hermes copies its bundled skills into a new profile, which can take minutes (CREATE_RPC_TIMEOUT).
 const createTimeoutMs = 300_000;
 
-/** Makes an agent under `id`, then gives it `title` (the name the Hermes app shows) when that is not its id. */
-export async function createAgent(id: string, title: string, description: string): Promise<AgentCreation> {
-  const here = gatewayId();
-  const client = here === null ? null : clientAt(here);
-  if (!client || here === null) return { kind: "failed", message: offlineLine };
+/** Makes an agent under `id` on the gateway `here`, then gives it `title` (the name the Hermes app shows) when that is not its id. */
+export async function createAgent(here: string, id: string, title: string, description: string): Promise<AgentCreation> {
+  const client = clientAt(here);
+  if (!client) return { kind: "failed", message: offlineLine };
   const agent = agentAt(here, id);
   try {
     await client.request("profiles.create", { name: id, ...(description.trim() ? { description: description.trim() } : {}) }, createTimeoutMs);

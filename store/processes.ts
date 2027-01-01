@@ -4,7 +4,7 @@ import { effect, signal, untracked } from "nsh";
 import { refusalText } from "../gateway/errors";
 import { type BackgroundProcess, backgroundProcesses, stopRefusal } from "../gateway/processes";
 import { chatLiveId, chatRequests } from "./chat";
-import { onGatewayShown } from "./connection";
+import { onDisconnected } from "./connection";
 import { failureOf, keyed, load, type Loaded } from "./keyed";
 
 const lists = keyed<Loaded<{ processes: BackgroundProcess[] }>>();
@@ -84,7 +84,7 @@ export async function stopProcess(processId: string) {
   await readProcesses();
 }
 
-onGatewayShown(() => {
+onDisconnected(() => {
   lists.clear();
   opened.set(new Set());
   stopFailures.set({});

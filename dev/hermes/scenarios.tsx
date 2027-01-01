@@ -57,8 +57,8 @@ async function started(talari: Awaited<ReturnType<typeof opened>>, words: string
 }
 
 export function scenarios(gateway: GatewayUnderTest) {
-  test("switched to another gateway kept, the workspace leaves the first one's conversation and lists the other's, both connected", async () => {
-    // Two addresses of the same Hermes: the lists it reads again after the switch hold the conversation sent before it.
+  test("every gateway kept is connected and listed together, and one removed leaves the other's conversations", async () => {
+    // Two addresses of the same Hermes: each lists the conversation sent before, shown once.
     const saved: Record<string, string> = {
       [`dev.jorisgallot.talari.dev ${gateway.origin}`]: gateway.token,
       [`dev.jorisgallot.talari.dev ${gateway.slowOrigin}`]: gateway.token,
@@ -67,7 +67,6 @@ export function scenarios(gateway: GatewayUnderTest) {
       platform: "macos",
       network: "live",
       storage: {
-        "talari.connection": JSON.stringify({ origin: gateway.origin }),
         "talari.gateways": JSON.stringify([
           { id: "direct", name: "Direct", origin: gateway.origin },
           { id: "slow", name: "Slow Link", origin: gateway.slowOrigin },
@@ -82,7 +81,7 @@ export function scenarios(gateway: GatewayUnderTest) {
         },
       },
     });
-    const words = `Before the switch ${Date.now()}`;
+    const words = `Across gateways ${Date.now()}`;
     await talari.waitFor("text:Connected", { timeout: 20000 });
     await talari.press("label:New conversation");
     await talari.type("label:Message", words);
@@ -90,13 +89,16 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`text:You said: ${words}`, { timeout: 30000 });
     await talari.press("role:button[Settings]");
     await talari.press("label:Gateway");
-    // Both were connected to from launch: each row says so, and switching opens no new connection.
     await talari.waitUntil(() => talari.count("id:gateways >> text:Connected") === 2, { timeout: 20000 });
-    await talari.press("role:button[Switch to “Slow Link”]");
-    await talari.waitUntil(() => talari.storage()["talari.connection"]?.includes(gateway.slowOrigin) ?? false, { timeout: 20000 });
-    await talari.waitFor("role:button[Switch to “Direct”]");
-    // The conversation open before is left, and comes back listed from the other address.
-    await talari.waitUntil(() => talari.count(`text:You said: ${words}`) === 0, { timeout: 5000 });
+    await talari.press("role:button[More for “Direct”]");
+    await talari.press("id:gateway-remove");
+    await talari.press("id:remove-gateway-dialog >> role:button[Remove]");
+    await talari.waitUntil(() => !(talari.storage()["talari.gateways"]?.includes("direct") ?? true), { timeout: 5000 });
+    expect(saved[`dev.jorisgallot.talari.dev ${gateway.origin}`]).toBe(undefined);
+    // The workspace stays; the address still kept lists the conversation once it reads its list again.
+    await talari.window("settings").pressClose();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await comeBack(talari);
     await talari.waitFor(`text:${words}`, { timeout: 20000 });
   }, 90000);
 

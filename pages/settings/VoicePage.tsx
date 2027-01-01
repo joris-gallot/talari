@@ -1,7 +1,7 @@
 // Settings, Voice: the language dictation hears, replies read aloud as they end, and where each agent's voice is picked.
 import { locale, localeSettings, platform } from "nsh";
 import { openAgents, showAgentSection, shownAgent } from "../../store/agents";
-import { connectionSettings } from "../../store/connection";
+import { hasGateways } from "../../store/connection";
 import { automaticLanguage, dictationAvailable, dictationLanguageChoices, dictationLanguageName } from "../../store/dictation";
 import { profileList } from "../../store/profiles";
 import { currentPreferences, setPreference } from "../../store/settings";
@@ -28,7 +28,7 @@ export function VoicePage() {
           />
         </SettingsRow>
       </SettingsGroup>
-      <If when={connectionSettings() && profileList().length}>
+      <If when={hasGateways() && profileList().length}>
         <SettingsGroup title="Reading Aloud">
           {/* The web demo's agents have no voice. */}
           <If when={platform.os !== "web"}>

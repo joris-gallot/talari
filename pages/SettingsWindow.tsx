@@ -2,7 +2,7 @@
 import { platform, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { openAgents } from "../store/agents";
-import { connectionSettings } from "../store/connection";
+import { hasGateways } from "../store/connection";
 import { profileList } from "../store/profiles";
 import { shortcutLabelOf } from "../store/shortcuts";
 import { closeSettings, type SettingsPage, settingsPage, settingsPages, settingsShown, settingsWindowId, showSettingsPage } from "../store/settings";
@@ -47,7 +47,7 @@ export function SettingsWindow() {
             )}
           </Each>
         </View>
-        <If when={connectionSettings() && profileList().length}>
+        <If when={hasGateways() && profileList().length}>
           <View class="px-2 pt-4" role="list">
             <SettingsNavRow
               icon="users"

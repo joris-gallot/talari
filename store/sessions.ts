@@ -1,43 +1,53 @@
-// The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
-import { batch, LayoutAnimation, signal, Storage } from "nsh";
+// The gateways' stored conversations, for the sidebar: every gateway's list merged, each with its own pages, search,
+// and the commands on a row.
+import { batch, computed, LayoutAnimation, type Signal, signal, Storage, untracked } from "nsh";
 import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import {
   appendPage,
   insertAt,
   insertByActivity,
   interleave,
+  lastActive,
   type ListedSession,
   mergeFirstPage,
+  mergeLists,
   mergeSearchResults,
   type SearchResult,
   searchResultOf,
   sessionTitle,
+  settledRows,
   unreadProfiles,
 } from "../gateway/sessions";
 import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
-import { agentApi, agentOf, agentOn, gatewayApi, gatewayId, onGatewayEvent, onGatewayReady, onGatewayShown } from "./connection";
+import { agentApi, agentOn, gatewayApi, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { LoadPhase } from "./keyed";
-import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
+import { gatewayAgents, onProfilesLoaded } from "./profiles";
 import { emitter } from "./emitter";
 
 export type ListState = "idle" | LoadPhase;
 export type SearchState = "idle" | "searching" | "done" | "failed";
 
-const sessions = signal<ListedSession[]>([]);
-const listState = signal<ListState>("idle");
-const total = signal(0);
+/** One gateway's share of a list: its rows loaded, how many it keeps, and whether they loaded. */
+interface Part {
+  rows: ListedSession[];
+  total: number;
+  state: ListState;
+}
+type Parts = Record<string, Part>;
+const none: Part = { rows: [], total: 0, state: "idle" };
+
+const listed = signal<Parts>({});
+// The archived conversations, by gateway; a part's state stays "idle" until the section is first opened: only the
+// count loads before.
+const shelved = signal<Parts>({});
 const loadingMore = signal(false);
 const query = signal("");
 const hits = signal<SearchResult[] | null>(null);
 const searchState = signal<SearchState>("idle");
 const actionError = signal<string | null>(null);
-const archived = signal<ListedSession[]>([]);
-const archivedTotal = signal(0);
 const archivedOpen = signal(false);
-// "idle" until the section is first opened: only the count loads before.
-const archivedState = signal<ListState>("idle");
 // The conversation archived last, while its Undo is offered.
 const undoable = signal<ListedSession | null>(null);
 // The one profile the sidebar shows, `null` for all of them.
@@ -52,31 +62,93 @@ const renaming = new Map<string, string>();
 const sessionLeaving = emitter<[id: string, reason: LeaveReason], Promise<void> | void>();
 const sessionRenamed = emitter<[id: string, title: string]>();
 const sessionRestored = emitter<[id: string]>();
-let revision = 0;
-// The conversations marked read or unread here, with the list's revision then: a list read before says so too late.
-const readMarks = new Map<string, { read: boolean; at: number }>();
+// Each gateway's latest load of each list, numbered from one counter: a slower, older load never replaces a newer one.
+let issued = 0;
+const listLoads = new Map<string, number>();
+const shelfLoads = new Map<string, number>();
+// The conversations marked read or unread here, with the count then: a list of their gateway read before says so too late.
+const readMarks = new Map<string, { read: boolean; at: number; gateway: string }>();
 const reading = new Set<string>();
-let archivedRevision = 0;
 let searchRevision = 0;
 let searchTimer: number | undefined;
-// The gateway has no list across profiles (before them): the list is its own profile's.
-let acrossUnsupported = false;
+// The gateways with no list across profiles (before them): their list is their socket's profile's.
+const acrossUnsupported = new Set<string>();
 
 const searchDelayMs = 200;
 const undoMs = 8_000;
 const archivedOpenKey = "talari.archived-open";
 const filterKey = "talari.profile-filter";
 
+const partOf = (parts: Parts, gateway: string) => parts[gateway] ?? none;
+const listedMore = (part: Part) => listedCount(part.rows) < part.total;
+const archivedMore = (part: Part) => part.rows.length < part.total;
+
+/** The gateways the sidebar lists: the filter's, else every one kept (tracked where it is read). */
+function listedGateways(): string[] {
+  const only = filter();
+  return only ? [gatewayOf(only)] : gatewayIds();
+}
+
+/** The gateways' rows as one list, none shown before a gateway whose next page may hold newer ones has loaded it. */
+function merged(parts: Parts, more: (part: Part) => boolean): ListedSession[] {
+  const entries = Object.entries(parts);
+  const frontiers = new Map<string, number>();
+  for (const [gateway, part] of entries) {
+    const last = part.rows.at(-1);
+    if (last && more(part)) frontiers.set(gateway, lastActive(last));
+  }
+  return settledRows(mergeLists(entries.map(([, part]) => part.rows)), frontiers);
+}
+
+/** The gateway with more to load whose last row loaded is the newest: its next page comes first in the list. */
+function frontierOf(parts: Parts, more: (part: Part) => boolean): string | null {
+  let found: string | null = null;
+  let newest = -1;
+  for (const [gateway, part] of Object.entries(parts)) {
+    if (!more(part) || !gatewayApi(gateway)) continue;
+    const last = part.rows.at(-1);
+    const at = last ? lastActive(last) : Number.POSITIVE_INFINITY;
+    if (at > newest) [found, newest] = [gateway, at];
+  }
+  return found;
+}
+
+function stateOf(parts: Parts): ListState {
+  const states = listedGateways().map((gateway) => partOf(parts, gateway).state);
+  return (["ready", "loading", "failed"] as const).find((state) => states.includes(state)) ?? "idle";
+}
+
+/** Changes a gateway's part; one no longer kept gets none. */
+function patch(list: Signal<Parts>, gateway: string, change: (part: Part) => Partial<Part>) {
+  list.update((parts) => {
+    if (!parts[gateway] && !untracked(gatewayIds).includes(gateway)) return parts;
+    const part = partOf(parts, gateway);
+    return { ...parts, [gateway]: { ...part, ...change(part) } };
+  });
+}
+
+/** Changes every row loaded, listed or archived. */
+function mapRows(change: (session: ListedSession) => ListedSession) {
+  const apply = (parts: Parts) => Object.fromEntries(Object.entries(parts).map(([gateway, part]) => [gateway, { ...part, rows: part.rows.map(change) }]));
+  batch(() => {
+    listed.update(apply);
+    shelved.update(apply);
+  });
+}
+
+const loadedRows = (parts: Parts) => Object.values(parts).flatMap((part) => part.rows);
+
+const sessions = computed(() => merged(listed(), listedMore));
+const archived = computed(() => merged(shelved(), archivedMore));
+
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
 
 /** Whether the list loaded (tracked where it is read). */
-export const sessionListState = () => listState();
+export const sessionListState = () => stateOf(listed());
 
-/** Whether the gateway has older conversations than those listed (tracked where it is read). */
-export const hasMoreSessions = () => listedCount(sessions()) < total();
-
-const hasMoreArchived = () => archived().length < archivedTotal();
+/** Whether a gateway has older conversations than those listed (tracked where it is read). */
+export const hasMoreSessions = () => Object.values(listed()).some(listedMore);
 
 /** Whether the next page is loading, of the list or of the archived section (tracked where it is read). */
 export const loadingMoreSessions = () => loadingMore();
@@ -84,8 +156,8 @@ export const loadingMoreSessions = () => loadingMore();
 /** The archived conversations loaded so far, most recently active first (tracked where it is read). */
 export const archivedSessions = () => archived();
 
-/** How many conversations the gateway keeps archived (tracked where it is read). */
-export const archivedCount = () => archivedTotal();
+/** How many conversations the gateways keep archived (tracked where it is read). */
+export const archivedCount = () => Object.values(shelved()).reduce((sum, part) => sum + part.total, 0);
 
 /** Whether the sidebar's Archived section is open (tracked where it is read). */
 export const archivedSectionOpen = () => archivedOpen();
@@ -94,7 +166,7 @@ export const archivedSectionOpen = () => archivedOpen();
 export const archiveToUndo = () => undoable();
 
 /** Whether the archived conversations loaded (tracked where it is read). */
-export const archivedListState = () => archivedState();
+export const archivedListState = () => stateOf(shelved());
 
 /** What the sidebar searches for, as typed (tracked where it is read). */
 export const searchQuery = () => query();
@@ -124,53 +196,60 @@ export function searchResults(): SearchResult[] {
   return text ? mergeSearchResults(sessions(), text, hits()) : [];
 }
 
-/** Loads the first page again, keeping the older pages already loaded; a slower, older load never replaces a newer one. */
-export async function refreshSessions() {
-  const client = api();
-  if (!client) return;
-  const mine = ++revision;
-  void refreshArchived();
-  if (!sessions().length) listState.set("loading");
+/**
+ * Loads the first page again, of `gateway`'s list or of every gateway listed, keeping the older pages already loaded; a
+ * slower, older load never replaces a newer one.
+ */
+export async function refreshSessions(gateway?: string): Promise<void> {
+  if (gateway === undefined) return void (await Promise.all(untracked(listedGateways).map((id) => refreshSessions(id))));
+  const client = gatewayApi(gateway);
+  if (!client || !untracked(listedGateways).includes(gateway)) return;
+  const mine = ++issued;
+  listLoads.set(gateway, mine);
+  void refreshArchived(gateway);
+  if (!partOf(untracked(listed), gateway).rows.length) patch(listed, gateway, () => ({ state: "loading" }));
   try {
-    const page = await listPage(client, 0, "listed");
-    if (mine !== revision) return;
-    for (const [id, mark] of readMarks) if (mark.at < mine) readMarks.delete(id);
+    const page = await listPage(client, gateway, 0, "listed");
+    if (listLoads.get(gateway) !== mine) return;
+    for (const [id, mark] of readMarks) if (mark.gateway === gateway && mark.at < mine) readMarks.delete(id);
     const rows = page.sessions.map((row) => {
       const mark = readMarks.get(row.id);
       return mark ? withRead(row, mark.read) : row;
     });
-    batch(() => {
-      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(rows), listedOnly(previous), sessionPageSize, unreadProfiles(page))));
-      total.set(page.total);
-      listState.set("ready");
-    });
+    patch(listed, gateway, (part) => ({
+      rows: withUnlisted(gateway, mergeFirstPage(pending(rows), listedOnly(part.rows), sessionPageSize, unreadProfiles(page))),
+      total: page.total,
+      state: "ready",
+    }));
   } catch {
-    if (mine === revision) listState.set("failed");
+    if (listLoads.get(gateway) === mine) patch(listed, gateway, () => ({ state: "failed" }));
   }
 }
 
-/** Loads the page after the listed conversations, then, once they all are and the section is open, after the archived ones. */
+/**
+ * Loads the next page of the gateway whose rows come next in the list, then, once they all are and the section is
+ * open, of the archived ones.
+ */
 export async function loadMoreSessions() {
-  const client = api();
-  if (!client || loadingMore() || query().trim()) return;
-  const shelf: SessionShelf | null = hasMoreSessions() ? "listed" : archivedOpen() && archivedState() === "ready" && hasMoreArchived() ? "archived" : null;
-  if (!shelf) return;
-  const mine = shelf === "listed" ? revision : archivedRevision;
-  const stale = () => mine !== (shelf === "listed" ? revision : archivedRevision);
+  if (loadingMore() || query().trim()) return;
+  let shelf: SessionShelf = "listed";
+  let gateway = frontierOf(listed(), listedMore);
+  if (!gateway && archivedOpen() && archivedListState() === "ready") {
+    shelf = "archived";
+    gateway = frontierOf(shelved(), archivedMore);
+  }
+  const client = gateway && gatewayApi(gateway);
+  if (!gateway || !client) return;
+  const list = shelf === "listed" ? listed : shelved;
+  const loads = shelf === "listed" ? listLoads : shelfLoads;
+  const mine = loads.get(gateway);
+  const part = partOf(list(), gateway);
   loadingMore.set(true);
   try {
-    const page = await listPage(client, shelf === "listed" ? listedCount(sessions()) : archived().length, shelf);
+    const page = await listPage(client, gateway, shelf === "listed" ? listedCount(part.rows) : part.rows.length, shelf);
     // A refresh started meanwhile: the offset it was asked at may be stale.
-    if (stale()) return;
-    batch(() => {
-      if (shelf === "listed") {
-        sessions.update((current) => appendPage(current, pending(page.sessions)));
-        total.set(page.total);
-      } else {
-        archived.update((current) => appendPage(current, pending(page.sessions)));
-        archivedTotal.set(page.total);
-      }
-    });
+    if (loads.get(gateway) !== mine) return;
+    patch(list, gateway, (part) => ({ rows: appendPage(part.rows, pending(page.sessions)), total: page.total }));
   } catch {
     // The next scroll to the end asks again.
   } finally {
@@ -184,34 +263,39 @@ export function toggleArchivedSection() {
   const open = !archivedOpen();
   archivedOpen.set(open);
   void Storage.setItem(archivedOpenKey, open ? "open" : "closed").catch(() => {});
-  if (open && archivedState() !== "ready") void refreshArchived();
+  if (open && archivedListState() !== "ready") void refreshArchived();
 }
 
-/** Counts the archived conversations, and once the section was opened, loads their first page again too. */
-export async function refreshArchived() {
-  const client = api();
+/** Counts the archived conversations, of `gateway` or of every gateway listed, and once the section was opened, loads their first page again too. */
+export async function refreshArchived(gateway?: string): Promise<void> {
+  if (gateway === undefined) return void (await Promise.all(untracked(listedGateways).map((id) => refreshArchived(id))));
+  const client = gatewayApi(gateway);
   if (!client) return;
-  const mine = ++archivedRevision;
-  const rows = archivedOpen() || archivedState() === "ready";
-  if (rows && archivedState() !== "ready") archivedState.set("loading");
+  const mine = ++issued;
+  shelfLoads.set(gateway, mine);
+  const state = partOf(untracked(shelved), gateway).state;
+  const rows = untracked(archivedOpen) || state === "ready";
+  if (rows && state !== "ready") patch(shelved, gateway, () => ({ state: "loading" }));
   try {
-    const page = await listPage(client, 0, "archived", rows ? sessionPageSize : 1);
-    if (mine !== archivedRevision) return;
-    batch(() => {
-      if (rows) {
-        archived.update((previous) => mergeFirstPage(pending(page.sessions), previous, sessionPageSize, unreadProfiles(page)));
-        archivedState.set("ready");
-      }
-      archivedTotal.set(page.total);
-    });
+    const page = await listPage(client, gateway, 0, "archived", rows ? sessionPageSize : 1);
+    if (shelfLoads.get(gateway) !== mine) return;
+    patch(shelved, gateway, (part) =>
+      rows
+        ? { rows: mergeFirstPage(pending(page.sessions), part.rows, sessionPageSize, unreadProfiles(page)), total: page.total, state: "ready" }
+        : { total: page.total },
+    );
   } catch {
-    if (mine === archivedRevision && rows && archivedState() !== "ready") archivedState.set("failed");
+    if (shelfLoads.get(gateway) === mine && rows) patch(shelved, gateway, (part) => (part.state === "ready" ? {} : { state: "failed" }));
   }
 }
 
 /** The conversation with this id among those loaded: listed, archived or found by search. */
 export function findSession(id: string): ListedSession | undefined {
-  return sessions().find((s) => s.id === id) ?? archived().find((s) => s.id === id) ?? hits()?.find((hit) => hit.session.id === id)?.session;
+  return (
+    loadedRows(listed()).find((s) => s.id === id) ??
+    loadedRows(shelved()).find((s) => s.id === id) ??
+    hits()?.find((hit) => hit.session.id === id)?.session
+  );
 }
 
 const withRead = (session: ListedSession, read: boolean): ListedSession =>
@@ -227,11 +311,9 @@ export async function setSessionRead(id: string, read: boolean, asked = false): 
   const client = session && agentApi(session.agent);
   if (!session || !client || (reading.has(id) && !asked)) return;
   reading.add(id);
-  readMarks.set(id, { read, at: revision });
-  const shown = (list: ListedSession[]) => list.map((s) => (s.id === id ? withRead(s, read) : s));
+  readMarks.set(id, { read, at: issued, gateway: gatewayOf(session.agent) });
   batch(() => {
-    sessions.update(shown);
-    archived.update(shown);
+    mapRows((s) => (s.id === id ? withRead(s, read) : s));
     if (asked) actionError.set(null);
   });
   try {
@@ -239,10 +321,8 @@ export async function setSessionRead(id: string, read: boolean, asked = false): 
   } catch (error) {
     readMarks.delete(id);
     if (!asked) return;
-    const back = (list: ListedSession[]) => list.map((s) => (s.id === id ? { ...s, unread: session.unread, last_read_at: session.last_read_at } : s));
     batch(() => {
-      sessions.update(back);
-      archived.update(back);
+      mapRows((s) => (s.id === id ? { ...s, unread: session.unread, last_read_at: session.last_read_at } : s));
       actionError.set(failure(read ? "mark as read" : "mark as unread", session, error));
     });
   } finally {
@@ -256,14 +336,16 @@ export function addSession(session: ListedSession) {
   if (only && session.agent !== only) return;
   unlisted.set(session.id, session);
   animateLayout();
-  sessions.update((list) => [session, ...list.filter((s) => s.id !== session.id)]);
+  patch(listed, gatewayOf(session.agent), (part) => ({ rows: [session, ...part.rows.filter((s) => s.id !== session.id)] }));
 }
 
 /** Takes back a conversation put at the top whose first message did not go: the gateway does not list it. */
 export function dropAddedSession(id: string) {
-  if (!unlisted.delete(id)) return;
+  const session = unlisted.get(id);
+  if (!session) return;
+  unlisted.delete(id);
   animateLayout();
-  sessions.update((list) => list.filter((s) => s.id !== id));
+  patch(listed, gatewayOf(session.agent), (part) => ({ rows: part.rows.filter((s) => s.id !== id) }));
 }
 
 /** Searches as the user types: the listed conversations at once, the gateway's whole store a moment later. */
@@ -276,10 +358,10 @@ export function setSearchQuery(text: string) {
     hits.set(null);
     searchState.set(trimmed ? "searching" : "idle");
   });
-  if (!trimmed || !api()) return;
-  // Each profile has its own search: all of them are asked, their rankings interleaved.
+  if (!trimmed || !untracked(gatewayIds).length) return;
+  // Each profile has its own search: all of them are asked, on every gateway, their rankings interleaved.
   const only = filter();
-  const scopes = only ? [only] : profilesShown() ? profileList().map((row) => row.agent) : [agentOf(null)];
+  const scopes = only ? [only] : untracked(gatewayIds).flatMap(gatewayAgents);
   searchTimer = setTimeout(async () => {
     const answers = await Promise.allSettled(
       scopes.map(async (agent) => {
@@ -354,34 +436,34 @@ export async function unarchiveSession(session: ListedSession): Promise<void> {
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
   leaving.add(session.id);
-  const index = archived().findIndex((s) => s.id === session.id);
+  const gateway = gatewayOf(session.agent);
+  const index = partOf(shelved(), gateway).rows.findIndex((s) => s.id === session.id);
   const restored: ListedSession = { ...session, archived: false };
   animateLayout();
   batch(() => {
-    archived.update((list) => list.filter((s) => s.id !== session.id));
+    patch(shelved, gateway, (part) => ({ rows: part.rows.filter((s) => s.id !== session.id) }));
     markArchived(session.id, false);
   });
   try {
     await client.setArchived(session.id, false);
-    const complete = !hasMoreSessions();
+    const complete = !listedMore(partOf(listed(), gateway));
     animateLayout();
     batch(() => {
-      sessions.update((list) => insertByActivity(list, restored, complete));
-      total.update((n) => n + 1);
-      archivedTotal.update((n) => Math.max(0, n - 1));
+      patch(listed, gateway, (part) => ({ rows: insertByActivity(part.rows, restored, complete), total: part.total + 1 }));
+      patch(shelved, gateway, (part) => ({ total: Math.max(0, part.total - 1) }));
     });
     sessionRestored.emit(session.id);
   } catch (error) {
     animateLayout();
     batch(() => {
-      if (index >= 0) archived.update((list) => insertAt(list, index, session));
+      if (index >= 0) patch(shelved, gateway, (part) => ({ rows: insertAt(part.rows, index, session) }));
       markArchived(session.id, true);
     });
     actionError.set(failure("unarchive", session, error));
   } finally {
     leaving.delete(session.id);
   }
-  void refreshSessions();
+  void refreshSessions(gateway);
 }
 
 /** Hides the last failure. */
@@ -395,35 +477,38 @@ async function removeSession(session: ListedSession, reason: LeaveReason, write:
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
   leaving.add(session.id);
-  const listIndex = sessions().findIndex((s) => s.id === session.id);
-  const archivedIndex = archived().findIndex((s) => s.id === session.id);
+  const gateway = gatewayOf(session.agent);
+  const listIndex = partOf(listed(), gateway).rows.findIndex((s) => s.id === session.id);
+  const archivedIndex = partOf(shelved(), gateway).rows.findIndex((s) => s.id === session.id);
   const hitIndex = hits()?.findIndex((hit) => hit.session.id === session.id) ?? -1;
   const hit = hitIndex >= 0 ? hits()![hitIndex] : null;
   animateLayout();
   batch(() => {
-    sessions.update((list) => list.filter((s) => s.id !== session.id));
-    archived.update((list) => list.filter((s) => s.id !== session.id));
+    patch(listed, gateway, (part) => ({ rows: part.rows.filter((s) => s.id !== session.id) }));
+    patch(shelved, gateway, (part) => ({ rows: part.rows.filter((s) => s.id !== session.id) }));
     hits.update((list) => list?.filter((h) => h.session.id !== session.id) ?? null);
   });
   try {
     await sessionLeaving.emitInTurn(session.id, reason);
     await write(client);
     const wasListed = !unlisted.delete(session.id);
-    const archiveComplete = !hasMoreArchived();
+    const archiveComplete = !archivedMore(partOf(shelved(), gateway));
     batch(() => {
-      if (session.archived) archivedTotal.update((n) => Math.max(0, n - 1));
-      else if (wasListed) total.update((n) => Math.max(0, n - 1));
+      if (session.archived) patch(shelved, gateway, (part) => ({ total: Math.max(0, part.total - 1) }));
+      else if (wasListed) patch(listed, gateway, (part) => ({ total: Math.max(0, part.total - 1) }));
       if (reason === "archive" && !session.archived) {
-        archivedTotal.update((n) => n + 1);
-        if (archivedState() === "ready") archived.update((list) => insertByActivity(list, { ...session, archived: true }, archiveComplete));
+        patch(shelved, gateway, (part) => ({
+          total: part.total + 1,
+          rows: part.state === "ready" ? insertByActivity(part.rows, { ...session, archived: true }, archiveComplete) : part.rows,
+        }));
       }
     });
     if (reason === "archive" && !session.archived) offerUndo(session);
   } catch (error) {
     animateLayout();
     batch(() => {
-      if (listIndex >= 0) sessions.update((list) => insertAt(list, listIndex, session));
-      if (archivedIndex >= 0) archived.update((list) => insertAt(list, archivedIndex, session));
+      if (listIndex >= 0) patch(listed, gateway, (part) => ({ rows: insertAt(part.rows, listIndex, session) }));
+      if (archivedIndex >= 0) patch(shelved, gateway, (part) => ({ rows: insertAt(part.rows, archivedIndex, session) }));
       if (hit) hits.update((list) => (list ? insertAt(list, hitIndex, hit) : list));
     });
     actionError.set(failure(reason, session, error));
@@ -448,18 +533,15 @@ function failure(action: Action, session: ListedSession, error: unknown): string
   return `Could not ${action} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
-const api = () => gatewayApi();
-
-/** A page of the sidebar's list: across profiles (or the filter's one) where the gateway lists them so. */
-async function listPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
-  const at = gatewayId() ?? "";
-  const page = await listedPage(client, offset, shelf, limit);
+/** A page of a gateway's list: across profiles (or the filter's one) where the gateway lists them so. */
+async function listPage(client: GatewayRest, gateway: string, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
+  const page = await listedPage(client, gateway, offset, shelf, limit);
   // A row as the sidebar keeps it: with its agent, its own profile's, else the one the socket serves.
-  return { ...page, sessions: page.sessions.map((session): ListedSession => ({ ...session, agent: agentOn(at, session.profile) })) };
+  return { ...page, sessions: page.sessions.map((session): ListedSession => ({ ...session, agent: agentOn(gateway, session.profile) })) };
 }
 
-async function listedPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit: number) {
-  if (!acrossUnsupported) {
+async function listedPage(client: GatewayRest, gateway: string, offset: number, shelf: SessionShelf, limit: number) {
+  if (!acrossUnsupported.has(gateway)) {
     try {
       const only = filter();
       return await client.listAcross(offset, shelf, only && profileOf(only), limit);
@@ -467,7 +549,7 @@ async function listedPage(client: GatewayRest, offset: number, shelf: SessionShe
       // An older gateway has no such route (FastAPI's bare "Not Found"); a 404 naming a profile is about the filter.
       const reason = refusalOf(error);
       if (codeOf(error) !== 404 || (reason !== null && reason !== "Not Found")) throw error;
-      acrossUnsupported = true;
+      acrossUnsupported.add(gateway);
     }
   }
   return client.list(offset, shelf, limit);
@@ -475,20 +557,17 @@ async function listedPage(client: GatewayRest, offset: number, shelf: SessionShe
 
 /** The lists start over, and loads still in flight are dropped; the search's text stays. */
 function restartLists() {
-  revision++;
-  archivedRevision++;
+  listLoads.clear();
+  shelfLoads.clear();
   searchRevision++;
   clearTimeout(searchTimer);
   unlisted.clear();
+  const loading = untracked(listedGateways).filter((gateway) => gatewayApi(gateway));
   batch(() => {
-    sessions.set([]);
-    total.set(0);
-    listState.set("loading");
+    listed.set(Object.fromEntries(loading.map((gateway) => [gateway, { ...none, state: "loading" }])));
+    shelved.set({});
     hits.set(null);
     searchState.set("idle");
-    archived.set([]);
-    archivedTotal.set(0);
-    archivedState.set("idle");
   });
 }
 
@@ -499,8 +578,7 @@ function markArchived(id: string, value: boolean) {
 function retitle(id: string, title: string | null) {
   const apply = (s: ListedSession) => (s.id === id ? { ...s, title } : s);
   batch(() => {
-    sessions.update((list) => list.map(apply));
-    archived.update((list) => list.map(apply));
+    mapRows(apply);
     hits.update((list) => list?.map((hit) => ({ ...hit, session: apply(hit.session) })) ?? null);
   });
 }
@@ -510,7 +588,7 @@ function pending(page: readonly ListedSession[]): ListedSession[] {
   return page.filter((s) => !leaving.has(s.id)).map((s) => (renaming.has(s.id) ? { ...s, title: renaming.get(s.id)! } : s));
 }
 
-function listedOnly(list: readonly ListedSession[]) {
+function listedOnly(list: readonly ListedSession[]): ListedSession[] {
   return list.filter((s) => !unlisted.has(s.id));
 }
 
@@ -518,9 +596,9 @@ function listedCount(list: readonly ListedSession[]) {
   return listedOnly(list).length;
 }
 
-function withUnlisted(listed: ListedSession[]): ListedSession[] {
-  for (const session of listed) unlisted.delete(session.id);
-  return [...unlisted.values(), ...listed];
+function withUnlisted(gateway: string, rows: ListedSession[]): ListedSession[] {
+  for (const session of rows) unlisted.delete(session.id);
+  return [...[...unlisted.values()].filter((session) => gatewayOf(session.agent) === gateway), ...rows];
 }
 
 function offerUndo(session: ListedSession) {
@@ -547,42 +625,62 @@ void Storage.getItem(archivedOpenKey)
   .then((saved) => {
     if (saved !== "open" || archivedOpen()) return;
     archivedOpen.set(true);
-    if (api()) void refreshArchived();
+    void refreshArchived();
   })
   .catch(() => {});
 
-// The sidebar shows the agent it was filtered to last, once: versions before several gateways kept a bare profile,
-// the shown gateway's.
+// The sidebar shows the agent it was filtered to last, once its gateway is kept: versions before several gateways kept
+// a bare profile, of the gateway then shown.
 let savedFilter: Promise<string | null> | null = Storage.getItem(filterKey).catch(() => null);
 
 onGatewayReady((gateway) => {
-  if (gateway !== gatewayId()) return;
-  acrossUnsupported = false;
+  acrossUnsupported.delete(gateway);
   const saved = savedFilter;
-  savedFilter = null;
-  if (!saved) return void refreshSessions();
+  if (!saved) return void refreshSessions(gateway);
   void saved.then((name) => {
+    if (savedFilter !== saved) return refreshSessions(gateway);
+    savedFilter = null;
     const agent = name && (name.includes("@") ? (name as Agent) : agentOn(gateway, name));
-    if (agent && gatewayOf(agent) === gatewayId() && filter() === null) filter.set(agent);
+    if (!agent || filter() !== null || !untracked(gatewayIds).includes(gatewayOf(agent))) return refreshSessions(gateway);
+    filter.set(agent);
+    restartLists();
     return refreshSessions();
   });
 });
-// Another gateway's conversations and profiles are not this one's: the lists start over, on every profile.
-onGatewayShown((gateway) => {
-  acrossUnsupported = false;
+// A gateway removed takes its conversations with it, and the filter on one of its agents.
+onGatewayForgotten((gateway) => {
+  acrossUnsupported.delete(gateway);
+  listLoads.delete(gateway);
+  shelfLoads.delete(gateway);
+  for (const [id, session] of unlisted) if (gatewayOf(session.agent) === gateway) unlisted.delete(id);
+  for (const [id, mark] of readMarks) if (mark.gateway === gateway) readMarks.delete(id);
+  const drop = ({ [gateway]: _gone, ...rest }: Parts) => rest;
+  batch(() => {
+    listed.update(drop);
+    shelved.update(drop);
+    hits.update((list) => list?.filter((hit) => gatewayOf(hit.session.agent) !== gateway) ?? null);
+    const undo = undoable();
+    if (undo && gatewayOf(undo.agent) === gateway) undoable.set(null);
+  });
+  const only = filter();
+  if (only && gatewayOf(only) === gateway) setProfileFilter(null);
+});
+// No gateway left: nothing to list.
+onDisconnected(() => {
+  acrossUnsupported.clear();
   restartLists();
   leaving.clear();
   renaming.clear();
+  readMarks.clear();
   clearTimeout(undoTimer);
   batch(() => {
-    listState.set("idle");
+    listed.set({});
     query.set("");
     actionError.set(null);
     undoable.set(null);
     filter.set(null);
   });
   void Storage.removeItem(filterKey).catch(() => {});
-  if (gateway !== null) void refreshSessions();
 });
 // A filter on a profile the gateway no longer has shows them all again.
 onProfilesLoaded((rows, gateway) => {
@@ -590,6 +688,5 @@ onProfilesLoaded((rows, gateway) => {
   if (only && gatewayOf(only) === gateway && !rows.some((row) => row.agent === only)) setProfileFilter(null);
 });
 onGatewayEvent((event, gateway) => {
-  if (gateway !== gatewayId()) return;
-  if (event.type === "session.title" || event.type === "message.complete") void refreshSessions();
+  if (event.type === "session.title" || event.type === "message.complete") void refreshSessions(gateway);
 });

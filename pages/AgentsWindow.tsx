@@ -1,5 +1,6 @@
-// The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
-import type { Agent } from "../gateway/agent";
+// The Agents window (DESIGN.md, Agent Settings): the gateways' agents in a sidebar, under each gateway's name when there
+// are several, the picked one's settings beside it.
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { effect, type JSX, platform, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
@@ -23,8 +24,8 @@ import {
   showAgentSection,
   shownAgent,
 } from "../store/agents";
-import { connectionSettings } from "../store/connection";
-import { profileList, profileRow } from "../store/profiles";
+import { gatewayIds, gatewayLabel, hasGateways } from "../store/connection";
+import { agentLabel, gatewayProfiles, profileRow } from "../store/profiles";
 import { Button, Icon, PageColumn, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
 
 type ScrolledSection = Exclude<AgentSection, "personality">;
@@ -70,8 +71,8 @@ export function AgentsWindow() {
     if (agentSection() !== "personality") scroll?.scrollTo({ y: 0, animated: false });
   });
   const title = () => {
-    const row = profileRow(shownAgent());
-    return row ? profileLabel(row) : "Agent Settings";
+    const agent = shownAgent();
+    return agent && profileRow(agent) ? agentLabel(agent) : "Agent Settings";
   };
   // Built as the window opens, as a Window's content is.
   const body = () => (
@@ -79,8 +80,15 @@ export function AgentsWindow() {
       <View class={`w-55 ${sidebarSurface}`}>
         <WindowBar surface="sidebar" />
         <Scroll class="flex-1" contentClass="gap-0.5 px-2 pb-2 pt-1">
+          <Each of={gatewayIds()} key={(id) => id}>
+            {(gateway) => (
           <View role="list" class="gap-0.5">
-            <Each of={profileList()} key={(row) => row.agent}>
+            <If when={gatewayIds().length > 1}>
+              <Text role="header" class="px-2.5 pb-1 pt-3 text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
+                {gatewayLabel(gateway())}
+              </Text>
+            </If>
+            <Each of={gatewayProfiles(gateway())} key={(row) => row.agent}>
               {(row) => (
                 <View class="gap-0.5">
                   <SettingsNavRow
@@ -109,6 +117,8 @@ export function AgentsWindow() {
               )}
             </Each>
           </View>
+            )}
+          </Each>
         </Scroll>
         <View class="flex-row items-center border-t border-sidebar-border p-2">
           <Button label="New Agent" icon="plus" variant="ghost" size="sm" block onPress={() => creating.set(true)} />
@@ -130,7 +140,7 @@ export function AgentsWindow() {
           when={shownAgent()}
           else={
             <View class="flex-1 items-center justify-center">
-              <Text class="text-sm text-muted-foreground">Talari shows the gateway's agents once it is connected.</Text>
+              <Text class="text-sm text-muted-foreground">Talari shows the gateways' agents once they are connected.</Text>
             </View>
           }
         >
@@ -150,12 +160,12 @@ export function AgentsWindow() {
           )}
         </If>
       </View>
-      <NewAgentDialog open={creating()} onClose={() => creating.set(false)} />
+      <NewAgentDialog open={creating()} gateway={shownAgent() ? gatewayOf(shownAgent()!) : null} onClose={() => creating.set(false)} />
     </View>
   );
   if (web) {
     return (
-      <WindowPanel open={agentsShown() && !!connectionSettings()} title="Agent Settings" size={{ width: 860, height: 640 }} onClose={closeAgents}>
+      <WindowPanel open={agentsShown() && !!hasGateways()} title="Agent Settings" size={{ width: 860, height: 640 }} onClose={closeAgents}>
         {body()}
       </WindowPanel>
     );
@@ -163,7 +173,7 @@ export function AgentsWindow() {
   return (
     <Window
       id={agentsWindowId}
-      open={agentsShown() && !!connectionSettings()}
+      open={agentsShown() && !!hasGateways()}
       onOpenChange={({ open }) => {
         if (!open) closeAgents();
       }}

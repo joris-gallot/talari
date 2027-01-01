@@ -28,6 +28,7 @@ import {
   sendQueuedNow,
   steerQueued,
   stopTurn,
+  chatOnline,
   takesMessages,
   turnRunning,
 } from "../store/chat";
@@ -47,7 +48,6 @@ import {
   showDraftOf,
   takeDraft,
 } from "../store/composer";
-import { connectionState } from "../store/connection";
 import { watchControls } from "../store/controls";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
 import { exportError } from "../store/export";
@@ -74,7 +74,7 @@ import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 /** `onSend`: a message or command leaves the composer, and the conversation goes to its end. */
 export function Composer(props: { onSend: () => void }) {
   let composer: InputRef | undefined;
-  const online = () => connectionState().kind === "ready";
+  const online = chatOnline;
   // A scheduled task's run takes no message, and cannot be stopped from here, until it ends.
   const readOnly = () => inboxRunGoing(currentSessionId());
   const working = () => turnRunning() && !readOnly();

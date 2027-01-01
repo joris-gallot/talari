@@ -4,7 +4,7 @@ import { ScriptedGateway } from "../gateway/scripted";
 import { shownSkin, skinScheme, themeTokens } from "./appearance";
 import { chromePercent, groundPictured, setChrome, setVeil, skinEmblem, skinGround, veilPercent } from "./backdrop";
 import { chatAgent, setChatAgent } from "./chat";
-import { adoptGateway, agentOf, disconnect } from "./connection";
+import { adoptGateway, agentOf, removeGateway } from "./connection";
 import { profileList } from "./profiles";
 import { setPreference } from "./settings";
 
@@ -83,10 +83,10 @@ test("a shipped skin's pictures come from the app", () => {
   expect(ground?.halftone).toEqual({ cell: 3.5 });
 });
 
-test("disconnecting forgets the skins", async () => {
+test("removing the last gateway forgets the skins", async () => {
   setChatAgent(agentOf("default"));
   await waitFor(() => shownSkin()?.name === "slate");
-  await disconnect();
+  await removeGateway("http://127.0.0.1:9");
   expect(shownSkin()).toBe(null);
   setPreference("theme", "talari");
 });

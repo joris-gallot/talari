@@ -4,7 +4,7 @@ import { Menu, type MenuItem } from "nsh/desktop";
 import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
 import { profileLabel } from "./gateway/profiles";
 import type { Agent } from "./gateway/agent";
-import { connectionSettings } from "./store/connection";
+import { hasGateways } from "./store/connection";
 import { exportable, exportConversation } from "./store/export";
 import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
@@ -28,7 +28,7 @@ const inWindow = (command: () => void) => () => {
 export function setAppMenu(): void {
   effect(() => {
     const turn = chatLastTurn();
-    const workspace = !!connectionSettings();
+    const workspace = !!hasGateways();
     const profiles = workspace ? profileList() : [];
     const dictation = dictationAvailable() ? { on: dictating() } : null;
     const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable() };
