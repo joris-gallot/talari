@@ -934,18 +934,19 @@ first time.
   line: Talari's own colors, the skin of the open conversation's agent by name (Hermes' stock skin when it has none of
   its own, and then Talari's colors show), or what a Talari skin does. A Talari skin's tile draws its background, still,
   under the window's conversation side, as it is now (the time of day, the season). A skin added by the user offers
-  Remove Skin in its tile's context menu. The picked tile takes a `primary`
+  Export Skin… and Remove Skin in its tile's context menu. The picked tile takes a `primary`
   border of 2, the others a `foreground/10` one, `foreground/15` under the pointer. Hermes Skin follows the open conversation's agent (a new
   conversation's: the agent it starts on). The card's footnote says so, and how many of the skin's colors were moved
   to stay legible (text at 4.5:1 on the background, the primary and signals at 3:1). Under the tiles, in the same card,
-  a row for the skin the user added that is picked (its name, its author, Remove, which asks first), then Skins: Add
+  a row for the skin the user added that is picked (its name, its author, Export…, which saves it where the user picks
+  as a `.talari-skin` file with its pictures and videos, to share, and Remove, which asks first), then Skins: Add
   Skin (the system's file picker, `.talari-skin` or its plain JSON) and Add from Link (a dialog asking for the https
   link of one, which says there why a link is refused); then Skins by Hermes: an agent with the Talari Skins skill
   writes skins in its replies, and Install Skill… opens Agent Settings on the Skills section of the agent it shows
   (disabled while no agent is listed). A skin file dropped on the card adds it too, the card taking a
   `primary` ring while one is over it. A skin added is kept in the app's data, with its pictures and videos, and
   picked; one with the id of a skin added before replaces it; a file that cannot be read, or whose shader does not
-  compile, says why in the card's footnote. Removed while picked, Talari's colors come back. Then Colors: System (the default,
+  compile, says why in the card's footnote, as an export that fails does. Removed while picked, Talari's colors come back. Then Colors: System (the default,
   following macOS as it changes, Auto included), Light or Dark, a segmented control whose picked segment is `primary`.
   A skin with one palette only shows in its own appearance whatever Colors says, and Colors' line says so. Then
   Replies: Plain (the default, the reply's text straight on the ground) or Bubble (its text, each passage between skin
@@ -1014,6 +1015,7 @@ refused says the same here as on the connect page.
 | Shortcut field records | Its `primary` ring fades in (`duration.fast`) |
 | Skin file dragged over the Theme card | The card takes a `primary` ring at once; it goes when the drag leaves or drops |
 | Skin added | Add Skin (or the link dialog's Add) shows a spinner while the skin is read and kept; its tile appears at the end of the tiles and takes the `primary` border at once, every window takes its colors at the next frame |
+| Skin exported | The system's save dialog; nothing moves in the card, a failure's line appears in its footnote, color only |
 | Skin removed | Its tile leaves at once; picked, the Talari tile takes the border and Talari's colors come back at the next frame |
 | A Talari skin's picture loads | Its effect and its sprites wait for it over the skin's color, then fade in with it, 240 ms; at once under reduced motion |
 | A Talari skin's moment changes (time of day, season) | Its colors change at the next frame, no fade; its shader moves on its own |

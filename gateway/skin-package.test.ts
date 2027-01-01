@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { gzipSync } from "zlib";
-import { fetchedAssetPath, fetchedSources, readSkinPackage, spriteKeys, withFetched, withKeyed } from "./skin-package";
+import { fetchedAssetPath, fetchedSources, packSkin, readSkinPackage, spriteKeys, withFetched, withKeyed } from "./skin-package";
 
 // A PNG of one pixel.
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -28,6 +28,17 @@ test("a gzipped skin reads with the pictures it shows, kept apart from its JSON"
   expect(reading.assets.map((asset) => asset.path)).toEqual(["assets/dunes.png", "assets/dunes-night.png"]);
   expect(reading.assets[0].bytes.slice(1, 4)).toEqual(new TextEncoder().encode("PNG"));
   expect(JSON.parse(reading.json)).toEqual(dunes);
+});
+
+test("a skin packed to share reads back as it was kept, with its pictures", () => {
+  const kept = readSkinPackage(packed({ ...dunes, assets }));
+  if ("error" in kept) throw new Error(kept.error);
+  const file = packSkin(kept.json, kept.assets);
+  expect([file[0], file[1]]).toEqual([0x1f, 0x8b]);
+  const again = readSkinPackage(file);
+  if ("error" in again) throw new Error(again.error);
+  expect(again.json).toBe(kept.json);
+  expect(again.assets).toEqual(kept.assets);
 });
 
 test("a plain JSON skin reads, with no file of its own when it shows none", () => {

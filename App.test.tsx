@@ -1,6 +1,7 @@
 // The app's flows, with the steps a user takes. The gateway itself is covered by gateway/*.test.ts.
 import { expect, open, test } from "nsh/test";
 import { gzipSync } from "zlib";
+import { readSkinPackage } from "./gateway/skin-package";
 
 test("a first run asks for the gateway and checks the form before connecting", async () => {
   const app = await open("./App.tsx");
@@ -362,6 +363,48 @@ test("a skin file picked in Appearance is kept with its picture and picked, and 
   await app.waitUntil(() => data.removed.some((path) => path.endsWith("/")));
   const removed = data.removed.map((path) => path.replace(/.*\/skins\/dunes-\d+/, "dunes"));
   for (const path of ["dunes/assets/dunes.png", "dunes/assets/", "dunes/skin.json", "dunes/"]) expect(removed).toContain(path);
+});
+
+test("a skin added is exported as a .talari-skin file with its picture, to share", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const asked: unknown[] = [];
+  const saved = new Map<string, Uint8Array>();
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: {
+      ...store.modules,
+      "nsh/desktop": {
+        "FileDialog.saveFile": (options: unknown) => {
+          asked.push(options);
+          return "/Users/someone/Desktop/dunes.talari-skin";
+        },
+      },
+      // Every file the app writes, the skin it keeps and the one it exports, stays here.
+      "fs/promises": {
+        // Bytes cross into the stub as a plain object of their indexes, and go back as an array.
+        writeFile: (path: string, data: string | Record<number, number>) =>
+          void saved.set(path, typeof data === "string" ? new TextEncoder().encode(data) : Uint8Array.from(Object.values(data))),
+        readFile: async (path: string, encoding?: unknown) => {
+          const data = saved.get(path);
+          if (!data) throw new Error("ENOENT");
+          return encoding ? new TextDecoder().decode(data) : Array.from(data);
+        },
+      },
+    },
+  });
+  await app.waitFor("Reconnecting");
+  app.onPick(() => [{ name: "dunes.talari-skin", data: new Uint8Array(gzipSync(JSON.stringify({ ...dunesSkin, assets: { "assets/dunes.png": pixel } }))) }]);
+  await app.keyboard.press("mod+,");
+  await app.press("label:Appearance");
+  await app.press("role:button[Add Skin]");
+  await app.press("role:button[Export Dunes]");
+  await app.waitUntil(() => saved.has("/Users/someone/Desktop/dunes.talari-skin"));
+  expect(asked).toEqual([{ fileName: "dunes.talari-skin", filters: [{ name: "Talari Skin", extensions: ["talari-skin"] }], buttonLabel: "Export" }]);
+  const reading = readSkinPackage(saved.get("/Users/someone/Desktop/dunes.talari-skin")!);
+  if ("error" in reading) throw new Error(reading.error);
+  expect(reading.skin.name).toBe("Dunes");
+  expect(reading.assets.map((asset) => Buffer.from(asset.bytes).toString("base64"))).toEqual([pixel]);
 });
 
 test("a skin is added from a file dropped on the Theme card, or from its link", async () => {

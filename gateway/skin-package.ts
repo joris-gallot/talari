@@ -1,6 +1,6 @@
 // A `.talari-skin` file (DESIGN.md, Settings, Appearance): one JSON, gzipped, the skin's fields with its pictures and
 // videos beside them in `assets`, each in base64 under its `assets/<name>` path. A plain JSON skin reads too.
-import { gunzipSync } from "zlib";
+import { gunzipSync, gzipSync } from "zlib";
 import { isRecord } from "./decode";
 import { agentPicturePattern, assetPattern, maxSkinBytes, parseSkin, skinFormat, type TalariSkin } from "./skin-format";
 
@@ -84,8 +84,15 @@ function sourcesOf(skin: TalariSkin): string[] {
   return [...new Set(sources.filter((src): src is string => !!src))];
 }
 
-/** The `assets/` files a skin shows. */
-const shownAssets = (skin: TalariSkin) => sourcesOf(skin).filter((src) => src.startsWith("assets/"));
+/** The `assets/` files a skin shows, the ones its file carries. */
+export const shownAssets = (skin: TalariSkin) => sourcesOf(skin).filter((src) => src.startsWith("assets/"));
+
+/** A skin's `.talari-skin` file to share: its JSON with the files it shows, each in base64 under its path, gzipped. */
+export function packSkin(json: string, assets: readonly SkinAsset[]): Uint8Array {
+  const fields = JSON.parse(json) as Record<string, unknown>;
+  const carried = Object.fromEntries(assets.map((asset) => [asset.path, Buffer.from(asset.bytes).toString("base64")]));
+  return new Uint8Array(gzipSync(JSON.stringify({ ...fields, assets: carried })));
+}
 
 /** What a skin shows from elsewhere, to keep under `assets/`: its https links and the pictures on the agent's machine. */
 export const fetchedSources = (skin: TalariSkin) => sourcesOf(skin).filter((src) => !src.startsWith("assets/"));

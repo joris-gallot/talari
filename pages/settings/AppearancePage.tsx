@@ -20,7 +20,7 @@ import {
   windowGlass,
 } from "../../store/backdrop";
 import { type Appearance, currentPreferences, type ReplyStyle, setPreference, type ThemeSource } from "../../store/settings";
-import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
+import { addSkinFromDrop, addSkinFromFile, addSkinFromLink, exportSkin, findSkin, isAddedSkin, removeSkin, skinList } from "../../store/skins";
 import { Button, ConfirmDialog, Dialog, Field, type FileDrop, MenuItem, PageColumn, Segmented, SettingsCell, SettingsDivider, SettingsGroup, SettingsNote, SettingsRow, Slider, Switch, themeSwatch, ThemeTiles } from "../../ui";
 
 // The web keeps no files: a skin added lasts the visit, and no picture is kept.
@@ -37,8 +37,8 @@ const replyStyles: { value: ReplyStyle; label: string }[] = [
   { value: "bubble", label: "Bubble" },
 ];
 
-/** A theme's tile colors, from its tokens; `askRemoval` asks about removing a skin the user added. */
-const themeOptions = (askRemoval: (id: string) => void) => [
+/** A theme's tile colors, from its tokens; a skin the user added is exported with `share` and removed with `askRemoval`. */
+const themeOptions = (share: (id: string) => Promise<void>, askRemoval: (id: string) => void) => [
   { value: "talari" as ThemeSource, label: "Talari", detail: "Talari's own colors", swatch: themeSwatch(themeTokens("talari")) },
   { value: "hermes" as ThemeSource, label: "Hermes Skin", detail: agentSkin() ? `The ${agentSkin()!.name} skin` : "Hermes' stock skin", swatch: themeSwatch(themeTokens("hermes")) },
   ...skinList().map((skin) => {
@@ -51,7 +51,14 @@ const themeOptions = (askRemoval: (id: string) => void) => [
       detail: skin.description ?? `By ${skin.author ?? "its author"}`,
       swatch: themeSwatch(tokens),
       veil: ground?.veil ?? undefined,
-      menu: isAddedSkin(skin.id) ? <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} /> : undefined,
+      menu: isAddedSkin(skin.id) ? (
+        <>
+          <If when={!web}>
+            <MenuItem label="Export Skin…" icon="file-down" onSelect={() => void share(skin.id)} />
+          </If>
+          <MenuItem label="Remove Skin…" icon="trash-2" destructive onSelect={() => askRemoval(skin.id)} />
+        </>
+      ) : undefined,
     };
   }),
 ];
@@ -138,7 +145,11 @@ function ThemeGroup() {
       adding.set(false);
     }
   };
-  // The skin the user added that is picked, which its own row can remove.
+  const share = async (id: string) => {
+    error.set(null);
+    error.set(await exportSkin(id));
+  };
+  // The skin the user added that is picked, which its own row can export or remove.
   const picked = () => {
     const theme = currentPreferences().theme;
     return theme.startsWith("skin:") && isAddedSkin(theme.slice(5)) ? findSkin(theme.slice(5)) : null;
@@ -152,14 +163,19 @@ function ThemeGroup() {
         testID="setting-theme-group"
       >
         <View class="p-3">
-          <ThemeTiles label="Theme" options={themeOptions(askRemoval)} ground={skinTileGround} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
+          <ThemeTiles label="Theme" options={themeOptions(share, askRemoval)} ground={skinTileGround} value={currentPreferences().theme} onChange={(value) => setPreference("theme", value)} testID="setting-theme" />
         </View>
         <If when={picked()}>
           {(skin) => (
             <>
               <SettingsDivider />
               <SettingsRow label={skin().name} detail={`${skin().author ? `By ${skin().author}, added` : "Added"} ${web ? "for this visit" : "on this Mac"}.`}>
-                <Button label="Remove" size="sm" variant="ghost" disabled={adding()} onPress={() => askRemoval(skin().id)} />
+                <View class="flex-row items-center gap-2">
+                  <If when={!web}>
+                    <Button label="Export…" name={`Export ${skin().name}`} size="sm" variant="ghost" disabled={adding()} onPress={() => void share(skin().id)} />
+                  </If>
+                  <Button label="Remove" size="sm" variant="ghost" disabled={adding()} onPress={() => askRemoval(skin().id)} />
+                </View>
               </SettingsRow>
             </>
           )}

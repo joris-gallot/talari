@@ -4,6 +4,7 @@
 import type { Agent } from "../gateway/agent";
 import fs from "fs/promises";
 import { colorScheme, computed, Picker, platform, signal } from "nsh";
+import { FileDialog } from "nsh/desktop";
 import process from "process";
 import { fileURLToPath } from "url";
 import {
@@ -26,7 +27,9 @@ import {
   fetchedSources,
   maxPackageBytes,
   type PackageReading,
+  packSkin,
   readSkinPackage,
+  shownAssets,
   type SkinAsset,
   skinTooLarge,
   type SpriteKey,
@@ -344,6 +347,34 @@ async function refusedShader(skin: TalariSkin): Promise<string | null> {
   for (const { where, source } of skinShaders(skin)) {
     const why = await checkShader(source);
     if (why) return shaderRefusalText(where, why);
+  }
+  return null;
+}
+
+/**
+ * Asks where to save a skin the user added, then writes it there as a `.talari-skin` file to share, with the pictures
+ * and videos it shows; the refusal to show, `null` when saved or cancelled.
+ */
+export async function exportSkin(id: string): Promise<string | null> {
+  const entry = added().find((kept) => kept.skin.id === id);
+  if (!entry?.folder) return null;
+  const assets: SkinAsset[] = [];
+  for (const path of shownAssets(entry.skin)) {
+    const bytes = await fs.readFile(`${entry.folder}/${path}`).catch(() => null);
+    if (!bytes) return `Talari could not read ${path} of this skin.`;
+    assets.push({ path, bytes: new Uint8Array(bytes) });
+  }
+  let target: string | null;
+  try {
+    target = await FileDialog.saveFile({ fileName: `${id}.talari-skin`, filters: [{ name: "Talari Skin", extensions: ["talari-skin"] }], buttonLabel: "Export" });
+  } catch {
+    return "The save dialog did not open.";
+  }
+  if (!target) return null;
+  try {
+    await fs.writeFile(target, packSkin(entry.json, assets));
+  } catch {
+    return "The skin could not be saved there.";
   }
   return null;
 }
