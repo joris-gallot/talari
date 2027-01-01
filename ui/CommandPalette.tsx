@@ -52,6 +52,8 @@ export function CommandPalette(props: {
   const below = new Map<string, ViewRef>();
   const headings = new Map<string, ViewRef>();
   let last = -1;
+  // The row under the pointer: the highlight following it reveals nothing more, the list stays where the user looks.
+  let pointed: string | null = null;
   const follow = (id: string | null) => {
     highlighted.set(id);
     const rows = props.rows;
@@ -62,7 +64,10 @@ export function CommandPalette(props: {
     if (!row || from < 0 || at === from) return;
     const next = rows[at > from ? at + 1 : at - 1];
     const ahead = at > from ? (next ? shown.get(next.id) : below.get(row.id)) : next?.group === row.group ? shown.get(next.id) : headings.get(row.group);
-    ahead?.reveal({ vertical: "nearest", animated: false });
+    // The pointer's move is told to the row once the command has moved the highlight.
+    queueMicrotask(() => {
+      if (pointed !== id) ahead?.reveal({ vertical: "nearest", animated: false });
+    });
   };
   // The panel falls 8pt into place from 0.98 as it opens.
   const panel = createMotion();
@@ -131,6 +136,10 @@ export function CommandPalette(props: {
               shortcut={item.shortcutLabel ?? null}
               ref={(view) => shown.set(item.id, view)}
               belowRef={(view) => below.set(item.id, view)}
+              onPointed={(over) => {
+                if (over) pointed = item.id;
+                else if (pointed === item.id) pointed = null;
+              }}
             />
           )}
           onHighlightChange={({ highlighted: id }) => follow(id)}
@@ -179,9 +188,16 @@ function PaletteEntryRow(props: {
   shortcut: string | null;
   ref: (view: ViewRef) => void;
   belowRef: (view: ViewRef) => void;
+  onPointed: (over: boolean) => void;
 }): JSX.Element {
+  // Across the item's padding too, for the pointer anywhere on the highlight.
   return (
-    <View ref={props.ref} class="h-9 flex-1 flex-row items-center gap-2.5">
+    <View
+      ref={props.ref}
+      onMouseEnter={() => props.onPointed(true)}
+      onMouseLeave={() => props.onPointed(false)}
+      class="-mx-2 h-9 flex-1 flex-row items-center gap-2.5 px-2"
+    >
       <View ref={props.belowRef} class="absolute -bottom-1.5 left-0 h-1.5 w-px" style={{ pointerEvents: "none" }} />
       <View class="w-5 items-center">
         <If when={props.row?.avatar} else={<Icon name={props.row?.icon ?? "chevron-right"} size="sm" tone="muted" />}>

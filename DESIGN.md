@@ -659,7 +659,7 @@ shows the check once its turn ended meanwhile.
 | Pointer over the bar's agent | Its wash fades in and its name darkens, `fast`; pressed, it scales to 0.97 |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
 | Command palette opens | The panel falls 8pt into place from 0.98 as it fades in, `fast`; it goes fading |
-| Palette's highlight moved by the keys | The list scrolls at once, only as far as keeps the next entry in the way it moves in view: past the last, the list's padding under it; up onto a section's first, its heading. The footer's action changes at once |
+| Palette's highlight moved by the keys | The list scrolls at once, only as far as keeps the next entry in the way it moves in view: past the last, the list's padding under it; up onto a section's first, its heading. The highlight following the pointer scrolls nothing. The footer's action changes at once |
 | Palette's query typed | Its rows change at once, the first one highlighted; the gateways' search adds its conversations a moment later, a spinner at the field's end meanwhile |
 | Reduced motion | All of the above instant; spinners and pulses rest |
 

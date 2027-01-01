@@ -62,3 +62,26 @@ test("the palette opens an agent's section of Agent Settings, and Escape clears 
   await app.waitFor("text:What this agent remembers between conversations. It writes these itself: change or remove one that is wrong.");
   expect(app.shows("text:Scout")).toBe(true);
 });
+
+test("the keys keep the row after the highlight in view, the pointer over the last row in view scrolls nothing", async () => {
+  const app = await open("../App.tsx", { platform: "web", width: 1180, height: 780 });
+  await app.waitFor("Release checklist for the web app");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("text:Recent Conversations");
+  const top = app.layout("id:command-palette >> text:Recent Conversations")!.y;
+  const bottom = app.layout("id:command-palette >> text:Navigate")!.y;
+  // The rows fully in view: the texts in the palette's list, between its first heading and the footer.
+  const rows = () =>
+    [...new Set(app.texts())]
+      .map((label) => ({ label, at: app.count(`id:command-palette >> text:${label}`) === 1 ? app.layout(`id:command-palette >> text:${label}`) : null }))
+      .filter((row): row is { label: string; at: NonNullable<typeof row.at> } => !!row.at && row.at.y > top && row.at.y + row.at.height < bottom - 12);
+  const first = rows()[0]!;
+  const lastShown = rows().reduce((low, row) => (row.at.y > low.at.y ? row : low));
+  await app.hover(`id:command-palette >> text:${lastShown.label}`);
+  await app.wait(100);
+  expect(app.layout(`id:command-palette >> text:${first.label}`)?.y).toBe(first.at.y);
+  // Down from there brings the next row into view.
+  await app.keyboard.press("down");
+  await app.wait(100);
+  expect(app.layout(`id:command-palette >> text:${first.label}`)?.y ?? -Infinity).toBeLessThan(first.at.y);
+});
