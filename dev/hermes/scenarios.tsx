@@ -620,7 +620,7 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count(`text:You said: Slow reopen ${stamp}`)).toBe(1);
   }, 60000);
 
-  test("the network dropping as a reply streams: Talari connects again, and the reply ends once, in place", async () => {
+  test("the network dropping as a reply streams: Talari connects again, the words shown stay, and the reply ends once, in place", async () => {
     let log = "";
     const talari = await opened(gateway, gateway.cuttableOrigin, {
       "fs/promises": {
@@ -637,6 +637,18 @@ export function scenarios(gateway: GatewayUnderTest) {
     const stamp = Date.now();
     const words = `Slow ${gateway.cuts.streaming} ${stamp}`;
     await started(talari, words);
+    // Once shown, the reply's first words stay: read whole again, the turn's snapshot holds none of a reply being
+    // written, so what the socket missed is read back onto it instead.
+    const reply = () => talari.texts().some((shown) => shown.startsWith("You said"));
+    let shown = false;
+    const lost: number[] = [];
+    for (let at = 0; talari.count("label:Stop") && at < 30000; at += 200) {
+      if (reply()) shown = true;
+      else if (shown) lost.push(at);
+      await talari.wait(200);
+    }
+    expect(shown).toBe(true);
+    expect(lost).toEqual([]);
     await talari.waitFor(`text:You said: ${words}`, { timeout: 40000 });
     await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
     expect(talari.count(`text:You said: ${words}`)).toBe(1);

@@ -10,7 +10,7 @@ import { integer, record } from "../gateway/decode";
 import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import { type ConversationRef, inScope, scopeAgent, scopeGateway } from "../gateway/sessions";
-import type { GatewayEvent, GatewayEventType } from "../gateway/events";
+import { decodeEvent, type GatewayEvent, type GatewayEventType } from "../gateway/events";
 import type { AdmissionStatus, ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { admittedMessage, emptyQueue, type Queue, queuedOf, withQueued } from "../gateway/queue";
 import { pressReaction, reactionSent, reactionsOf } from "../gateway/reactions";
@@ -115,6 +115,10 @@ const outgoing = new Map<string, Outgoing>();
 let settling: ReturnType<typeof setTimeout> | null = null;
 /** The open conversation's live session once Hermes reclaimed it: resumed before anything else is sent to it. */
 let reclaimed: string | null = null;
+/** The last of the open conversation's events shown, by its number: a reconnection reads on from it, an older one is not shown twice. */
+let cursor: { live: string; epoch: string; seq: number } | null = null;
+/** The open conversation's events that came while what the socket missed is read back: shown after it. */
+let heldEvents: GatewayEvent[] | null = null;
 // session.info says the turn is over just before a follow-up's message.start: that start keeps it running.
 const settleDelayMs = 300;
 const slashTimeoutMs = 300_000;
@@ -425,9 +429,15 @@ async function resync() {
   const client = chatRequests();
   const mine = opening;
   if (!client) return;
+  const meanwhile: GatewayEvent[] = [];
+  heldEvents = meanwhile;
   try {
+    if ((await replayed(id, client, mine)) || mine !== opening) return;
     const snapshot = await client.request("session.resume", { session_id: id });
     if (mine !== opening) return;
+    if (heldEvents === meanwhile) heldEvents = null;
+    // Those after the snapshot follow it; without its number, it holds them all.
+    if (!snapshot.replay_epoch) meanwhile.length = 0;
     awaited = reclaimed = null;
     compacting.set(false);
     waiting.set(null);
@@ -435,7 +445,49 @@ async function resync() {
     keepOutgoing(id, mine);
   } catch {
     if (mine === opening) load.set("failed");
+  } finally {
+    if (heldEvents === meanwhile) heldEvents = null;
+    const gateway = gatewayOf(chatAgent());
+    if (mine === opening) for (const event of meanwhile) onEvent(event, gateway);
   }
+}
+
+/**
+ * Reads back what the socket missed of the turn running, from the last event shown, onto what the conversation shows:
+ * the authority's snapshot holds nothing of a reply still being written, so reading it whole would lose its words.
+ * Whether it could: the session's events still numbered as before, and all of them kept since.
+ */
+async function replayed(id: string, client: ProfileRequests, mine: number): Promise<boolean> {
+  const from = cursor;
+  if (!from || !running() || from.live !== liveId()) return false;
+  try {
+    const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
+    if (mine !== opening || !snapshot.running || snapshot.session_id !== from.live || snapshot.replay_epoch !== from.epoch) return false;
+    subscribed(snapshot, chatAgent());
+    deliverOpenRequests(snapshot, chatAgent());
+    follow(snapshot.session_id, { id, agent: chatAgent() }, standing(snapshot));
+    const replay = await client.request("session.events.since", { session_id: from.live, last_sequence: from.seq, replay_epoch: from.epoch });
+    if (mine !== opening || replay.truncated || replay.snapshot_required || replay.more) return false;
+    heldEvents = null;
+    const gateway = gatewayOf(chatAgent());
+    for (const raw of replay.events) onEvent(decodeEvent(raw), gateway);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the open conversation's event was shown already; else it is the last one shown. */
+function shownBefore(event: GatewayEvent): boolean {
+  const { seq, replayEpoch: epoch, sessionId: live } = event;
+  if (seq === undefined || !epoch || !live) return false;
+  if (cursor?.live === live && cursor.epoch === epoch) {
+    if (seq <= cursor.seq) return true;
+    cursor.seq = seq;
+    return false;
+  }
+  cursor = { live, epoch, seq };
+  return false;
 }
 
 /** Shows again a new conversation whose first message is on its way, as it was left: the gateway has nothing of it yet. */
@@ -1432,6 +1484,7 @@ const standing = (snapshot: SessionSnapshot): FollowedState => ({
 });
 
 function adoptSnapshot(snapshot: SessionSnapshot) {
+  cursor = snapshot.replay_epoch && snapshot.last_sequence !== undefined ? { live: snapshot.session_id, epoch: snapshot.replay_epoch, seq: snapshot.last_sequence } : null;
   subscribed(snapshot, chatAgent());
   deliverOpenRequests(snapshot, chatAgent());
   const id = storedId();
@@ -1468,6 +1521,8 @@ function onEvent(event: GatewayEvent, gateway: string) {
     return;
   }
   if (!shown) return onBackgroundEvent(event, event.sessionId, gateway);
+  if (heldEvents) return void heldEvents.push(event);
+  if (shownBefore(event)) return;
   // The gateway dropped this socket's subscription: nothing more comes until the conversation is resumed.
   if (event.type === "session.replay_gap") return void resync();
   if (event.generation !== undefined) generation = Math.max(generation, event.generation);

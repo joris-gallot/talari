@@ -2,6 +2,7 @@
 // Shapes follow hermes-agent's contract; only the fields Talari reads are typed, and hermes-contract.test.ts checks them.
 import type { Profile } from "./agent";
 import type { ConnectionAnswer } from "./connections";
+import type { RawEvent } from "./events";
 import type { CommandsCatalog, SlashCompletions } from "./slash";
 import type { PathCompletions } from "./workdir";
 
@@ -217,6 +218,16 @@ export interface BranchReceipt {
 }
 
 /** What `session.create` and `session.resume` answer. */
+/** What `session.events.since` answers: the events in order, unless the window no longer holds them all. */
+export interface EventsReplay {
+  /** Each event's envelope, as a notification carries it (gateway/events.ts decodes them). */
+  events: RawEvent[];
+  /** Older events were dropped, the session must be read whole again, or newer ones did not fit: not all that was missed. */
+  truncated: boolean;
+  snapshot_required: boolean;
+  more?: boolean | null;
+}
+
 export interface SessionSnapshot {
   /** The live id: prompts and interrupts go to it. */
   session_id: string;
@@ -233,6 +244,9 @@ export interface SessionSnapshot {
   pending_connection?: unknown;
   /** This connection's subscription to the session (canonical gateways), which `session.detach` drops. */
   subscription_id?: string;
+  /** Where the session's events are numbered from, and the last one the snapshot holds: `session.events.since` reads on from it. */
+  replay_epoch?: string;
+  last_sequence?: number;
   /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
   todo_state?: unknown;
   /**
@@ -451,6 +465,8 @@ export interface RpcMethods {
   /** `omit_messages`: the snapshot without the transcript, for a conversation followed in the background. */
   "session.resume": { params: { session_id: string; omit_messages?: boolean }; result: SessionSnapshot };
   "session.detach": { params: { session_id: string; subscription_id: string }; result: unknown };
+  /** The session's events after `last_sequence`, as they came: what a dropped socket missed. */
+  "session.events.since": { params: { session_id: string; last_sequence: number; replay_epoch: string }; result: EventsReplay };
   "session.interrupt": { params: SessionTurn; result: unknown };
   "session.steer": {
     params: SessionTurn & { text: string; attachments?: readonly PromptAttachment[] };

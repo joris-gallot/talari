@@ -254,7 +254,9 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
   declares, or a `null` it does not expect; `events.ts` and `asks.ts` switch on its names. Run the script again with
   each new Hermes tested, and after adding a method to `RpcMethods`. Prompts and interrupts use the live session id
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
-  `execution_generation`. Nothing the gateway sends is trusted for its type: a method added to `RpcMethods` needs its
+  `execution_generation`. A reconnection as the open conversation's turn runs reads back what the socket missed
+  (`session.events.since`, from the last event's `seq` shown) onto what it shows, each event shown once: the session
+  authority's snapshot holds no word of a reply being written. Nothing the gateway sends is trusted for its type: a method added to `RpcMethods` needs its
 decoder in `gateway/results.ts` (the type check says so), and a REST route reads its answer, `unknown`, through
 `decode.ts`. One token socket serves every profile: each conversation has its agent, fixed once created,
   and every session request names its profile in `profile` (`routedParams`), `default` included; REST routes take it

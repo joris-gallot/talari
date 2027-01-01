@@ -128,6 +128,8 @@ export function snapshotOf(raw: unknown): SessionSnapshot {
     // Read as the `connection.request` it stands for.
     pending_connection: isRecord(s.pending_connection) ? s.pending_connection : undefined,
     subscription_id: optionalText(s.subscription_id),
+    replay_epoch: optionalText(s.replay_epoch),
+    last_sequence: optionalInteger(s.last_sequence),
     todo_state: s.todo_state,
     inflight:
       s.inflight === null
@@ -295,6 +297,11 @@ export const rpcResults: { [M in RpcMethod]: (raw: unknown) => RpcResult<M> } = 
   "command.dispatch": asSent,
   "config.get": (raw) => ({ cwd: nullableText(record(raw).cwd), branch: nullableText(record(raw).branch) }),
   "session.resume": snapshotOf,
+  "session.events.since": (raw) => {
+    const r = record(raw);
+    if (!Array.isArray(r.events)) throw malformed("The gateway did not send the conversation's events.");
+    return { events: records(r.events), truncated: r.truncated === true, snapshot_required: r.snapshot_required === true, more: r.more === true };
+  },
   "session.detach": asSent,
   "session.interrupt": asSent,
   "session.steer": (raw) => ({ status: text(record(raw).status), delivered: nullableBoolean(record(raw).delivered) }),

@@ -14,7 +14,16 @@ const greeting: NonNullable<SessionSnapshot["messages"]> = [
 // What the gateway stores of the conversation, whichever socket asks.
 let stored = greeting;
 let running = false;
-const snapshot = (): SessionSnapshot => ({ session_id: "live-1", stored_session_id: "s1", running, info: { title: "One" }, messages: stored });
+// How the gateway numbers the conversation's events, when it does, and those a dropped socket missed.
+let replay: { epoch: string; last: number; missed: Record<string, unknown>[] } | null = null;
+const snapshot = (): SessionSnapshot => ({
+  session_id: "live-1",
+  stored_session_id: "s1",
+  running,
+  info: { title: "One" },
+  messages: stored,
+  ...(replay ? { replay_epoch: replay.epoch, last_sequence: replay.last } : {}),
+});
 
 // The messages sent, by submission id, and those the gateway took: one sent again is taken once, as Hermes does.
 const submissions: string[] = [];
@@ -46,6 +55,7 @@ async function connect() {
     }
     if (holding.has(method)) return new Promise<Reply>((resolve) => held.set(method, resolve));
     if (method === "session.resume") return { result: snapshot() };
+    if (method === "session.events.since") return { result: { events: replay?.missed ?? [], truncated: false, snapshot_required: false } };
     if (method === "prompt.submit") {
       take(lastSubmit);
       return { result: { admission_id: "a1", status: "queued" } };
@@ -169,4 +179,28 @@ test("a message for the running turn, lost with its socket, may have been read: 
   await connect();
   expect(await sending).toBe(false);
   expect(chatError()).toMatch(/may have read it/);
+});
+
+test("a reconnection as a reply streams reads back what the socket missed onto the words shown, each event once", async () => {
+  const delta = (seq: number, text: string) => ({ type: "message.delta", session_id: "live-1", payload: { text }, replay_epoch: "e1", seq });
+  replay = { epoch: "e1", last: 1, missed: [] };
+  try {
+    await opened({ running: true });
+    gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "message.start", session_id: "live-1", payload: {}, replay_epoch: "e1", seq: 2 } });
+    gateway.push({ jsonrpc: "2.0", method: "event", params: delta(3, "Hello") });
+    await waitFor(() => chatItems().some((item) => item.kind === "assistant" && item.text === "Hello"));
+    drop();
+    // The gateway's snapshot holds no word of the reply; what the old socket missed is kept, numbered.
+    replay = { epoch: "e1", last: 4, missed: [delta(4, " world")] };
+    await connect();
+    await waitFor(() => asked.includes("session.events.since"));
+    // A live event the replay also holds is shown once.
+    gateway.push({ jsonrpc: "2.0", method: "event", params: delta(4, " world") });
+    gateway.push({ jsonrpc: "2.0", method: "event", params: delta(5, "!") });
+    await waitFor(() => chatItems().some((item) => item.kind === "assistant" && item.text === "Hello world!"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(chatItems().filter((item) => item.kind === "assistant").map((item) => (item as { text: string }).text)).toEqual(["Hi there", "Hello world!"]);
+  } finally {
+    replay = null;
+  }
 });

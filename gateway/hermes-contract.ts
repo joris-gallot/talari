@@ -170,6 +170,26 @@ export interface CanonicalDetachedHold {
   check_deadline_at: number
   remaining_s: number
 }
+export interface CanonicalEventsParams {
+  profile?: string | null
+  session_id: string
+  last_sequence?: number
+  last_seen?: number
+  replay_epoch?: string | null
+  max_bytes?: number | null
+}
+export interface CanonicalEventsResult {
+  events: CanonicalReplayEvent[]
+  latest_seq: number
+  last_sequence: number
+  epoch: string
+  replay_epoch: string
+  truncated: boolean
+  snapshot_required: boolean
+  count: number
+  more?: boolean | null
+  open_requests?: OpenRequestEntry[] | null
+}
 export interface CanonicalInterruptParams {
   profile?: string | null
   session_id: string
@@ -1716,6 +1736,7 @@ export interface HermesMethods {
   'session.create': { params: CanonicalCreateParams; result: CanonicalSnapshot | SessionCreateResult }
   /** Drop this connection's subscription; a stale subscription id answers detached=false. end_reason (snake_case): the viewer is closing the conversation; the last viewer leaving an idle local session ends its row with that reason. */
   'session.detach': { params: SessionDetachParams; result: SessionDetachResult }
+  'session.events.since': { params: CanonicalEventsParams; result: CanonicalEventsResult }
   'session.interrupt': { params: CanonicalInterruptParams; result: CanonicalInterruptResult }
   /** Revision-fenced, retry-idempotent session edit (rename, archive, sidebar, branch, delete, rewind, reset, model, reasoning, workspace, edit_policy, compress, import). */
   'session.mutate': { params: SessionMutateParams; result: SessionMutateResult }

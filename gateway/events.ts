@@ -29,6 +29,8 @@ export interface RawEvent {
   session_id?: unknown;
   payload?: unknown;
   execution_generation?: unknown;
+  replay_epoch?: unknown;
+  seq?: unknown;
 }
 
 export type TurnStatus = "complete" | "error" | "interrupted";
@@ -46,6 +48,9 @@ export type GatewayEvent = {
   sessionId?: string;
   /** The envelope's execution generation, when it names one. */
   generation?: number;
+  /** Its place among the session's events, numbered within `replayEpoch` (`session.events.since` reads on from it). */
+  seq?: number;
+  replayEpoch?: string;
 } & (
   | { type: "gateway.ready"; ready: ReadyPayload }
   /** `submissionId`: the sender's id for its message; `automation`: a turn no one's message started (a card shows it). */
@@ -200,6 +205,7 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
   const envelope = {
     ...(typeof raw.session_id === "string" && raw.session_id ? { sessionId: raw.session_id } : {}),
     ...(typeof raw.execution_generation === "number" ? { generation: raw.execution_generation } : {}),
+    ...(typeof raw.seq === "number" && typeof raw.replay_epoch === "string" ? { seq: raw.seq, replayEpoch: raw.replay_epoch } : {}),
   };
   const turnId = text(p.turn_id);
   // A prompt names the generation it waits in; the envelope's otherwise.
