@@ -19,6 +19,10 @@ What a turn does follows the last message the user wrote:
   that quotes what the call answered;
 - "install": a manage_connections call installing a stdio MCP server (`echo-server`, with a secret ECHO_TOKEN to ask for),
   then a reply that quotes what the call answered;
+- "keep a notice": a reply, once it kept a notice in Hermes' home (cache/left-core-notices.jsonl), which Hermes shows
+  the next turn as a notification (notification.show);
+- "remember": a reply; then Hermes' background review (memory.nudge_interval is 1) saves the message to the user's
+  memory, which Hermes reports as review.summary. Any other review saves nothing;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
@@ -32,6 +36,7 @@ import json
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 MODEL = "fake-model"
@@ -64,6 +69,18 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
     said = unmarked(text_of(user.get("content")).strip())
     lowered = said.lower()
     step = sum(1 for m in messages[last + 1 :] if m.get("role") == "tool")
+    if said.startswith("Review the conversation above"):
+        # The turn reviewed: the user's message before the review's own.
+        before = next((unmarked(text_of(m.get("content"))) for m in reversed(messages[:last]) if m.get("role") == "user"), "")
+        asked = before.splitlines()[0] if "remember" in before.lower() else ""
+        if asked and step == 0:
+            return {"tool": ("memory", {"action": "add", "target": "user", "content": asked})}
+        return {"text": "Nothing to save.", "delay": 0.01}
+    if "keep a notice" in lowered:
+        notices = Path("/opt/data/cache/left-core-notices.jsonl")
+        notices.parent.mkdir(parents=True, exist_ok=True)
+        with notices.open("a") as kept:
+            kept.write(json.dumps(f"A notice kept for the next turn: {said.splitlines()[0]}") + "\n")
     if "fail" in lowered:
         return {"error": 500}
     if "refuse" in lowered:

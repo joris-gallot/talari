@@ -5,6 +5,7 @@ import type { HermesEventName } from "./hermes-contract";
 import { type ConnectionOperation, connectionOf } from "./connections";
 import { compact, integer, isRecord, record, strings, text } from "./decode";
 import { type DesktopPane, paneOf } from "./desktop-ui";
+import { type Notice, noticeOf } from "./notices";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
 import { type Reaction, reactionsOf } from "./reactions";
 import { readyOf, sessionInfoOf, skinOf, usageOf } from "./results";
@@ -156,6 +157,12 @@ export type GatewayEvent = {
   /** desktop_preview opened a web address or a file beside the conversation, or closed one (`url` empty: all of them). */
   | { type: "preview.open"; url: string }
   | { type: "preview.close"; url: string }
+  /** A notice Hermes shows outside the messages, replacing the one of its key. */
+  | { type: "notification.show"; notice: Notice }
+  /** Withdraws the notice of `key`: for the session that sent it (`session`), or everywhere. */
+  | { type: "notification.clear"; key: string; scope: "session" | "all" }
+  /** Hermes' background review of the last turn saved something (its memory, a skill): what, in its words. */
+  | { type: "review.summary"; text: string }
   /** The gateway dropped this socket's subscription to the session (its backlog overflowed): nothing more comes of it. */
   | { type: "session.replay_gap" }
   /** Any other type: Talari reads none of its fields. */
@@ -362,6 +369,14 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       const pane = paneOf(p.pane);
       return pane ? { ...envelope, type, pane } : { ...envelope, type: "other", name: type };
     }
+    case "notification.show": {
+      const notice = noticeOf(p);
+      return notice ? { ...envelope, type, notice } : { ...envelope, type: "other", name: type };
+    }
+    case "notification.clear":
+      return { ...envelope, type, key: text(p.key), scope: p.scope === "session" ? "session" : "all" };
+    case "review.summary":
+      return { ...envelope, type, text: text(p.text) };
     case "preview.open":
     case "preview.close":
       return { ...envelope, type, url: text(p.url) };

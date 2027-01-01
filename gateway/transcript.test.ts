@@ -368,6 +368,19 @@ test("a connection card opens, follows the operation's newest snapshot, closes a
   expect(card(resumed)).toMatchObject({ opId: "op3", seq: 4, settled: false });
 });
 
+test("what a turn's review saved shows after its reply, before a message still waiting", () => {
+  const ended = play([], [event("message.start", { turn_id: "t1", user_text: "Remember tea" }), event("message.delta", { turn_id: "t1", text: "Noted." }), event("message.complete", { turn_id: "t1", status: "complete" })]);
+  const waiting = withPendingPrompt(ended, "p2", "Next");
+  const reviewed = applyEvent(waiting, event("review.summary", { text: "💾 Self-improvement review: User profile updated" }));
+  expect(reviewed.map((item) => item.kind)).toEqual(["user", "assistant", "review", "user"]);
+  expect(reviewed[2]).toEqual({ id: "review:0", kind: "review", text: "Self-improvement review: User profile updated" });
+  expect(applyEvent(reviewed, event("review.summary", { text: "💾 " }))).toBe(reviewed);
+  // With the next turn under way, the line still goes under the turn it reviewed; with none, at the end.
+  const next = play(ended, [event("message.start", { turn_id: "t2", user_text: "Go on" }), event("message.delta", { turn_id: "t2", text: "On it" })]);
+  expect(applyEvent(next, event("review.summary", { text: "Memory updated" })).map((item) => item.kind)).toEqual(["user", "assistant", "review", "user", "assistant"]);
+  expect(applyEvent(ended, event("review.summary", { text: "Memory updated" })).map((item) => item.kind)).toEqual(["user", "assistant", "review"]);
+});
+
 test("events change nothing they do not concern, and unchanged items are reused", () => {
   const items = withPendingPrompt([], "p1", "Hi");
   expect(applyEvent(items, event("status.update", { text: "x" }))).toBe(items);

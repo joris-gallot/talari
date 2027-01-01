@@ -398,6 +398,34 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count(`text:/token-${stamp}/`)).toBe(0);
   }, 90000);
 
+  test("what Hermes' background review of a turn saved shows under it, and opens the agent's memory", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Please remember I drink green tea ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^You said: Please remember I drink green tea ${stamp}/`, { timeout: 30000 });
+    await talari.waitFor("text:/^Self-improvement review: /", { timeout: 30000 });
+    await talari.press("label:View memory");
+    await talari.waitFor(`text:/green tea ${stamp}/`, { timeout: 15000 });
+  }, 90000);
+
+  test("a notice Hermes kept shows above the composer on the next turn, until it is dismissed", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `Keep a notice ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:/^You said: Keep a notice ${stamp}/`, { timeout: 30000 });
+    await talari.type("label:Message", `And after it ${stamp}`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:A notice kept for the next turn: Keep a notice ${stamp}`, { timeout: 30000 });
+    // One left by an earlier run that stopped before its next turn may show with it.
+    while (talari.count("id:hermes-notice")) await talari.press("label:Dismiss");
+  }, 90000);
+
   test("Stop ends the turn as its reply streams, and the conversation takes the next message", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

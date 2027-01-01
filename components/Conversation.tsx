@@ -12,7 +12,7 @@ import { Composer } from "./Composer";
 import { ConnectionCard } from "./ConnectionCard";
 import { SkinEmblem } from "./SkinEmblem";
 import { chatAgentName } from "./ProfilePickers";
-import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ToolRow, UserRow, WorkingRow, WorkRow } from "./ChatRows";
+import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ReviewRow, ToolRow, UserRow, WorkingRow, WorkRow } from "./ChatRows";
 
 /** `topInset`: the height of the bar floating over its top, which the first message rests under. */
 export function Conversation(props: { topInset: number }) {
@@ -167,6 +167,7 @@ const rowViews: { [K in Row["kind"]]: (item: Of<K>) => JSX.Element } = {
   working: () => <WorkingRow />,
   drafting: (item) => <DraftingRow name={() => item().name} />,
   notice: (item) => <NoticeRow item={item} />,
+  review: (item) => <ReviewRow item={item} />,
 };
 
 const rowOf = <K extends Row["kind"]>(kind: K, item: () => Row) => (rowViews[kind] as (item: Of<K>) => JSX.Element)(keptOf(item, kind));

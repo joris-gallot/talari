@@ -65,6 +65,7 @@ export function conversationMarkdown(items: readonly ChatItem[], header: ExportH
       // An approval waiting and a command's output are the window's, not the conversation's.
       case "approval":
       case "connection":
+      case "review":
       case "command":
         break;
     }

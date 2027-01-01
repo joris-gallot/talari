@@ -5,6 +5,7 @@ import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
 import type { ConnectionOperation } from "./connections";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
+import { reviewLine } from "./notices";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, SessionSnapshot, TranscriptRow } from "./protocol";
 import { type Reaction, storedMetadata, storedReactions } from "./reactions";
 import { delegateTool, sameDelegation, settleSubagents, type Subagent, subagentsOfCall, type SubagentUpdate, withSubagentUpdate } from "./subagents";
@@ -102,6 +103,8 @@ export type ChatItem =
   /** A manage_connections card: what the agent asks to install or connect, each target approved or skipped. */
   | { id: string; kind: "connection"; operation: ConnectionOperation }
   | { id: string; kind: "notice"; text: string }
+  /** What Hermes' background review of a turn saved, said after it (live only: history keeps none). */
+  | { id: string; kind: "review"; text: string }
   /** A slash command run from the composer, and what it printed: Talari's alone, the gateway keeps no row of it. */
   | {
       id: string;
@@ -302,6 +305,20 @@ function tailStart(items: readonly ChatItem[]): number {
   return index;
 }
 
+/**
+ * Where a review's line goes: under the turn it reviewed, which ended before it came, so above a message sent since
+ * whose turn has not ended (not answered yet, or still moving).
+ */
+function reviewAt(items: readonly ChatItem[]): number {
+  const start = items.findLastIndex((item) => item.kind === "user" && !item.steer);
+  const message = items[start];
+  if (start <= 0 || message?.kind !== "user") return tailStart(items);
+  const turn = items.slice(start + 1);
+  const moving = turn.some((item) => (item.kind === "assistant" && item.streaming) || (item.kind === "tool" && item.state === "running") || waitsOnUser(item));
+  const answered = turn.some((item) => item.kind === "assistant" && !item.streaming);
+  return message.pending || moving || !answered ? start : tailStart(items);
+}
+
 /** Adds the turn's next items above the messages waiting to be read. */
 function insertAtTail(items: readonly ChatItem[], ...added: ChatItem[]): ChatItem[] {
   const at = tailStart(items);
@@ -387,6 +404,7 @@ const showsLife: { [K in ChatItem["kind"]]: (item: Extract<ChatItem, { kind: K }
   clarify: (item) => item.state === "open",
   connection: (item) => !item.operation.settled,
   notice: () => false,
+  review: () => false,
   command: (item) => item.state === "running",
 };
 
@@ -735,6 +753,12 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       // A card this window never saw open shows from any of its news, unless it is over.
       if (operation.settled) return items as ChatItem[];
       return insertAtTail(closeStreaming(items, "complete"), { id: `connection:${operation.opId}`, kind: "connection", operation });
+    }
+    case "review.summary": {
+      const line = reviewLine(event.text);
+      if (!line) return items as ChatItem[];
+      const at = reviewAt(items);
+      return [...items.slice(0, at), { id: `review:${items.filter((item) => item.kind === "review").length}`, kind: "review", text: line }, ...items.slice(at)];
     }
     case "approval.cancelled":
       return closePrompts(items, (item) => item.kind === "approval" && event.requestIds.includes(item.promptId));

@@ -33,6 +33,8 @@ A message with "what can you do" in it gets what an agent can do, ending on skin
 scripts/demo-video.sh's, as is `--unread-inbox`, which lists only the runs unread as the mock starts.
 A message with "install" in it asks to install GitHub's MCP server (manage_connections, connection.request) and waits on
 the card: a token starting with ghp_ installs it, another fails it, and Skip or Continue lets the turn end.
+A message with "remember" in it is answered, then its background review saves it (review.summary); with "notice" too,
+Hermes warns first that the memory provider is down (notification.show).
 A message with "draw" in it writes a call first (tool.generating), runs image_generate through tool_call, pauses as a
 model thinking without sending its thoughts, then answers in two pieces 3 s apart.
 Each conversation keeps the turns run in it, read back by session.resume, a running one's reply so far as its
@@ -522,6 +524,20 @@ def react(params):
         reactions.append({"emoji": emoji, "author": author, "at": time.time()})
     row["display_metadata"] = {"reactions": reactions}
     return {"row_id": target, "reactions": reactions}
+
+
+def remember_turn(conn, text, turn_id="t28"):
+    """A turn whose background review saves the user's words to memory (review.summary, once the turn ended); with
+    "notice", Hermes first warns that the memory provider is down (notification.show), until the user closes it."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    if "notice" in text.lower():
+        event(conn, "notification.show", {"text": "Honcho memory could not be reached; this turn uses the built-in memory.", "level": "warn",
+                                          "kind": "sticky", "ttl_ms": None, "key": "startup-warning.honcho", "id": "startup-warning.honcho"})
+    streamed(conn, turn_id, "message.delta", "Noted: green tea, no sugar.", 0.04)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
+    time.sleep(1.2)
+    event(conn, "review.summary", {"text": "💾 Self-improvement review: User profile updated"})
 
 
 def thanks_turn(conn, text, turn_id="t27"):
@@ -1448,6 +1464,8 @@ def turn(conn, text, images=()):
         return sudo_turn(conn, text)
     if "install" in text.lower():
         return connection_turn(conn, text)
+    if "remember" in text.lower():
+        return remember_turn(conn, text)
     if "what can you do" in text.lower():
         return abilities_turn(conn, text)
     if "lighthouse" in text.lower():

@@ -39,6 +39,9 @@ model:
   switch_context_confirm_tokens: 1
 agent:
   api_max_retries: 1
+# A background review after every turn: the scripted model saves a memory when asked to remember.
+memory:
+  nudge_interval: 1
 telemetry:
   shared_metrics:
     enabled: false

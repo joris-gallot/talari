@@ -99,7 +99,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
+empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a notice from Hermes (info, warning, error, recovered), what a turn's review saved, a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -462,6 +462,17 @@ the buttons go, and a muted line says why when not every row was done ("Went on 
 time", "Stopped"). An answer the gateway refuses says so on the card. Resuming a conversation whose card is open
 shows it again; a settled one is not kept in history, where its call's card holds what it answered.
 
+Hermes' notices (a memory provider it could not reach, credits running low, a recovery) show above the composer, over
+the cards there, for the conversation whose session sent them: a bordered row on the card fill, its level's icon
+(`info` muted, a warning in `warning`, an error in `destructive`, good news in `success`), the notice, its detail
+muted under it, and a × that closes it. A notice of the same key replaces it; Hermes withdraws it, or it goes after
+its time when it has one.
+
+After a turn, Hermes' background review may save something: a quiet line under the turn (after a message sent since,
+when there is one) says what in Hermes' words, without its emoji ("Self-improvement review: User profile updated"),
+muted and small beside a `brain` icon, with View memory (View skills, when it speaks of a skill), which opens Agent
+Settings on that section of the conversation's agent. Live only: history keeps no such line.
+
 When the agent needs a secret only the user holds, a card shows above the composer (over the plan): a sudo password
 ("Atlas needs your sudo password", the command boxed in monospace, the agent keeping it for the conversation's next
 sudo commands), or a skill's setting ("Atlas needs GITHUB_TOKEN", its prompt muted, saved in the agent's settings
@@ -545,6 +556,8 @@ shows the check once its turn ended meanwhile.
 | Approval requested | The card appears in the flow; its buttons press as buttons do |
 | Scheduled task unchecked or checked | Its number badge empties or fills, `instant`; Allow disables once none is kept |
 | Connection card asked or moved | The card appears in the flow at once, like an approval; a row's end, fields and buttons change in place, `instant`, as Hermes reports each step |
+| Hermes notice shown, replaced or withdrawn | Above the composer at once; replaced in place, and gone at once when closed, withdrawn or out of time |
+| Review line after a turn | Comes in under the turn at once |
 | Secret or sudo password asked | Its card shows above the composer at once, and goes at once once answered, skipped or withdrawn |
 | Message lost as the gateway restarted | Its card shows above the composer at once, and goes at once once retried, discarded or no longer listed |
 | Question asked | The card appears in the flow, at once like an approval; the list follows to the bottom |

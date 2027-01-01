@@ -5,10 +5,13 @@ import { fileSize, sendingLine, type ShownAttachment } from "../gateway/attachme
 import { bridgeTool } from "../gateway/bridge";
 import { hasSkinBlock, type ReplyPart, replyParts } from "../gateway/skin-blocks";
 import type { ApprovalChoice } from "../gateway/protocol";
+import { reviewedSection } from "../gateway/notices";
 import { ownReaction, quickReactions, type Reaction } from "../gateway/reactions";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
 import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
+import { openAgents, showAgentSection } from "../store/agents";
+import { agentOf } from "../store/connection";
 import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { changeSubagentDraft, steerSubagent, stopSubagent, subagentDraft, subagentNote, subagentSending, subagentStopFailure, subagentStopping, subagentTranscript, transcriptsOffered } from "../store/subagents";
@@ -563,6 +566,29 @@ export function CommandRow(props: { item: Of<"command"> }) {
       <If when={props.item().output}>
         <CodeBlock text={props.item().output} tone={props.item().state === "failed" ? "destructive" : "foreground"} fill={bubbled() ? "bubble" : "muted"} />
       </If>
+    </View>
+  );
+}
+
+/** What Hermes' background review of the turn saved, quiet under it, with the way to the agent's memory or skills. */
+export function ReviewRow(props: { item: Of<"review"> }) {
+  const section = () => reviewedSection(props.item().text);
+  return (
+    <View class={`flex-row items-center gap-2 py-1 ${bubbled() ? `${pill} pl-2.5 pr-1` : ""}`}>
+      <Icon name="brain" size="sm" tone="muted" />
+      <View selectable class="shrink">
+        <Text class="text-xs text-muted-foreground">{props.item().text}</Text>
+      </View>
+      <Button
+        label={section() === "skills" ? "View skills" : "View memory"}
+        size="sm"
+        variant="ghost"
+        onPress={() => {
+          const agent = agentOf(chatProfile());
+          showAgentSection(agent, section());
+          openAgents(agent);
+        }}
+      />
     </View>
   );
 }

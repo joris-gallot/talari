@@ -9,6 +9,8 @@ services:
     entrypoint: ["/opt/hermes/.venv/bin/python", "/fake-model.py", "19131"]
     volumes:
       - ./fake-model.py:/fake-model.py:ro
+      # Where it keeps a notice for Hermes' next turn ("keep a notice").
+      - ${HERMES_DATA:?run through gateway.sh}:/opt/data
   gateway:
     image: ${HERMES_IMAGE:-nousresearch/hermes-agent:v1.1.2}
     network_mode: host

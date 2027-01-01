@@ -63,6 +63,7 @@ import { shortcutLabelOf } from "../store/shortcuts";
 import { queuedLine } from "../gateway/queue";
 import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, QueueCard, RequestCard, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
+import { Notices } from "./Notices";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 
@@ -193,6 +194,7 @@ export function Composer(props: { onSend: () => void }) {
 
   return (
     <>
+    <Notices />
     <Each of={openAsks()} key={(ask) => ask.id}>
       {(ask) => <AskCard ask={ask} />}
     </Each>
