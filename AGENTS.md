@@ -406,8 +406,8 @@ turned on against the user's own gateway, and shared. Delete `request-log` to tu
 release id, signed with Developer ID, notarized and stapled, in a DMG, and the update feed installed apps read (the
 stapled app's archives, `latest.json` signed with the update key, and patches from the previous release), all in
 `.nsh/release/<version>`. `--publish --notes <file>` then creates the GitHub release `v<version>` from a clean, pushed
-`HEAD` with all of them; the notes (a few short lines for users) show in the update window, and GitHub adds the
-changelog link after them on the release page. Apps read `releases/latest/download/latest.json`, and talari.dev's
+`HEAD` with all of them; the notes (a few short lines for users) show in the update window, and the release page
+shows them followed by the changelog link the script adds; nothing GitHub generates (no `--generate-notes`). Apps read `releases/latest/download/latest.json`, and talari.dev's
 download buttons `releases/latest/download/Talari.dmg`: the DMG keeps that name, with no version.
 
 The notes (`.nsh/release/notes-<version>.md`, kept out of the repository) cover every commit since the previous tag

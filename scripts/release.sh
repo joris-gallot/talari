@@ -99,9 +99,16 @@ if [[ -n "$previous" && "$previous" != "$tag" ]] &&
 fi
 nsh update-manifest "${manifest_args[@]}"
 
+# The release page: our notes, then the link to the commits since the previous release; nothing GitHub generates.
+page="$out/release-page.md"
+{
+  [[ -z "$notes" ]] || cat "$notes"
+  if [[ -n "$previous" && "$previous" != "$tag" ]]; then
+    printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "$REPO" "$previous" "$tag"
+  fi
+} > "$page"
 publish_command=(gh release create "$tag" "$dmg" "$feed/"* --repo "$REPO" --target "$(git rev-parse HEAD)"
-  --title "$name $version" --generate-notes)
-[[ -z "$notes" ]] || publish_command+=(--notes-file "$notes")
+  --title "$name $version" --notes-file "$page")
 if $publish; then
   "${publish_command[@]}"
 else
