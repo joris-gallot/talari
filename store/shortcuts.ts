@@ -15,6 +15,7 @@ export type Command =
   | "undoLastMessage"
   | "dictate"
   | "agentSettings"
+  | "commandPalette"
   | "toggleSidebar"
   | "togglePanel"
   | "mainWindow";
@@ -28,11 +29,12 @@ export const commands: Record<Command, { label: string; menu: CommandMenu; keyst
   checkForUpdates: { label: "Check for Updates", menu: "Talari", keystroke: null },
   newConversation: { label: "New Conversation", menu: "File", keystroke: "mod+n" },
   exportConversation: { label: "Export as Markdown", menu: "File", keystroke: "shift+mod+e" },
-  searchConversations: { label: "Search Conversations", menu: "Edit", keystroke: "mod+k" },
+  searchConversations: { label: "Search Conversations", menu: "Edit", keystroke: "shift+mod+f" },
   retryLastMessage: { label: "Retry Last Message", menu: "Conversation", keystroke: "mod+r" },
   undoLastMessage: { label: "Undo Last Message", menu: "Conversation", keystroke: null },
   dictate: { label: "Dictate", menu: "Conversation", keystroke: "shift+mod+d" },
   agentSettings: { label: "Agent Settings", menu: "Agent", keystroke: "shift+mod+a" },
+  commandPalette: { label: "Command Palette", menu: "View", keystroke: "mod+k" },
   toggleSidebar: { label: "Show or Hide Sidebar", menu: "View", keystroke: "mod+b" },
   togglePanel: { label: "Show or Hide Panel", menu: "View", keystroke: "alt+mod+b" },
   mainWindow: { label: "Main Window", menu: "Window", keystroke: "mod+0" },

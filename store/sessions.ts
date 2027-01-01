@@ -1,7 +1,7 @@
 // The gateways' stored conversations, for the sidebar: every gateway's list merged, each with its own pages, search,
 // and the commands on a row.
 import { batch, computed, LayoutAnimation, type Signal, signal, Storage, untracked } from "nsh";
-import { gatewayOf, profileOf } from "../gateway/agent";
+import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import {
   appendPage,
   inScope,
@@ -369,21 +369,27 @@ export function setSearchQuery(text: string) {
   const only = scopeAgent(filter());
   const scopes = only ? [only] : untracked(listedGateways).flatMap(gatewayAgents);
   searchTimer = setTimeout(async () => {
-    const answers = await Promise.allSettled(
-      scopes.map(async (agent) => {
-        const client = agentApi(agent);
-        if (!client) throw new Error("offline");
-        const result = await client.search(trimmed);
-        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => searchResultOf(hit, agent));
-      }),
-    );
+    const found = await searchStored(trimmed, scopes);
     if (mine !== searchRevision) return;
-    const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
     batch(() => {
-      if (found.length) hits.set(interleave(found));
-      searchState.set(found.length ? "done" : "failed");
+      if (found) hits.set(found);
+      searchState.set(found ? "done" : "failed");
     });
   }, searchDelayMs);
+}
+
+/** The stored conversations of `agents` that the gateways find for `text`, their rankings interleaved; `null` when every search failed. */
+export async function searchStored(text: string, agents: readonly Agent[]): Promise<SearchResult[] | null> {
+  const answers = await Promise.allSettled(
+    agents.map(async (agent) => {
+      const client = agentApi(agent);
+      if (!client) throw new Error("offline");
+      const result = await client.search(text);
+      return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => searchResultOf(hit, agent));
+    }),
+  );
+  const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? [answer.value] : []));
+  return found.length ? interleave(found) : null;
 }
 
 export type LeaveReason = "archive" | "delete";

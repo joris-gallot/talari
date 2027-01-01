@@ -10,6 +10,7 @@ import { dictating, dictationAvailable, toggleDictation } from "./store/dictatio
 import { openAgents } from "./store/agents";
 import { type AgentRow, agentLabel, profileList } from "./store/profiles";
 import { listScope, setListScope } from "./store/sessions";
+import { openPalette } from "./store/palette";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
 import { menuShortcut } from "./store/shortcuts";
@@ -126,6 +127,8 @@ function items(workspace: boolean, { sidebar, panel }: { sidebar: boolean; panel
     {
       label: "View",
       submenu: [
+        { label: "Command Palette", shortcut: menuShortcut("commandPalette"), disabled: !workspace, onSelect: inWindow(openPalette) },
+        separator,
         { label: sidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: menuShortcut("toggleSidebar"), disabled: !workspace, onSelect: inWindow(toggleSidebar) },
         ...(panelOffered()
           ? [{ label: panel ? "Hide Panel" : "Show Panel", shortcut: menuShortcut("togglePanel"), disabled: !workspace, onSelect: inWindow(togglePanel) }]

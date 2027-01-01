@@ -47,6 +47,16 @@ export interface Preferences {
 
 export type SettingsPage = "general" | "appearance" | "notifications" | "voice" | "shortcuts" | "gateway";
 
+/** Each page's name, in its sidebar and the command palette. */
+export const settingsPageLabel: Record<SettingsPage, string> = {
+  general: "General",
+  appearance: "Appearance",
+  notifications: "Notifications",
+  voice: "Voice",
+  shortcuts: "Shortcuts",
+  gateway: "Gateway",
+};
+
 const storageKey = "talari.preferences";
 const defaults: Preferences = {
   appearance: "system",

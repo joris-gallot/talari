@@ -656,7 +656,37 @@ shows the check once its turn ended meanwhile.
 | Conversation's agent fixed (first message sent, or a conversation opened) | Its avatar and name show before the title in the bar at once |
 | Pointer over the bar's agent | Its wash fades in and its name darkens, `fast`; pressed, it scales to 0.97 |
 | Connection lost | Status dot in the header turns muted, label "Reconnecting", color `instant` |
+| Command palette opens | The panel falls 8pt into place from 0.98 as it fades in, `fast`; it goes fading |
+| Palette's highlight moved by the keys | The list scrolls at once, only as far as keeps the next entry in the way it moves in view: past the last, the list's padding under it; up onto a section's first, its heading. The footer's action changes at once |
+| Palette's query typed | Its rows change at once, the first one highlighted; the gateways' search adds its conversations a moment later, a spinner at the field's end meanwhile |
 | Reduced motion | All of the above instant; spinners and pulses rest |
+
+### Command palette
+
+⌘K (View, Command Palette, and Shortcuts can change it) opens a palette over the top of the main window, 560 wide,
+80 from the top, with no scrim (a press beside it closes it): a panel of the chrome's glass, as the sidebar and the
+window's bar (what is behind it blurred, under the chrome's wash of `background`), `rounded-lg`, a hairline and a
+shadow. A search field
+first ("Search conversations and commands", `text-base`, a search icon before it, then a spinner while the gateways
+search and an `esc` key), a hairline under it, then its entries in sections, 384 tall at most, scrolling, and a
+footer 36 tall under a hairline: the Up and Down keys, "Navigate", then the Return key and what it does to the entry
+highlighted (Open Conversation, Run Command, Start Conversation, Filter Sidebar, Apply Theme, Open Settings, Open
+Agent Settings). A key is a cap 20 tall on `foreground/5`, `rounded-sm`, its name `xs` `muted-foreground` or its icon
+`xs` muted; a shortcut shows as one at an entry's end too. A section's heading is `xs`
+`muted-foreground`; an entry is 36 tall: an agent's avatar or a muted icon, its label, a muted detail after it
+(who it is for, or what the search matched), then its shortcut at its end, or a `primary` check for the one in
+effect. The highlighted entry lies on `foreground/5`. Up and Down move around the ends, keeping the entry after it, in
+the way they go, in view, the list's padding under the last and a section's heading over its first; Return runs it, a
+press too; Escape clears the query, then closes it.
+
+Empty, it offers the sidebar's six latest conversations (Recent Conversations, not the open one) and the menu bar's
+commands that can run now (Show or Hide Sidebar as the menu says it). Typed, the entries holding every word come
+by section, each one's best first (the label starting with the query, then a word of it) and six at most:
+Conversations (the listed ones whose title or preview holds it, then what every agent's search on the gateways
+finds, with its snippet; eight at most), Commands, Agents (with several agents: New Conversation with one of them),
+Sidebar (with several: Show All Agents, each gateway's, or one agent, the filter checked), Themes (Talari, Hermes
+Skin, each Talari skin, the one worn checked), Settings (its pages) and Agent Settings (each agent's sections, the
+agent after it). Nothing found says "Nothing matches." An entry chosen closes the palette and runs.
 
 ### Panel (beside the conversation)
 
@@ -820,11 +850,11 @@ center; a list that cannot be read shows why and Try Again.
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide
-Others, Show All, Quit), File (New Conversation ⌘N, then Export as Markdown ⇧⌘E), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⌘K),
+Others, Show All, Quit), File (New Conversation ⌘N, then Export as Markdown ⇧⌘E), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⇧⌘F),
 Conversation (Retry Last Message ⌘R, Undo Last Message, then, where the system recognizes speech, Dictate ⇧⌘D), Agent (with more than one agent, the sidebar's filter: All
 Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice checked; then Agent Settings ⇧⌘A; only on a
 gateway that lists agents), View
-(Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
+(Command Palette ⌘K, then Hide Sidebar or Show Sidebar ⌘B, Enter Full Screen), Window (Minimize, Zoom, Talari ⌘0, Close) and Help (Talari on GitHub, Report
 an Issue). The app's commands are the ones its buttons and shortcuts run, disabled on the connect page; searching with
 the sidebar hidden shows it first.
 
@@ -945,7 +975,7 @@ first time.
   leaves the command without a shortcut, a click elsewhere stops. A shortcut needs ⌘ or ⌃ (or is a function key), so
   that it types nothing in a field; one macOS or the Edit menu keeps (⌘Q, ⌘H, ⌘M, ⌘W, ⌃⌘F, ⌘Z, ⇧⌘Z, ⌘X, ⌘C, ⌘V,
   ⌘A, ⌘Tab, ⌘Space, ⌘`), the Agent menu's ⌃⌘0 to ⌃⌘9, another command's, or the shortcut that shows Talari from any
-  app is refused, and the row says by what under its label, in `destructive` ("⌘K is taken by Search Conversations."),
+  app is refused, and the row says by what under its label, in `destructive` ("⌘K is taken by Command Palette."),
   while it records. A shortcut takes effect at once, in the menu bar, the workspace's keys and the tooltips and
   hints that name it, and is kept between launches. After the menus, a card with Show Talari from any app, whose
   General button opens the page where that shortcut is set; under it, Reset All to Defaults (ghost) while one

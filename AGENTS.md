@@ -19,6 +19,7 @@ pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window
 components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SessionControls (the conversation's goal, loop and heartbeat above the composer), SignIns (the agent's expired sign-ins to providers above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
                  MoreSkins (Appearance's More Skins: the skins shared on talari.dev, added in one press),
+                 Palette (the command palette, ⌘K, over the main window),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
                  Processes and a file's history),
@@ -82,6 +83,8 @@ store/           connection (the gateways kept, each connected and reconnected o
                  notifications (chimes, and the system's notifications while the app is not in front),
                  quickaccess (Talari from any app: its menu bar icon and menu, the global shortcut, opening at login),
                  settings (the preferences, kept between launches, and which Settings page shows),
+                 palette (the command palette: what it offers for the query, the gateways' search of every agent's
+                 conversations, and what an entry runs),
                  shortcuts (the menu bar's commands and their keyboard shortcuts: the defaults, the user's changes kept
                  between launches, the ones refused, and `bindCommand`, a command's keys bound in a window),
                  appearance (the theme shown: Talari's, the Hermes skin of the open conversation's agent, or a Talari skin),
@@ -183,6 +186,7 @@ gateway/         agent.ts (`Agent`, a profile of one gateway, and `Profile`, a p
                  gallery.ts (talari.dev's index of the skins people share, `talari-gallery/1`, as More Skins lists them),
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share;
+                 CommandPalette, the palette's search field and sections over nsh/base's Command;
                  FileTree, CodeView, ChangeList, PatchView, ProcessRow, VersionRow and PanelTabs, the panel's tree, read-only
                  code, changed files, a file's diff, a background process, a file's version and tabs; ControlCard, the
                  session controls' card and rows;

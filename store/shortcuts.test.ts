@@ -30,7 +30,7 @@ test("a shortcut that types, that macOS keeps or that another command has is ref
   expect(setShortcut("dictate", "ctrl+mod+3")).toBe(false);
   expect(shortcutRefusal()?.message).toBe("⌃⌘3 is taken by the Agent menu.");
   expect(setShortcut("dictate", "mod+k")).toBe(false);
-  expect(shortcutRefusal()?.message).toBe("⌘K is taken by Search Conversations.");
+  expect(shortcutRefusal()?.message).toBe("⌘K is taken by Command Palette.");
   expect(setShortcut("dictate", "alt+space".replace("alt", "ctrl+alt"))).toBe(true);
   expect(shortcutRefusal()).toBe(null);
   expect(shortcutOf("dictate")).toBe("ctrl+alt+space");

@@ -13,6 +13,18 @@ export const agentsWindowId = "agents";
 
 export type AgentSection = "general" | "personality" | "memory" | "skills" | "tools" | "mcp" | "schedules" | "usage";
 
+/** Each section's name, in the window's tree and the command palette, in the tree's order. */
+export const agentSectionLabel: Record<AgentSection, string> = {
+  general: "General",
+  personality: "Personality",
+  memory: "Memory",
+  skills: "Skills",
+  tools: "Tools",
+  mcp: "MCP Servers",
+  schedules: "Schedules",
+  usage: "Usage",
+};
+
 /** The Skills section's tabs: the agent's skills, or Hermes' hub. */
 export type SkillsTab = "installed" | "hub";
 

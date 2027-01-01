@@ -16,6 +16,7 @@ import { profileLabel } from "../gateway/profiles";
 import {
   type AgentSection,
   agentSection,
+  agentSectionLabel,
   agentsShown,
   agentsWindowId,
   agentUnfolded,
@@ -42,16 +43,7 @@ const sectionView: Record<ScrolledSection, (agent: Agent) => JSX.Element> = {
 };
 
 // In the tree's order.
-const sectionLabel: Record<AgentSection, string> = {
-  general: "General",
-  personality: "Personality",
-  memory: "Memory",
-  skills: "Skills",
-  tools: "Tools",
-  mcp: "MCP Servers",
-  schedules: "Schedules",
-  usage: "Usage",
-};
+const sectionLabel = agentSectionLabel;
 
 const sections = (Object.keys(sectionLabel) as AgentSection[]).map((id) => ({ id, label: sectionLabel[id] }));
 

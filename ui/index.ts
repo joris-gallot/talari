@@ -2,6 +2,7 @@
 export { AttachmentTile, type AttachmentTileSize } from "./AttachmentTile";
 export { Button, type ButtonSize, type ButtonVariant, IconButton } from "./Button";
 export { ChoiceRow } from "./Choice";
+export { CommandPalette, type PaletteRow } from "./CommandPalette";
 export { CopyButton } from "./CopyButton";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Dialog } from "./Dialog";

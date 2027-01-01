@@ -5,7 +5,7 @@ import { openAgents } from "../store/agents";
 import { hasGateways } from "../store/connection";
 import { profileList } from "../store/profiles";
 import { shortcutLabelOf } from "../store/shortcuts";
-import { closeSettings, type SettingsPage, settingsPage, settingsPages, settingsShown, settingsWindowId, showSettingsPage } from "../store/settings";
+import { closeSettings, type SettingsPage, settingsPage, settingsPageLabel, settingsPages, settingsShown, settingsWindowId, showSettingsPage } from "../store/settings";
 import { type IconName, SettingsNavRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
 import { AppearancePage } from "./settings/AppearancePage";
 import { GatewayPage } from "./settings/GatewayPage";
@@ -14,15 +14,15 @@ import { NotificationsPage } from "./settings/NotificationsPage";
 import { ShortcutsPage } from "./settings/ShortcutsPage";
 import { VoicePage } from "./settings/VoicePage";
 
-const pageNav: Record<SettingsPage, { label: string; icon: IconName }> = {
-  general: { label: "General", icon: "settings" },
-  appearance: { label: "Appearance", icon: "palette" },
-  notifications: { label: "Notifications", icon: "bell" },
-  voice: { label: "Voice", icon: "mic" },
-  shortcuts: { label: "Shortcuts", icon: "keyboard" },
-  gateway: { label: "Gateway", icon: "server" },
+const pageIcon: Record<SettingsPage, IconName> = {
+  general: "settings",
+  appearance: "palette",
+  notifications: "bell",
+  voice: "mic",
+  shortcuts: "keyboard",
+  gateway: "server",
 };
-const pages = settingsPages.map((id) => ({ id, ...pageNav[id] }));
+const pages = settingsPages.map((id) => ({ id, label: settingsPageLabel[id], icon: pageIcon[id] }));
 
 // The web has one surface: the window shows as a panel over the main one.
 const web = platform.os === "web";
@@ -62,7 +62,7 @@ export function SettingsWindow() {
       <View class="flex-1 border-l border-sidebar-border bg-background">
         <WindowBar>
           <Text role="header" class="px-2 text-sm font-semibold text-foreground">
-            {pageNav[settingsPage()].label}
+            {settingsPageLabel[settingsPage()]}
           </Text>
         </WindowBar>
         <If when={settingsPage() === "general"}>

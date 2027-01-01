@@ -35,7 +35,9 @@ import {
   togglePanel,
   toggleSidebar,
 } from "../store/workspace";
+import { Palette } from "../components/Palette";
 import { Panel } from "../components/Panel";
+import { openPalette } from "../store/palette";
 import { IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
 export function WorkspacePage() {
@@ -44,6 +46,7 @@ export function WorkspacePage() {
   bindCommand("togglePanel", togglePanel);
   bindCommand("newConversation", newConversation);
   bindCommand("searchConversations", searchConversations);
+  bindCommand("commandPalette", openPalette);
   const rename = signal<RenameDraft | null>(null);
   // The bar floats across the window: the sidebar starts under it, the conversation keeps its height clear above the
   // first message.
@@ -152,6 +155,7 @@ export function WorkspacePage() {
         onClose={() => rename.set(null)}
       />
       <DeleteDialog session={deleting()} onClose={() => deleting.set(null)} />
+      <Palette />
     </View>
   );
 }

@@ -622,7 +622,7 @@ test("searching with the sidebar hidden shows it and puts the typing in its sear
   await app.waitFor("Reconnecting");
   await app.keyboard.press("mod+b");
   await app.waitFor("label:Show sidebar");
-  await app.keyboard.press("mod+k");
+  await app.keyboard.press("shift+mod+f");
   await app.waitFor("label:Hide sidebar");
   await app.keyboard.press("a");
   expect(app.value("label:Search conversations")).toBe("a");
@@ -765,11 +765,11 @@ test("Settings, Shortcuts records a command's shortcut by pressing it, refuses o
   const field = "id:shortcut-toggleSidebar";
   expect(app.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌘B");
 
-  // Recording takes the next keys before the menus: ⌘K is Search Conversations', so it is refused and recording goes on.
+  // Recording takes the next keys before the menus: ⌘K is the Command Palette's, so it is refused and recording goes on.
   await app.press(field);
   await app.waitFor("Type a shortcut");
   await app.keyboard.press("mod+k");
-  await app.waitFor("⌘K is taken by Search Conversations.");
+  await app.waitFor("⌘K is taken by Command Palette.");
   await app.keyboard.press("alt+s");
   await app.waitFor("Hold ⌘ or ⌃ with the key, or use a function key, so it types nothing in a field.");
   await app.keyboard.press("Escape");
@@ -777,7 +777,7 @@ test("Settings, Shortcuts records a command's shortcut by pressing it, refuses o
   await app.press(field);
   await app.keyboard.press("ctrl+mod+s");
   expect(app.accessibility(field)?.label).toBe("Show or Hide Sidebar: ⌃⌘S");
-  expect(app.count("text:⌘K is taken by Search Conversations.")).toBe(0);
+  expect(app.count("text:⌘K is taken by Command Palette.")).toBe(0);
   expect(JSON.parse(app.storage()["talari.shortcuts"]!)).toEqual({ toggleSidebar: "ctrl+mod+s" });
 
   // Escape stops without a change; Delete leaves the command without one; Reset brings the default back.

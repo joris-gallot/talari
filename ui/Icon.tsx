@@ -22,6 +22,7 @@ import circleX from "./icons/circle-x.svg";
 import clock from "./icons/clock.svg";
 import code from "./icons/code.svg";
 import copy from "./icons/copy.svg";
+import cornerDownLeft from "./icons/corner-down-left.svg";
 import cornerLeftUp from "./icons/corner-left-up.svg";
 import download from "./icons/download.svg";
 import ellipsis from "./icons/ellipsis.svg";
@@ -103,6 +104,7 @@ const icons = {
   "clock": clock,
   "code": code,
   "copy": copy,
+  "corner-down-left": cornerDownLeft,
   "corner-left-up": cornerLeftUp,
   "download": download,
   "ellipsis": ellipsis,
