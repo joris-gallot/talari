@@ -478,6 +478,16 @@ export interface RpcMethods {
    * keeps no checkpoints (decoded by `gateway/checkpoints.ts`).
    */
   "rollback.session_diff": { params: { session_id: string }; result: unknown };
+  /**
+   * The versions of one file the session's checkpoints keep, newest first, and the digest of the file on disk; with
+   * `hash`, that version compared with it (decoded by `gateway/checkpoints.ts`). `path` is in the session's folder.
+   */
+  "rollback.file_history": { params: { session_id: string; path: string; hash?: string }; result: unknown };
+  /**
+   * Puts a version of one file back, once Hermes kept the file as it is: `current_hash` is the digest the comparison
+   * read, refused when the file changed since (decoded by `gateway/checkpoints.ts`).
+   */
+  "rollback.file_restore": { params: { session_id: string; path: string; hash: string; current_hash: string }; result: unknown };
   /** Stops one of the session's background processes; `status` says how it went. */
   "process.kill": { params: { session_id: string; process_id: string }; result: unknown };
   /** Stops one subagent of the conversation's running turn; `found: false` for one no longer there. */

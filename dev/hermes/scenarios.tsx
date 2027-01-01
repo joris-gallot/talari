@@ -245,6 +245,46 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor(`label:Changes to written-${stamp}.md`, { timeout: 15000 });
   }, 90000);
 
+  test("a file the agent wrote twice shows its first version in its history, which Restore puts back, keeping the second", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.keyboard.press("shift+mod+a");
+    await talari.waitFor("id:agent-checkpoints-switch", { timeout: 15000 });
+    if (talari.accessibility("id:agent-checkpoints-switch")?.checked === "false") await talari.press("id:agent-checkpoints-switch");
+    await talari.waitUntil(() => talari.accessibility("id:agent-checkpoints-switch")?.checked === "true");
+    await talari.window("agents").pressClose();
+    await talari.press("label:New conversation");
+    await talari.press("id:workdir");
+    await talari.clear("label:Folder path");
+    await talari.type("label:Folder path", "/opt/data/project");
+    await talari.waitFor("text:Use", { timeout: 15000 });
+    await talari.press("text:Use");
+    await talari.waitFor("label:/^Working folder: .*project, on main$/", { timeout: 15000 });
+    for (const words of [`Write a file ${stamp}`, `Write it again ${stamp}`]) {
+      await talari.type("label:Message", words);
+      await talari.keyboard.press("enter");
+      await talari.waitFor(`text:/^Done\\. You said: ${words}/`, { timeout: 30000 });
+    }
+    await talari.press("label:Show panel");
+    await talari.press("label:Changes");
+    await talari.press("role:button[Conversation]");
+    const row = `label:/^written-${stamp}\\.md, added/`;
+    await talari.waitFor(row, { timeout: 15000 });
+    await talari.rightClick(row);
+    await talari.press("text:Version History");
+    // The second write's checkpoint kept the first: compared with the file, restoring it takes the second's line out.
+    await talari.waitFor("label:/, Before an edit$/", { timeout: 15000 });
+    await talari.waitFor(`label:What restoring this version of written-${stamp}.md changes`, { timeout: 15000 });
+    await talari.press("label:Restore This Version");
+    await talari.waitFor("text:/^Restored the version from /", { timeout: 15000 });
+    await talari.waitFor("label:/, Before a restore$/", { timeout: 15000 });
+    await talari.waitFor("label:/, Before an edit, current$/");
+    expect(talari.count("text:/^The file was not restored/")).toBe(0);
+    await talari.press("label:Open file");
+    await talari.waitFor(`text:Written by the agent: Write a file ${stamp}`, { timeout: 15000 });
+  }, 120000);
+
   test("the panel's Processes follows what the agent started in the background, its output, and stops it", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

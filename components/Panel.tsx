@@ -4,9 +4,10 @@
 // changed file's diff, and Processes (what its agent runs in the background).
 import { Clipboard, computed, effect, Image, type JSX, keymap, reduceMotion, Scroll, signal, Text, untracked, View } from "nsh";
 import { type ChangedFile, type ChangeKind, changedPath, changeTotals, isBinaryDiff } from "../gateway/changes";
-import type { CheckpointChange, SessionChanges } from "../gateway/checkpoints";
+import type { CheckpointChange, FileVersion, SessionChanges } from "../gateway/checkpoints";
 import { type FolderEntry, inFolder, nameOf, referenceTo } from "../gateway/files";
 import { type BackgroundProcess, runtimeOf } from "../gateway/processes";
+import { momentLabel } from "../gateway/schedules";
 import { folderName, folderPath } from "../gateway/workdir";
 import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
 import { chatLiveId, chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
@@ -36,7 +37,10 @@ import {
   openFile,
   openFiles,
   openProcesses,
+  openVersions,
   type PanelTab,
+  pickedVersion,
+  pickVersion,
   panelTabs,
   selectedTab,
   selectFilesEntry,
@@ -56,6 +60,18 @@ import {
   toggleProcess,
   watchProcesses,
 } from "../store/processes";
+import {
+  compareVersion,
+  fileVersions,
+  fileVersionsFailure,
+  isRestoring,
+  readFileVersions,
+  rereadFileVersions,
+  restoreNotice,
+  restoreVersion,
+  versionComparison,
+  versionComparisonFailure,
+} from "../store/versions";
 import { panelShown } from "../store/workspace";
 import { agentName } from "../store/profiles";
 import {
@@ -79,6 +95,7 @@ import {
   type ProcessTone,
   ProfileAvatar,
   Segmented,
+  VersionRow,
 } from "../ui";
 import { duration } from "../ui/motion";
 import { itemOf } from "./ProfilePickers";
@@ -90,6 +107,7 @@ const tabLabels: { [K in PanelTab["kind"]]: (tab: Extract<PanelTab, { kind: K }>
   changes: () => ({ icon: "git-compare", label: "Changes" }),
   diff: (tab) => ({ icon: "file-diff", label: nameOf(tab.path) }),
   processes: () => ({ icon: "square-terminal", label: "Processes" }),
+  versions: (tab) => ({ icon: "history", label: `${nameOf(tab.path)} history` }),
 };
 const tabLabel = (tab: PanelTab): TabLabel => (tabLabels[tab.kind] as (tab: PanelTab) => TabLabel)(tab);
 
@@ -131,6 +149,9 @@ export function Panel() {
             </If>
             <If when={tab().kind === "diff" ? (tab() as Extract<PanelTab, { kind: "diff" }>) : null}>
               {(diff) => <DiffTab scope={diff().scope} root={diff().root} path={diff().path} />}
+            </If>
+            <If when={tab().kind === "versions" ? (tab() as Extract<PanelTab, { kind: "versions" }>).path : null}>
+              {(path) => <VersionsTab tab={tab().id} path={path()} />}
             </If>
           </View>
         )}
@@ -320,6 +341,9 @@ function FileView(props: { path: string }) {
         </Text>
         <View class="flex-1" />
         <IconButton icon="at-sign" label="Add to message" size="sm" onPress={refer} />
+        <If when={versioned(props.path)}>
+          <IconButton icon="history" label="Version history" size="sm" onPress={() => openVersions(props.path)} />
+        </If>
         <IconButton icon="download" label="Download" size="sm" loading={isDownloading(props.path)} onPress={() => void downloadFile(props.path)} />
         <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={() => void readPreview(props.path, true)} />
       </View>
@@ -485,6 +509,9 @@ function ChangedFiles(props: { scope: ChangesScope; root: string; files: readonl
           </If>
           <If when={referable(path())}>
             <MenuItem label="Add to Message" icon="at-sign" onSelect={() => referInDraft(referenceTo(absolute(path()), folderCwd()!, false))} />
+          </If>
+          <If when={kindOf(path()) !== "deleted" && versioned(absolute(path()))}>
+            <MenuItem label="Version History" icon="history" onSelect={() => openVersions(absolute(path()))} />
           </If>
           <MenuItem label="Copy Path" icon="copy" onSelect={() => void Clipboard.writeText(absolute(path()))} />
         </>
@@ -735,6 +762,9 @@ function DiffTab(props: { scope: ChangesScope; root: string; path: string }) {
         <If when={kind() !== "deleted"}>
           <IconButton icon="file" label="Open file" size="sm" onPress={() => openFile(absolute)} />
         </If>
+        <If when={kind() !== "deleted" && versioned(absolute)}>
+          <IconButton icon="history" label="Version history" size="sm" onPress={() => openVersions(absolute)} />
+        </If>
         <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
       </View>
       <If when={read()?.state === "failed"}>
@@ -755,6 +785,169 @@ function DiffTab(props: { scope: ChangesScope; root: string; path: string }) {
       </If>
       <If when={patch() && patch()!.trim() && !isBinaryDiff(patch()!) ? patch() : null}>
         {(text) => <PatchView patch={text()} name={nameOf(props.path)} label={`Changes to ${nameOf(props.path)}`} />}
+      </If>
+    </View>
+  );
+}
+
+// A version's moment, to the second: checkpoints of one turn come a few seconds apart.
+const versionClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const versionWhen = (version: FileVersion) => momentLabel(version.at, Date.now(), (date) => versionClock.format(date));
+
+/** Whether the file at `path` can have versions: in the folder of a conversation running live, whose checkpoints Hermes reads. */
+const versioned = (path: string) => {
+  const base = folderCwd();
+  return !!chatLiveId() && !!base && inFolder(path, base) !== path;
+};
+
+/**
+ * A file's versions that the conversation's checkpoints keep: the list, newest first, the one picked compared with
+ * the file (what restoring it changes), and Restore. The newest that differs from the file is compared first.
+ */
+function VersionsTab(props: { tab: string; path: string }) {
+  effect(() => {
+    if (chatLiveId()) untracked(() => void readFileVersions(props.path));
+  });
+  rereadAfterTurns(() => void rereadFileVersions(props.path));
+  const read = () => fileVersions(props.path);
+  const history = () => {
+    const value = read();
+    return value?.state === "ready" && value.history.state === "read" ? value.history : null;
+  };
+  const off = () => {
+    const value = read();
+    return value?.state === "ready" && value.history.state === "off";
+  };
+  const picked = computed((): FileVersion | null => {
+    const known = history();
+    if (!known) return null;
+    const chosen = pickedVersion(props.tab);
+    return known.versions.find((version) => version.hash === chosen) ?? known.versions.find((version) => version.hash !== known.current) ?? known.versions[0] ?? null;
+  });
+  effect(() => {
+    const version = picked();
+    if (version) untracked(() => void compareVersion(props.path, version.hash));
+  });
+  const compared = () => {
+    const version = picked();
+    return version ? versionComparison(props.path, version.hash) : null;
+  };
+  const comparison = () => {
+    const value = compared();
+    return value?.state === "ready" && value.history.state === "read" ? value.history : null;
+  };
+  const preview = () => comparison()?.preview ?? null;
+  const reload = () => void rereadFileVersions(props.path);
+  const restorable = () => !!comparison() && !!preview() && preview()!.kind !== "same" && picked()?.hash !== history()?.current;
+  const restore = () => {
+    const version = picked();
+    const now = comparison();
+    if (!version || !now) return;
+    // Kept picked: it is the file once restored, where the first that differs would be picked next.
+    pickVersion(props.tab, version.hash);
+    void restoreVersion(props.path, version.hash, now.currentHash, versionWhen(version).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase()));
+  };
+  const root = folderCwd;
+  return (
+    <View class="min-h-0 flex-1">
+      <View class="h-9 flex-row items-center gap-1 pl-4 pr-1.5">
+        <Text style={{ numberOfLines: 1, textOverflow: "ellipsis-middle" }} class="shrink text-xs text-muted-foreground">
+          {root() ? inFolder(props.path, root()!) : props.path}
+        </Text>
+        <View class="flex-1" />
+        <IconButton icon="file" label="Open file" size="sm" onPress={() => openFile(props.path)} />
+        <IconButton icon="refresh-cw" label="Reload" size="sm" onPress={reload} />
+      </View>
+      <If when={!chatLiveId()}>
+        <PanelNote icon="history" text="A file's versions show once the conversation has started." />
+      </If>
+      <If when={read()?.state === "failed"}>
+        <View class="px-4 py-3">
+          <LoadFailed message={fileVersionsFailure(props.path) ?? "The file's versions could not be read."} onRetry={reload} />
+        </View>
+      </If>
+      <If when={!!chatLiveId() && (!read() || read()?.state === "loading")}>
+        <View class="items-center py-6">
+          <LoadingSpinner label="Reading the versions" size="sm" />
+        </View>
+      </If>
+      <If when={off()}>
+        <PanelNote icon="history" text="This conversation keeps no checkpoints, so its files have no versions." />
+      </If>
+      <If when={history() && !history()!.versions.length}>
+        <PanelNote icon="history" text="No checkpoint holds this file yet. Hermes keeps one before its agent changes a file." />
+      </If>
+      <If when={history()?.versions.length}>
+        <Scroll class="max-h-44 shrink-0" contentClass="gap-0.5 px-1.5 pb-2">
+          <View role="radiogroup" accessibilityLabel="Versions" class="gap-0.5">
+            <Each of={history()!.versions} key={(version) => version.hash}>
+              {(version) => (
+                <VersionRow
+                  when={versionWhen(version())}
+                  reason={version().reason}
+                  current={version().hash === history()?.current}
+                  picked={version().hash === picked()?.hash}
+                  onPress={() => pickVersion(props.tab, version().hash)}
+                />
+              )}
+            </Each>
+          </View>
+        </Scroll>
+        <View class="h-px bg-border" />
+        <View class="min-h-0 flex-1">
+          <If when={compared()?.state === "failed"}>
+            <View class="px-4 py-3">
+              <LoadFailed
+                message={versionComparisonFailure(props.path, picked()!.hash) ?? "The version could not be compared."}
+                onRetry={() => void compareVersion(props.path, picked()!.hash, true)}
+              />
+            </View>
+          </If>
+          <If when={!compared() || compared()?.state === "loading"}>
+            <View class="flex-1 items-center justify-center">
+              <LoadingSpinner label="Comparing the version" />
+            </View>
+          </If>
+          <If when={preview()?.kind === "diff" ? (preview() as { kind: "diff"; patch: string }).patch : null}>
+            {(patch) => <PatchView patch={patch()} name={nameOf(props.path)} label={`What restoring this version of ${nameOf(props.path)} changes`} />}
+          </If>
+          <If when={preview()?.kind === "same"}>
+            <PanelNote icon="history" text="This version is the file as it is now." />
+          </If>
+          <If when={preview()?.kind === "text" ? (preview() as { kind: "text"; text: string; why: string }) : null}>
+            {(text) => (
+              <>
+                <Text class="px-4 pb-2 text-xs text-muted-foreground">{text().why}</Text>
+                <CodeView text={text().text} name={nameOf(props.path)} label={`This version of ${nameOf(props.path)}`} />
+              </>
+            )}
+          </If>
+          <If when={preview()?.kind === "image" ? (preview() as { kind: "image"; url: string }).url : null}>
+            {(url) => (
+              <View class="flex-1 p-4">
+                <Image src={url()} fadeDuration={reduceMotion() ? 0 : duration.base} style={{ objectFit: "contain" }} accessibilityLabel={`This version of ${nameOf(props.path)}`} class="flex-1" />
+              </View>
+            )}
+          </If>
+          <If when={preview()?.kind === "none" ? (preview() as { kind: "none"; why: string }).why : null}>
+            {(why) => <PanelNote icon="history" text={why()} />}
+          </If>
+        </View>
+        <View class="gap-2 border-t border-border px-4 py-2.5">
+          <If when={restoreNotice(props.path)}>
+            {(notice) => <Text class={`text-xs ${notice().kind === "restored" ? "text-muted-foreground" : "text-destructive"}`}>{notice().text}</Text>}
+          </If>
+          <Button
+            label="Restore This Version"
+            icon="rotate-ccw"
+            size="sm"
+            variant="outline"
+            class="self-end"
+            disabled={!restorable()}
+            loading={isRestoring(props.path)}
+            onPress={restore}
+          />
+        </View>
       </If>
     </View>
   );

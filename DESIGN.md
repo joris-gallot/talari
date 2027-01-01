@@ -585,11 +585,14 @@ shows the check once its turn ended meanwhile.
 
 Task: look at what the open conversation works on, on the gateway's machine, without leaving it. Object: the
 conversation's folder, what its git repository changed, and what its agent runs in the background. States: hidden,
-shown on its launcher (with no tab, or none selected), a tab open (Files, a file, Changes, a file's diff, Processes),
+shown on its launcher (with no tab, or none selected), a tab open (Files, a file, Changes, a file's diff, Processes,
+a file's history),
 several tabs, two Files side by side, the folder
 not known yet, a folder loading, read or refused, empty, a file loading, shown as text (cut short past what the
 gateway previews), as a picture, binary, too large or refused, a download saved or failed, the changes loading, read
-or refused, none, the folder in no repository, a diff loading, shown, binary, empty or refused, no process, a process
+or refused, none, the folder in no repository, a diff loading, shown, binary, empty or refused, a file's versions
+loading, read, none, off or refused, a version compared, the file itself, not comparable or refused, a restore on its
+way, done, refused or overtaken by a change, no process, a process
 running, done, failed or stopped, its output shown, a stop on its way or refused, offline.
 
 The panel stands on the right of the conversation, as the sidebar does on its left: the same chrome wash over the
@@ -683,6 +686,20 @@ colors, added lines on `success` at 10% and deleted ones on `destructive` at 10%
 the full color at the gutter's edge, long lines wrapped, unchanged runs folded into a separator (the foreground at 4%)
 that opens on a press. A new file reads all added, a deleted one all removed. A binary file says there are no lines to
 compare; a file with no changes left says so.
+
+A file's history shows the versions of it that the conversation's checkpoints keep, to compare and put one back. It
+opens in a tab of its own, named by the file with "history" after it and a history icon, from Version history in a
+file's head and in a diff's (not for a deleted file), and Version History in a changed file's menu, for a file in the
+conversation's folder once the conversation runs live. Its head reads the file's path in the folder, then Open file and
+Reload. A row of 32 per version, newest first, at most five in view before it scrolls: when it was kept, to the second
+(`text-xs`, tabular), why in muted text (Before an edit, Before the command..., Before a restore), and "Current" in a
+muted chip at its end for the one the file is; the version compared on the foreground at 8%, the first that differs from
+the file until one is pressed. Under a hairline, the version compared with the file: the diff restoring it makes,
+drawn as a file's diff is, or "This version is the file as it is now", its text when Hermes cannot compare them (why,
+muted, over it), its picture, or why neither shows. At the foot, over a hairline, Restore This Version (outline, `sm`,
+at the end; off for the file itself), and how the last restore went above it: done in muted text, refused or overtaken
+in `destructive`. A restore asks nothing: Hermes keeps the file as it was first, which shows as a version to bring back.
+The version restored stays picked, and the list is read again, as after each turn.
 
 Processes shows what the conversation's agent started in the background (the terminal tool's `background`), read
 every 2 s while it shows: its head says "Processes" and how many run (muted, `text-xs`), Reload at the end. Then a row

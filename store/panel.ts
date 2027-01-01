@@ -1,6 +1,6 @@
 // The panel's tabs beside the open conversation: each conversation keeps its own while the app runs, a new one's
-// staying with it as its first message creates it. A tab is Files, a file, Changes, a file's diff or Processes; with
-// none selected, the launcher shows.
+// staying with it as its first message creates it. A tab is Files, a file, Changes, a file's diff, Processes or a file's
+// version history; with none selected, the launcher shows.
 import { signal, untracked } from "nsh";
 import { onGatewayForgotten } from "./connection";
 import { keyed } from "./keyed";
@@ -22,7 +22,9 @@ export type PanelTab =
   | { id: string; kind: "changes"; scope: ChangesScope | null }
   /** A changed file's diff: `path` from `root`, the repository's or the conversation's folder. */
   | { id: string; kind: "diff"; scope: ChangesScope; root: string; path: string }
-  | { id: string; kind: "processes" };
+  | { id: string; kind: "processes" }
+  /** A file's versions that the conversation's checkpoints keep: `selected`, the one compared, `null` while none was picked. */
+  | { id: string; kind: "versions"; path: string; selected: string | null };
 
 interface Tabs {
   tabs: PanelTab[];
@@ -144,6 +146,23 @@ export function openFile(path: string) {
 /** Closes the tab of the file at `path`, or every file's tab with `null`. */
 export function closeFileTabs(path: string | null) {
   for (const tab of untracked(current).tabs) if (tab.kind === "file" && (path === null || tab.path === path)) closeTab(tab.id);
+}
+
+/** Opens the version history of the file at `path`, in a tab of its own; one open already is brought to the front. */
+export function openVersions(path: string) {
+  const open = untracked(current).tabs.find((tab) => tab.kind === "versions" && tab.path === path);
+  if (open) selectTab(open.id);
+  else append({ id: tabId(), kind: "versions", path, selected: null });
+}
+
+/** The version a history tab compares, `null` while none was picked (tracked where it is read). */
+export const pickedVersion = (id: string): string | null => {
+  const tab = current().tabs.find((each) => each.id === id);
+  return tab?.kind === "versions" ? tab.selected : null;
+};
+
+export function pickVersion(id: string, hash: string) {
+  change((tabs) => ({ ...tabs, tabs: tabs.tabs.map((tab) => (tab.id === id && tab.kind === "versions" ? { ...tab, selected: hash } : tab)) }));
 }
 
 const filesTab = (id: string) => {

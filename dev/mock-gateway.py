@@ -120,7 +120,9 @@ lists what it changed since its last commit (review/list: backup-scripts a modif
 a deleted file and a new one; web-app nothing) and each file's diff (file-diff, DIFFS). rollback.session_diff answers
 what the agent changed since the oldest checkpoint: in backup-scripts its script, its timer and the new restore script,
 nothing elsewhere, and `enabled: false` for an agent whose config keeps no checkpoints (Hermes freezes that per
-conversation; the mock follows the config at once).
+conversation; the mock follows the config at once). rollback.file_history answers the versions its checkpoints keep of
+backup.sh (VERSIONS: the script as it is, and two older ones), each compared with the file; rollback.file_restore puts
+one back, keeping the file as it was as a new version, and refuses with a stale current_hash.
 
 prompt.submit with `queued` during a turn holds the message in the conversation's queue (its `pending`, published in
 session.info, with the steer, send_next and replace controls); each turn's end starts the next one. prompt.cancel takes
@@ -174,6 +176,8 @@ STRICT_PARAMS = {
     "session.context_breakdown": {"profile", "session_id"},
     "process.list": {"profile", "session_id"},
     "rollback.session_diff": {"profile", "session_id"},
+    "rollback.file_history": {"profile", "session_id", "path", "hash"},
+    "rollback.file_restore": {"profile", "session_id", "path", "hash", "current_hash"},
     "process.kill": {"profile", "session_id", "process_id"},
     "prompt.history.list": {"profile"},
     "prompt.history.add": {"profile", "text"},
@@ -1823,6 +1827,56 @@ def session_diff(params):
     return {"enabled": True, "success": True, "stat": "", "diff": diff, "diff_lines": len(diff.splitlines()), "empty": not diff}
 
 
+# The versions of a file its checkpoints keep, newest first: (hash, minutes ago, reason, text).
+VERSIONS = {
+    f"{HOME}/backup-scripts/backup.sh": [
+        ("c3f1a9e", 4, "before patch", CONTENTS[f"{HOME}/backup-scripts/backup.sh"]),
+        ("9b27d40", 12, "before terminal: chmod +x backup.sh", CONTENTS[f"{HOME}/backup-scripts/backup.sh"]
+            .replace("--exclude '.cache' ", "").replace("nas:/backups", "nas:/backup")),
+        ("51e08cb", 31, "before write_file", "#!/usr/bin/env bash\nrsync -a /home nas:/backup\n"),
+    ],
+}
+VERSION_TIMES = {}
+
+
+def file_versions(method, params):
+    """rollback.file_history and rollback.file_restore (gateway/session_file_versions.py) for VERSIONS' files."""
+    import difflib
+    import hashlib
+    folder = CWDS.get(stored_of(params.get("session_id", "")), f"{HOME}/backup-scripts")
+    path = params.get("path", "")
+    path = path if path.startswith("/") else f"{folder}/{path}"
+    if not CHECKPOINTS.get(params.get("profile") or "default", {}).get("enabled"):
+        return {"enabled": False, "versions": [], "current_hash": ""} if method == "rollback.file_history" else {"ok": False, "error": "Checkpoints are off for this session."}
+    kept = VERSIONS.get(path, [])
+    current = CONTENTS.get(path, "")
+    digest = hashlib.sha256(current.encode() if isinstance(current, str) else current).hexdigest()
+    found = {v[0]: v for v in kept}
+    if method == "rollback.file_restore":
+        version = found.get(params.get("hash"))
+        if params.get("current_hash") != digest:
+            return {"ok": False, "error": "The file changed on disk since you opened this version. Compare it again."}
+        if not version:
+            return {"ok": False, "error": "This version is no longer kept. Reload the file's versions."}
+        if not any(v[3] == current for v in kept):
+            kept.insert(0, (hashlib.sha1(current.encode()).hexdigest()[:7], 0, f"pre-rollback snapshot (restoring {path.rsplit('/', 1)[-1]} to {version[0]})", current))
+        CONTENTS[path] = version[3]
+        return {"ok": True}
+    now = time.time()
+    rows = [{"hash": h, "timestamp": VERSION_TIMES.setdefault(h, now - ago * 60), "reason": why} for h, ago, why, _ in kept]
+    result = {"enabled": True, "versions": rows, "current_hash": digest}
+    if match := next((v[0] for v in kept if v[3] == current), None):
+        result["matches"] = match
+    if (selected := params.get("hash")) is not None:
+        version = found.get(selected)
+        if not version:
+            return result
+        name = path.rsplit("/", 1)[-1]
+        lines = difflib.unified_diff(current.splitlines(True), version[3].splitlines(True), f"a/{name}", f"b/{name}")
+        result["preview"] = {"text": version[3], "diff": "".join(lines)}
+    return result
+
+
 def subagent_control(method, params):
     """subagent.interrupt, .steer and .tail (gateway/session_ancillary.py) for the delegation turn's subagents."""
     sid = params.get("subagent_id", "")
@@ -2895,6 +2949,8 @@ def handle(conn):
             result = process_control(method, params)
         elif method == "rollback.session_diff":
             result = session_diff(params)
+        elif method in ("rollback.file_history", "rollback.file_restore"):
+            result = file_versions(method, params)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
             result = subagent_control(method, params)
         elif method == "message.react":

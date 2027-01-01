@@ -54,4 +54,5 @@ export { FileTree, type FileTreeItem } from "./FileTree";
 export { type PanelTabLabel, PanelTabs } from "./PanelTabs";
 export { PatchView } from "./PatchView";
 export { ProcessRow, type ProcessTone } from "./ProcessRow";
+export { VersionRow } from "./VersionRow";
 export { CommandRow } from "./CommandRow";

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { checkpointsChange, checkpointsOn, patchFiles, sessionChanges } from "./checkpoints";
+import { checkpointsChange, checkpointsOn, fileHistory, fileRestored, patchFiles, sessionChanges, versionReason } from "./checkpoints";
 
 test("an agent keeps checkpoints when its config says so, in either form", () => {
   expect(checkpointsOn({ checkpoints: { enabled: true, max_snapshots: 20 } })).toBe(true);
@@ -86,4 +86,37 @@ test("the session diff says checkpoints are off, a refusal, or the files changed
   expect(whole.state === "read" && whole.files.length === 7 && !whole.cut).toBe(true);
   const cut = sessionChanges({ enabled: true, success: true, diff, diff_lines: 900 });
   expect(cut.state === "read" && cut.cut).toBe(true);
+});
+
+test("a version's comparison reads as a diff, the file itself, its text without a comparison, a picture, or why none shows", () => {
+  const with_ = (preview: unknown) => {
+    const history = fileHistory({ enabled: true, current_hash: "h", versions: [], preview });
+    return history.state === "read" ? history.preview : null;
+  };
+  expect(with_({ text: "a\n", diff: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-b\n+a\n" })).toMatchObject({ kind: "diff" });
+  expect(with_({ text: "a\n", diff: "" })).toEqual({ kind: "same" });
+  expect(with_({ text: "a\n", unavailable: "The current file is too large to compare." })).toEqual({ kind: "text", text: "a\n", why: "The current file is too large to compare." });
+  expect(with_({ image: "data:image/png;base64,AAAA" })).toEqual({ kind: "image", url: "data:image/png;base64,AAAA" });
+  expect(with_({ image: "data:image/svg+xml;base64,AAAA" })).toEqual({ kind: "none", why: "This version has no preview." });
+  expect(with_({ unavailable: "This file type has no preview." })).toEqual({ kind: "none", why: "This file type has no preview." });
+  expect(with_(undefined)).toBeNull();
+  expect(fileHistory({ enabled: false, versions: [], current_hash: "" })).toEqual({ state: "off" });
+  // A version without a hash or a time is left out; the one equal to the file is named.
+  expect(fileHistory({ enabled: true, current_hash: "h", matches: "v1", versions: [{ hash: "v1", timestamp: 2, reason: "auto" }, { hash: "", timestamp: 1 }, { hash: "v0" }] })).toEqual({
+    state: "read",
+    versions: [{ hash: "v1", at: 2000, reason: "" }],
+    currentHash: "h",
+    current: "v1",
+    preview: null,
+  });
+});
+
+test("Hermes' checkpoint reasons read in words, a restore's answer as done or why not", () => {
+  expect(versionReason("before write_file")).toBe("Before an edit");
+  expect(versionReason("before terminal: rm -rf build")).toBe("Before the command rm -rf build");
+  expect(versionReason("pre-rollback snapshot (restoring a.md to 1234abcd)")).toBe("Before a restore");
+  expect(versionReason("auto")).toBe("");
+  expect(versionReason("nightly")).toBe("nightly");
+  expect(fileRestored({ ok: true })).toEqual({ ok: true });
+  expect(fileRestored({ ok: false })).toEqual({ ok: false, reason: "Hermes did not restore the file." });
 });

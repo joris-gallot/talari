@@ -8,7 +8,9 @@ What a turn does follows the last message the user wrote:
 - "tool": a terminal call (`echo hello from the sandbox`), then a reply once its output is back;
 - "background": a terminal call started in the background (a loop that prints a line a second), then a reply;
 - "plan": a todo call with three tasks, then a reply;
-- "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder, then a reply;
+- "write": a write_file call making `written-<the message's first number>.md` in the conversation's folder (its text
+  names the message's first line), then a reply; with "again", it reads the file first, as Hermes overwrites only a
+  file the task has read;
 - "danger": a terminal call Hermes asks the user to approve (`rm -rf` of a folder that is not there), then a reply;
 - "wait": a terminal call that takes five seconds, then a reply: a message sent meanwhile is read with its output;
 - "pane": a focus_pane call showing the pane named after it (files, review, terminal, sessions), then a reply;
@@ -83,9 +85,12 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
         return {"tool": ("terminal", {"command": "rm -rf /tmp/talari-scratch-folder"})}
     if "wait" in lowered and step == 0:
         return {"tool": ("terminal", {"command": "sleep 5; echo waited"})}
-    if "write" in lowered and step == 0:
+    if "write" in lowered and step <= ("again" in lowered):
         number = next((word for word in said.split() if word.isdigit()), "0")
-        return {"tool": ("write_file", {"path": f"written-{number}.md", "content": "Written by the agent.\n"})}
+        # Hermes overwrites only a file the task has read.
+        if "again" in lowered and step == 0:
+            return {"tool": ("read_file", {"path": f"written-{number}.md"})}
+        return {"tool": ("write_file", {"path": f"written-{number}.md", "content": f"Written by the agent: {said.splitlines()[0]}\n"})}
     if "tool" in lowered and step == 0:
         return {"tool": ("terminal", {"command": "echo hello from the sandbox"})}
     if "plan" in lowered and step == 0:

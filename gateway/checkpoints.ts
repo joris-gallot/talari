@@ -107,3 +107,68 @@ export function patchFiles(diff: string): CheckpointChange[] {
       };
     });
 }
+
+/** A content of a file its checkpoints keep: named by the first checkpoint holding it, when (ms) and why it was taken. */
+export interface FileVersion {
+  hash: string;
+  at: number;
+  /** Hermes' reason for the checkpoint, in words (`""` for none said). */
+  reason: string;
+}
+
+/**
+ * A version compared with the file on disk: `diff`, what restoring it changes (from the file to the version); `same`,
+ * the file already is it; `text`, the version without a comparison (`why`); `image`, a picture; `none`, no preview.
+ */
+export type VersionPreview =
+  | { kind: "diff"; patch: string }
+  | { kind: "same" }
+  | { kind: "text"; text: string; why: string }
+  | { kind: "image"; url: string }
+  | { kind: "none"; why: string };
+
+/**
+ * What `rollback.file_history` answers: checkpoints `off` for the conversation, or the file's versions, newest first,
+ * the digest of the file on disk (what a restore sends back), the version equal to it, and the one asked for compared.
+ */
+export type FileHistory =
+  | { state: "off" }
+  | { state: "read"; versions: FileVersion[]; currentHash: string; current: string | null; preview: VersionPreview | null };
+
+// Hermes' checkpoint reasons are fixed English markers (`agent/checkpoints`), shown as Hermes Desktop words them.
+export function versionReason(reason: string): string {
+  const command = /^before terminal: ([\s\S]+)/.exec(reason);
+  if (command) return `Before the command ${command[1]!.trim()}`;
+  if (/^before \w+$/.test(reason)) return "Before an edit";
+  if (reason.startsWith("pre-rollback snapshot")) return "Before a restore";
+  return reason === "auto" ? "" : reason;
+}
+
+function previewOf(payload: unknown): VersionPreview | null {
+  if (payload === null || payload === undefined) return null;
+  const preview = record(payload);
+  const why = text(preview.unavailable).trim();
+  const image = text(preview.image);
+  if (/^data:image\/(png|jpeg|gif|webp);base64,/.test(image)) return { kind: "image", url: image };
+  if (typeof preview.text !== "string") return { kind: "none", why: why || "This version has no preview." };
+  if (typeof preview.diff === "string" && !why) return preview.diff.trim() ? { kind: "diff", patch: preview.diff } : { kind: "same" };
+  return { kind: "text", text: preview.text, why: why || "It cannot be compared with the current file." };
+}
+
+export function fileHistory(payload: unknown): FileHistory {
+  const result = record(payload);
+  if (result.enabled !== true) return { state: "off" };
+  const versions = (Array.isArray(result.versions) ? result.versions : []).flatMap((raw): FileVersion[] => {
+    const version = record(raw);
+    const hash = text(version.hash);
+    const at = finite(version.timestamp);
+    return hash && at !== null ? [{ hash, at: at * 1000, reason: versionReason(text(version.reason)) }] : [];
+  });
+  return { state: "read", versions, currentHash: text(result.current_hash), current: text(result.matches) || null, preview: previewOf(result.preview) };
+}
+
+/** What `rollback.file_restore` answers: done, or why the file was left as it was. */
+export function fileRestored(payload: unknown): { ok: true } | { ok: false; reason: string } {
+  const result = record(payload);
+  return result.ok === true ? { ok: true } : { ok: false, reason: text(result.error).trim() || "Hermes did not restore the file." };
+}
