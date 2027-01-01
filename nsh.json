@@ -59,9 +59,11 @@
     "notifications": true,
     "audio": true,
     "speech": true,
+    "homeDir": true,
     "fs": {
       "read": [
-        "${dataDir}"
+        "${dataDir}",
+        "${homeDir}/.hermes/webapp"
       ],
       "write": [
         "${dataDir}"

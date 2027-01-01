@@ -26,7 +26,8 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
-store/           connection (the gateways kept, each connected and reconnected on its own, each token in the keychain),
+store/           connection (the gateways kept, each connected and reconnected on its own, each token in the keychain,
+                 and the Hermes on this Mac, offered when its Webapp's token is in `~/.hermes/webapp`),
                  sessions (the sidebar's list, every gateway's merged with its own pages, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),

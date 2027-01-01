@@ -23,6 +23,47 @@ test("an unreachable gateway is explained under the address, and the token is ke
   expect(app.value("label:Session token")).toBe("secret-token");
 });
 
+test("the Hermes on this Mac is offered with the token its Webapp wrote, and says when the Webapp is not running", async () => {
+  const store = keychain();
+  const tokenFile = "/Users/me/.hermes/webapp/session-token";
+  const read: string[] = [];
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    modules: {
+      ...store.modules,
+      os: { homedir: () => "/Users/me" },
+      "fs/promises": {
+        stat: (path: string) => {
+          if (path !== tokenFile) throw missing(path);
+          return { size: 44 };
+        },
+        readFile: (path: string) => {
+          if (path !== tokenFile) throw missing(path);
+          read.push(path);
+          return "local-token\n";
+        },
+      },
+    },
+  });
+  await app.waitFor("On This Mac");
+  await app.waitFor("text:http://127.0.0.1:9120");
+  // No network route is listed: the Webapp does not answer, as when it is not running.
+  await app.press("role:button[Connect to the Hermes on this Mac]");
+  await app.waitFor("Hermes' Webapp is not running on this Mac. Start it with hermes webapp.");
+  expect(read).toEqual([tokenFile]);
+  expect(store.calls.filter(([call]) => call === "set")).toEqual([]);
+});
+
+test("without the Webapp's token on this Mac, only the form shows", async () => {
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    modules: { os: { homedir: () => "/Users/me" }, "fs/promises": { stat: (path: string) => { throw missing(path); } } },
+  });
+  await app.waitFor("Connect to Hermes");
+  await app.wait(100);
+  expect(app.count("text:On This Mac")).toBe(0);
+});
+
 // The system's credential store, kept in the test: never the machine's own.
 function keychain(saved: Record<string, string> = {}) {
   const calls: string[][] = [];

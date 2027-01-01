@@ -2,7 +2,21 @@
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { parseAddress } from "../gateway/protocol";
-import { addressErrors, connectFailure, connectKept, connectWith, missingToken, type SavedGateway, savedGateways, TokenMissing } from "../store/connection";
+import {
+  addressErrors,
+  connectFailure,
+  connectKept,
+  connectLocal,
+  connectWith,
+  findLocalHermes,
+  localFailure,
+  localHermes,
+  localOrigin,
+  missingToken,
+  type SavedGateway,
+  savedGateways,
+  TokenMissing,
+} from "../store/connection";
 import { Button, Field, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
 
 export function ConnectPage() {
@@ -13,7 +27,9 @@ export function ConnectPage() {
   const failure = signal<{ field: "address" | "token"; message: string } | null>(null);
   const switching = signal<string | null>(null);
   const switchErrors = signal<Record<string, string>>({});
+  const local = signal<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   let addressField: InputRef | undefined;
+  void findLocalHermes();
   let tokenField: InputRef | undefined;
 
   const parsed = () => parseAddress(address());
@@ -62,6 +78,17 @@ export function ConnectPage() {
     }
   };
 
+  const connectHere = async () => {
+    if (local().busy || busy()) return;
+    local.set({ busy: true, error: null });
+    try {
+      await connectLocal();
+      local.set({ busy: false, error: null });
+    } catch (error) {
+      local.set({ busy: false, error: localFailure(error) });
+    }
+  };
+
   return (
     <View class="flex-1 bg-background">
       <WindowBar />
@@ -75,6 +102,13 @@ export function ConnectPage() {
               Talari talks to a running Hermes gateway. Use its Webapp address, through your tunnel if it runs on a server.
             </Text>
           </View>
+          <If when={localHermes()}>
+            <SettingsGroup title="On This Mac" testID="local-hermes">
+              <SettingsRow label="Hermes" detail="Its Webapp's session token is on this Mac: no need to paste it." meta={localOrigin} error={local().error}>
+                <Button label="Connect" name="Connect to the Hermes on this Mac" size="sm" variant="primary" loading={local().busy} onPress={() => void connectHere()} />
+              </SettingsRow>
+            </SettingsGroup>
+          </If>
           <View class="gap-4">
             <Field
               label="Gateway address"

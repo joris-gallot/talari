@@ -87,14 +87,17 @@ leaving eases in and is faster. Reduced motion turns every line below into an in
 Task: point Talari at a gateway and get in. Object: the connection (URL and token). Always available: Connect.
 States: empty form, invalid URL, connecting, refused token, unreachable host. Each field's help line names the
 command that gives it, with its copy button: `hermes webapp` under the address (filled with `http://127.0.0.1:9120`,
-the Webapp's port, which an SSH tunnel keeps), the token's `cat` under the token. Under the form, once a gateway was saved
+the Webapp's port, which an SSH tunnel keeps), the token's `cat` under the token. Above the form, when the session token `hermes webapp` writes is on this Mac
+(`~/.hermes/webapp/session-token`) and no gateway kept has its address, On This Mac: a row, Hermes, its address
+`http://127.0.0.1:9120`, and Connect (`primary`), which reads the token as it is then and connects, kept as This Mac;
+when the Webapp does not answer, its row says to start it with `hermes webapp`. Under the form, once a gateway was saved
 (the user disconnected from another, or the keychain lost the token), Saved Gateways: a row each, its name and address,
 with Connect; a gateway whose token the keychain no longer has fills the address and asks for the token again.
 
 | Change | Motion |
 |---|---|
 | Connect pressed | Press 0.97, `fast` |
-| Connecting | Button keeps its size, spinner replaces the icon, label dims; a saved gateway's Connect the same |
+| Connecting | Button keeps its size, spinner replaces the icon, label dims; a saved gateway's Connect and On This Mac's the same |
 | Error appears | Error line under its field, color only (no motion): it must read at once |
 | Connected | The workspace replaces the page at once (sibling sections never slide) |
 

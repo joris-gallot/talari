@@ -1,5 +1,7 @@
 // The gateway connections: the gateways kept, each connected and reconnected on its own.
+import fs from "fs/promises";
 import { appInfo, batch, platform, type Signal, signal, Storage } from "nsh";
+import os from "os";
 import { Secrets, type SecretsModule } from "talari-native";
 import { type Agent, agentAt, gatewayOf, type Profile, profileOf } from "../gateway/agent";
 import { causeOf, type CloseCause, GatewayClient, type ProfileRequests } from "../gateway/client";
@@ -289,6 +291,48 @@ export async function connectWith(next: ConnectionSettings, name?: string): Prom
     links.set([...links(), made]);
     adopt(made, client);
   }
+}
+
+/** Where `hermes webapp` listens on this Mac, by default. */
+export const localOrigin = "http://127.0.0.1:9120";
+
+// The session token `hermes webapp` writes in Hermes' home; `null` where Talari cannot know the home (the web).
+async function localTokenFile(): Promise<string | null> {
+  if (platform.os === "web") return null;
+  try {
+    // Awaited: a test's stand-in for `os` answers through a promise.
+    return `${await os.homedir()}/.hermes/webapp/session-token`;
+  } catch {
+    return null;
+  }
+}
+
+const localFound = signal(false);
+
+/** Whether Hermes' Webapp keeps a session token on this Mac and Talari keeps no gateway at its address (tracked where it is read). */
+export const localHermes = () => localFound() && !gateways().some((gateway) => gateway.origin === localOrigin);
+
+/** Looks for the token `hermes webapp` writes on this Mac, for the connect page to offer it. */
+export async function findLocalHermes() {
+  const file = await localTokenFile();
+  localFound.set(!!file && (await fs.stat(file).then((stats) => stats.size > 0, () => false)));
+}
+
+/** Why connecting to the Hermes on this Mac failed, said for the user. */
+export function localFailure(error: unknown): string {
+  if (error instanceof TokenMissing) return "Talari could not read the Webapp's session token on this Mac.";
+  if (error instanceof TokenNotSaved) return connectFailure(error).message;
+  const cause = causeOf(codeOf(error));
+  if (cause === "lost" || cause === "closed" || cause === "timeout") return "Hermes' Webapp is not running on this Mac. Start it with hermes webapp.";
+  return connectFailure(error).message;
+}
+
+/** Connects to the Hermes on this Mac with the token its Webapp wrote, read as it is now, and keeps it as This Mac. */
+export async function connectLocal(): Promise<void> {
+  const file = await localTokenFile();
+  const token = file ? (await fs.readFile(file, "utf8").catch(() => "")).trim() : "";
+  if (!token) throw new TokenMissing();
+  await connectWith({ origin: localOrigin, token }, "This Mac");
 }
 
 /** Connects to a kept gateway Talari has no connection to, with the token the keychain has for it. */
