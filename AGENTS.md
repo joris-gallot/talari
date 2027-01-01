@@ -130,6 +130,7 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  connections.ts (Hermes' manage_connections card: an operation's targets, their states and the credentials
                  they ask for, and what a row's answer sends),
                  notices.ts (what Hermes says outside the messages: its notices, and what its background review of a turn saved),
+                 wait.ts (what Hermes' live status line says of a long wait on the model, its spinner's words left out),
                  provider-auth.ts (an agent's sign-in to a provider it reaches over OAuth: where it stands, the command
                  that signs in again, whose login it is),
                  controls.ts (Hermes' session controls: a conversation's goal, loop and heartbeat, where each stands,

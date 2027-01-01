@@ -14,6 +14,7 @@ import { readyOf, sessionInfoOf, skinOf, usageOf } from "./results";
 import { delegateTool, type Subagent, subagentsOfCall, type SubagentUpdate, subagentUpdate } from "./subagents";
 import { parseTaskPlan, type TaskPlan } from "./tasks";
 import { type DiffLine, diffLines, toolFailure, toolInput, toolOutput } from "./tool-output";
+import { waitLine } from "./wait";
 
 /**
  * Events the session authority's stream sends outside Hermes' generated contract: its prompts' controls and a replay it
@@ -149,6 +150,8 @@ export type GatewayEvent = {
   | { type: "skills.changed" }
   /** A passing status line: `kind` says what of (`compacting`: Hermes compacts the context). */
   | { type: "status.update"; kind: string; text: string }
+  /** Hermes' live status line for the running turn: the wait on the model it explains, `null` when none (or over). */
+  | { type: "thinking.delta"; wait: string | null }
   /** A profile's skin moved; `profile` is `null` when the event names none (the socket's own profile's). */
   | { type: "skin.changed"; profile: string | null; skin: HermesSkin }
   | { type: "error"; message: string }
@@ -359,6 +362,8 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
     case "skills.changed":
     case "session.replay_gap":
       return { ...envelope, type };
+    case "thinking.delta":
+      return { ...envelope, type, wait: waitLine(text(p.text)) };
     case "status.update":
       return { ...envelope, type, kind: text(p.kind), text: text(p.text) };
     case "sessions.changed": {

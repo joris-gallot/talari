@@ -199,7 +199,11 @@ a call, before it runs, the call's card already stands at the end of the convers
 the call"; the call's own card takes its place as it starts. A running turn whose end shows nothing moving for 600 ms
 (between a call and the next words of a model that sends no thoughts, or a conversation reopened while it thinks, as
 no snapshot keeps its thoughts) ends with a spinner and "Working" in the Thinking label's monospace, the same band
-sweeping across it; "Compacting" instead while Hermes compacts the conversation's context. A conversation reopened mid-reply shows the reply's words so far, and the next ones carry it on. A call that hands work
+sweeping across it; "Compacting" instead while Hermes compacts the conversation's context. When Hermes explains a
+long wait on the model on its live status line (the provider silent for a minute, a local model loading or reading
+the prompt, the network gone), the same row says it in its place ("Waiting on claude-sonnet-5-5: 60s waiting for the
+first stream chunk"), at once and even after words already came, until the model answers again; the spinner's own
+words Hermes sends on that line are not shown. A conversation reopened mid-reply shows the reply's words so far, and the next ones carry it on. A call that hands work
 to subagents (`delegate_task`) says how far they are where its detail goes ("1 of 3 done", then "3 subagents") and
 lists them under its line, one row each, open or closed: a state (a clock while waiting, a spinner, a check, a cross in
 `destructive`, a muted cross when stopped), its goal (one line), how long it took or how many tools it used so far (muted,
@@ -566,6 +570,7 @@ shows the check once its turn ended meanwhile.
 | Tool call running then done | Spinner icon, then a check or a cross, color `instant`; while it runs its name is muted and the same band sweeps across it, then it takes the foreground color, `instant` |
 | Tool call being written | Its card stands at the end of the conversation as a running one, at once; the call's own card replaces it, `instant`, as it starts, and it leaves at once when anything else comes |
 | A running turn shows nothing moving | After 600 ms, "Working" ("Compacting" while Hermes compacts the context) comes at the end at once, its band sweeping as Thinking's (still under reduced motion); it leaves at once as anything of the turn comes |
+| Hermes explains a wait on the model | The row comes at once with the wait in place of "Working", its text changing in place as Hermes rewrites it; it leaves at once as the model answers |
 | Tool call progresses | Its bar's fill widens, 240 ms ease-out; at once under reduced motion. The bar leaves with the spinner, `instant` |
 | Subagent moves on | Its state icon and its lines change in place, `instant`, a message it ended before reading on a line of its own under them; a row's reply grows to its whole length as the card opens |
 | Subagent stopped or messaged | Stop turns to a spinner at once, and leaves with the row's spinner as it ends; a message sent leaves the field at once, its note under it, `instant`; its transcript's lines change in place, `instant` |

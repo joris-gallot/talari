@@ -35,6 +35,8 @@ A message with "install" in it asks to install GitHub's MCP server (manage_conne
 the card: a token starting with ghp_ installs it, another fails it, and Skip or Continue lets the turn end.
 A message with "remember" in it is answered, then its background review saves it (review.summary); with "notice" too,
 Hermes warns first that the memory provider is down (notification.show).
+A message with "patience" in it waits on a silent model: Hermes says so on its live status line (thinking.delta) after
+a moment, then the reply comes 8 s later.
 A message with "expired" in it is answered with a 401 from Codex, whose sign-in Hermes then says expired
 (provider.auth.changed, provider.auth.status); "signed in" brings it back, as does Check Again (provider.auth.refresh).
 `/goal <text>` sets a goal (session.control.update) and sends it; once its turn ends, its judge waits ten minutes for
@@ -533,6 +535,20 @@ def react(params):
         reactions.append({"emoji": emoji, "author": author, "at": time.time()})
     row["display_metadata"] = {"reactions": reactions}
     return {"row_id": target, "reactions": reactions}
+
+
+def patience_turn(conn, text, turn_id="t30"):
+    """A turn whose model stays silent: the spinner's words, then the wait Hermes explains, then the reply."""
+    event(conn, "message.start", {"turn_id": turn_id, "user_text": text})
+    event(conn, "thinking.delta", {"text": "(◕‿◕) pondering..."})
+    time.sleep(1.5)
+    event(conn, "thinking.delta", {"text": "⏳ waiting on claude-sonnet-5-5 — 60s waiting for the first stream chunk "
+                                           "(auto-reconnect: stream stale watchdog in 120s)"})
+    time.sleep(8)
+    event(conn, "thinking.delta", {"text": ""})
+    streamed(conn, turn_id, "message.delta", "Sorry for the wait: the provider was slow. The backup ran at 02:00 and finished in 14 minutes.", 0.03)
+    event(conn, "message.complete", {"turn_id": turn_id, "status": "complete"})
+    report_usage(conn)
 
 
 # Each profile's OAuth sign-ins (hermes_cli/provider_auth_health.py) that are not absent.
@@ -1564,6 +1580,8 @@ def turn(conn, text, images=()):
         return connection_turn(conn, text)
     if "remember" in text.lower():
         return remember_turn(conn, text)
+    if "patience" in text.lower():
+        return patience_turn(conn, text)
     if "expired" in text.lower() or "signed in" in text.lower():
         return sign_in_turn(conn, text)
     if "what can you do" in text.lower():

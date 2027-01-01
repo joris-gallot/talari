@@ -426,6 +426,15 @@ export function scenarios(gateway: GatewayUnderTest) {
     while (talari.count("id:hermes-notice")) await talari.press("label:Dismiss");
   }, 90000);
 
+  test("a model silent for a minute shows what Hermes says it waits on, until its reply comes", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Take your time ${stamp}`);
+    await talari.waitFor("text:/^Waiting on fake-model: \\d+s waiting for the first stream chunk$/", { timeout: 80000 });
+    await talari.waitFor(`text:Here it is. You said: Take your time ${stamp}`, { timeout: 40000 });
+    expect(talari.count("text:/^Waiting on fake-model/")).toBe(0);
+  }, 150000);
+
   test("an agent's sign-in that expires shows above the composer with the command that signs in again, and goes once it is back", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

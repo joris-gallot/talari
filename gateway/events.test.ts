@@ -47,8 +47,9 @@ test("sessions.changed names the agents whose conversations moved, or none for a
   expect(decodeEvent({ type: "cron.changed", payload: {} })).toEqual({ type: "cron.changed" });
 });
 
-test("thinking deltas, Hermes' waiting faces, are not reasoning", () => {
-  expect(decodeEvent({ type: "thinking.delta", payload: { text: "(¬_¬) pondering..." } })).toEqual({ type: "other", name: "thinking.delta" });
+test("thinking deltas are not reasoning: Hermes' waiting faces say no wait, a wait it explains does", () => {
+  expect(decodeEvent({ type: "thinking.delta", payload: { text: "(¬_¬) pondering..." } })).toEqual({ type: "thinking.delta", wait: null });
+  expect(decodeEvent({ type: "thinking.delta", payload: { text: "\u2699 processing prompt" } })).toEqual({ type: "thinking.delta", wait: "Processing prompt" });
 });
 
 test("a turn's end reads its status and the row its answer was stored as", () => {

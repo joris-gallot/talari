@@ -9,7 +9,7 @@ import { reviewedSection } from "../gateway/notices";
 import { ownReaction, quickReactions, type Reaction } from "../gateway/reactions";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatProfile, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatWait, chatProfile, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
 import { openAgents, showAgentSection } from "../store/agents";
 import { agentOf } from "../store/connection";
 import { replyBubbles } from "../store/settings";
@@ -390,12 +390,12 @@ export function DraftingRow(props: { name: () => string }) {
   );
 }
 
-/** A running turn with nothing of it showing: it works, out of sight (thinking without its thoughts sent, reopened). */
+/** A running turn with nothing of it showing (thinking without its thoughts sent, reopened), or the wait on its model Hermes explains. */
 export function WorkingRow() {
   return (
     <View testID="turn-working" class={`flex-row items-center gap-1.5 self-start ${bubbled() ? `${pill} my-1.5 px-2.5 py-1` : "px-1 py-2.5"}`}>
       <Spinner size="sm" />
-      <ShimmerText text={chatCompacting() ? "Compacting" : "Working"} live class="font-mono text-xs font-medium" />
+      <ShimmerText text={chatCompacting() ? "Compacting" : (chatWait() ?? "Working")} live class="font-mono text-xs font-medium" />
     </View>
   );
 }

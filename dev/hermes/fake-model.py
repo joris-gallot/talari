@@ -27,6 +27,8 @@ What a turn does follows the last message the user wrote:
   memory, which Hermes reports as review.summary. Any other review saves nothing;
 - a goal (/goal) is judged after each turn by what it says: with "wait", wait ten minutes; with "finish", done; any
   other needs the user, which pauses it;
+- "take your time": the reply, after 75 s of silence once its stream opened, which Hermes reports on its live status
+  line (thinking.delta) past a minute;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
@@ -102,6 +104,8 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
             kept.write(json.dumps(f"A notice kept for the next turn: {said.splitlines()[0]}") + "\n")
     if "expire the codex sign-in" in lowered or "sign in to codex again" in lowered:
         codex_sign_in("expire" in lowered)
+    if "take your time" in lowered:
+        return {"text": f"Here it is. You said: {said.splitlines()[0]}", "delay": 0, "silence": 75}
     if "fail" in lowered:
         return {"error": 500}
     if "refuse" in lowered:
@@ -227,6 +231,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
+        # Silent after its headers: Hermes says it waits on the model once the silence passes a minute.
+        time.sleep(step.get("silence", 0))
         self.sse(chunk({"role": "assistant", "content": ""}))
         if "tool" in step:
             call = message["tool_calls"][0]

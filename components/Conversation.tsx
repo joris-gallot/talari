@@ -2,7 +2,7 @@
 import type { JSX, ListRef } from "nsh";
 import { cleanup, computed, effect, List, signal, Text, untracked, View } from "nsh";
 import { foldTurns, type ShownItem } from "../gateway/transcript";
-import { chatDrafting, chatItems, chatLoad, chatShowsMessages, chatWorksUnseen, currentConversation, currentSessionId, openConversation, turnRunning } from "../store/chat";
+import { chatDrafting, chatItems, chatLoad, chatShowsMessages, chatWait, chatWorksUnseen, currentConversation, currentSessionId, openConversation, turnRunning } from "../store/chat";
 import { attachDropped } from "../store/composer";
 import { groundPictured, skinEmblem, windowGlass } from "../store/backdrop";
 import { onConversationEvent } from "../store/following";
@@ -30,12 +30,13 @@ export function Conversation(props: { topInset: number }) {
   let dragging = false;
   let lastOffset = 0;
 
-  // The call the model is writing stands last, as a row of its own until it starts; else a turn working out of sight says so.
+  // The call the model is writing stands last, as a row of its own until it starts; else a turn working out of sight,
+  // or waiting on its model, says so.
   const shown = computed((): Row[] => {
     const rows = foldTurns(chatItems(), turnRunning(), isOpen);
     const drafting = chatDrafting();
     if (drafting) return [...rows, { kind: "drafting", id: "drafting", name: drafting }];
-    return chatWorksUnseen() ? [...rows, { kind: "working", id: "working" }] : rows;
+    return chatWorksUnseen() || chatWait() ? [...rows, { kind: "working", id: "working" }] : rows;
   });
   const follow = (on: boolean) => {
     following.set(on);

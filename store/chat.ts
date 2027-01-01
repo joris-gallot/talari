@@ -83,6 +83,8 @@ const lostTurn = signal<LostTurn | null>(null);
 const queue = signal<Queue>(emptyQueue);
 /** Hermes compacts the open conversation's context, as its last status line said. */
 const compacting = signal(false);
+/** The wait on the model Hermes' live status line explains for the running turn. */
+const waiting = signal<string | null>(null);
 let generation = 0;
 let opening = 0;
 let pendingIds = 0;
@@ -181,6 +183,9 @@ effect(() => {
 
 /** Whether Hermes compacts the open conversation's context (tracked where it is read). */
 export const chatCompacting = () => compacting();
+
+/** What the running turn waits on, as Hermes explains a long wait on the model (tracked where it is read). */
+export const chatWait = () => (running() ? waiting() : null);
 
 /** Whether the running turn works with nothing of it showing (tracked where it is read). */
 export const chatWorksUnseen = () => unseen() && quietOn() === items();
@@ -330,6 +335,7 @@ function switchConversation(next: ConversationRef | null): number {
     lostTurn.set(null);
     queue.set(emptyQueue);
     compacting.set(false);
+    waiting.set(null);
     suggestion.set(noSuggestion);
     resetPlan();
   });
@@ -408,6 +414,7 @@ async function resync() {
     if (mine !== opening) return;
     awaited = reclaimed = null;
     compacting.set(false);
+    waiting.set(null);
     adoptSnapshot(snapshot);
     keepOutgoing(id, mine);
   } catch {
@@ -1439,6 +1446,8 @@ function onEvent(event: GatewayEvent) {
     if (event.type === "message.start" || event.type === "message.complete") awaited = null;
     if (event.type === "status.update") compacting.set(event.kind === "compacting");
     else if (compactionEnds.has(event.type)) compacting.set(false);
+    if (event.type === "thinking.delta") waiting.set(event.wait);
+    else if (waitEnds.has(event.type)) waiting.set(null);
     if (event.type === "session.title" && event.title !== null) title.set(event.title);
   });
   if (dropped.length) draftReturned.emit(dropped.join("\n"));
@@ -1490,6 +1499,9 @@ const draftEnds = new Set<GatewayEventType>(["message.start", "message.delta", "
 
 // What shows the turn moved on from compacting, when no status line said so.
 const compactionEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "reasoning.available", "message.complete", "tool.start"]);
+
+// What shows the model answers again, when no status line cleared the wait.
+const waitEnds = new Set<GatewayEventType>(["message.start", "message.delta", "reasoning.delta", "message.complete", "tool.generating", "tool.start"]);
 
 const draftReturned = emitter<[text: string]>();
 
