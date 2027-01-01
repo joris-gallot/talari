@@ -1,12 +1,12 @@
 // The Settings window (DESIGN.md, Settings): its pages in a sidebar, each an inset-grouped form.
-import { platform, signal, Text, View } from "nsh";
+import { type JSX, platform, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { openAgents } from "../store/agents";
 import { hasGateways } from "../store/connection";
 import { profileList } from "../store/profiles";
 import { shortcutLabelOf } from "../store/shortcuts";
 import { closeSettings, type SettingsPage, settingsPage, settingsPageLabel, settingsPages, settingsShown, settingsWindowId, showSettingsPage } from "../store/settings";
-import { type IconName, SettingsNavRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
+import { type IconName, SettingsFrame, SettingsNavRow, WindowPanel } from "../ui";
 import { AppearancePage } from "./settings/AppearancePage";
 import { GatewayPage } from "./settings/GatewayPage";
 import { GeneralPage } from "./settings/GeneralPage";
@@ -30,61 +30,55 @@ const web = platform.os === "web";
 export function SettingsWindow() {
   // Bumped each time the window takes the focus: what the system decides may have changed meanwhile.
   const focused = signal(0);
+  const pageView: Record<SettingsPage, () => JSX.Element> = {
+    general: () => <GeneralPage focused={focused()} />,
+    appearance: () => <AppearancePage />,
+    notifications: () => <NotificationsPage focused={focused()} />,
+    voice: () => <VoicePage />,
+    shortcuts: () => <ShortcutsPage />,
+    gateway: () => <GatewayPage />,
+  };
   // Built as the window opens, as a Window's content is.
   const body = () => (
-    <View class="flex-1 flex-row">
-      <View class={`w-50 ${sidebarSurface}`}>
-        <WindowBar surface="sidebar" />
-        <View class="gap-0.5 px-2 pt-1" role="list">
-          <Each of={pages}>
-            {(page) => (
-              <SettingsNavRow
-                icon={page().icon}
-                label={page().label}
-                selected={settingsPage() === page().id}
-                onPress={() => showSettingsPage(page().id)}
-              />
-            )}
-          </Each>
-        </View>
-        <If when={hasGateways() && profileList().length}>
-          <View class="px-2 pt-4" role="list">
-            <SettingsNavRow
-              icon="users"
-              label="Agents"
-              selected={false}
-              opensWindow={shortcutLabelOf("agentSettings") ? `Agent Settings  ${shortcutLabelOf("agentSettings")}` : "Agent Settings"}
-              onPress={() => openAgents()}
-            />
+    <SettingsFrame
+      sidebar={
+        <>
+          <View class="gap-0.5 px-2 pt-1" role="list">
+            <Each of={pages}>
+              {(page) => (
+                <SettingsNavRow
+                  icon={page().icon}
+                  label={page().label}
+                  selected={settingsPage() === page().id}
+                  onPress={() => showSettingsPage(page().id)}
+                />
+              )}
+            </Each>
           </View>
-        </If>
-      </View>
-      <View class="flex-1 border-l border-sidebar-border bg-background">
-        <WindowBar>
-          <Text role="header" class="px-2 text-sm font-semibold text-foreground">
-            {settingsPageLabel[settingsPage()]}
-          </Text>
-        </WindowBar>
-        <If when={settingsPage() === "general"}>
-          <GeneralPage focused={focused()} />
-        </If>
-        <If when={settingsPage() === "appearance"}>
-          <AppearancePage />
-        </If>
-        <If when={settingsPage() === "notifications"}>
-          <NotificationsPage focused={focused()} />
-        </If>
-        <If when={settingsPage() === "voice"}>
-          <VoicePage />
-        </If>
-        <If when={settingsPage() === "shortcuts"}>
-          <ShortcutsPage />
-        </If>
-        <If when={settingsPage() === "gateway"}>
-          <GatewayPage />
-        </If>
-      </View>
-    </View>
+          <If when={hasGateways() && profileList().length}>
+            <View class="px-2 pt-4" role="list">
+              <SettingsNavRow
+                icon="users"
+                label="Agents"
+                selected={false}
+                opensWindow={shortcutLabelOf("agentSettings") ? `Agent Settings  ${shortcutLabelOf("agentSettings")}` : "Agent Settings"}
+                onPress={() => openAgents()}
+              />
+            </View>
+          </If>
+        </>
+      }
+      title={
+        <Text role="header" class="px-2 text-sm font-semibold text-foreground">
+          {settingsPageLabel[settingsPage()]}
+        </Text>
+      }
+    >
+      {/* Each page mounts anew as it shows. */}
+      <Each of={[settingsPage()]} key={(page) => page}>
+        {(page) => pageView[page()]()}
+      </Each>
+    </SettingsFrame>
   );
   if (web) {
     return (

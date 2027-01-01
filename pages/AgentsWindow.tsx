@@ -27,7 +27,7 @@ import {
 } from "../store/agents";
 import { gatewayIds, gatewayLabel, hasGateways } from "../store/connection";
 import { agentLabel, gatewayProfiles, profileRow } from "../store/profiles";
-import { Button, Icon, PageColumn, ProfileAvatar, SettingsNavRow, SettingsNavSubRow, sidebarSurface, WindowBar, WindowPanel } from "../ui";
+import { Button, Icon, PageColumn, ProfileAvatar, SettingsFrame, SettingsNavRow, SettingsNavSubRow, WindowPanel } from "../ui";
 
 type ScrolledSection = Exclude<AgentSection, "personality">;
 
@@ -68,66 +68,69 @@ export function AgentsWindow() {
   };
   // Built as the window opens, as a Window's content is.
   const body = () => (
-    <View class="flex-1 flex-row">
-      <View class={`w-55 ${sidebarSurface}`}>
-        <WindowBar surface="sidebar" />
-        <Scroll class="flex-1" contentClass="gap-0.5 px-2 pb-2 pt-1">
-          <Each of={gatewayIds()} key={(id) => id}>
-            {(gateway) => (
-          <View role="list" class="gap-0.5">
-            <If when={gatewayIds().length > 1}>
-              <Text role="header" class="px-2.5 pb-1 pt-3 text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
-                {gatewayLabel(gateway())}
-              </Text>
-            </If>
-            <Each of={gatewayProfiles(gateway())} key={(row) => row.agent}>
-              {(row) => (
-                <View class="gap-0.5">
-                  <SettingsNavRow
-                    leading={<ProfileAvatar item={itemOf(row().agent)} size="md" />}
-                    label={profileLabel(row())}
-                    detail={row().model ? modelName(row().model!) : null}
-                    provider={row().provider}
-                    selected={row().agent === shownAgent() && !agentUnfolded(row().agent)}
-                    expanded={agentUnfolded(row().agent)}
-                    onPress={() => pressAgent(row().agent)}
-                    testID={`agent-${row().name}`}
-                  />
-                  <If when={agentUnfolded(row().agent)}>
-                    <Each of={sections}>
-                      {(section) => (
-                        <SettingsNavSubRow
-                          label={section().label}
-                          selected={row().agent === shownAgent() && agentSection() === section().id}
-                          onPress={() => showAgentSection(row().agent, section().id)}
-                          testID={`agent-${row().name}-${section().id}`}
-                        />
-                      )}
-                    </Each>
+    <SettingsFrame
+      sidebarWidth="wide"
+      sidebar={
+        <>
+          <Scroll class="flex-1" contentClass="gap-0.5 px-2 pb-2 pt-1">
+            <Each of={gatewayIds()} key={(id) => id}>
+              {(gateway) => (
+                <View role="list" class="gap-0.5">
+                  <If when={gatewayIds().length > 1}>
+                    <Text role="header" class="px-2.5 pb-1 pt-3 text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
+                      {gatewayLabel(gateway())}
+                    </Text>
                   </If>
+                  <Each of={gatewayProfiles(gateway())} key={(row) => row.agent}>
+                    {(row) => (
+                      <View class="gap-0.5">
+                        <SettingsNavRow
+                          leading={<ProfileAvatar item={itemOf(row().agent)} size="md" />}
+                          label={profileLabel(row())}
+                          detail={row().model ? modelName(row().model!) : null}
+                          provider={row().provider}
+                          selected={row().agent === shownAgent() && !agentUnfolded(row().agent)}
+                          expanded={agentUnfolded(row().agent)}
+                          onPress={() => pressAgent(row().agent)}
+                          testID={`agent-${row().name}`}
+                        />
+                        <If when={agentUnfolded(row().agent)}>
+                          <Each of={sections}>
+                            {(section) => (
+                              <SettingsNavSubRow
+                                label={section().label}
+                                selected={row().agent === shownAgent() && agentSection() === section().id}
+                                onPress={() => showAgentSection(row().agent, section().id)}
+                                testID={`agent-${row().name}-${section().id}`}
+                              />
+                            )}
+                          </Each>
+                        </If>
+                      </View>
+                    )}
+                  </Each>
                 </View>
               )}
             </Each>
+          </Scroll>
+          <View class="flex-row items-center border-t border-sidebar-border p-2">
+            <Button label="New Agent" icon="plus" variant="ghost" size="sm" block onPress={() => creating.set(true)} />
           </View>
-            )}
-          </Each>
-        </Scroll>
-        <View class="flex-row items-center border-t border-sidebar-border p-2">
-          <Button label="New Agent" icon="plus" variant="ghost" size="sm" block onPress={() => creating.set(true)} />
+        </>
+      }
+      title={
+        <View role="header" accessibilityLabel={shownAgent() ? `${title()}, ${sectionLabel[agentSection()]}` : title()} class="min-w-0 flex-1 flex-row items-center gap-1.5 px-2">
+          <Text class="shrink text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
+            {title()}
+          </Text>
+          <If when={shownAgent()}>
+            <Icon name="chevron-right" size="xs" tone="muted" />
+            <Text class="text-sm text-muted-foreground">{sectionLabel[agentSection()]}</Text>
+          </If>
         </View>
-      </View>
-      <View class="flex-1 border-l border-sidebar-border bg-background">
-        <WindowBar>
-          <View role="header" accessibilityLabel={shownAgent() ? `${title()}, ${sectionLabel[agentSection()]}` : title()} class="min-w-0 flex-1 flex-row items-center gap-1.5 px-2">
-            <Text class="shrink text-sm font-semibold text-foreground" style={{ numberOfLines: 1 }}>
-              {title()}
-            </Text>
-            <If when={shownAgent()}>
-              <Icon name="chevron-right" size="xs" tone="muted" />
-              <Text class="text-sm text-muted-foreground">{sectionLabel[agentSection()]}</Text>
-            </If>
-          </View>
-        </WindowBar>
+      }
+    >
+      <>
         <If
           when={shownAgent()}
           else={
@@ -151,9 +154,9 @@ export function AgentsWindow() {
             </Each>
           )}
         </If>
-      </View>
-      <NewAgentDialog open={creating()} gateway={shownAgent() ? gatewayOf(shownAgent()!) : null} onClose={() => creating.set(false)} />
-    </View>
+        <NewAgentDialog open={creating()} gateway={shownAgent() ? gatewayOf(shownAgent()!) : null} onClose={() => creating.set(false)} />
+      </>
+    </SettingsFrame>
   );
   if (web) {
     return (

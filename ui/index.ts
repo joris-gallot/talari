@@ -36,6 +36,7 @@ export { Slider } from "./Slider";
 export { ToneSwatches } from "./ToneSwatches";
 export { SelectionAction } from "./SelectionAction";
 export { ShortcutField } from "./ShortcutField";
+export { SettingsFrame } from "./SettingsFrame";
 export { type FileDrop, savedFlash, SettingsCell, SettingsDivider, SettingsGroup, SettingsList, SettingsNavRow, SettingsNavSubRow, SettingsNote, SettingsRow } from "./Settings";
 export { ShimmerText } from "./Shimmer";
 export { SidebarSplit, type SplitPanel } from "./SidebarSplit";

@@ -1,8 +1,8 @@
 // The conversations of the gateway, grouped by when they were last active, the runs of its scheduled tasks above
 // them, and the search over all of them.
 import type { ListedSession } from "../gateway/sessions";
-import { cleanup, computed, List, signal, Text, untracked, View } from "nsh";
-import { ageLabel, lastActive, resultRows, sessionGroupLabel, sessionTitle, sidebarRows } from "../gateway/sessions";
+import { cleanup, computed, type JSX, List, signal, Text, untracked, View } from "nsh";
+import { ageLabel, lastActive, resultRows, sessionGroupLabel, sessionTitle, type SidebarRow, sidebarRows } from "../gateway/sessions";
 import type { InboxRun } from "../gateway/inbox";
 import { type Activity, conversationActivity } from "../store/activity";
 import { currentSessionId, openConversation } from "../store/chat";
@@ -148,44 +148,45 @@ export function Sidebar(props: { commands: ConversationCommands }) {
                   const inbox = keptOf(row, "inbox");
                   const more = keptOf(row, "inbox-more");
                   const archivedStatus = keptOf(row, "archived-status");
+                  const views: Record<SidebarRow["kind"], () => JSX.Element> = {
+                    session: () => (
+                      <SessionRow
+                        session={() => session().session}
+                        snippet={() => session().snippet}
+                        markArchived={() => session().markArchived}
+                        now={now}
+                        selectionEntry={selectionEntry}
+                        commands={props.commands}
+                      />
+                    ),
+                    group: () => (
+                      <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
+                        {sessionGroupLabel[group().group]}
+                      </Text>
+                    ),
+                    run: () => <RunRow run={() => run().run} now={now} />,
+                    inbox: () => (
+                      <ListSection
+                        label="Inbox"
+                        count={inbox().count}
+                        unread={inbox().unread}
+                        open={inboxOpen()}
+                        onToggle={toggleInbox}
+                        testID="inbox-section"
+                      />
+                    ),
+                    "inbox-more": () => (
+                      <View class="items-start px-1">
+                        <Button label={`Show ${more().count} More`} variant="ghost" size="sm" onPress={showAllInbox} />
+                      </View>
+                    ),
+                    archived: () => (
+                      <ListSection label="Archived" count={archivedCount()} open={archivedSectionOpen()} onToggle={toggleArchivedSection} testID="archived-section" />
+                    ),
+                    "archived-status": () => <ArchivedStatus failed={archivedStatus().failed} />,
+                  };
                   // In a View: a cell's content follows its row's kind only as a child expression.
-                  return (
-                    <View>
-                      {kind() === "session" ? (
-                    <SessionRow
-                      session={() => session().session}
-                      snippet={() => session().snippet}
-                      markArchived={() => session().markArchived}
-                      now={now}
-                      selectionEntry={selectionEntry}
-                      commands={props.commands}
-                    />
-                  ) : kind() === "group" ? (
-                    <Text role="header" class="px-2.5 pb-1 pt-4 text-xs font-medium text-muted-foreground">
-                      {sessionGroupLabel[group().group]}
-                    </Text>
-                  ) : kind() === "run" ? (
-                    <RunRow run={() => run().run} now={now} />
-                  ) : kind() === "inbox" ? (
-                    <ListSection
-                      label="Inbox"
-                      count={inbox().count}
-                      unread={inbox().unread}
-                      open={inboxOpen()}
-                      onToggle={toggleInbox}
-                      testID="inbox-section"
-                    />
-                  ) : kind() === "inbox-more" ? (
-                    <View class="items-start px-1">
-                      <Button label={`Show ${more().count} More`} variant="ghost" size="sm" onPress={showAllInbox} />
-                    </View>
-                  ) : kind() === "archived" ? (
-                    <ListSection label="Archived" count={archivedCount()} open={archivedSectionOpen()} onToggle={toggleArchivedSection} testID="archived-section" />
-                  ) : (
-                    <ArchivedStatus failed={archivedStatus().failed} />
-                  )}
-                    </View>
-                  );
+                  return <View>{views[kind()]()}</View>;
                 }}
               </List>
             </If>
