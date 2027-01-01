@@ -76,7 +76,7 @@ store/           connection (the gateways kept, each connected and reconnected o
                  processes (the open conversation's background processes: read every 2 s while Processes shows, a process's
                  output opened, a process stopped),
                  composer (the next message's attachments), uploads (the drafts' attachments, uploaded as they are attached,
-                 one after the other, for the send to name),
+                 one after the other on each gateway, for the send to name),
                  history (the messages sent before, brought back with Up and Down: the open conversation's, then its
                  agent's prompt history on the gateway, which each message sent joins), media (stored images read back from the gateway),
                  dictation (the system's speech recognition writing into the draft), speech (a reply read aloud by its

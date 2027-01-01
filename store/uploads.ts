@@ -1,9 +1,10 @@
 // The drafts' attachments, uploaded over HTTP as they are attached (`/api/chat/image-upload`, `/api/chat/file-upload`),
-// one after the other, while the message is still being written: the send uses those already up and waits for the rest.
-import type { Agent } from "../gateway/agent";
+// one after the other on each gateway, while the message is still being written: the send uses those already up and
+// waits for the rest.
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { signal } from "nsh";
 import { type Uploaded, uploadOverHttp } from "../gateway/staging";
-import { agentApi, onDisconnected } from "./connection";
+import { agentApi, onDisconnected, onGatewayForgotten } from "./connection";
 import { type DraftAttachment, onAttachmentRemoved } from "./composer";
 
 /** Where an attachment uploaded early stands: waiting its turn, or on its way. Once up, or failed, it has none. */
@@ -22,8 +23,8 @@ const freshFor = 12 * 3600_000;
 
 const early = new Map<string, Early>();
 const states = signal<Record<string, EarlyState>>({});
-// One upload at a time, so the first attached are up first.
-let queue: Promise<unknown> = Promise.resolve();
+// One upload at a time on each gateway, so the first attached are up first; a slow one holds up no other.
+const queues = new Map<string, Promise<unknown>>();
 // Moved when the gateway is forgotten: what was queued for it does not go.
 let epoch = 0;
 
@@ -41,17 +42,20 @@ const usable = (entry: Early | undefined, agent: Agent): entry is Early =>
 
 /** Starts uploading what was just attached for a conversation of `agent`, after those already on their way. */
 export function uploadEarly(attachments: readonly DraftAttachment[], agent: Agent) {
-  const api = agentApi(agent);
-  if (!api) return;
+  if (!agentApi(agent)) return;
+  const gateway = gatewayOf(agent);
   const mine = epoch;
   for (const attachment of attachments) {
     if (usable(early.get(attachment.id), agent)) continue;
     const entry: Early = { agent, at: Date.now(), upload: Promise.resolve(null) };
-    entry.upload = queue.then(async () => {
+    entry.upload = (queues.get(gateway) ?? Promise.resolve()).then(async () => {
       // Removed from its draft, sent, or the gateway forgotten meanwhile.
       if (mine !== epoch || early.get(attachment.id) !== entry) return null;
       setState(attachment.id, "sending");
       try {
+        // Read as its turn comes: a tunnel opened again since may answer on another port.
+        const api = agentApi(agent);
+        if (!api) throw new Error("Not connected");
         return await uploadOverHttp(api, attachment);
       } catch {
         if (early.get(attachment.id) === entry) early.delete(attachment.id);
@@ -63,7 +67,7 @@ export function uploadEarly(attachments: readonly DraftAttachment[], agent: Agen
     });
     early.set(attachment.id, entry);
     setState(attachment.id, "waiting");
-    queue = entry.upload;
+    queues.set(gateway, entry.upload);
   }
 }
 
@@ -90,8 +94,19 @@ export function forgetEarly(ids: readonly string[]) {
 // Taken out of its draft before it went: it does not go (one on its way ends, and the gateway prunes it).
 onAttachmentRemoved((id) => forgetEarly([id]));
 
+// A gateway forgotten, what was waiting for it does not go.
+onGatewayForgotten((gateway) => {
+  queues.delete(gateway);
+  for (const [id, entry] of early)
+    if (gatewayOf(entry.agent) === gateway) {
+      early.delete(id);
+      setState(id, null);
+    }
+});
+
 onDisconnected(() => {
   epoch++;
+  queues.clear();
   early.clear();
   states.set({});
 });

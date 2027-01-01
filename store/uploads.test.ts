@@ -3,8 +3,10 @@ import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { chatAgent, newConversation, sendMessage } from "./chat";
 import { attachDropped, draftAttachments, removeAttachment, takeDraft } from "./composer";
-import { adoptGateway, agentOf } from "./connection";
-import { earlyState, earlyUpload, forgetEarly } from "./uploads";
+import { agentAt } from "../gateway/agent";
+import { adoptGateway, agentOf, removeGateway } from "./connection";
+import type { DraftAttachment } from "./composer";
+import { earlyState, earlyUpload, forgetEarly, uploadEarly } from "./uploads";
 
 const gateway = new ScriptedGateway((method) => {
   switch (method) {
@@ -87,4 +89,25 @@ test("the message names the images already up, waits for the one on its way, and
   expect(attach.staged_upload.path).toBe(`/opt/data/uploads/web-${String(before + 3).padStart(16, "0")}-notes.txt`);
   const submit = gateway.sent.filter((m) => m.method === "prompt.submit").at(-1)!.params as { attachments: { path: string }[] };
   expect(submit.attachments.map((a) => a.path)).toEqual([`/opt/data/cache/images/up${before + 1}.png`, `/opt/data/cache/images/up${before + 2}.png`]);
+});
+
+test("each gateway uploads on its own: one held up holds up no other, and one removed drops what waited for it", async () => {
+  const slow = new ScriptedGateway(() => ({ result: {} }));
+  slow.push(gatewayReady(true));
+  // The slow gateway never answers its uploads.
+  const slowRest = scriptedRest((method, url) => (method === "POST" && isUpload(url) ? new Promise(() => {}) : [404, { detail: "Not Found" }]));
+  adoptGateway(await GatewayClient.over(slow), "http://slow", slowRest.fetch);
+  const drafted = (id: string): DraftAttachment => ({ id, kind: "image", name: `${id}.png`, path: null, preview: null, size: 16, type: "image/png", bytes: new Uint8Array(16) });
+  const before = uploaded().length;
+  uploadEarly([drafted("s1"), drafted("s2")], agentAt("http://slow", "default"));
+  uploadEarly([drafted("g1")], chatAgent());
+  await settle();
+  expect([earlyState("s1"), earlyState("s2"), earlyState("g1")]).toEqual(["sending", "waiting", "sending"]);
+  await letThrough();
+  expect(uploaded().slice(before)).toEqual(["g1.png"]);
+  expect(earlyState("g1")).toBe(null);
+  await removeGateway("http://slow");
+  expect([earlyState("s1"), earlyState("s2")]).toEqual([null, null]);
+  expect(earlyUpload("s2", agentAt("http://slow", "default"))).toBe(null);
+  forgetEarly(["g1"]);
 });
