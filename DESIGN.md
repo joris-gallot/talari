@@ -84,8 +84,14 @@ leaving eases in and is faster. Reduced motion turns every line below into an in
 
 ### Connect
 
-Task: point Talari at a gateway and get in. Object: the connection (URL and token). Always available: Connect.
-States: empty form, invalid URL, connecting, refused token, unreachable host. Each field's help line names the
+Task: point Talari at a gateway and get in. Object: the connection (URL and token, or a server reached over SSH).
+Always available: Connect. States: empty form, invalid URL, connecting, refused token, unreachable host, SSH refused.
+Over the form, Connect With, a segmented control: Address (at first) or SSH. Over SSH the form is one field, Server
+(`you@server`, a host of `~/.ssh/config`, or `ssh://you@server:2222`), its help saying Talari runs ssh with the user's
+keys and reads the Webapp's token on the server: Connect runs the system's ssh, never asking for anything (a key
+ssh-agent or the Keychain does not hold is refused, and the line says to connect once in Terminal), reads where the
+Webapp listens and its token there, and opens a tunnel to it from a local port; the server is kept as
+`ssh://you@server`, its token never in the keychain. Each field's help line names the
 command that gives it, with its copy button: `hermes webapp` under the address (filled with `http://127.0.0.1:9120`,
 the Webapp's port, which an SSH tunnel keeps), the token's `cat` under the token. Above the form, when the session token `hermes webapp` writes is on this Mac
 (`~/.hermes/webapp/session-token`) and no gateway kept has its address, On This Mac: a row, Hermes, its address
@@ -98,6 +104,7 @@ with Connect; a gateway whose token the keychain no longer has fills the address
 |---|---|
 | Connect pressed | Press 0.97, `fast` |
 | Connecting | Button keeps its size, spinner replaces the icon, label dims; a saved gateway's Connect and On This Mac's the same |
+| Connect With picked | The segment's fill moves to it, `instant`; the fields under it swap at once |
 | Error appears | Error line under its field, color only (no motion): it must read at once |
 | Connected | The workspace replaces the page at once (sibling sections never slide) |
 
@@ -996,12 +1003,15 @@ first time.
   workspace, each token in the keychain under its address: a row each, its name over its address, then its own
   connection's state, as the workspace's header says it (Connecting, Connected, Reconnecting with Retry, Token
   refused), without Working; a gateway Talari has no connection to (its token lost from the keychain) shows Connect
-  instead, which asks for its token in Update Token. Each row's menu: Update Token, a dialog whose new session token
+  instead, which asks for its token in Update Token. A gateway reached over SSH shows `ssh://you@server`; while its
+  server cannot be reached, why (ssh's refusal, said for the user) under its address; it has no Update Token, as its
+  token is read on the server each time its tunnel opens. Each row's menu: Update Token, a dialog whose new session token
   the gateway checks before it replaces the one in the keychain, the connection moving to it without leaving the
   workspace; Rename (its address until then); and Remove, asking first (its token goes with it), after which its
   agents and conversations leave the workspace; the last one connected gone, the window closes and the connect page
-  shows, listing the gateways left. Add Gateway, the card's action, is a dialog: address, session token and an
-  optional name, checked as the connect page does, then kept and connected to.
+  shows, listing the gateways left. Add Gateway, the card's action, is a dialog: Connect With (Address or SSH) as on
+  the connect page, then address and session token, or the server, and an optional name, checked as the connect page
+  does, then kept and connected to.
 
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out

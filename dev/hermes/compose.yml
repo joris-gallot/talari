@@ -1,5 +1,5 @@
-# A real Hermes gateway for Talari's tests, on a throwaway home, with a scripted model (fake-model.py): driven by
-# dev/hermes/gateway.sh. Host networking, which OrbStack forwards to the Mac's loopback (Linux, in CI, has its own): the Webapp stays on
+# A real Hermes gateway for Talari's tests, on a throwaway home, with a scripted model (fake-model.py), and an SSH server
+# to reach it through as a user's server (ssh.Dockerfile, sshd.sh): driven by dev/hermes/gateway.sh. Host networking, which OrbStack forwards to the Mac's loopback (Linux, in CI, has its own): the Webapp stays on
 # 127.0.0.1, where Hermes asks for no sign-in.
 name: talari-hermes
 services:
@@ -21,3 +21,20 @@ services:
       - HERMES_GID=${HERMES_GID:-10000}
     volumes:
       - ${HERMES_DATA:?run through gateway.sh}:/opt/data
+  ssh:
+    build:
+      context: .
+      dockerfile: ssh.Dockerfile
+      args:
+        HERMES_IMAGE: ${HERMES_IMAGE:-nousresearch/hermes-agent:v1.1.2}
+    network_mode: host
+    entrypoint: ["/bin/sh", "/sshd.sh"]
+    depends_on: [gateway]
+    environment:
+      - HERMES_UID=${HERMES_UID:-10000}
+      - HERMES_GID=${HERMES_GID:-10000}
+    volumes:
+      - ./sshd.sh:/sshd.sh:ro
+      # Hermes' home where the installer puts it (a link there, Hermes refuses).
+      - ${HERMES_DATA:?run through gateway.sh}:/home/talari/.hermes
+      - ${HERMES_SSH:?run through gateway.sh}:/keys:ro

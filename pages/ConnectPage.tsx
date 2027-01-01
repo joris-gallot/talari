@@ -1,12 +1,17 @@
-// First run (or after Disconnect): the gateway's address and its session token, or a gateway kept before.
+// First run (or after Disconnect): the gateway's address and its session token, a server reached over SSH, or a
+// gateway kept before.
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { parseAddress } from "../gateway/protocol";
+import { readDestination } from "../gateway/ssh";
 import {
   addressErrors,
   connectFailure,
   connectKept,
   connectLocal,
+  connectSsh,
+  type ConnectWay,
+  connectWays,
   connectWith,
   findLocalHermes,
   localFailure,
@@ -15,11 +20,14 @@ import {
   missingToken,
   type SavedGateway,
   savedGateways,
+  serverHelp,
   TokenMissing,
 } from "../store/connection";
-import { Button, Field, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
+import { Button, Field, Segmented, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
 
 export function ConnectPage() {
+  const way = signal<ConnectWay>("address");
+  const server = signal("");
   const address = signal("http://127.0.0.1:9120");
   const token = signal("");
   const tried = signal(false);
@@ -29,6 +37,7 @@ export function ConnectPage() {
   const switchErrors = signal<Record<string, string>>({});
   const local = signal<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   let addressField: InputRef | undefined;
+  let serverField: InputRef | undefined;
   void findLocalHermes();
   let tokenField: InputRef | undefined;
 
@@ -42,10 +51,32 @@ export function ConnectPage() {
     if (tried() && !token().trim()) return missingToken;
     return failure()?.field === "token" ? failure()!.message : null;
   };
+  const destination = () => readDestination(server());
+  const serverError = () => {
+    const result = destination();
+    if (tried() && !result.ok) return result.error;
+    return failure()?.message ?? null;
+  };
+
+  const submitSsh = async () => {
+    const result = destination();
+    if (!result.ok) return serverField?.focus();
+    busy.set(true);
+    try {
+      await connectSsh(result.origin);
+    } catch (error) {
+      failure.set(connectFailure(error));
+      serverField?.focus();
+    } finally {
+      busy.set(false);
+    }
+  };
 
   const submit = async () => {
+    if (busy()) return;
     tried.set(true);
     failure.set(null);
+    if (way() === "ssh") return submitSsh();
     const result = parsed();
     if (!result.ok) return addressField?.focus();
     if (!token().trim()) return tokenField?.focus();
@@ -99,7 +130,7 @@ export function ConnectPage() {
               Connect to Hermes
             </Text>
             <Text class="text-sm text-muted-foreground">
-              Talari talks to a running Hermes gateway. Use its Webapp address, through your tunnel if it runs on a server.
+              Talari talks to a running Hermes gateway: its Webapp's address, or its server over SSH.
             </Text>
           </View>
           <If when={localHermes()}>
@@ -109,38 +140,71 @@ export function ConnectPage() {
               </SettingsRow>
             </SettingsGroup>
           </If>
-          <View class="gap-4">
-            <Field
-              label="Gateway address"
-              value={address()}
+          <View class="flex-row">
+            <Segmented
+              label="Connect With"
+              options={connectWays}
+              value={way()}
               onChange={(value) => {
-                address.set(value);
-                if (failure()?.field === "address") failure.set(null);
+                way.set(value);
+                tried.set(false);
+                failure.set(null);
               }}
-              error={addressError()}
-              help="On the machine Hermes runs on: hermes webapp"
-              copy={{ text: "hermes webapp", label: "Copy the Webapp command" }}
-              keyboardType="url"
-              returnKeyType="next"
-              onSubmit={() => tokenField?.focus()}
-              ref={(input) => (addressField = input)}
-            />
-            <Field
-              label="Session token"
-              value={token()}
-              onChange={(value) => {
-                token.set(value);
-                if (failure()?.field === "token") failure.set(null);
-              }}
-              error={tokenError()}
-              help="On the server: cat ~/.hermes/webapp/session-token"
-              copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
-              masked
-              returnKeyType="done"
-              onSubmit={() => void submit()}
-              ref={(input) => (tokenField = input)}
+              testID="connect-way"
             />
           </View>
+          <If when={way() === "ssh"}>
+            <Field
+              label="Server"
+              value={server()}
+              onChange={(value) => {
+                server.set(value);
+                failure.set(null);
+              }}
+              placeholder="you@server"
+              error={serverError()}
+              help={serverHelp}
+              keyboardType="url"
+              returnKeyType="done"
+              onSubmit={() => void submit()}
+              ref={(input) => (serverField = input)}
+              testID="ssh-server"
+            />
+          </If>
+          <If when={way() === "address"}>
+            <View class="gap-4">
+              <Field
+                label="Gateway address"
+                value={address()}
+                onChange={(value) => {
+                  address.set(value);
+                  if (failure()?.field === "address") failure.set(null);
+                }}
+                error={addressError()}
+                help="On the machine Hermes runs on: hermes webapp"
+                copy={{ text: "hermes webapp", label: "Copy the Webapp command" }}
+                keyboardType="url"
+                returnKeyType="next"
+                onSubmit={() => tokenField?.focus()}
+                ref={(input) => (addressField = input)}
+              />
+              <Field
+                label="Session token"
+                value={token()}
+                onChange={(value) => {
+                  token.set(value);
+                  if (failure()?.field === "token") failure.set(null);
+                }}
+                error={tokenError()}
+                help="On the server: cat ~/.hermes/webapp/session-token"
+                copy={{ text: "cat ~/.hermes/webapp/session-token", label: "Copy the token command" }}
+                masked
+                returnKeyType="done"
+                onSubmit={() => void submit()}
+                ref={(input) => (tokenField = input)}
+              />
+            </View>
+          </If>
           <Button label={busy() ? "Connecting" : "Connect"} variant="primary" loading={busy()} onPress={() => void submit()} />
           <If when={savedGateways().length}>
             <SettingsGroup title="Saved Gateways" testID="saved-gateways">

@@ -64,6 +64,66 @@ test("without the Webapp's token on this Mac, only the form shows", async () => 
   expect(app.count("text:On This Mac")).toBe(0);
 });
 
+test("a server reached over SSH is checked, and ssh's refusal said under it", async () => {
+  const store = keychain();
+  const ran: string[][] = [];
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    modules: {
+      ...store.modules,
+      process: {
+        run: (command: string, args: string[]) => {
+          ran.push([command, ...args]);
+          return { code: 255, signal: null, stdout: "", stderr: "you@lab: Permission denied (publickey).\n" };
+        },
+      },
+    },
+  });
+  await app.waitFor("Connect to Hermes");
+  await app.press("id:connect-way >> text:SSH");
+  await app.press("role:button[Connect]");
+  await app.waitFor("Enter the server, like you@server.");
+  await app.type("label:Server", "you@lab; reboot");
+  await app.press("role:button[Connect]");
+  await app.waitFor("Enter the server as ssh takes it, like you@server.");
+  expect(ran).toEqual([]);
+  await app.clear("label:Server");
+  await app.type("label:Server", "you@lab");
+  await app.press("role:button[Connect]");
+  await app.waitFor("The server refused your SSH key. Connect once with ssh you@lab in Terminal, or add your key to ssh-agent.");
+  expect(ran.map((call) => call[0])).toEqual(["/usr/bin/ssh"]);
+  expect(ran[0]!.slice(-3, -1)).toEqual(["--", "ssh://you@lab"]);
+  expect(store.calls.filter(([call]) => call === "set")).toEqual([]);
+  expect(app.storage()["talari.gateways"] ?? "[]").toBe("[]");
+});
+
+test("a gateway kept over SSH says why its server is out of reach, and has no token to update", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    platform: "macos",
+    storage: {
+      "talari.connection": JSON.stringify({ origin }),
+      "talari.gateways": JSON.stringify([
+        { id: "home", name: "Home", origin },
+        { id: "lab", name: "Lab", origin: "ssh://you@lab" },
+      ]),
+    },
+    modules: {
+      ...store.modules,
+      process: { run: () => ({ code: 255, signal: null, stdout: "", stderr: "ssh: connect to host lab port 22: Connection refused\n" }) },
+    },
+  });
+  await app.waitFor("Home: Reconnecting");
+  await app.press("role:button[Settings]");
+  await app.press("label:Gateway");
+  await app.waitFor("id:gateways >> text:ssh://you@lab");
+  await app.waitFor("id:gateways >> text:Could not reach the server over SSH.");
+  await app.press("role:button[More for “Lab”]");
+  await app.waitFor("id:gateway-rename");
+  expect(app.count("id:gateway-token")).toBe(0);
+  expect(store.calls.some(([, , account]) => account === "ssh://you@lab")).toBe(false);
+});
+
 // The system's credential store, kept in the test: never the machine's own.
 function keychain(saved: Record<string, string> = {}) {
   const calls: string[][] = [];

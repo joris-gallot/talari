@@ -1,7 +1,9 @@
 #!/bin/sh
 # A real Hermes gateway in Docker for Talari's tests: a throwaway home in .nsh/hermes, a scripted model
-# (fake-model.py), the Webapp on http://127.0.0.1:19130. Needs Docker with host networking (OrbStack on a Mac, Linux's own in CI). Its ports
-# (19130, 19131 for the model, 19133 for the slow link, 19134 for one that drops) stay clear of the mock's (19777) and of 19120, which a tunnel to a real gateway may hold.
+# (fake-model.py), the Webapp on http://127.0.0.1:19130, and an SSH server in front of it, as a user's server (sshd.sh).
+# Needs Docker with host networking (OrbStack on a Mac, Linux's own in CI). Its ports (19130, 19131 for the model,
+# 19133 for the slow link, 19134 for one that drops, 19135 for SSH) stay clear of the mock's (19777) and of 19120,
+# which a tunnel to a real gateway may hold.
 #
 #   dev/hermes/gateway.sh up       start it (a fresh home the first time), and wait until it answers
 #   dev/hermes/gateway.sh token    print the session token Talari connects with
@@ -15,8 +17,11 @@
 set -eu
 cd "$(dirname "$0")"
 data="$(cd ../.. && pwd)/.nsh/hermes"
-export HERMES_DATA="$data" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
+# The key the scenarios sign in to the SSH server with, kept apart from the user's own (and from `reset`).
+keys="$data-ssh"
+export HERMES_DATA="$data" HERMES_SSH="$keys" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
 origin=http://127.0.0.1:19130
+ssh=ssh://talari@127.0.0.1:19135
 slow=http://127.0.0.1:19133
 # A link the scenarios cut, relayed on 19134 (throttle.py's words): as a message holding cut-the-link starts its turn,
 # as one holding lose-the-answer is taken, as one holding drop-the-message goes a second time, and as a queued message's
@@ -55,10 +60,16 @@ YAML
   printf 'OPENAI_API_KEY=sk-fake\n' >"$data/.env"
 }
 
+key() {
+  mkdir -p "$keys"
+  [ -f "$keys/id_ed25519" ] || ssh-keygen -q -t ed25519 -N "" -C talari-tests -f "$keys/id_ed25519"
+}
+
 case "${1:-up}" in
   up)
     home
-    docker compose up -d
+    key
+    docker compose up -d --build
     printf 'Waiting for %s' "$origin"
     for _ in $(seq 1 90); do
       if [ -s "$data/webapp/session-token" ] && curl -sf -o /dev/null "$origin/api/status" -H "X-Hermes-Session-Token: $(cat "$data/webapp/session-token")"; then
@@ -91,13 +102,19 @@ case "${1:-up}" in
     printf 'line one\nline 2\nline three\nline four\n' >"$project/src/app.py"
     rm "$project/old.txt"
     printf 'new\nfile\n' >"$project/notes.md"
-    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", cuttableOrigin: "%s", cuts: %s, token: "%s", photos: "%s" });\n' \
-      "$origin" "$slow" "$cuttable" "$cuts" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
+    printf 'import { scenarios } from "../../dev/hermes/scenarios";\n\nscenarios({ origin: "%s", slowOrigin: "%s", cuttableOrigin: "%s", cuts: %s, token: "%s", photos: "%s", ssh: "%s" });\n' \
+      "$origin" "$slow" "$cuttable" "$cuts" "$(cat "$data/webapp/session-token")" "$tests/photos" "$ssh" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &
     throttle=$!
     python3 throttle.py 19134 19130 0 cut-the-link lose-the-answer drop-the-message lose-the-control &
     cutter=$!
-    trap 'kill $throttle $cutter 2>/dev/null' EXIT
+    # Talari's ssh signs in with the test key through an agent of its own; the SSH server's host key, made with its image,
+    # is trusted again as a first connection would (ssh writes it in ~/.ssh/known_hosts, under [127.0.0.1]:19135).
+    key
+    eval "$(ssh-agent -s)" >/dev/null
+    ssh-add -q "$keys/id_ed25519"
+    ssh-keygen -q -R "[127.0.0.1]:19135" >/dev/null 2>&1 || true
+    trap 'kill $throttle $cutter 2>/dev/null; kill $SSH_AGENT_PID 2>/dev/null' EXIT
     cd ../..
     nsh test .nsh/hermes-tests "$@"
     ;;

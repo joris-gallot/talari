@@ -20,6 +20,8 @@ export interface GatewayUnderTest {
   token: string;
   /** A folder of three heavy photos, report.bin (10 MB, more than the socket carries), and in many/ twenty lighter photos. */
   photos: string;
+  /** The gateway's server over SSH, `ssh://user@host:port`, signing in with a key the agent of the test's shell holds. */
+  ssh: string;
 }
 
 // The keychain, kept in the test: the token never reaches the machine's own.
@@ -100,6 +102,36 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitFor("text:Connected", { timeout: 20000 });
     await comeBack(talari);
     await talari.waitFor(`text:${words}`, { timeout: 20000 });
+  }, 90000);
+
+  test("over SSH, Talari reads the server's Webapp and its token, opens its tunnel, and a message gets its reply through it", async () => {
+    const saved: Record<string, string> = {};
+    const talari = await open(app, {
+      platform: "macos",
+      network: "live",
+      storage: { "talari.inbox-open": "closed" },
+      modules: {
+        "talari-native": {
+          "Secrets.get": (service: string, account: string) => saved[`${service} ${account}`] ?? null,
+          "Secrets.set": (service: string, account: string, secret: string) => void (saved[`${service} ${account}`] = secret),
+          "Secrets.remove": (service: string, account: string) => void delete saved[`${service} ${account}`],
+        },
+      },
+    });
+    await talari.waitFor("Connect to Hermes");
+    await talari.press("id:connect-way >> text:SSH");
+    await talari.type("label:Server", gateway.ssh.replace("ssh://", ""));
+    await talari.press("role:button[Connect]");
+    await talari.waitFor("text:Connected", { timeout: 30000 });
+    // The token was read on the server: none is kept.
+    expect(saved).toEqual({});
+    const kept = JSON.parse(talari.storage()["talari.gateways"]!) as { origin: string }[];
+    expect(kept.map((gateway) => gateway.origin)).toEqual([gateway.ssh]);
+    await talari.press("label:New conversation");
+    const words = `Hello over SSH ${Date.now()}`;
+    await talari.type("label:Message", words);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:You said: ${words}`, { timeout: 30000 });
   }, 90000);
 
   test("a message in a new conversation gets its reply, and the conversation is listed", async () => {

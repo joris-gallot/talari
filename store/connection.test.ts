@@ -12,7 +12,9 @@ import {
   connectionStateOf,
   connectFailure,
   connectKept,
+  connectionReason,
   connectionStatus,
+  connectSsh,
   connectWith,
   gatewayIds,
   onDisconnected,
@@ -27,6 +29,7 @@ import {
   TokenMissing,
   TokenNotSaved,
 } from "./connection";
+import { scriptTunnels, SshFailed } from "./tunnels";
 
 test("the status says what the connection is, and what helps", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
@@ -175,6 +178,71 @@ test("a token kept before several gateways moves to the keychain, and the gatewa
   expect(savedGateways().map((gateway) => gateway.origin)).toEqual(["http://127.0.0.1:9140"]);
   expect(secrets["http://127.0.0.1:9140"]).toBe("old-token");
   expect(await Storage.getItem("talari.connection")).toBe(null);
+});
+
+test("a gateway reached over SSH opens its tunnel, reads its token there, and never keeps it in the keychain", async () => {
+  const secrets: Record<string, string> = {};
+  const sockets: ScriptedGateway[] = [];
+  const reached: string[] = [];
+  const closed: string[] = [];
+  let token = "first";
+  let failure: string | null = null;
+  scriptConnections(async (origin, given) => {
+    if (given !== token) throw new GatewayError("no", "unauthorized");
+    const gateway = new ScriptedGateway(() => ({ result: {} }));
+    gateway.push(gatewayReady(true));
+    sockets.push(gateway);
+    expect(origin).toBe("http://127.0.0.1:19200");
+    return GatewayClient.over(gateway);
+  }, keychainIn(secrets));
+  scriptTunnels(
+    async (_, origin, fresh) => {
+      reached.push(`${origin}${fresh ? " fresh" : ""}`);
+      if (failure) throw new SshFailed(failure);
+      return { address: "http://127.0.0.1:19200", token };
+    },
+    (id) => closed.push(id),
+  );
+  for (const id of gatewayIds()) await removeGateway(id);
+  closed.length = 0;
+
+  // Refused at once, nothing is kept and its tunnel goes.
+  failure = "The server refused your SSH key.";
+  await expect(connectSsh("ssh://you@lab", "Lab")).rejects.toThrow("The server refused your SSH key.");
+  expect(connectFailure(new SshFailed("The server refused your SSH key."))).toEqual({ field: "address", message: "The server refused your SSH key." });
+  expect(savedGateways()).toEqual([]);
+  expect(closed.length).toBe(1);
+
+  failure = null;
+  await connectSsh("ssh://you@lab", "Lab");
+  const [lab] = savedGateways();
+  expect(lab).toMatchObject({ name: "Lab", origin: "ssh://you@lab" });
+  expect(connectionStateOf(lab!.id).kind).toBe("ready");
+  expect(secrets).toEqual({});
+
+  // The token changed on the server: refused, it is read there again through a new tunnel.
+  token = "second";
+  reached.length = 0;
+  sockets[0]!.end(4401);
+  await waitUntil(() => connectionStateOf(lab!.id).kind === "ready" && sockets.length === 2);
+  expect(reached).toEqual(["ssh://you@lab fresh"]);
+
+  // The server out of reach, the connection says why and tries again.
+  failure = "Could not reach the server over SSH.";
+  sockets[1]!.end(1006);
+  await waitUntil(() => connectionReason(lab!.id) !== null);
+  expect(connectionReason(lab!.id)).toBe("Could not reach the server over SSH.");
+  expect(connectionStateOf(lab!.id)).toMatchObject({ kind: "offline" });
+
+  // At launch it is connected without a token from the keychain.
+  failure = null;
+  await removeGateway(lab!.id);
+  expect(closed).toContain(lab!.id);
+  await Storage.setItem("talari.gateways", JSON.stringify([{ id: "lab", name: "Lab", origin: "ssh://you@lab" }]));
+  await restoreConnection();
+  await waitUntil(() => connectionStateOf("lab").kind === "ready");
+  expect(connectionReason("lab")).toBe(null);
+  await removeGateway("lab");
 });
 
 async function waitUntil(condition: () => boolean) {

@@ -60,6 +60,14 @@
     "audio": true,
     "speech": true,
     "homeDir": true,
+    "process": {
+      "execute": [
+        "/usr/bin/ssh"
+      ],
+      "env": [
+        "SSH_AUTH_SOCK"
+      ]
+    },
     "fs": {
       "read": [
         "${dataDir}",

@@ -26,8 +26,8 @@ export const galleryShare = [
 
 export const steps = [
   ['Start the Webapp on the machine Hermes runs on.', 'hermes webapp'],
-  ['On a server, forward its port over SSH rather than exposing it.', 'ssh -N -L 9120:127.0.0.1:9120 you@server'],
-  ['Paste the session token in Talari, which finds it itself on the same Mac. It stays in your Keychain.', 'cat ~/.hermes/webapp/session-token'],
+  ['On a server, pick SSH in Talari and type the server: it connects with your SSH key and reads the token there. Try the key first.', 'ssh you@server'],
+  ['Or paste the session token in Talari, which finds it itself on the same Mac. It stays in your Keychain.', 'cat ~/.hermes/webapp/session-token'],
 ] as const
 
 export const disclaimer = 'Talari is a third-party client for Hermes Agent. It is not made by or affiliated with Nous Research.'

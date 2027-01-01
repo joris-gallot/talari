@@ -27,7 +27,10 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
 store/           connection (the gateways kept, each connected and reconnected on its own, each token in the keychain,
-                 and the Hermes on this Mac, offered when its Webapp's token is in `~/.hermes/webapp`),
+                 one reached over SSH through its tunnel, and the Hermes on this Mac, offered when its Webapp's token is
+                 in `~/.hermes/webapp`),
+                 tunnels (the SSH tunnels of the gateways reached over SSH: the server's Webapp and token read with the
+                 system's ssh, a tunnel from a local port of 19200-19299 to it, opened again once it ends),
                  sessions (the sidebar's list, every gateway's merged with its own pages, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),
@@ -110,6 +113,8 @@ store/           connection (the gateways kept, each connected and reconnected o
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them),
                  bridge (the page around the web demo, its `host`: the theme shown, posted as it changes, and the page's asks)
 gateway/         agent.ts (`Agent`, a profile of one gateway, and `Profile`, a profile's bare name),
+                 ssh.ts (a gateway reached over SSH, kept as `ssh://you@server`: the server typed, the arguments that read
+                 its Webapp and token and open the tunnel, what `hermes webapp --status` and ssh's failures say),
                  protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  hermes-contract.ts (generated: the part of Hermes' own contract Talari speaks, at the version tested,
                  which hermes-contract.test.ts checks protocol.ts against),
@@ -195,7 +200,8 @@ ext/             talari-native, the app's Rust (an nshm): Secrets, the system's 
                  background made clear as its skin is kept, and a photo attached (HEIC...) drawn again as a JPEG by
                  macOS' ImageIO; in a browser Secrets refuses and Picture keys and draws nothing
 dev/             mock-gateway.py, a fake gateway for UI work; hermes/, a real Hermes gateway in Docker for tests
-                 (Testing against a real gateway, below): gateway.sh drives it, compose.yml, fake-model.py (the
+                 (Testing against a real gateway, below): gateway.sh drives it, compose.yml, ssh.Dockerfile and
+                 sshd.sh (an SSH server in front of it, as a user's server), fake-model.py (the
                  scripted model behind it), scenarios.tsx (the tests), throttle.py (a slow link, one uplink for all its connections), photos.py
 demo/            the web demo (The web demo, below): gateway.ts (`DemoGateway`, a scripted gateway over the client's
                  `Transport` and `fetch`), scenario.ts (its agents, conversations, Inbox and the turns a message plays),
@@ -269,7 +275,10 @@ decoder in `gateway/results.ts` (the type check says so), and a REST route reads
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and
-  the gateway's origin; the app's storage keeps the origin.
+  the gateway's origin; the app's storage keeps the origin. A gateway reached over SSH keeps none: its token is read on
+  its server each time its tunnel opens, and held in memory. Talari runs the system's `/usr/bin/ssh` (nsh.json's
+  `process`, with `SSH_AUTH_SOCK`), never prompting (`BatchMode`), a new host trusted (`accept-new`), its destination
+  checked before it becomes an argument.
 - The `id` in `nsh.json` is the development one (`dev.jorisgallot.talari.dev`), so `nsh run` keeps its data apart from
   the installed app's. A release is packaged with `--id dev.jorisgallot.talari` by `scripts/release.sh` (see Releases).
 
@@ -347,7 +356,10 @@ dev/hermes/gateway.sh reset   # a fresh home next time
 writes heavy photos, for what only shows on a slow uplink, and a link that drops (`throttle.py` again, on 19134: it
 cuts every connection once a turn's message holds `cut-the-link`, as the gateway takes one holding `lose-the-answer`
 before its answer comes back, before one holding `drop-the-message` reaches it the second time it is said, and as the
-gateway takes a queued message's control after one holding `lose-the-control`). A bug that depends on what Hermes does (what it stores and
+gateway takes a queued message's control after one holding `lose-the-control`). An SSH server stands in front of the
+gateway on 127.0.0.1:19135 (user `talari`, the gateway's uid, Hermes' home at `~/.hermes`): `test` signs in to it with
+a key of its own (`.nsh/hermes-ssh`, through an ssh-agent it starts), and trusts its host key again first, as ssh
+writes it in `~/.ssh/known_hosts` under `[127.0.0.1]:19135`. A bug that depends on what Hermes does (what it stores and
 when, how it orders requests, its refusals) gets a scenario there first, failing, then the fix. Keep its ports clear
 of 19120: a tunnel to the user's own gateway listens there.
 

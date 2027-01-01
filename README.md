@@ -54,10 +54,12 @@ Download the DMG of the [latest release](https://github.com/joris-gallot/talari/
 
 Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by default) over its WebSocket API. You need two things:
 
-- **The address.** On the same machine, `http://127.0.0.1:9120`: Talari then finds the token itself and offers to connect in one press. For a gateway on a server, forward the same port over SSH rather than exposing it (`ssh -N -L 9120:127.0.0.1:9120 you@server`), and use that same address.
+- **The address.** On the same machine, `http://127.0.0.1:9120`: Talari then finds the token itself and offers to connect in one press.
 - **The session token.** On the server: `cat ~/.hermes/webapp/session-token`.
 
 The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.
+
+For a gateway on a server, pick **SSH** on the connect page and type the server as you would to `ssh` (`you@server`, a host of your `~/.ssh/config`). Talari runs your Mac's `ssh` with your keys, reads where the Webapp listens and its token on the server, and keeps a tunnel to it open, reopened when the link drops. It never asks for a password: run `ssh you@server` once in Terminal first, with your key in ssh-agent or the Keychain. A host seen for the first time is trusted as Terminal would, a host whose key changed is refused, and the token is read again at each connection rather than kept. You can still forward the port yourself (`ssh -N -L 9120:127.0.0.1:9120 you@server`) and use `http://127.0.0.1:9120`.
 
 More than one gateway, say one at home and one on a server? Settings > Gateway keeps them all, each connected: Add Gateway, and the sidebar lists every gateway's conversations together, Agent Settings every gateway's agents.
 

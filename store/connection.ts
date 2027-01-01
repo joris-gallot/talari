@@ -11,7 +11,9 @@ import type { ParsedAddress } from "../gateway/protocol";
 import type { RequestRecord } from "../gateway/requestlog";
 import { defaultProfileId } from "../gateway/profiles";
 import { type Fetch, GatewayRest } from "../gateway/rest";
+import { isSshOrigin } from "../gateway/ssh";
 import { emitter } from "./emitter";
+import { closeTunnel, reachGateway, SshFailed } from "./tunnels";
 
 // A browser has no credential store: the web demo's gateway takes no token, and none is kept.
 let keychain: SecretsModule =
@@ -45,7 +47,7 @@ export type ConnectionState =
   | { kind: "setup" }
   | { kind: "connecting"; attempt: number }
   | { kind: "ready" }
-  | { kind: "offline"; cause: CloseCause; retryAt: number | null };
+  | { kind: "offline"; cause: CloseCause; retryAt: number | null; reason?: string };
 
 /** The gateway took the token, but the system's credential store would not keep it. */
 export class TokenNotSaved extends Error {}
@@ -101,6 +103,7 @@ export function connectFailure(error: unknown): { field: "address" | "token"; me
   if (error instanceof TokenMissing) return { field: "token", message: "Talari no longer has this gateway's token. Paste it again." };
   if (error instanceof TokenNotSaved)
     return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
+  if (error instanceof SshFailed) return { field: "address", message: error.message };
   return connectFailures[causeOf(codeOf(error))];
 }
 
@@ -119,6 +122,17 @@ const connectFailures: Record<CloseCause, { field: "address" | "token"; message:
 export const offlineLine = "Talari is not connected to the gateway.";
 
 export const missingToken = "Paste the gateway's session token.";
+
+/** How a gateway is reached: its Webapp's address and token, or its server over SSH. */
+export type ConnectWay = "address" | "ssh";
+
+export const connectWays: readonly { value: ConnectWay; label: string }[] = [
+  { value: "address", label: "Address" },
+  { value: "ssh", label: "SSH" },
+];
+
+/** The Server field's help: what Talari does with it. */
+export const serverHelp = "Talari runs ssh with your keys, then reads the Webapp's address and token on the server.";
 
 /** What is wrong with a typed address, by `parseAddress`'s reason. */
 export const addressErrors: Record<Exclude<ParsedAddress, { ok: true }>["reason"], string> = {
@@ -139,6 +153,8 @@ interface Link {
   /** The kept gateway's id; an adopted one's (a test's, the demo's) is its origin. */
   readonly id: string;
   readonly origin: string;
+  /** Where it answers: its origin, or the tunnel of one reached over SSH once it is open. */
+  address: string;
   token: string;
   readonly state: Signal<ConnectionState>;
   readonly client: Signal<GatewayClient | null>;
@@ -179,13 +195,22 @@ export const gatewayIds = (): string[] => links().map((link) => link.id);
 export const savedGateways = () => gateways();
 
 /** A gateway's name until the user gives one: its address without the scheme. */
-export const gatewayName = (origin: string) => origin.replace(/^https?:\/\//, "");
+export const gatewayName = (origin: string) => origin.replace(/^(?:https?|ssh):\/\//, "");
 
 /** What the user calls the gateway `id`: its name, else its address (tracked where it is read). */
 export function gatewayLabel(id: string): string {
   const kept = gateways().find((gateway) => gateway.id === id);
   return kept?.name ?? gatewayName(linkOf(id)?.origin ?? id);
 }
+
+/** Why the gateway `id` could not be reached over SSH, while its connection is down for it (tracked where it is read). */
+export function connectionReason(id: string): string | null {
+  const state = linkOf(id)?.state();
+  return state?.kind === "offline" ? (state.reason ?? null) : null;
+}
+
+/** Whether the gateway `id` is reached over SSH, its token read on its server each time its tunnel opens. */
+export const reachedOverSsh = (id: string) => isSshOrigin(gateways().find((gateway) => gateway.id === id)?.origin ?? "");
 
 /** Where the connection of the gateway `id` stands: `setup` when Talari has none to it (tracked where it is read). */
 export function connectionStateOf(id: string | null): ConnectionState {
@@ -216,7 +241,7 @@ export function agentRequests(agent: Agent): ProfileRequests | null {
 }
 
 function restOf(link: Link | null, profile: string | null): GatewayRest | null {
-  return link ? new GatewayRest(link.origin, link.token, profile, link.fetch, undefined, requestsHeard ? gatewayRequests.emit : undefined) : null;
+  return link ? new GatewayRest(link.address, link.token, profile, link.fetch, undefined, requestsHeard ? gatewayRequests.emit : undefined) : null;
 }
 
 /** Hears every event of each gateway, with the gateway it came from, across reconnections. */
@@ -257,6 +282,11 @@ export async function restoreConnection() {
   else if (origin) await Storage.removeItem(storageKey).catch(() => {});
   const opened: Link[] = [];
   for (const kept of gateways()) {
+    // Over SSH, the token is read on the server as the tunnel opens.
+    if (isSshOrigin(kept.origin)) {
+      opened.push(linkTo(kept.id, kept.origin, ""));
+      continue;
+    }
     const secret = kept.origin === origin && token ? token : await keychain.get(secretService(), kept.origin).catch(() => null);
     if (secret) opened.push(linkTo(kept.id, kept.origin, secret));
   }
@@ -335,10 +365,35 @@ export async function connectLocal(): Promise<void> {
   await connectWith({ origin: localOrigin, token }, "This Mac");
 }
 
+/**
+ * Connects to a gateway over SSH (`ssh://you@server`): the tunnel opened to its server's Webapp, with the token read
+ * there, then kept, `name` naming a new one. Its token stays out of the keychain.
+ */
+export async function connectSsh(origin: string, name?: string): Promise<void> {
+  const known = gateways().find((gateway) => gateway.origin === origin);
+  if (known && linkOf(known.id)) return;
+  const id = known?.id ?? crypto.randomUUID();
+  let client: GatewayClient;
+  let reached: { address: string; token: string };
+  try {
+    reached = await reachGateway(id, origin, true);
+    client = await connector(reached.address, reached.token);
+  } catch (error) {
+    if (!known) closeTunnel(id);
+    throw error;
+  }
+  await remember(origin, name, id);
+  if (linkOf(id)) return void client.close();
+  const made = linkTo(id, origin, reached.token, reached.address);
+  links.set([...links(), made]);
+  adopt(made, client);
+}
+
 /** Connects to a kept gateway Talari has no connection to, with the token the keychain has for it. */
 export async function connectKept(id: string): Promise<void> {
   const kept = gateways().find((gateway) => gateway.id === id);
   if (!kept || linkOf(id)) return;
+  if (isSshOrigin(kept.origin)) return connectSsh(kept.origin);
   const token = await keychain.get(secretService(), kept.origin).catch(() => null);
   if (!token) throw new TokenMissing();
   const client = await connector(kept.origin, token);
@@ -369,6 +424,7 @@ export async function removeGateway(id: string): Promise<void> {
     });
     await client?.close();
   }
+  closeTunnel(id);
   if (kept) {
     await keychain.remove(secretService(), kept.origin).catch(() => {});
     await keepGateways(gateways().filter((gateway) => gateway.id !== id));
@@ -400,10 +456,10 @@ async function keepGateways(next: SavedGateway[]) {
   await Storage.setItem(gatewaysKey, JSON.stringify(next)).catch(() => {});
 }
 
-async function remember(origin: string, name?: string) {
+async function remember(origin: string, name?: string, id: string = crypto.randomUUID()) {
   const named = name?.trim();
   const known = gateways().find((gateway) => gateway.origin === origin);
-  if (!known) await keepGateways([...gateways(), { id: crypto.randomUUID(), origin, name: named || gatewayName(origin) }]);
+  if (!known) await keepGateways([...gateways(), { id, origin, name: named || gatewayName(origin) }]);
   else if (named && named !== known.name) await renameGateway(known.id, named);
 }
 
@@ -417,8 +473,8 @@ function takeOver(link: Link, client: GatewayClient) {
   adopt(link, client);
 }
 
-function linkTo(id: string, origin: string, token: string): Link {
-  return { id, origin, token, state: signal<ConnectionState>({ kind: "connecting", attempt: 0 }), client: signal<GatewayClient | null>(null), served: null, generation: 0 };
+function linkTo(id: string, origin: string, token: string, address = origin): Link {
+  return { id, origin, address, token, state: signal<ConnectionState>({ kind: "connecting", attempt: 0 }), client: signal<GatewayClient | null>(null), served: null, generation: 0 };
 }
 
 type Connector = (origin: string, token: string) => Promise<GatewayClient>;
@@ -451,18 +507,29 @@ export function reconnectNow(id: string) {
   if (link && link.state().kind === "offline") void open(link, 0);
 }
 
-async function open(link: Link, tries: number) {
+async function open(link: Link, tries: number, fresh = false) {
   const mine = ++link.generation;
   clearTimeout(link.retryTimer);
   link.state.set({ kind: "connecting", attempt: tries });
+  const ssh = isSshOrigin(link.origin);
   let client: GatewayClient;
   try {
-    client = await connector(link.origin, link.token);
+    if (ssh) {
+      const reached = await reachGateway(link.id, link.origin, fresh);
+      if (mine !== link.generation) return;
+      link.address = reached.address;
+      link.token = reached.token;
+    }
+    client = await connector(link.address, link.token);
   } catch (error) {
     if (mine !== link.generation) return;
-    link.state.set({ kind: "offline", cause: causeOf(codeOf(error)), retryAt: null });
+    // Over SSH, a refused token is read again on the server once, through a new tunnel.
+    if (ssh && !fresh && codeOf(error) === "unauthorized") return void open(link, tries, true);
+    // Over SSH there is no token to update: the next try reads it on the server again.
+    const reason = error instanceof SshFailed ? error.message : ssh && codeOf(error) === "unauthorized" ? "The Webapp refused the token its server gave." : undefined;
+    link.state.set({ kind: "offline", cause: reason ? "lost" : causeOf(codeOf(error)), retryAt: null, reason });
     // A refused token will not get better by waiting.
-    if (codeOf(error) !== "unauthorized") scheduleRetry(link, tries + 1);
+    if (reason || codeOf(error) !== "unauthorized") scheduleRetry(link, tries + 1);
     return;
   }
   if (mine !== link.generation || !links().includes(link)) return void client.close();
@@ -477,7 +544,8 @@ function adopt(link: Link, client: GatewayClient) {
   client.onClose((cause) => {
     if (mine !== link.generation) return;
     link.client.set(null);
-    if (cause === "unauthorized") link.state.set({ kind: "offline", cause, retryAt: null });
+    if (cause === "unauthorized" && isSshOrigin(link.origin)) void open(link, 0, true);
+    else if (cause === "unauthorized") link.state.set({ kind: "offline", cause, retryAt: null });
     else scheduleRetry(link, 0, cause);
   });
   link.served = client.profile;
@@ -491,7 +559,8 @@ function adopt(link: Link, client: GatewayClient) {
 function scheduleRetry(link: Link, tries: number, cause?: CloseCause) {
   const delay = backoffMs[Math.min(tries, backoffMs.length - 1)];
   const previous = link.state();
-  link.state.set({ kind: "offline", cause: cause ?? (previous.kind === "offline" ? previous.cause : "lost"), retryAt: Date.now() + delay });
+  const reason = !cause && previous.kind === "offline" ? previous.reason : undefined;
+  link.state.set({ kind: "offline", cause: cause ?? (previous.kind === "offline" ? previous.cause : "lost"), retryAt: Date.now() + delay, reason });
   const mine = link.generation;
   link.retryTimer = setTimeout(() => {
     if (mine === link.generation) void open(link, tries);
