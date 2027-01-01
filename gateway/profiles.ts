@@ -32,9 +32,13 @@ export function profileRows(result: unknown): ProfileRow[] {
   return compact(rows);
 }
 
-/** The gateway's default profile: the one it marks, else the one its socket serves, else its first. */
+/**
+ * The gateway's default profile: the one its socket serves, else the one it marks, else its first. Hermes marks the
+ * profile named `default` whether or not the socket serves it: launched on another (`hermes -p work webapp`), it lists
+ * `default` as a name only, and a conversation there is refused.
+ */
 export function defaultProfileOf(rows: readonly ProfileRow[], served: string | null): string | null {
-  return rows.find((row) => row.is_default)?.name ?? served ?? rows[0]?.name ?? null;
+  return served ?? rows.find((row) => row.is_default)?.name ?? rows[0]?.name ?? null;
 }
 
 /**

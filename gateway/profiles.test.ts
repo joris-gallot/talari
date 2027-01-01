@@ -12,8 +12,10 @@ test("a roster keeps the named profiles in the gateway's order", () => {
   expect(profileRows({ profiles: "nope" })).toEqual([]);
 });
 
-test("the default profile is the one the gateway marks, else the socket's, else its first", () => {
-  expect(defaultProfileOf(rows, "work")).toBe("default");
+test("the default profile is the one the socket serves, else the one the gateway marks, else its first", () => {
+  // Launched on `work`, the gateway still marks `default`, which it only names.
+  expect(defaultProfileOf(rows, "work")).toBe("work");
+  expect(defaultProfileOf(rows, null)).toBe("default");
   expect(defaultProfileOf([rows[1]], "default")).toBe("default");
   expect(defaultProfileOf([rows[1]], null)).toBe("work");
   expect(defaultProfileOf([], null)).toBe(null);
