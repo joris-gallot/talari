@@ -90,6 +90,8 @@ const sessionOf = (row: Record<string, unknown>): SessionSummary => ({
   last_active: nullableNumber(row.last_active),
   message_count: optionalInteger(row.message_count),
   archived: optionalBoolean(row.archived),
+  unread: optionalBoolean(row.unread),
+  last_read_at: nullableNumber(row.last_read_at),
 });
 
 const searchHitOf = (row: Record<string, unknown>): SessionSearchHit => ({
@@ -281,6 +283,11 @@ export class GatewayRest {
 
   rename(id: string, title: string): Promise<unknown> {
     return this.patch(id, { title });
+  }
+
+  /** Marks a conversation read now, or unread, for every device the gateway serves. */
+  setRead(id: string, read: boolean): Promise<unknown> {
+    return this.patch(id, { unread: !read });
   }
 
   /** Archiving also unpins, as the Hermes desktop does: a pin keeps a conversation out of auto-archive. */

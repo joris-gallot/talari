@@ -40,6 +40,13 @@ function opened(gateway: GatewayUnderTest, origin = gateway.origin, modules: Rec
   });
 }
 
+/** Brings the window back after a while away, as the user does coming back from another device. */
+async function comeBack(talari: Awaited<ReturnType<typeof opened>>) {
+  await talari.setLifecycle("background");
+  await talari.wait(5500);
+  await talari.setLifecycle("active");
+}
+
 /** Sends `words` in a new conversation, and waits for its turn to run. */
 async function started(talari: Awaited<ReturnType<typeof opened>>, words: string) {
   await talari.waitFor("text:Connected", { timeout: 20000 });
@@ -457,6 +464,46 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.wait(2000);
     expect(talari.count(`text:You said: ${queued}`)).toBe(1);
     expect(talari.count("text:/not sent in this turn|connection closed|connection dropped/")).toBe(0);
+  }, 120000);
+
+  test("a conversation read here is read on another device too, and one marked unread there shows so here as the window comes back", async () => {
+    const here = await opened(gateway);
+    const words = `Read here ${Date.now()}`;
+    await here.waitFor("text:Connected", { timeout: 20000 });
+    await here.press("label:New conversation");
+    await here.type("label:Message", words);
+    await here.keyboard.press("enter");
+    await here.waitFor(`text:You said: ${words}`, { timeout: 30000 });
+    // The user moves on, and the reply seen is read for every device.
+    await here.press("label:New conversation");
+    await here.wait(1000);
+    const there = await opened(gateway);
+    await there.waitFor(`label:/^${words}/`, { timeout: 20000 });
+    expect(there.count(`label:/^${words}.*, unread$/`)).toBe(0);
+    await there.rightClick(`label:/^${words}/`);
+    await there.press("text:Mark as Unread");
+    await comeBack(here);
+    await here.waitFor(`label:/^${words}.*, unread$/`, { timeout: 10000 });
+    // Opened here, it is read there too once that window comes back.
+    await here.press(`label:/^${words}/`);
+    await here.wait(1000);
+    await comeBack(there);
+    await there.waitUntil(() => !there.count(`label:/^${words}.*, unread$/`), { timeout: 10000 });
+  }, 120000);
+
+  test("a reply that came while the user was elsewhere, read on another device, no longer shows as new here", async () => {
+    const here = await opened(gateway);
+    const words = `Slow read elsewhere ${Date.now()}`;
+    await started(here, words);
+    await here.press("label:New conversation");
+    await here.waitFor(`label:/^${words}.*, replied$/`, { timeout: 30000 });
+    const there = await opened(gateway);
+    await there.waitFor(`label:/^${words}/`, { timeout: 20000 });
+    await there.press(`label:/^${words}/`);
+    await there.waitFor(`text:You said: ${words}`, { timeout: 10000 });
+    await there.wait(1000);
+    await comeBack(here);
+    await here.waitUntil(() => !here.count(`label:/^${words}.*, (replied|unread)$/`), { timeout: 10000 });
   }, 120000);
 
   test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {

@@ -1,7 +1,7 @@
 // The commands on one conversation, shared by its row's context menu and the header's menu, and their dialogs.
 import type { SessionSummary } from "../gateway/protocol";
 import { sessionTitle } from "../gateway/sessions";
-import { archiveSession, deleteSession, renameSession, unarchiveSession } from "../store/sessions";
+import { archiveSession, deleteSession, renameSession, setSessionRead, unarchiveSession } from "../store/sessions";
 import { Button, ConfirmDialog, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
 
 /** A rename being typed: the conversation, and the title so far. */
@@ -21,6 +21,9 @@ export function ConversationMenuItems(props: { session: () => SessionSummary; co
   return (
     <>
       <MenuItem icon="pencil" label="Rename" onSelect={() => props.commands.onRename(props.session())} />
+      <If when={props.session().unread} else={<MenuItem icon="mail" label="Mark as Unread" onSelect={() => void setSessionRead(props.session().id, false, true)} />}>
+        <MenuItem icon="mail-open" label="Mark as Read" onSelect={() => void setSessionRead(props.session().id, true, true)} />
+      </If>
       <If
         when={props.session().archived}
         else={<MenuItem icon="archive" label="Archive" onSelect={() => void archiveSession(props.session())} />}

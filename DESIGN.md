@@ -138,7 +138,7 @@ attachments are on the gateway, at the top of Today with that message as its pre
 takes it back out. With one agent, no filter, no avatars, no agent button and no agent
 in the bar show.
 
-A conversation's commands (Rename, Archive or Unarchive, Delete) are in its row's context menu and, for the open
+A conversation's commands (Rename, Mark as Unread or Mark as Read, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
 dialog; Delete asks first in the app's confirmation dialog, Archive does not: archived conversations stay one click away in the
 Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive. For 8
@@ -172,7 +172,13 @@ A row's end shows its conversation's age, or what it is doing, for the conversat
 connected: a spinner while a turn runs, a `warning` hand while the agent waits on an approval or a question, a
 `success` check once a turn ended that the user has not seen, a `destructive` cross once one failed unseen. A turn
 seen is one that ended while the window was in front on its conversation, or whose conversation the user opened
-since; then the age comes back. Hovering a row (an active one included) swaps that end for an Archive button, the
+since, or read on another device after it ended; then the age comes back. Read state is Hermes' own, shared by every
+device on the gateway: what the user sees here is marked read there (a conversation as it opens, and as they leave one
+where a reply ended in front of them, not while a model switch there waits to be confirmed, which the mark would make
+Hermes ask again), and a conversation the gateway holds unread (a reply since it was last read, or one marked
+unread, here or elsewhere) shows the same `success` check, labeled "unread". One marked unread while open stays so
+until the user leaves it. The list is read again as the window comes back to the front, so what another device did
+shows then. Hovering a row (an active one included) swaps that end for an Archive button, the
 row's Archive in one click. Turns ending in conversations the user is not looking at chime: a soft rising pair for
 a reply, a double ping for an approval or a question, a low falling pair for a failure (Talari's own sounds, at 60%).
 While Talari is not the active app the notification comes silent and the chime plays with it, so it sounds the same. The Dock shows how many conversations

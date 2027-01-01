@@ -229,8 +229,8 @@ function SessionRow(props: {
           leading={<RowAvatar profile={props.session().profile} />}
           subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
-          status={rowStatus[conversationActivity(props.session().id) ?? "none"]}
-          statusLabel={activityLabel[conversationActivity(props.session().id) ?? "none"]}
+          status={rowStatus[shownActivity(props.session())]}
+          statusLabel={activityLabel[shownActivity(props.session())]}
           action={
             props.session().archived
               ? { icon: "archive-restore", label: "Unarchive", onPress: () => void unarchiveSession(props.session()) }
@@ -283,19 +283,24 @@ const runStatus: Record<RunState, RowStatus | null> = { running: "busy", unread:
 
 const runLabel: Record<RunState, string | undefined> = { running: "running", unread: "unread", read: undefined };
 
-const rowStatus: Record<Activity | "none", RowStatus | null> = {
+/** What a row shows: what its conversation does here, else whether the gateway holds it unread. */
+const shownActivity = (session: SessionSummary): Activity | "unread" | "none" => conversationActivity(session.id) ?? (session.unread ? "unread" : "none");
+
+const rowStatus: Record<Activity | "unread" | "none", RowStatus | null> = {
   running: "busy",
   waiting: "waiting",
   done: "done",
   failed: "failed",
+  unread: "done",
   none: null,
 };
 
-const activityLabel: Record<Activity | "none", string | undefined> = {
+const activityLabel: Record<Activity | "unread" | "none", string | undefined> = {
   running: "working",
   waiting: "waiting for you",
   done: "replied",
   failed: "failed",
+  unread: "unread",
   none: undefined,
 };
 

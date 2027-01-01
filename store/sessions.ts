@@ -52,6 +52,9 @@ const sessionLeaving = emitter<[id: string, reason: LeaveReason], Promise<void> 
 const sessionRenamed = emitter<[id: string, title: string]>();
 const sessionRestored = emitter<[id: string]>();
 let revision = 0;
+// The conversations marked read or unread here, with the list's revision then: a list read before says so too late.
+const readMarks = new Map<string, { read: boolean; at: number }>();
+const reading = new Set<string>();
 let archivedRevision = 0;
 let searchRevision = 0;
 let searchTimer: number | undefined;
@@ -130,8 +133,13 @@ export async function refreshSessions() {
   try {
     const page = await listPage(client, 0, "listed");
     if (mine !== revision) return;
+    for (const [id, mark] of readMarks) if (mark.at < mine) readMarks.delete(id);
+    const rows = page.sessions.map((row) => {
+      const mark = readMarks.get(row.id);
+      return mark ? withRead(row, mark.read) : row;
+    });
     batch(() => {
-      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(page.sessions), listedOnly(previous), sessionPageSize, unreadProfiles(page))));
+      sessions.update((previous) => withUnlisted(mergeFirstPage(pending(rows), listedOnly(previous), sessionPageSize, unreadProfiles(page))));
       total.set(page.total);
       listState.set("ready");
     });
@@ -203,6 +211,42 @@ export async function refreshArchived() {
 /** The conversation with this id among those loaded: listed, archived or found by search. */
 export function findSession(id: string): SessionSummary | undefined {
   return sessions().find((s) => s.id === id) ?? archived().find((s) => s.id === id) ?? hits()?.find((hit) => hit.session.id === id)?.session;
+}
+
+const withRead = (session: SessionSummary, read: boolean): SessionSummary =>
+  read ? { ...session, unread: false, last_read_at: session.last_read_at || Date.now() / 1000 } : { ...session, unread: true, last_read_at: 0 };
+
+/**
+ * Marks a conversation read or unread on the gateway, for every device it serves: shown so here at once. One Hermes
+ * never tracked (never read anywhere) starts to be, so a reply after it shows unread elsewhere too. `asked`: the user
+ * chose it, and a refusal says so; the reads Talari marks on its own fail quietly, marked again as a list shows them.
+ */
+export async function setSessionRead(id: string, read: boolean, asked = false): Promise<void> {
+  const session = findSession(id);
+  const client = api(session?.profile);
+  if (!session || !client || (reading.has(id) && !asked)) return;
+  reading.add(id);
+  readMarks.set(id, { read, at: revision });
+  const shown = (list: SessionSummary[]) => list.map((s) => (s.id === id ? withRead(s, read) : s));
+  batch(() => {
+    sessions.update(shown);
+    archived.update(shown);
+    if (asked) actionError.set(null);
+  });
+  try {
+    await client.setRead(id, read);
+  } catch (error) {
+    readMarks.delete(id);
+    if (!asked) return;
+    const back = (list: SessionSummary[]) => list.map((s) => (s.id === id ? { ...s, unread: session.unread, last_read_at: session.last_read_at } : s));
+    batch(() => {
+      sessions.update(back);
+      archived.update(back);
+      actionError.set(failure(read ? "mark as read" : "mark as unread", session, error));
+    });
+  } finally {
+    reading.delete(id);
+  }
 }
 
 /** Puts a conversation the user just started at the top, before the list includes it. */
@@ -384,7 +428,7 @@ async function removeSession(session: SessionSummary, reason: LeaveReason, write
   }
 }
 
-type Action = LeaveReason | "rename" | "unarchive";
+type Action = LeaveReason | "rename" | "unarchive" | "mark as read" | "mark as unread";
 
 // The gateway's refusals a user can act on; anything else reads as the plain failure.
 const refusalReason: Record<string, string> = {

@@ -2678,6 +2678,9 @@ def sessions_route(conn, method, url, body):
             for key in ("title", "archived"):
                 if key in change:
                     row[key] = change[key]
+            # Hermes' read mark: read now, or 0 once marked unread.
+            if "unread" in change:
+                row.update(unread=bool(change["unread"]), last_read_at=0 if change["unread"] else time.time())
             REVISIONS[sid] += 1
             return reply(conn, 200, {"ok": True, "revision": REVISIONS[sid]})
         if method == "DELETE":

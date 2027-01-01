@@ -121,6 +121,10 @@ export interface SessionSummary {
   last_active?: number | null;
   message_count?: number;
   archived?: boolean;
+  /** Whether a reply came after it was last read, on any device: Hermes keeps one read mark for them all. */
+  unread?: boolean;
+  /** When it was last read (epoch seconds), `0` once marked unread, `null` when it never was: then it is never unread. */
+  last_read_at?: number | null;
 }
 
 export interface SessionListResult {
