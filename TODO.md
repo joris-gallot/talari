@@ -17,6 +17,11 @@ In its canaries, not in a stable release after v1.1.2 yet: each once `dev/hermes
 - `offered_toolsets` with a toolset switched in Agent Settings, when `profiles.describe` says `takes_offered_toolsets`, so a plugin's toolset the list never showed is not turned off
 - `runtime_footer` of `message.complete`: the reply's footer line (`display.runtime_footer`) under it
 - `wait_notice` of the resume snapshot, so a conversation reopened during a wait on the model says it
+- An approval's own `title` (a consent asked that is not a shell command: an MCP elicitation, a card to fill), and the card of `approval_kind: "spend"`
+- `edit_changes` of an approval: each file a multi-file edit changes, in its card's diff
+- An Inbox run that failed (`failed`) marked so in the sidebar, and a run archived out of the Inbox, with Undo
+- `oneshot` out of rest.ts's `exclude_sources`: Hermes hides one-shot runs itself, but keeps the pinned and continued ones Talari's filter hides
+- `segments` of a slash command's answer: its output as styled runs, drawn instead of plain text
 - The read mark at each reply seen (store/activity.ts) once the release fixes NousResearch/hermes-agent#181456 and the guarded pick scenario passes with it
 - `session.updated` out of `AuthorityEvent` (gateway/events.ts) once a release declares its payload, NousResearch/hermes-agent#181147
 
