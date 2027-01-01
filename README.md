@@ -59,6 +59,8 @@ Talari speaks to the gateway's Webapp listener (`hermes webapp`, port 9120 by de
 
 The token is kept in your system's credential store, never in a file. Rotating it on the server (`hermes webapp --sign-out`) disconnects Talari until you paste the new one.
 
+More than one gateway, say one at home and one on a server? Settings > Gateway keeps them all: Add Gateway, then Connect to move from one to the other.
+
 ## Skins
 
 Settings > Appearance (⌘,) picks Talari's colors, the Hermes skin of the open conversation's agent, or a Talari skin: Ciel, Rivage and Plume ship with the app, and others come from a `.talari-skin` file.

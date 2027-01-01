@@ -1,16 +1,17 @@
-// The gateway connection: its saved settings, its state, and reconnecting after a loss.
+// The gateway connection: the gateways kept, the one connected, its state, and reconnecting after a loss.
 import { appInfo, platform, signal, Storage } from "nsh";
 import { Secrets, type SecretsModule } from "talari-native";
 import { causeOf, type CloseCause, GatewayClient } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
+import type { ParsedAddress } from "../gateway/protocol";
 import type { RequestRecord } from "../gateway/requestlog";
 import { defaultProfileId } from "../gateway/profiles";
 import { type Fetch, GatewayRest } from "../gateway/rest";
 import { emitter } from "./emitter";
 
 // A browser has no credential store: the web demo's gateway takes no token, and none is kept.
-const keychain: SecretsModule =
+let keychain: SecretsModule =
   platform.os === "web"
     ? {
         get: async () => null,
@@ -27,6 +28,15 @@ export interface ConnectionSettings {
   token: string;
 }
 
+/** A gateway Talari keeps: its token is in the keychain, under its origin. */
+export interface SavedGateway {
+  /** Stays the same as long as the gateway is kept. */
+  id: string;
+  /** What the user calls it; its address until renamed. */
+  name: string;
+  origin: string;
+}
+
 export type ConnectionState =
   | { kind: "loading" }
   | { kind: "setup" }
@@ -36,6 +46,11 @@ export type ConnectionState =
 
 /** The gateway took the token, but the system's credential store would not keep it. */
 export class TokenNotSaved extends Error {}
+
+/** A kept gateway whose token the system's credential store no longer has. */
+export class TokenMissing extends Error {
+  override name = "TokenMissing";
+}
 
 /** The connection as the user reads it: the same words in the workspace's header and in Settings. */
 export interface ConnectionStatus {
@@ -67,6 +82,7 @@ export function connectionStatus(): ConnectionStatus {
 
 /** Where a failed connection or token check went wrong, and what to tell the person typing. */
 export function connectFailure(error: unknown): { field: "address" | "token"; message: string } {
+  if (error instanceof TokenMissing) return { field: "token", message: "Talari no longer has this gateway's token. Paste it again." };
   if (error instanceof TokenNotSaved)
     return { field: "token", message: "Could not save the token in your keychain. Allow Talari to use it, then try again." };
   return connectFailures[causeOf(codeOf(error))];
@@ -88,12 +104,22 @@ export const offlineLine = "Talari is not connected to the gateway.";
 
 export const missingToken = "Paste the gateway's session token.";
 
-// The origin is kept in the app's storage; the token in the system's credential store, under the origin.
+/** What is wrong with a typed address, by `parseAddress`'s reason. */
+export const addressErrors: Record<Exclude<ParsedAddress, { ok: true }>["reason"], string> = {
+  empty: "Enter the gateway's address, like http://127.0.0.1:9120.",
+  invalid: "Enter an address like http://127.0.0.1:9120.",
+  scheme: "Use an http:// or https:// address.",
+};
+
+// The connected gateway's origin is kept in the app's storage, and the gateways kept beside it; each token in the
+// system's credential store, under its origin.
 const storageKey = "talari.connection";
+const gatewaysKey = "talari.gateways";
 const secretService = () => appInfo().id ?? "talari";
 const backoffMs = [1_000, 2_000, 5_000, 10_000, 30_000];
 
 const settings = signal<ConnectionSettings | null>(null);
+const gateways = signal<SavedGateway[]>([]);
 const state = signal<ConnectionState>({ kind: "loading" });
 const current = signal<GatewayClient | null>(null);
 
@@ -110,6 +136,18 @@ let restFetch: Fetch | undefined;
 
 /** The saved settings, `null` before the first connection (tracked where it is read). */
 export const connectionSettings = () => settings();
+
+/** The gateways kept, in the order they were added (tracked where it is read). */
+export const savedGateways = () => gateways();
+
+/** The kept gateway Talari is connected to, or trying to be (tracked where it is read). */
+export function currentGateway(): SavedGateway | null {
+  const origin = settings()?.origin;
+  return origin ? (gateways().find((gateway) => gateway.origin === origin) ?? null) : null;
+}
+
+/** A gateway's name until the user gives one: its address without the scheme. */
+export const gatewayName = (origin: string) => origin.replace(/^https?:\/\//, "");
 
 /** Where the connection stands (tracked where it is read). */
 export const connectionState = () => state();
@@ -153,11 +191,14 @@ export const onGatewayForgotten = gatewayForgotten.on;
 
 /** Reads the saved settings and connects when there are some. */
 export async function restoreConnection() {
+  gateways.set(await readGateways());
   const saved = await Storage.getItem(storageKey).catch(() => null);
   // Versions before the credential store saved the token here too: it moves there now.
   const parsed = saved ? (JSON.parse(saved) as { origin?: string; token?: string }) : null;
   const origin = parsed?.origin;
   let token = parsed?.token ?? null;
+  // Versions before several gateways kept only the connected one: it becomes the first kept.
+  if (origin) await remember(origin);
   if (origin && token) await moveToken(origin, token);
   else if (origin) token = await keychain.get(secretService(), origin).catch(() => null);
   if (!origin || !token) {
@@ -169,24 +210,82 @@ export async function restoreConnection() {
   void open(next, 0);
 }
 
-/** Connects with new settings, and saves them once the gateway accepted them. */
-export async function connectWith(next: ConnectionSettings): Promise<void> {
-  const client = await attempt(next, 0);
+/**
+ * Connects to a gateway, a new one or one kept with a new token, and keeps it once it accepted the token and the
+ * keychain kept it; `name` names a new one. Until then the current connection carries on; then it is left.
+ */
+export async function connectWith(next: ConnectionSettings, name?: string): Promise<void> {
+  const client = await connector(next.origin, next.token);
   try {
     await keychain.set(secretService(), next.origin, next.token);
   } catch (error) {
-    generation++;
     void client.close();
-    state.set({ kind: "setup" });
     throw new TokenNotSaved(messageOf(error, String(error)));
   }
+  await remember(next.origin, name);
   await save(next.origin);
-  settings.set(next);
-  adopt(client, next);
+  takeOver(client, next);
+}
+
+/** Connects to a kept gateway with the token the keychain has for it; refused, the current connection carries on. */
+export async function switchGateway(id: string): Promise<void> {
+  const gateway = gateways().find((kept) => kept.id === id);
+  if (!gateway || (gateway.origin === settings()?.origin && current())) return;
+  const token = await keychain.get(secretService(), gateway.origin).catch(() => null);
+  if (!token) throw new TokenMissing();
+  const next = { origin: gateway.origin, token };
+  const client = await connector(next.origin, next.token);
+  await save(next.origin);
+  takeOver(client, next);
+}
+
+/** Names a kept gateway; an empty name gives it back its address. */
+export async function renameGateway(id: string, name: string): Promise<void> {
+  const trimmed = name.trim();
+  await keepGateways(gateways().map((gateway) => (gateway.id === id ? { ...gateway, name: trimmed || gatewayName(gateway.origin) } : gateway)));
+}
+
+/** Forgets a kept gateway and its token; the connected one is disconnected from. */
+export async function removeGateway(id: string): Promise<void> {
+  const gateway = gateways().find((kept) => kept.id === id);
+  if (!gateway) return;
+  if (gateway.origin === settings()?.origin) return disconnect();
+  await keychain.remove(secretService(), gateway.origin).catch(() => {});
+  await keepGateways(gateways().filter((kept) => kept.id !== id));
 }
 
 function save(origin: string): Promise<void> {
   return Storage.setItem(storageKey, JSON.stringify({ origin })).catch(() => {});
+}
+
+async function readGateways(): Promise<SavedGateway[]> {
+  const saved = await Storage.getItem(gatewaysKey).catch(() => null);
+  let parsed: unknown = null;
+  try {
+    parsed = saved ? JSON.parse(saved) : null;
+  } catch {
+    // Unreadable: the gateways start over, and the connected one is kept again below.
+  }
+  if (!Array.isArray(parsed)) return [];
+  const kept: SavedGateway[] = [];
+  for (const entry of parsed as Partial<SavedGateway>[]) {
+    const { id, name, origin } = entry ?? {};
+    if (typeof id === "string" && typeof origin === "string" && !kept.some((gateway) => gateway.origin === origin))
+      kept.push({ id, origin, name: typeof name === "string" && name.trim() ? name : gatewayName(origin) });
+  }
+  return kept;
+}
+
+async function keepGateways(next: SavedGateway[]) {
+  gateways.set(next);
+  await Storage.setItem(gatewaysKey, JSON.stringify(next)).catch(() => {});
+}
+
+async function remember(origin: string, name?: string) {
+  const named = name?.trim();
+  const known = gateways().find((gateway) => gateway.origin === origin);
+  if (!known) await keepGateways([...gateways(), { id: crypto.randomUUID(), origin, name: named || gatewayName(origin) }]);
+  else if (named && named !== known.name) await renameGateway(known.id, named);
 }
 
 /**
@@ -197,18 +296,25 @@ export async function replaceToken(token: string): Promise<void> {
   const saved = settings();
   if (!saved) return;
   const next = { origin: saved.origin, token };
-  const client = await GatewayClient.connect(next.origin, next.token);
+  const client = await connector(next.origin, next.token);
   try {
     await keychain.set(secretService(), next.origin, next.token);
   } catch (error) {
     void client.close();
     throw new TokenNotSaved(messageOf(error, String(error)));
   }
+  takeOver(client, next);
+}
+
+// The connection moves to `client`; another gateway's, what the stores kept of the previous one goes first.
+function takeOver(client: GatewayClient, next: ConnectionSettings) {
   generation++;
   clearTimeout(retryTimer);
   const previous = current();
   current.set(null);
   void previous?.close();
+  const before = settings();
+  if (before && before.origin !== next.origin) gatewayForgotten.emit();
   settings.set(next);
   adopt(client, next);
 }
@@ -232,9 +338,19 @@ export async function disconnect() {
   const origin = settings()?.origin;
   if (origin) await keychain.remove(secretService(), origin).catch(() => {});
   await Storage.removeItem(storageKey).catch(() => {});
+  if (origin) await keepGateways(gateways().filter((gateway) => gateway.origin !== origin));
   settings.set(null);
   state.set({ kind: "setup" });
   gatewayForgotten.emit();
+}
+
+type Connector = (origin: string, token: string) => Promise<GatewayClient>;
+let connector: Connector = (origin, token) => GatewayClient.connect(origin, token);
+
+/** Tests connect through `connect`, and keep tokens in `secrets`, in place of the network and the system's store. */
+export function scriptConnections(connect: Connector, secrets: SecretsModule) {
+  connector = connect;
+  keychain = secrets;
 }
 
 /** Takes a client already connected to `origin` as the connection: tests give one over a scripted gateway, and `fetch` for its REST routes. */
@@ -257,7 +373,7 @@ async function attempt(next: ConnectionSettings, tries: number): Promise<Gateway
   clearTimeout(retryTimer);
   state.set({ kind: "connecting", attempt: tries });
   try {
-    return await GatewayClient.connect(next.origin, next.token);
+    return await connector(next.origin, next.token);
   } catch (error) {
     state.set({ kind: "offline", cause: causeOf(codeOf(error)), retryAt: null });
     throw error;

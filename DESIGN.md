@@ -85,12 +85,14 @@ leaving eases in and is faster. Reduced motion turns every line below into an in
 ### Connect
 
 Task: point Talari at a gateway and get in. Object: the connection (URL and token). Always available: Connect.
-States: empty form, invalid URL, connecting, refused token, unreachable host.
+States: empty form, invalid URL, connecting, refused token, unreachable host. Under the form, once a gateway was saved
+(the user disconnected from another, or the keychain lost the token), Saved Gateways: a row each, its name and address,
+with Connect; a gateway whose token the keychain no longer has fills the address and asks for the token again.
 
 | Change | Motion |
 |---|---|
 | Connect pressed | Press 0.97, `fast` |
-| Connecting | Button keeps its size, spinner replaces the icon, label dims |
+| Connecting | Button keeps its size, spinner replaces the icon, label dims; a saved gateway's Connect the same |
 | Error appears | Error line under its field, color only (no motion): it must read at once |
 | Connected | The workspace replaces the page at once (sibling sections never slide) |
 
@@ -978,11 +980,18 @@ first time.
   detail says each reply in the open conversation is read by its agent's voice as it ends, then a divider and Voices,
   its detail saying each agent reads with its own voice, picked in Agent Settings, and Agent Settings (`sm`), which
   opens that window on General.
-- **Gateway.** The address and the connection's state, as the workspace's header says it (Connecting, Connected,
-  Reconnecting with Retry, Token refused), without Working; a new session token, checked against
-  the gateway before it replaces the one in the keychain, the connection moving to it without leaving the workspace;
-  Disconnect, which asks first in the confirmation dialog (the token is lost with it), then forgets the gateway and
-  its token, closes the window and goes back to the connect page.
+- **Gateway.** Gateways, the ones Talari keeps, one connected at a time, each token in the keychain under its address:
+  a row each, its name over its address, the connected one with the connection's state at its end, as the workspace's
+  header says it (Connecting, Connected, Reconnecting with Retry, Token refused), without Working, the others with
+  Connect; each row's menu renames it (its address until then) or removes it (asking first: its token goes with it).
+  Connect checks the gateway first: refused, the error shows under its row and Talari stays where it was; accepted,
+  what Talari showed of the previous one (conversations, agents, their settings) goes, and the workspace shows the
+  new one's, Settings staying open. A gateway whose token the keychain lost opens Add Gateway on its address. Add
+  Gateway, the card's action, is a dialog: address, session token and an optional name, checked as the connect page
+  does, then kept and connected to. Then a new session token for the connected gateway, checked against it before it
+  replaces the one in the keychain, the connection moving to it without leaving the workspace; Disconnect, which asks
+  first in the confirmation dialog (the token is lost with it), then forgets the gateway and its token, closes the
+  window and goes back to the connect page, which lists the gateways left.
 
 In a browser, which has one surface, the window is a panel over the main one at its size (as much of it as fits),
 over the `overlay` scrim, Escape and a press outside closing it; Agent Settings shows the same way. General is left out
@@ -1027,6 +1036,8 @@ refused says the same here as on the connect page.
 | Token being checked | Save keeps its size, spinner replaces the icon |
 | Token refused or not saved | Error line under the field, color only |
 | Token saved | The field empties, "Saved" shows beside Save, the status turns Connected, color `instant` |
+| Another gateway's Connect pressed | It keeps its size, a spinner replaces its label's icon; accepted, the status moves to its row and the workspace shows the new gateway's lists at once; refused, the error line under its row, color only |
+| Add Gateway, or Remove, asked | The dialog, as Disconnect's below |
 | Disconnect asked | The confirmation dialog: scrim fades and the panel rises 8pt from 0.97, `base` ease-out; leaves fading, `fast` |
 | Reduced motion | All of the above instant |
 

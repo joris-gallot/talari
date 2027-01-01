@@ -25,7 +25,7 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  skin's emblem in dots, over an empty conversation), and Agent Settings'
                  sections: AgentGeneral (with the agent's voice, and its Reactions and Checkpoints switches), AgentPersonality, AgentTools (Skills, Tools and MCP Servers, one switch section), ToolProviders (a toolset's providers: the line under its switch, and the dialog that picks one, with its keys, setup and model),
                  SkillsHub (the Skills section's Hub tab), AgentMemory, AgentSchedules, AgentUsage
-store/           connection (settings, reconnect), sessions (sidebar list, its profile filter),
+store/           connection (the gateways kept, one connected at a time, each token in the keychain; reconnect), sessions (sidebar list, its profile filter),
                  inbox (every agent's scheduled task runs, for the sidebar's Inbox: read again as conversations move, marked read as opened), chat (open conversation, its profile, its turns,
                  the reactions left on its messages, the messages queued after its turn),
                  reactions (whether each agent sees the user's reactions and reacts itself, its config's `display.message_reactions`),

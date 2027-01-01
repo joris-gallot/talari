@@ -1,15 +1,9 @@
-// First run (or after Disconnect): the gateway's address and its session token.
+// First run (or after Disconnect): the gateway's address and its session token, or a gateway kept before.
 import type { InputRef } from "nsh";
 import { signal, Text, View } from "nsh";
 import { parseAddress } from "../gateway/protocol";
-import { connectFailure, connectWith, missingToken } from "../store/connection";
-import { Button, Field, WindowBar } from "../ui";
-
-const addressErrors = {
-  empty: "Enter the gateway's address, like http://127.0.0.1:9120.",
-  invalid: "Enter an address like http://127.0.0.1:9120.",
-  scheme: "Use an http:// or https:// address.",
-} as const;
+import { addressErrors, connectFailure, connectWith, missingToken, type SavedGateway, savedGateways, switchGateway, TokenMissing } from "../store/connection";
+import { Button, Field, SettingsGroup, SettingsList, SettingsRow, WindowBar } from "../ui";
 
 export function ConnectPage() {
   const address = signal("http://127.0.0.1:9120");
@@ -17,6 +11,8 @@ export function ConnectPage() {
   const tried = signal(false);
   const busy = signal(false);
   const failure = signal<{ field: "address" | "token"; message: string } | null>(null);
+  const switching = signal<string | null>(null);
+  const switchErrors = signal<Record<string, string>>({});
   let addressField: InputRef | undefined;
   let tokenField: InputRef | undefined;
 
@@ -46,6 +42,23 @@ export function ConnectPage() {
       (next.field === "token" ? tokenField : addressField)?.focus();
     } finally {
       busy.set(false);
+    }
+  };
+
+  const connectKept = async (gateway: SavedGateway) => {
+    if (switching() || busy()) return;
+    switching.set(gateway.id);
+    switchErrors.set({});
+    try {
+      await switchGateway(gateway.id);
+    } catch (error) {
+      if (!(error instanceof TokenMissing)) return void switchErrors.set({ [gateway.id]: connectFailure(error).message });
+      address.set(gateway.origin);
+      token.set("");
+      failure.set(connectFailure(error));
+      tokenField?.focus();
+    } finally {
+      switching.set(null);
     }
   };
 
@@ -93,6 +106,23 @@ export function ConnectPage() {
             />
           </View>
           <Button label={busy() ? "Connecting" : "Connect"} variant="primary" loading={busy()} onPress={() => void submit()} />
+          <If when={savedGateways().length}>
+            <SettingsGroup title="Saved Gateways" testID="saved-gateways">
+              <SettingsList of={savedGateways()} key={(gateway) => gateway.id}>
+                {(gateway) => (
+                  <SettingsRow label={gateway().name} meta={gateway().origin} error={switchErrors()[gateway().id] ?? null}>
+                    <Button
+                      label="Connect"
+                      name={`Connect to “${gateway().name}”`}
+                      size="sm"
+                      loading={switching() === gateway().id}
+                      onPress={() => void connectKept(gateway())}
+                    />
+                  </SettingsRow>
+                )}
+              </SettingsList>
+            </SettingsGroup>
+          </If>
         </View>
       </View>
     </View>
