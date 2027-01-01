@@ -1,6 +1,6 @@
 // The gateway connections: the gateways kept, each connected and reconnected on its own.
 import fs from "fs/promises";
-import { appInfo, batch, platform, type Signal, signal, Storage } from "nsh";
+import { appInfo, batch, platform, type Signal, signal, Storage, untracked } from "nsh";
 import os from "os";
 import { Secrets, type SecretsModule } from "talari-native";
 import { type Agent, agentAt, gatewayOf, type Profile, profileOf } from "../gateway/agent";
@@ -525,6 +525,8 @@ async function open(link: Link, tries: number, fresh = false) {
   try {
     if (ssh) {
       const reached = await reachGateway(link.id, link.origin, fresh);
+      // Removed while its tunnel opened: the tunnel goes with it.
+      if (!untracked(links).includes(link)) return closeTunnel(link.id);
       if (mine !== link.generation) return;
       link.address = reached.address;
       link.token = reached.token;

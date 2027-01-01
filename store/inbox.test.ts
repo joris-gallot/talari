@@ -79,3 +79,12 @@ test("a gateway without an inbox is asked once", async () => {
   expect(lists()).toBe(before + 1);
   expect(inboxRuns().length).toBe(4);
 });
+
+test("a gateway without an inbox is asked again once it reconnects: its Hermes may have been updated", async () => {
+  answer = (method) => (method === "inbox.list" ? { result: { items, unread_count: 1 } } : { result: {} });
+  const again = new ScriptedGateway((method, params) => answer(method, params));
+  again.push(gatewayReady(true));
+  adoptGateway(await GatewayClient.over(again), "http://127.0.0.1:9");
+  refreshInbox();
+  await waitFor(() => again.sent.some((m) => m.method === "inbox.list"));
+});

@@ -4,7 +4,9 @@ import { effect, signal, untracked } from "nsh";
 import { type ControlAction, controlActionLabels, controlResultOf, controlsOf, noControls, type SessionControls } from "../gateway/controls";
 import { record } from "../gateway/decode";
 import { codeOf, refusalText } from "../gateway/errors";
-import { chatLiveId, chatRequests, sendMessage } from "./chat";
+import { gatewayOf } from "../gateway/agent";
+import { gatewaysLacking } from "./agent-scoped";
+import { chatAgent, chatLiveId, chatRequests, sendMessage } from "./chat";
 import { onGatewayEvent, onDisconnected } from "./connection";
 
 // By live session: what a read, an action or an update last said.
@@ -13,8 +15,8 @@ const pending = signal<ControlAction | null>(null);
 const failure = signal<string | null>(null);
 // Updates by session: a read sent before one does not replace what it said.
 const updates = new Map<string, number>();
-// A gateway without the method: nothing to read.
-let unsupported = false;
+// Gateways without the method: nothing to read there.
+const unsupported = gatewaysLacking();
 
 /** The open conversation's controls (tracked where it is read). */
 export function openControls(): SessionControls {
@@ -34,13 +36,14 @@ function take(sessionId: string, next: SessionControls) {
 
 async function read(sessionId: string) {
   const rpc = chatRequests();
-  if (!rpc || unsupported) return;
+  const gateway = gatewayOf(untracked(chatAgent));
+  if (!rpc || untracked(() => unsupported.has(gateway))) return;
   const seen = updates.get(sessionId) ?? 0;
   try {
     const next = controlsOf(record(await rpc.request("session.control.read", { session_id: sessionId })).control);
     if (next && (updates.get(sessionId) ?? 0) === seen) take(sessionId, next);
   } catch (error) {
-    if (codeOf(error) === -32601) unsupported = true;
+    if (codeOf(error) === -32601) unsupported.add(gateway);
   }
 }
 
@@ -82,5 +85,4 @@ onDisconnected(() => {
   updates.clear();
   pending.set(null);
   failure.set(null);
-  unsupported = false;
 });

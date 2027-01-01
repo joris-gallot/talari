@@ -1,9 +1,11 @@
 // The open conversation's subagents, as the reader acts on them from a delegate_task card: stopped, handed a message,
 // and the end of their live transcripts read while their card is open. Kept by subagent id, as List cells are reused.
-import { computed, effect, signal, untracked } from "nsh";
+import { computed, effect, untracked } from "nsh";
 import { codeOf, refusalClause } from "../gateway/errors";
 import { steerTaken, transcriptLines } from "../gateway/subagents";
-import { chatItems, chatLiveId, chatRequests, currentSessionId } from "./chat";
+import { gatewayOf } from "../gateway/agent";
+import { gatewaysLacking } from "./agent-scoped";
+import { chatAgent, chatItems, chatLiveId, chatRequests, currentSessionId } from "./chat";
 import { onDisconnected } from "./connection";
 import { keyed, type Note } from "./keyed";
 import { isOpen } from "./thread";
@@ -84,22 +86,23 @@ export async function steerSubagent(id: string) {
   notes.put(id, note);
 }
 
-// Set once the gateway answers that it has no transcripts to read, until another one connects.
-const noTranscripts = signal(false);
+// The gateways that answered they have no transcripts to read.
+const noTranscripts = gatewaysLacking();
 
-/** Whether the gateway reads subagents' transcripts: an older one does not (tracked where it is read). */
-export const transcriptsOffered = () => !noTranscripts();
+/** Whether the open conversation's gateway reads subagents' transcripts: an older one does not (tracked where it is read). */
+export const transcriptsOffered = () => !noTranscripts.has(gatewayOf(chatAgent()));
 
 async function readTranscript(id: string) {
   const at = live();
-  if (!at || noTranscripts()) return;
+  const gateway = gatewayOf(untracked(chatAgent));
+  if (!at || untracked(() => noTranscripts.has(gateway))) return;
   const latest = transcripts.read(id);
   try {
     const tail = await at.client.request("subagent.tail", { session_id: at.sessionId, subagent_id: id });
     if (latest()) transcripts.put(id, { lines: tail?.available ? transcriptLines(tail.text ?? "", !!tail.truncated) : null });
   } catch (error) {
     // Else read again at the next beat; what was shown stays.
-    if (codeOf(error) === missing) noTranscripts.set(true);
+    if (codeOf(error) === missing) noTranscripts.add(gateway);
   }
 }
 
@@ -142,7 +145,4 @@ function forget() {
   for (const store of [transcripts, stopping, stopFailures, drafts, sending, notes]) store.clear();
 }
 
-onDisconnected(() => {
-  noTranscripts.set(false);
-  forget();
-});
+onDisconnected(forget);

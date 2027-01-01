@@ -1,8 +1,8 @@
 import { expect, test } from "nsh/test";
-import { agentAt } from "../gateway/agent";
+import { agentAt, gatewayOf } from "../gateway/agent";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { chatItems, currentConversation, openConversation } from "./chat";
+import { chatAgent, chatItems, currentConversation, newConversation, openConversation } from "./chat";
 import { adoptGateway, removeGateway } from "./connection";
 import { type ConversationEvent, onConversationEvent } from "./following";
 import { gatewayScope } from "../gateway/sessions";
@@ -127,4 +127,16 @@ test("the sidebar filtered to a gateway lists and searches all its agents, and n
   await removeGateway(home);
   expect(listScope()).toBe(null);
   setSearchQuery("");
+});
+
+test("a new conversation under a gateway's filter starts there, not on the agent opened last on another", async () => {
+  for (const origin of [home, lab]) await removeGateway(origin);
+  await connect(gatewayWith("live-h", "h1"), home);
+  await connect(gatewayWith("live-l", "l1"), lab);
+  await openConversation({ id: "h1", agent: agentAt(home, "default") });
+  await waitFor(() => currentConversation()?.id === "h1");
+  newConversation();
+  setListScope(gatewayScope(lab));
+  expect(gatewayOf(chatAgent())).toBe(lab);
+  setListScope(null);
 });

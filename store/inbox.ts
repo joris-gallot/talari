@@ -5,6 +5,7 @@ import { type Agent, gatewayOf } from "../gateway/agent";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
+import { gatewaysLacking } from "./agent-scoped";
 import { agentOn, agentRequests, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { emitter } from "./emitter";
 import { keyed, keyOfGateway } from "./keyed";
@@ -19,8 +20,8 @@ const showingAll = signal(false);
 const ended = emitter<[run: InboxRun]>();
 // Read states sent and not answered yet, laid over every list that comes meanwhile.
 const pendingReads = new Map<string, boolean>();
-// The gateways that keep no inbox (`inbox.list` is not a method): nothing to ask them.
-const unsupported = new Set<string>();
+// The gateways that keep no inbox (`inbox.list` is not a method): nothing to ask them until they connect again.
+const unsupported = gatewaysLacking();
 let refreshTimer: number | undefined;
 let lastRefresh = 0;
 const waitingProfiles = new Set<Agent>();
@@ -74,7 +75,7 @@ export function showAllInbox() {
 
 async function load(agent: Agent) {
   const client = agentRequests(agent);
-  if (!client || unsupported.has(gatewayOf(agent))) return;
+  if (!client || untracked(() => unsupported.has(gatewayOf(agent)))) return;
   const key = agent;
   const latest = runsOf.read(key);
   try {
@@ -160,11 +161,8 @@ onGatewayEvent((event, gateway) => {
   refreshSoon(event.profiles ? event.profiles.map((profile) => agentOn(gateway, profile)) : gatewayAgents(gateway));
 });
 
-// Every agent of the gateway `id`: its roster's, else (not read yet, or none) the one its socket serves.
-
 onGatewayForgotten((gateway) => {
   runsOf.drop(keyOfGateway(gateway));
-  unsupported.delete(gateway);
 });
 
 onDisconnected(() => {
@@ -173,7 +171,6 @@ onDisconnected(() => {
   pendingReads.clear();
   waitingProfiles.clear();
   waitingAll = false;
-  unsupported.clear();
   showingAll.set(false);
 });
 

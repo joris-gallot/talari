@@ -20,7 +20,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
-import { agentApi, agentOf, agentRequests, clientAt, connectionStateOf, firstConnecting, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, agentOn, agentRequests, clientAt, connectionStateOf, firstConnecting, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -132,7 +132,10 @@ export const chatAgent = computed((): Agent => {
   // A filter on a gateway starts it on one of that gateway's agents.
   const scope = listScope();
   const listed = profileList().flatMap((row) => (inScope(scope, row.agent) ? [row.agent] : []));
-  return newConversationProfile(listed, scopeAgent(scope), lastAgent(), defaultProfile(scopeGateway(scope))) ?? agentOf(null);
+  const gateway = scopeGateway(scope);
+  // A gateway not connected yet still keeps its conversation: its default agent, until its roster says.
+  const last = lastAgent();
+  return newConversationProfile(listed, scopeAgent(scope), last && inScope(scope, last) ? last : null, defaultProfile(gateway)) ?? (gateway ? agentOn(gateway, null) : agentOf(null));
 });
 
 /** Whether the open conversation can still move to another agent: it has no message yet (tracked where it is read). */
