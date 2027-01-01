@@ -25,7 +25,7 @@ import {
 import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
-import { agentApi, agentOn, gatewayApi, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOn, connectionStateOf, firstConnecting, gatewayApi, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { LoadPhase } from "./keyed";
 import { gatewayAgents, onProfilesLoaded } from "./profiles";
 import { emitter } from "./emitter";
@@ -117,8 +117,13 @@ function frontierOf(parts: Parts, more: (part: Part) => boolean): string | null 
   return found;
 }
 
+// A gateway that has not listed yet is loading while it first connects: its list comes next.
 function stateOf(parts: Parts): ListState {
-  const states = listedGateways().map((gateway) => partOf(parts, gateway).state);
+  const states = listedGateways().map((gateway) => {
+    const state = partOf(parts, gateway).state;
+    if (state !== "idle") return state;
+    return firstConnecting(gateway) || connectionStateOf(gateway).kind === "ready" ? "loading" : "idle";
+  });
   return (["ready", "loading", "failed"] as const).find((state) => states.includes(state)) ?? "idle";
 }
 
@@ -148,7 +153,7 @@ const archived = computed(() => merged(shelved(), archivedMore));
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
 
-/** Whether the list loaded (tracked where it is read). */
+/** Whether the list loaded: `idle` while no gateway it lists is connected (tracked where it is read). */
 export const sessionListState = () => stateOf(listed());
 
 /** Whether a gateway has older conversations than those listed (tracked where it is read). */

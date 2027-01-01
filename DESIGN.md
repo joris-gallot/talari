@@ -238,7 +238,9 @@ Once a turn ends, its answer has a Copy action under it (the reply's Markdown), 
 The composer is a card. On one line it is a pill (fully round): Attach (a plus on the `secondary` fill, round) at its
 start, the field, then the microphone and Send, round, at its end. The field's placeholder names whom it talks
 to, "Message Noa" ("while it works" during a turn), as the empty conversation asks "What should Noa do?": the
-conversation's agent when the gateway has several or the Hermes app named it, else Hermes. Under a Talari skin with an
+conversation's agent when the gateway has several or the Hermes app named it, else Hermes. While its gateway makes its
+first attempt to connect (at launch, a server over SSH read first, or Retry), its agent not known yet, the empty
+conversation shows the loading spinner ("Connecting") in that question's place. Under a Talari skin with an
 emblem (Plume's is Talari's wing), the empty conversation shows it above that question, at the skin's size, drawn as
 dots of `foreground` (the lighter its picture, the larger and brighter the dot), shimmering slowly. Under the
 question's line, until a skin from a reply was applied or saved once, Ask Noa for a Skin (`sm`, `ghost`, a palette):
@@ -545,7 +547,7 @@ shows the check once its turn ended meanwhile.
 | Another agent's turn runs | Its row's activity dot, as for any conversation the window follows; the row moves to the top of its group as a list update |
 | Sidebar edge hovered or dragged | The resize cursor; a 2pt `foreground/15` line covers the edge's hairline, `instant`. The sidebar follows the pointer frame by frame, between 200 and 420. Its width and whether it shows are kept for the next launch |
 | Conversation list scrolled | Its rows fade out over 12pt at the top edge, under the search field, and at the bottom one, above Settings, wherever more rows lie past that edge (the platform's fading edges) |
-| Conversation list loads | After 400 ms, a skeleton fades in, `base`: a date group's label and eight rows (an avatar's disc with several agents, a title's bar of varying length), pulsing; the rows replace it at once (no wave: the list is chrome) |
+| Conversation list loads | After 400 ms, a skeleton fades in, `base`: a date group's label and eight rows (an avatar's disc with several agents, a title's bar of varying length), pulsing; the rows replace it at once (no wave: the list is chrome). A gateway not listed yet loads from its first attempt to connect; while none it lists is connected and nothing is listed, the list says "Not connected: the conversations show once the gateway answers." instead of "No conversations yet." |
 | Next page loads | Scrolling near the end shows a spinner row under the last one; the rows append at once |
 | Inbox section opens or closes | As the Archived section; "Show N more" lists the rest of the runs below the five with the same `LayoutAnimation` and goes |
 | A scheduled run lands or ends | Its row comes in at the top of the Inbox, or its spinner gives way to the unread dot, as a row's state changes; the header's count changes in place, and its pill fades in, `base` |

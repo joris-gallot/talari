@@ -315,11 +315,11 @@ function ArchivedStatus(props: { failed: boolean }) {
 }
 
 function EmptyList(props: { searching: boolean }) {
-  return (
-    <Text class="px-4 py-3 text-sm text-muted-foreground">
-      {props.searching ? (sessionSearchState() === "searching" ? "Searching…" : "No conversations match.") : "No conversations yet."}
-    </Text>
-  );
+  const text = () => {
+    if (props.searching) return sessionSearchState() === "searching" ? "Searching…" : "No conversations match.";
+    return sessionListState() === "idle" ? "Not connected: the conversations show once the gateway answers." : "No conversations yet.";
+  };
+  return <Text class="px-4 py-3 text-sm text-muted-foreground">{text()}</Text>;
 }
 
 function ListFailed() {

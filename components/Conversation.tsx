@@ -4,6 +4,7 @@ import { cleanup, computed, effect, List, signal, Text, untracked, View } from "
 import { foldTurns, type ShownItem } from "../gateway/transcript";
 import {
   chatAgent,
+  chatConnecting,
   chatDrafting,
   chatItems,
   chatLoad,
@@ -203,6 +204,16 @@ function Centered(props: { children: JSX.Element }) {
 }
 
 function EmptyConversation() {
+  // Until its gateway answers, the agent and its name are not known yet.
+  const connecting = computed(() => chatConnecting());
+  return (
+    <If when={!connecting()} else={<Centered><LoadingSpinner label="Connecting" /></Centered>}>
+      <AskAgent />
+    </If>
+  );
+}
+
+function AskAgent() {
   return (
     <Centered>
       <View class="max-w-sm items-center gap-2 px-6">

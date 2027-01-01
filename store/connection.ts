@@ -185,6 +185,15 @@ const linkOf = (id: string | null) => (id === null ? null : (links().find((link)
 /** Whether Talari keeps a connection to a gateway, else the connect page shows (tracked where it is read). */
 export const hasGateways = () => links().length > 0;
 
+/**
+ * Whether the gateway `id` is making its first attempt to connect, at launch or retried by hand, rather than retrying on
+ * its own after a failure (tracked where it is read).
+ */
+export function firstConnecting(id: string | null): boolean {
+  const now = connectionStateOf(id);
+  return now.kind === "loading" || (now.kind === "connecting" && now.attempt === 0);
+}
+
 /** Whether Talari is still reading the gateways it keeps, at launch (tracked where it is read). */
 export const restoringGateways = () => restoring();
 

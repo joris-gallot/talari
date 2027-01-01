@@ -175,6 +175,17 @@ test("the token comes back from the keychain at start, under the saved gateway",
   expect(store.calls).toEqual([["get", "dev.jorisgallot.talari.dev", origin]]);
 });
 
+test("while the gateway does not answer, the sidebar says it is not connected rather than empty", async () => {
+  const store = keychain({ [`dev.jorisgallot.talari.dev ${origin}`]: "kept-token" });
+  const app = await open("./App.tsx", {
+    storage: { "talari.connection": JSON.stringify({ origin }) },
+    modules: store.modules,
+  });
+  await app.waitFor("Reconnecting");
+  await app.waitFor("Not connected: the conversations show once the gateway answers.");
+  expect(app.shows("No conversations yet.")).toBe(false);
+});
+
 test("a gateway whose token is gone from the keychain is asked for again", async () => {
   const store = keychain();
   const app = await open("./App.tsx", {

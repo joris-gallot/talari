@@ -20,7 +20,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
-import { agentApi, agentOf, agentRequests, clientAt, connectionStateOf, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, agentRequests, clientAt, connectionStateOf, firstConnecting, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -152,6 +152,9 @@ export function setChatAgent(agent: Agent) {
 
 /** Whether the open conversation's gateway is connected (tracked where it is read). */
 export const chatOnline = () => connectionStateOf(gatewayOf(chatAgent())).kind === "ready";
+
+/** Whether the open conversation's gateway is still connecting, its agents not known yet (tracked where it is read). */
+export const chatConnecting = () => firstConnecting(gatewayOf(chatAgent()));
 
 /** The open conversation's requests over the socket, on its agent; `null` while offline. */
 export const chatRequests = (): ProfileRequests | null => agentRequests(chatAgent());
