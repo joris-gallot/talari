@@ -19,9 +19,10 @@ export HERMES_DATA="$data" HERMES_UID="$(id -u)" HERMES_GID="$(id -g)"
 origin=http://127.0.0.1:19130
 slow=http://127.0.0.1:19133
 # A link the scenarios cut, relayed on 19134 (throttle.py's words): as a message holding cut-the-link starts its turn,
-# as the first holding lose-the-answer is taken, and as the second holding drop-the-message goes.
+# as one holding lose-the-answer is taken, as one holding drop-the-message goes a second time, and as a queued message's
+# control is taken after one holding lose-the-control.
 cuttable=http://127.0.0.1:19134
-cuts='{ "streaming": "cut-the-link", "unanswered": "lose-the-answer", "dropped": "drop-the-message" }'
+cuts='{ "streaming": "cut-the-link", "unanswered": "lose-the-answer", "dropped": "drop-the-message", "control": "lose-the-control" }'
 
 home() {
   mkdir -p "$data"
@@ -91,7 +92,7 @@ case "${1:-up}" in
       "$origin" "$slow" "$cuttable" "$cuts" "$(cat "$data/webapp/session-token")" "$tests/photos" >"$tests/gateway.test.tsx"
     python3 throttle.py 19133 19130 300000 &
     throttle=$!
-    python3 throttle.py 19134 19130 0 cut-the-link lose-the-answer drop-the-message &
+    python3 throttle.py 19134 19130 0 cut-the-link lose-the-answer drop-the-message lose-the-control &
     cutter=$!
     trap 'kill $throttle $cutter 2>/dev/null' EXIT
     cd ../..

@@ -11,11 +11,12 @@ export interface GatewayUnderTest {
   slowOrigin: string;
   cuttableOrigin: string;
   /**
-   * Words that drop the link `cuttableOrigin` relays, each once: `streaming` a moment after the turn of a message holding
-   * it starts, `unanswered` as the gateway takes the first holding it, before its answer comes back, and `dropped` as
-   * the second holding it goes, before the gateway sees it.
+   * Words that drop the link `cuttableOrigin` relays: `streaming` a moment after the turn of a message holding it starts
+   * (once); `unanswered` as the gateway takes a message holding it the first time its text comes, before its answer
+   * comes back; `dropped` as one holding it goes the second time its text comes, before the gateway sees it; `control`
+   * as the gateway takes the first control of a queued message sent after one holding it, before its answer comes back.
    */
-  cuts: { streaming: string; unanswered: string; dropped: string };
+  cuts: { streaming: string; unanswered: string; dropped: string; control: string };
   token: string;
   /** A folder of three heavy photos, report.bin (10 MB, more than the socket carries), and in many/ twenty lighter photos. */
   photos: string;
@@ -424,6 +425,39 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
     expect(talari.count("text:/not sent|check that it arrived/")).toBe(0);
   }, 90000);
+
+  test("a message queued with Option-Return as the network dropped, before its answer came back, is queued once and never said unqueued", async () => {
+    const talari = await opened(gateway, gateway.cuttableOrigin);
+    const stamp = Date.now();
+    await started(talari, `Slow before the queue ${stamp}`);
+    const queued = `Queued ${gateway.cuts.unanswered} ${stamp}`;
+    await talari.type("label:Message", queued);
+    await talari.keyboard.press("alt+enter");
+    // Once Talari is connected again, the message waits in the queue, with nothing said of the link.
+    await talari.wait(4000);
+    expect(talari.count(`text:${queued}`)).toBe(1);
+    expect(talari.count("text:/connection closed|connection dropped|not queued/")).toBe(0);
+    await talari.waitFor(`text:You said: ${queued}`, { timeout: 60000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    await talari.wait(2000);
+    expect(talari.count(`text:You said: ${queued}`)).toBe(1);
+  }, 120000);
+
+  test("a queued message handed to the running turn as the network dropped is read in that turn, and never said unsent", async () => {
+    const talari = await opened(gateway, gateway.cuttableOrigin);
+    const stamp = Date.now();
+    await started(talari, `Wait for it ${stamp}`);
+    const queued = `Also ${gateway.cuts.control} ${stamp}`;
+    await talari.type("label:Message", queued);
+    await talari.keyboard.press("alt+enter");
+    await talari.waitFor("label:Send in This Turn", { timeout: 10000 });
+    await talari.press("label:Send in This Turn");
+    await talari.waitFor(`text:You said: ${queued}`, { timeout: 60000 });
+    await talari.waitUntil(() => !talari.count("label:Stop"), { timeout: 15000 });
+    await talari.wait(2000);
+    expect(talari.count(`text:You said: ${queued}`)).toBe(1);
+    expect(talari.count("text:/not sent in this turn|connection closed|connection dropped/")).toBe(0);
+  }, 120000);
 
   test("with a request-log file in the app's data, each request is logged with its timing, never its words", async () => {
     let written = "";

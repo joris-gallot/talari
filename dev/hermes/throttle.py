@@ -3,18 +3,21 @@ held to RATE bytes a second, as a slow uplink holds it: one uplink for every con
 request share it, chunk by chunk as they come), and no credit saved while it is idle. What the gateway sends comes
 back at once.
 
-    python3 dev/hermes/throttle.py LISTEN TARGET RATE [CUT UNANSWERED DROPPED]
+    python3 dev/hermes/throttle.py LISTEN TARGET RATE [CUT UNANSWERED DROPPED CONTROL]
 
-RATE 0 relays at full speed. The three words drop the link, as a network that drops, each once:
+RATE 0 relays at full speed. The words drop the link, as a network that drops:
 
 - CUT: once the gateway starts a turn on a message holding it (`message.start`'s `user_text`), every connection relayed
-  then is reset a second and a half later.
-- UNANSWERED: the gateway takes the first `prompt.submit` holding it, but its answer never comes back: the link drops a
-  second later.
-- DROPPED: the second `prompt.submit` holding it never reaches the gateway: the link drops instead.
+  then is reset a second and a half later, once.
+- UNANSWERED: the gateway takes a message holding it (`prompt.submit`) the first time its text comes, but its answer
+  never comes back: the link drops a second later.
+- DROPPED: a message holding it, the second time its text comes, never reaches the gateway: the link drops instead.
+- CONTROL: the first control of a queued message (`prompt.steer_queued`, `prompt.send_queued_next`, `prompt.cancel`)
+  sent on the connection that sent a message holding it is taken, but its answer never comes back, as UNANSWERED.
 """
 
 import asyncio
+import json
 import socket
 import struct
 import sys
@@ -26,8 +29,9 @@ free_at = 0.0
 live: set[asyncio.StreamWriter] = set()
 cut_after_s = 1.5
 cut_done = False
-# How many `prompt.submit` frames held each of UNANSWERED and DROPPED.
-submits_seen: dict[bytes, int] = {}
+# How many times each message's text was sent.
+said: dict[str, int] = {}
+queue_controls = {"prompt.steer_queued", "prompt.send_queued_next", "prompt.cancel"}
 
 
 def cut_all() -> None:
@@ -88,11 +92,16 @@ class Connection:
     def __init__(self) -> None:
         # Once set, nothing the gateway sends on this connection comes through.
         self.deaf = False
+        # Whether its next queue control goes unanswered (CONTROL).
+        self.armed = False
+
+    def unanswered(self) -> None:
+        self.deaf = True
+        asyncio.get_running_loop().call_later(1.0, cut_all)
 
 
 async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rate: float | None, conn: Connection,
-               cut: bytes | None = None, uplink: Uplink | None = None, unanswered: bytes | None = None,
-               dropped: bytes | None = None) -> None:
+               cut: str | None = None, uplink: Uplink | None = None, words: dict[str, str] | None = None) -> None:
     global free_at, cut_done
     try:
         while data := await reader.read(16384):
@@ -100,21 +109,29 @@ async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rate:
                 now = time.monotonic()
                 free_at = max(now, free_at) + len(data) / rate
                 await asyncio.sleep(free_at - now)
-            for text in uplink.texts(data) if uplink else []:
-                if b'"prompt.submit"' not in text:
+            for frame in uplink.texts(data) if uplink else []:
+                try:
+                    request = json.loads(frame)
+                except ValueError:
                     continue
-                for word in (unanswered, dropped):
-                    if word and word in text:
-                        submits_seen[word] = submits_seen.get(word, 0) + 1
-                if unanswered and unanswered in text and submits_seen[unanswered] == 1:
-                    conn.deaf = True
-                    asyncio.get_running_loop().call_later(1.0, cut_all)
-                if dropped and dropped in text and submits_seen[dropped] == 2:
+                method = request.get("method") if isinstance(request, dict) else None
+                if method in queue_controls and conn.armed:
+                    conn.armed = False
+                    conn.unanswered()
+                if method != "prompt.submit" or not words:
+                    continue
+                text = str((request.get("params") or {}).get("text") or "")
+                said[text] = said.get(text, 0) + 1
+                if words.get("control") and words["control"] in text:
+                    conn.armed = True
+                if words.get("unanswered") and words["unanswered"] in text and said[text] == 1:
+                    conn.unanswered()
+                if words.get("dropped") and words["dropped"] in text and said[text] == 2:
                     cut_all()
                     return
             if conn.deaf and not uplink:
                 continue
-            if cut and not cut_done and cut in data and b'"user_text"' in data:
+            if cut and not cut_done and cut.encode() in data and b'"user_text"' in data:
                 cut_done = True
                 asyncio.get_running_loop().call_later(cut_after_s, cut_all)
             writer.write(data)
@@ -125,7 +142,7 @@ async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, rate:
         writer.close()
 
 
-async def main(listen: int, target: int, rate: float, cut: bytes | None, unanswered: bytes | None, dropped: bytes | None) -> None:
+async def main(listen: int, target: int, rate: float, cut: str | None, words: dict[str, str]) -> None:
     async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             upstream_reader, upstream_writer = await asyncio.open_connection("127.0.0.1", target)
@@ -134,10 +151,10 @@ async def main(listen: int, target: int, rate: float, cut: bytes | None, unanswe
             return
         live.update((writer, upstream_writer))
         conn = Connection()
-        uplink = Uplink() if unanswered or dropped else None
+        uplink = Uplink() if words else None
         try:
             await asyncio.gather(
-                pipe(reader, upstream_writer, rate, conn, uplink=uplink, unanswered=unanswered, dropped=dropped),
+                pipe(reader, upstream_writer, rate, conn, uplink=uplink, words=words),
                 pipe(upstream_reader, writer, None, conn, cut=cut),
             )
         finally:
@@ -148,6 +165,5 @@ async def main(listen: int, target: int, rate: float, cut: bytes | None, unanswe
         await server.serve_forever()
 
 
-words: list[bytes | None] = [word.encode() for word in sys.argv[4:7]]
-words += [None] * (3 - len(words))
-asyncio.run(main(int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), *words))
+asyncio.run(main(int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None,
+                 dict(zip(("unanswered", "dropped", "control"), sys.argv[5:8]))))

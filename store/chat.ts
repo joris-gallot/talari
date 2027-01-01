@@ -10,7 +10,7 @@ import { normalizeEffort } from "../gateway/models";
 import { newConversationProfile } from "../gateway/profiles";
 import type { ConversationRef } from "../gateway/sessions";
 import type { GatewayEvent, GatewayEventType } from "../gateway/events";
-import type { ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
+import type { AdmissionStatus, ApprovalChoice, MutationReceipt, PromptAttachment, RpcParams, SessionInfo, SessionSnapshot, Usage } from "../gateway/protocol";
 import { admittedMessage, emptyQueue, type Queue, queuedOf, withQueued } from "../gateway/queue";
 import { pressReaction, reactionSent, reactionsOf } from "../gateway/reactions";
 import { stageAttachments } from "../gateway/staging";
@@ -478,7 +478,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
   };
   let sending: Outgoing | null = null;
   // The message sent again, on the conversation's live session then, once it went.
-  let resubmit: (() => Promise<unknown>) | null = null;
+  let resubmit: ((via: ProfileRequests, live: string) => Promise<unknown>) | null = null;
   // Whether the window shows this conversation: it may leave and come back while the attachments go.
   const inView = () => (sending ? sending.view : mine) === opening;
   try {
@@ -507,10 +507,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
         ...(named.length ? { attachments: named } : {}),
         ...(goalResume ? { goal_resume: goalResume } : {}),
       });
-    resubmit = () => {
-      const now = chatRequests();
-      target = liveId() ?? target;
-      return now ? submit(images, now) : Promise.reject(new Error("offline"));
+    resubmit = (via, now) => {
+      target = now;
+      return submit(images, via);
     };
     // An older gateway refuses the key (4000) and takes the images it queued instead.
     submitting = true;
@@ -550,16 +549,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       unlist();
       return false;
     }
-    // Admitted or not, the gateway did not say. Hermes keeps a message by its submission id: sent again once the socket
-    // is back, one it took answers with its admission and runs once, one it never saw goes now.
-    const unanswered = codeOf(error) === "timeout" || (lostOnTheWay(error) && (await reconnected(socket)));
-    if (unanswered && resubmit && (await caughtUp().then(inView))) {
-      const again = await resubmit().then(
-        () => true,
-        () => false,
-      );
-      if (again && (await caughtUp().then(inView))) return true;
-    }
+    // Hermes keeps a message by its submission id: one it took answers with its admission and runs once.
+    const again = resubmit && (await sentAgain(error, socket, inView, resubmit).catch(() => null));
+    if (again && (await caughtUp().then(inView))) return true;
     unlist();
     if (!inView()) return false;
     batch(() => {
@@ -800,6 +792,20 @@ function reconnected(since: number): Promise<boolean> {
 }
 
 /**
+ * Sends again, once the socket is back, a request whose answer it lost (or that timed out): Hermes answers an exact
+ * retry as it did the first, without doing it twice. `null` when it is not sent again: the socket did not come back,
+ * or the window moved on (`still`); the retry's refusal is thrown.
+ */
+async function sentAgain<T>(error: unknown, socket: number, still: () => boolean, send: (client: ProfileRequests, live: string) => Promise<T>): Promise<{ answer: T } | null> {
+  const unanswered = codeOf(error) === "timeout" || (lostOnTheWay(error) && (await reconnected(socket)));
+  if (!unanswered || !(await caughtUp().then(still))) return null;
+  const client = chatRequests();
+  const live = liveId();
+  if (!client || !live) return null;
+  return { answer: await send(client, live) };
+}
+
+/**
  * Sends a control of the running turn fenced on its generation; refused as stale, once more on the generation the
  * refusal names, the turn having moved on (a follow-up started) without that reaching here yet.
  */
@@ -968,16 +974,21 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
   if ((!prompt && !attachments.length) || !client || tooManyImages(attachments)) return false;
   if (!running() || !live) return sendMessage(text, attachments);
   const mine = opening;
+  const socket = sockets;
+  const submission = crypto.randomUUID();
+  let submit: ((via: ProfileRequests, session: string) => Promise<AdmissionStatus>) | null = null;
   chatFailure.set(null);
   try {
     const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { early: earlyOf(attachments, chatProfile()) });
-    const admission = await client.request("prompt.submit", {
-      session_id: live,
-      text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
-      submission_id: crypto.randomUUID(),
-      queued: true,
-      ...(images.length ? { attachments: images } : {}),
-    });
+    submit = (via, session) =>
+      via.request("prompt.submit", {
+        session_id: session,
+        text: promptText(prompt, refs, attachments.filter((a) => a.kind === "image").length),
+        submission_id: submission,
+        queued: true,
+        ...(images.length ? { attachments: images } : {}),
+      });
+    const admission = await submit(client, live);
     if (mine !== opening) return true;
     if (admission.status === "queued" && admission.admission_id) {
       animateLayout();
@@ -985,10 +996,19 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
     }
     return true;
   } catch (error) {
-    if (mine === opening) chatFailure.set(refusalText(error, "The message was not queued."));
+    let failure = error;
+    try {
+      // Sent again under its submission id, it is queued once: the conversation read back shows it in the queue.
+      if (submit && (await sentAgain(error, socket, () => mine === opening, submit)) && (await caughtUp().then(() => mine === opening))) return true;
+    } catch (refused) {
+      failure = refused;
+    }
+    if (mine === opening) chatFailure.set(lostOnTheWay(failure) ? lostQueued : refusalText(failure, "The message was not queued."));
     return false;
   }
 }
+
+const lostQueued = "The connection dropped as the message was queued: once Talari is connected again, check the queue before queuing it again.";
 
 type QueueAction = "prompt.cancel" | "prompt.steer_queued" | "prompt.send_queued_next";
 
@@ -1003,18 +1023,32 @@ async function onQueued(admission: string, method: QueueAction, shown: (now: Que
   const client = chatRequests();
   const live = liveId();
   if (!client || !live) return false;
+  const mine = opening;
+  const socket = sockets;
   const before = queue();
   animateLayout();
   queue.set(shown(before));
   chatFailure.set(null);
+  const send = (via: ProfileRequests, session: string) => via.request(method, { session_id: session, admission_id: admission });
   try {
-    await client.request(method, { session_id: live, admission_id: admission });
+    await send(client, live);
     return true;
   } catch (error) {
-    if (live !== liveId()) return false;
+    let failure = error;
+    let readBack = false;
+    try {
+      // Hermes answers an exact retry of a queue control as it did the first: the queue read back shows where it is.
+      readBack = !!(await sentAgain(error, socket, () => mine === opening, send));
+      if (readBack && (await caughtUp().then(() => mine === opening))) return true;
+    } catch (refused) {
+      failure = refused;
+      readBack = true;
+    }
+    if (mine !== opening) return false;
     animateLayout();
-    queue.set(before);
-    chatFailure.set(`${queueFailure[method]}: ${refusalClause(error, "the gateway did not take it")}.`);
+    // Read back once the socket came back, the queue already shows where the message is.
+    if (!readBack) queue.set(before);
+    chatFailure.set(`${queueFailure[method]}: ${refusalClause(failure, "the gateway did not take it")}.`);
     return false;
   }
 }

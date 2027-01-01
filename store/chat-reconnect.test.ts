@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
-import { chatError, chatItems, chatLoad, openConversation, sendMessage, turnRunning } from "./chat";
+import { chatError, chatItems, chatLoad, openConversation, queueMessage, sendMessage, steerQueued, turnRunning } from "./chat";
 import { adoptGateway } from "./connection";
 
 type Reply = { result?: unknown; error?: unknown };
@@ -18,6 +18,8 @@ const snapshot = (): SessionSnapshot => ({ session_id: "live-1", stored_session_
 
 // The messages sent, by submission id, and those the gateway took: one sent again is taken once, as Hermes does.
 const submissions: string[] = [];
+// The methods asked, whichever socket asked them.
+const asked: string[] = [];
 const taken = new Set<string>();
 let lastSubmit = { submission_id: "", text: "" };
 
@@ -37,6 +39,7 @@ let gateway: ScriptedGateway;
 /** Connects a new socket to the same gateway, as a reconnection does. */
 async function connect() {
   gateway = new ScriptedGateway((method, params) => {
+    asked.push(method);
     if (method === "prompt.submit") {
       lastSubmit = params as typeof lastSubmit;
       submissions.push(lastSubmit.submission_id);
@@ -71,6 +74,7 @@ async function opened(state: { running: boolean }) {
   stored = greeting;
   running = state.running;
   submissions.length = 0;
+  asked.length = 0;
   await openConversation({ id: "s1", profile: null });
 }
 
@@ -130,6 +134,30 @@ test("a message whose socket dropped before the gateway had it goes once the soc
   expect(turnRunning()).toBe(true);
   expect(submissions).toEqual([submissions[0], submissions[0]]);
   expect(chatItems().filter((item) => item.kind === "user" && item.text === "Deploy it")).toHaveLength(2);
+});
+
+test("a message queued during a turn whose socket dropped before the answer is queued again under its submission id, and not said unqueued", async () => {
+  await opened({ running: true });
+  holding.add("prompt.submit");
+  const queuing = queueMessage("Then deploy");
+  await waitFor(() => held.has("prompt.submit"));
+  drop();
+  await connect();
+  expect(await queuing).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(submissions).toEqual([submissions[0], submissions[0]]);
+});
+
+test("a queued message handed to the turn as the socket dropped is handed again once it is back, as Hermes answers an exact retry", async () => {
+  await opened({ running: true });
+  holding.add("prompt.steer_queued");
+  const steering = steerQueued("a7");
+  await waitFor(() => held.has("prompt.steer_queued"));
+  drop();
+  await connect();
+  expect(await steering).toBe(true);
+  expect(chatError()).toBe(null);
+  expect(asked.filter((method) => method === "prompt.steer_queued")).toHaveLength(2);
 });
 
 test("a message for the running turn, lost with its socket, may have been read: the user decides", async () => {
