@@ -17,6 +17,10 @@ export interface ProfileMenuItem {
   /** The model as people call it, and its provider's id for the logo. */
   model?: string | null;
   provider?: string | null;
+  /** The name of the group it starts (its gateway's, with several), shown above it. */
+  section?: string | null;
+  /** Its name in the menu's list, under its group's name, where `label` says the group too. */
+  rowLabel?: string | null;
 }
 
 export type AvatarSize = "xs" | "sm" | "md" | "lg";
@@ -128,33 +132,44 @@ export function ProfileMenu(props: {
       </If>
       <Each of={props.items as ProfileMenuItem[]}>
         {(item) => (
-          <MenuItem
-            checked={item().id === props.value}
-            role="menuitemradio"
-            onSelect={() => props.onSelect(item().id)}
-            accessibilityLabel={item().label}
-            accessibilityDescription={item().model ?? undefined}
-            testID={`profile-${item().id}`}
-            class={`h-11 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
-          >
-            <ProfileAvatar item={item()} size="md" />
-            <View class="flex-1 gap-0.5">
-              <Text class="text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
-                {item().label}
-              </Text>
-              <If when={item().model}>
-                {(model) => (
-                  <View class="flex-row items-center gap-1">
-                    <ProviderLogo provider={item().provider ?? ""} size="xs" />
-                    <Text class="shrink text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
-                      {model()}
-                    </Text>
-                  </View>
-                )}
-              </If>
-            </View>
-            <Check shown={item().id === props.value} />
-          </MenuItem>
+          <>
+            <If when={item().section}>
+              {(section) => (
+                <MenuItem disabled role="header" accessibilityLabel={section()} class="h-7 justify-end px-2 pt-1">
+                  <Text class="text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
+                    {section()}
+                  </Text>
+                </MenuItem>
+              )}
+            </If>
+            <MenuItem
+              checked={item().id === props.value}
+              role="menuitemradio"
+              onSelect={() => props.onSelect(item().id)}
+              accessibilityLabel={item().label}
+              accessibilityDescription={item().model ?? undefined}
+              testID={`profile-${item().id}`}
+              class={`h-11 flex-row items-center gap-2.5 rounded-sm px-2 ${menuRow}`}
+            >
+              <ProfileAvatar item={item()} size="md" />
+              <View class="flex-1 gap-0.5">
+                <Text class="text-sm text-popover-foreground" style={{ numberOfLines: 1 }}>
+                  {item().rowLabel ?? item().label}
+                </Text>
+                <If when={item().model}>
+                  {(model) => (
+                    <View class="flex-row items-center gap-1">
+                      <ProviderLogo provider={item().provider ?? ""} size="xs" />
+                      <Text class="shrink text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+                        {model()}
+                      </Text>
+                    </View>
+                  )}
+                </If>
+              </View>
+              <Check shown={item().id === props.value} />
+            </MenuItem>
+          </>
         )}
       </Each>
       <If when={props.onEdit}>

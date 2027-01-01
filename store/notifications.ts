@@ -4,7 +4,7 @@
 // which of them chime and notify, and whether chimes play at all.
 import { type Agent, gatewayOf, profileOf } from "../gateway/agent";
 import { effect, type NotificationPermission, Notifications, platform, Sound, untracked } from "nsh";
-import type { Attention } from "../gateway/attention";
+import { type Attention, signedBody } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
 import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
@@ -15,7 +15,7 @@ import { conversationActivity } from "./activity";
 import { onInboxRunEnded } from "./inbox";
 import { type ConversationRef, sessionTitle } from "../gateway/sessions";
 import { findSession } from "./sessions";
-import { agentName } from "./profiles";
+import { agentName, profilesShown } from "./profiles";
 import { currentPreferences, type Preferences } from "./settings";
 import { inFront, showMainWindow } from "./workspace";
 
@@ -78,9 +78,10 @@ function titleOf({ id, agent }: ConversationRef): string {
 function show(conversation: ConversationRef, title: string, body: string) {
   const id = notificationId(conversation);
   shown.add(id);
+  const said = signedBody(body, agentName(conversation.agent), title, profilesShown());
   // Silent: macOS plays its default sound in place of the app's own (a bundled one passed by name), so the chime
   // before it is the notification's sound, the same in front and behind.
-  void Notifications.show({ id, title, body, silent: true }).catch(() => {});
+  void Notifications.show({ id, title, body: said, silent: true }).catch(() => {});
 }
 
 /** Whether the system lets Talari notify, as it stands now. */

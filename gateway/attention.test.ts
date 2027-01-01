@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { attentionFor, plainText } from "./attention";
+import { attentionFor, plainText, signedBody } from "./attention";
 import { decodeEvent } from "./events";
 import type { ChatItem } from "./transcript";
 
@@ -45,4 +45,11 @@ test("plainText drops Markdown and keeps it short", () => {
   const long = plainText("word ".repeat(100));
   expect(long.length).toBe(180);
   expect(long.endsWith("…")).toBe(true);
+});
+
+test("with several agents a notification says which one speaks, unless its title already names it", () => {
+  expect(signedBody("Asks to run npm test", "Atlas", "Release checklist", true)).toBe("Atlas: Asks to run npm test");
+  expect(signedBody("Replied.", "Atlas · Lab", "Release checklist", true)).toBe("Atlas · Lab: Replied.");
+  expect(signedBody("Replied.", "Atlas", "Atlas", true)).toBe("Replied.");
+  expect(signedBody("Replied.", "Hermes", "Release checklist", false)).toBe("Replied.");
 });

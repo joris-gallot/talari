@@ -124,7 +124,7 @@ export const updatesCheckedAt = () => checkedAt();
 export function updatesUnchecked(): string[] {
   const agents = new Set(profileList().map((row) => row.agent));
   const servers = hermesUnchecked().filter((gateway) => gatewayIds().includes(gateway)).map(hermesName);
-  return [...(appUnchecked() ? ["Talari"] : []), ...servers, ...unchecked().filter((agent) => agents.has(agent)).map(agentLabel)];
+  return [...(appUnchecked() ? ["Talari"] : []), ...servers, ...unchecked().filter((agent) => agents.has(agent)).map((agent) => agentLabel(agent))];
 }
 
 /** A gateway's Hermes as the user reads it: "Hermes", else with the gateway's name once several are kept (tracked where it is read). */

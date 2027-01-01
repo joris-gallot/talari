@@ -62,3 +62,8 @@ function shorten(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > bodyLength ? `${line.slice(0, bodyLength - 1).trimEnd()}…` : line;
 }
+
+/** A notification's text: with several agents, who says it, unless its title already names them (not titled yet). */
+export function signedBody(body: string, agent: string, title: string, severalAgents: boolean): string {
+  return severalAgents && title !== agent ? `${agent}: ${body}` : body;
+}

@@ -1,16 +1,26 @@
 // The gateways' profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
-import type { Agent } from "../gateway/agent";
+import { type Agent, gatewayOf } from "../gateway/agent";
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
 import { profileInitial } from "../gateway/profiles";
 import { openAgents } from "../store/agents";
 import { chatAgent, chatAgentOpen, setChatAgent } from "../store/chat";
+import { gatewayLabel } from "../store/connection";
 import { agentLabel, agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
 import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
 /** The roster as the menus show it (tracked where it is read). */
-const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.agent)!));
+// Each gateway's agents under its name, without it in theirs, once the list holds more than one gateway's.
+const menuItems = computed<ProfileMenuItem[]>(() => {
+  const rows = profileList();
+  const several = new Set(rows.map((row) => gatewayOf(row.agent))).size > 1;
+  return rows.map((row, index) => {
+    const gateway = gatewayOf(row.agent);
+    const starts = several && (index === 0 || gatewayOf(rows[index - 1]!.agent) !== gateway);
+    return { ...itemOf(row.agent)!, rowLabel: several ? agentLabel(row.agent, true) : null, section: starts ? gatewayLabel(gateway) : null };
+  });
+});
 
 /** An agent as the menus and avatars show it, `null` when its gateway does not list it (tracked where it is read). */
 export function itemOf(agent: Agent | null): ProfileMenuItem | null {

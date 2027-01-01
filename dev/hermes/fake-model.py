@@ -38,6 +38,7 @@ conversation's title is the start of its first message.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import sys
 import time
@@ -71,16 +72,22 @@ def unmarked(said: str) -> str:
 def codex_sign_in(expired: bool) -> None:
     """Leaves an expired Codex sign-in in Hermes' auth.json, or takes it away."""
     store = Path("/opt/data/auth.json")
-    data = json.loads(store.read_text()) if store.exists() else {"version": 1}
-    providers = data.setdefault("providers", {})
-    if expired:
-        providers["openai-codex"] = {"tokens": {"access_token": "expired", "refresh_token": "revoked"},
-                                     "last_auth_error": {"relogin_required": True, "message": "Codex OAuth session expired. Sign in again."}}
-    else:
-        providers.pop("openai-codex", None)
-    kept = store.with_suffix(".tmp")
-    kept.write_text(json.dumps(data, indent=2))
-    kept.replace(store)
+    # Under Hermes' own lock, else a save of its own puts back what it read before.
+    with open(store.with_suffix(".lock"), "a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(store.read_text()) if store.exists() else {"version": 1}
+        providers = data.setdefault("providers", {})
+        # Hermes copies the sign-in into its credential pool: left there, it stays stale instead of gone.
+        data.get("credential_pool", {}).pop("openai-codex", None)
+        if expired:
+            # A token of its own each time: Hermes ignores a sign-in it already saw refused.
+            providers["openai-codex"] = {"tokens": {"access_token": f"expired-{time.time_ns()}", "refresh_token": "revoked"},
+                                         "last_auth_error": {"relogin_required": True, "message": "Codex OAuth session expired. Sign in again."}}
+        else:
+            providers.pop("openai-codex", None)
+        kept = store.with_suffix(".tmp")
+        kept.write_text(json.dumps(data, indent=2))
+        kept.replace(store)
 
 
 def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:

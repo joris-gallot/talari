@@ -132,7 +132,8 @@ machine's, for an untitled default agent), else its id. With more than one, the 
 agent's avatar (its picture, else its initial on a disc in the agent's color: `profile-1` to `profile-6`, the one
 picked for it, else given in the gateway's order), and the window follows the turns of all of them (activity dots, chimes, notifications, the
 Dock's count). A filter heads the sidebar, under the window's bar: "All agents" (a layers icon on a neutral disc) or one
-agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in each gateway's order, gateway after gateway,
+agent's avatar and name, and a chevron. It opens a menu, "All agents" first, then the agents in each gateway's order, gateway after gateway
+(with several gateways kept, each gateway's agents under its name, `xs` `muted-foreground`, as the composer's agent menu does),
 each with its avatar, its name and its model (the provider's logo and the model's name, muted), the current choice
 checked, and Agent Settings after a separator (it opens the Agent Settings window on the filter's agent); the Agent menu of the
 menu bar lists the same choices, ⌃⌘0 for all and ⌃⌘1 to ⌃⌘9. Filtering narrows the
@@ -899,10 +900,12 @@ another can be picked.
 
 While Talari is not the active app, a conversation the window opened notifies when the agent waits on the user and when
 its turn ends: the conversation's title (its agent's name before it has one), then "Asks to run" and the command, the question, the
-reply's first words without Markdown, or the error. A turn the user stopped says nothing. Each conversation has one
+reply's first words without Markdown, or the error, after its agent's name and a colon once the window lists several
+agents ("Atlas: Asks to run npm test"), with " · " and its gateway's where another gateway's agent has that name. A turn the user stopped says nothing. Each conversation has one
 notification, the next replacing it; it goes once the window is in front on that conversation, and pressing it opens
 the conversation. The system asks whether Talari may notify after the first message the user sends, never at launch. A scheduled run that ends
-notifies the same way, with the "replies" preference: the task's name, then the run's first words; pressing it opens
+notifies the same way, with the "replies" preference: the task's name, then the run's first words, after its agent's
+name as above; pressing it opens
 the run. Runs that ended before the app connected do not notify.
 
 ### Settings

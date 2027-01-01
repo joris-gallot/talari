@@ -89,6 +89,11 @@ export function scenarios(gateway: GatewayUnderTest) {
     await talari.type("label:Message", words);
     await talari.keyboard.press("enter");
     await talari.waitFor(`text:You said: ${words}`, { timeout: 30000 });
+    // The agents' menu lists each gateway's under its name.
+    await talari.press("id:profile-filter");
+    await talari.waitFor("label:Direct");
+    expect(talari.count("label:Slow Link")).toBe(1);
+    await talari.keyboard.press("escape");
     await talari.press("role:button[Settings]");
     await talari.press("label:Gateway");
     await talari.waitUntil(() => talari.count("id:gateways >> text:Connected") === 2, { timeout: 20000 });

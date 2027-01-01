@@ -74,10 +74,14 @@ export function agentName(agent: Agent | null): string {
   return row ? toldApart(row.agent, plainName(row)) : "Hermes";
 }
 
-/** An agent's name as Agent Settings shows it: its label, else its id, told apart as `agentName` (tracked where it is read). */
-export function agentLabel(agent: Agent): string {
+/**
+ * An agent's name as Agent Settings shows it: its label, else its id, told apart as `agentName`, unless `bare` (under
+ * its gateway's name) (tracked where it is read).
+ */
+export function agentLabel(agent: Agent, bare = false): string {
   const row = profileRow(agent);
-  return row ? toldApart(agent, profileLabel(row)) : profileOf(agent);
+  if (!row) return profileOf(agent);
+  return bare ? profileLabel(row) : toldApart(agent, profileLabel(row));
 }
 
 /** The agent a new conversation starts on when nothing else says: the first gateway's default (tracked where it is read). */
