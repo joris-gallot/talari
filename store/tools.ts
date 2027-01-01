@@ -1,6 +1,7 @@
 // What each agent can use, as Agent Settings edits it: its skills, toolsets and MCP servers, read from the gateway and
 // switched one by one, the provider each toolset uses (picked, its keys, model and setup), and the talari-skins skill
 // the app ships, installed on an agent from there.
+import type { Agent } from "../gateway/agent";
 import skinSkillUrl from "../skills/talari-skins/SKILL.md?url";
 import { refusalText } from "../gateway/errors";
 import { actionOutcome } from "../gateway/hub";
@@ -21,7 +22,7 @@ import {
   toolsetSetupOf,
 } from "../gateway/tools";
 import { agentScoped } from "./agent-scoped";
-import { gatewayApi } from "./connection";
+import { agentApi } from "./connection";
 import { followAction } from "./hub";
 import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
 import { type AgentChange, changeError, readAgent, setAgentDisabledSkills, setAgentMcpServers, setAgentToolsets } from "./profiles";
@@ -43,12 +44,12 @@ const queues = new Map<string, Promise<void>>();
 const pending = new Map<string, number>();
 
 /** An agent's tools, `null` before they were asked for (tracked where it is read). */
-export const agentTools = (agent: string) => all.get(agent);
+export const agentTools = (agent: Agent) => all.get(agent);
 
 /** Forgets what was read of an agent's tools (it was deleted: another may take its name). */
 
 /** Reads an agent's tools from the gateway, unless they are known; `again` reads them after a failure too. */
-export async function loadTools(agent: string, again = false) {
+export async function loadTools(agent: Agent, again = false) {
   const known = all.get(agent);
   if (known && (known.state === "loading" || (known.state === "ready" && !again && !all.isStale(agent)))) return;
   // What shows stays while it is read again.
@@ -57,12 +58,12 @@ export async function loadTools(agent: string, again = false) {
 }
 
 /** Reads an agent's tools again over what shows (a skill came or went), when they were read. */
-export async function rereadTools(agent: string) {
+export async function rereadTools(agent: Agent) {
   if (all.get(agent)?.state === "ready") await read(agent);
 }
 
 /** Turns a toolset on or off; the last one on stays, as none would bring Hermes' defaults back. */
-export function switchToolset(agent: string, name: string, on: boolean) {
+export function switchToolset(agent: Agent, name: string, on: boolean) {
   const tools = all.get(agent);
   if (tools?.state !== "ready" || (!on && switchedOn(tools.toolsets, name, false).length === 0)) return;
   all.update(agent, (now) => ({ ...now, toolsets: now.toolsets.map((t) => (t.name === name ? { ...t, enabled: on } : t)), error: null }));
@@ -70,27 +71,27 @@ export function switchToolset(agent: string, name: string, on: boolean) {
 }
 
 /** Gives the agent Hermes' default toolsets back, in place of its own selection. */
-export function resetToolsets(agent: string) {
+export function resetToolsets(agent: Agent) {
   if (all.get(agent)?.state !== "ready") return;
   all.update(agent, (now) => ({ ...now, error: null }));
   write(agent, "toolsets", () => setAgentToolsets(agent, []));
 }
 
 /** Turns one of the agent's MCP servers on or off. */
-export function switchMcpServer(agent: string, name: string, on: boolean) {
+export function switchMcpServer(agent: Agent, name: string, on: boolean) {
   if (all.get(agent)?.state !== "ready") return;
   all.update(agent, (now) => ({ ...now, mcp: now.mcp.map((m) => (m.name === name ? { ...m, enabled: on } : m)), error: null }));
   write(agent, "mcp", (now) => setAgentMcpServers(agent, now.mcp.filter((m) => m.enabled).map((m) => m.name)));
 }
 
 /** Turns one of the agent's skills on or off; the essential ones stay on. */
-export function switchSkill(agent: string, name: string, on: boolean) {
+export function switchSkill(agent: Agent, name: string, on: boolean) {
   if (all.get(agent)?.state !== "ready" || essentialSkills.has(name)) return;
   all.update(agent, (now) => ({ ...now, skills: now.skills.map((s) => (s.name === name ? { ...s, enabled: on } : s)), error: null }));
   write(agent, "skills", (now) => setAgentDisabledSkills(agent, skillsOff(now.skills, name, on)));
 }
 
-function write(agent: string, at: ToolsCard, send: (now: AgentTools) => Promise<AgentChange>) {
+function write(agent: Agent, at: ToolsCard, send: (now: AgentTools) => Promise<AgentChange>) {
   pending.set(agent, (pending.get(agent) ?? 0) + 1);
   const run = async () => {
     const now = all.get(agent);
@@ -123,7 +124,7 @@ export interface ToolsetProviders {
 const providers = keyed<Loaded<ToolsetProviders>>();
 
 /** A toolset's providers, `null` before they were asked for (tracked where it is read). */
-export const toolsetProviders = (agent: string, toolset: string) => providers.get(agentKey(agent, toolset));
+export const toolsetProviders = (agent: Agent, toolset: string) => providers.get(agentKey(agent, toolset));
 
 async function readProviders(api: GatewayRest, toolset: string): Promise<ToolsetProviders> {
   const setup = toolsetSetupOf(await api.toolsetSetup(toolset));
@@ -132,18 +133,18 @@ async function readProviders(api: GatewayRest, toolset: string): Promise<Toolset
 }
 
 /** Reads the providers of an agent's toolsets, each once; `again` reads them over what shows. */
-export function loadToolsetProviders(agent: string, toolsets: readonly string[], again = false) {
-  const api = gatewayApi(agent);
+export function loadToolsetProviders(agent: Agent, toolsets: readonly string[], again = false) {
+  const api = agentApi(agent);
   for (const toolset of toolsets) void load(providers, agentKey(agent, toolset), api && (() => readProviders(api, toolset)), again);
 }
 
-function changeProviders(agent: string, toolset: string, change: (now: ToolsetProviders) => Partial<ToolsetProviders>) {
+function changeProviders(agent: Agent, toolset: string, change: (now: ToolsetProviders) => Partial<ToolsetProviders>) {
   providers.update(agentKey(agent, toolset), (now) => (now.state === "ready" ? { ...now, ...change(now) } : now));
 }
 
 /** Reads a toolset's providers again after a change, keeping `error` (a refusal to show). */
-async function reread(agent: string, toolset: string, error: ToolsetProviders["error"] = null) {
-  const api = gatewayApi(agent);
+async function reread(agent: Agent, toolset: string, error: ToolsetProviders["error"] = null) {
+  const api = agentApi(agent);
   const key = agentKey(agent, toolset);
   const latest = providers.read(key);
   const value = api ? await readProviders(api, toolset).catch(() => null) : null;
@@ -153,8 +154,8 @@ async function reread(agent: string, toolset: string, error: ToolsetProviders["e
 }
 
 /** Makes `provider` the one the agent's toolset uses. */
-export async function pickProvider(agent: string, toolset: string, provider: string) {
-  const api = gatewayApi(agent);
+export async function pickProvider(agent: Agent, toolset: string, provider: string) {
+  const api = agentApi(agent);
   const now = toolsetProviders(agent, toolset);
   if (!api || now?.state !== "ready" || now.picking || now.setup?.active === provider) return;
   changeProviders(agent, toolset, () => ({ picking: provider, error: null }));
@@ -167,8 +168,8 @@ export async function pickProvider(agent: string, toolset: string, provider: str
 }
 
 /** Saves the keys typed for a toolset's provider; whether the gateway took them. */
-export async function saveProviderKeys(agent: string, toolset: string, keys: Record<string, string>): Promise<boolean> {
-  const api = gatewayApi(agent);
+export async function saveProviderKeys(agent: Agent, toolset: string, keys: Record<string, string>): Promise<boolean> {
+  const api = agentApi(agent);
   const typed = Object.fromEntries(Object.entries(keys).filter(([, value]) => value.trim()));
   if (!api || toolsetProviders(agent, toolset)?.state !== "ready" || !Object.keys(typed).length) return false;
   changeProviders(agent, toolset, () => ({ busy: "keys", error: null }));
@@ -183,8 +184,8 @@ export async function saveProviderKeys(agent: string, toolset: string, keys: Rec
 }
 
 /** Picks the model of a toolset's provider (image or video generation): shown at once, put back if refused. */
-export async function pickToolModel(agent: string, toolset: string, model: string) {
-  const api = gatewayApi(agent);
+export async function pickToolModel(agent: Agent, toolset: string, model: string) {
+  const api = agentApi(agent);
   const now = toolsetProviders(agent, toolset);
   if (!api || now?.state !== "ready" || !now.models) return;
   changeProviders(agent, toolset, (was) => ({ models: was.models && { ...was.models, current: model }, error: null }));
@@ -196,8 +197,8 @@ export async function pickToolModel(agent: string, toolset: string, model: strin
 }
 
 /** Runs the install a toolset's provider needs to be ready, followed until Hermes is done. */
-export async function installProviderSetup(agent: string, toolset: string, key: string) {
-  const api = gatewayApi(agent);
+export async function installProviderSetup(agent: Agent, toolset: string, key: string) {
+  const api = agentApi(agent);
   const now = toolsetProviders(agent, toolset);
   if (!api || now?.state !== "ready" || now.busy) return;
   changeProviders(agent, toolset, () => ({ busy: "install", error: null }));
@@ -223,10 +224,10 @@ let shipped: Promise<string> | null = null;
 const shippedSkill = () => (shipped ??= fetch(skinSkillUrl).then((response) => response.text()));
 
 /** An agent's standing with the talari-skins skill, `null` before it was asked for (tracked where it is read). */
-export const skinSkill = (agent: string) => skinSkills.get(agent);
+export const skinSkill = (agent: Agent) => skinSkills.get(agent);
 
 /** Reads whether an agent has the talari-skins skill, and how old its copy is; `again` reads it once known too. */
-export async function checkSkinSkill(agent: string, again = false) {
+export async function checkSkinSkill(agent: Agent, again = false) {
   const known = skinSkills.get(agent);
   const stale = skinSkills.isStale(agent);
   if (known && (known.standing === "checking" || known.installing || (known.standing !== "unread" && !again && !stale))) return;
@@ -237,9 +238,9 @@ export async function checkSkinSkill(agent: string, again = false) {
 }
 
 /** Writes the app's talari-skins skill to an agent, new or over an older copy, then reads its skills again. */
-export async function installSkinSkill(agent: string) {
+export async function installSkinSkill(agent: Agent) {
   const known = skinSkills.get(agent);
-  const api = gatewayApi(agent);
+  const api = agentApi(agent);
   if (!api || !known || known.installing || (known.standing !== "missing" && known.standing !== "outdated")) return;
   skinSkills.update(agent, (now) => ({ ...now, installing: true, error: null }));
   const latest = skinSkills.read(agent);
@@ -256,8 +257,8 @@ export async function installSkinSkill(agent: string) {
   if (!error && all.get(agent)?.state === "ready") await read(agent);
 }
 
-async function standingOf(agent: string): Promise<SkinSkill["standing"]> {
-  const api = gatewayApi(agent);
+async function standingOf(agent: Agent): Promise<SkinSkill["standing"]> {
+  const api = agentApi(agent);
   if (!api) return "unread";
   try {
     const [installed, ours] = await Promise.all([api.skillContent(skinSkillName), shippedSkill()]);
@@ -267,7 +268,7 @@ async function standingOf(agent: string): Promise<SkinSkill["standing"]> {
   }
 }
 
-async function read(agent: string, keepError = false) {
+async function read(agent: Agent, keepError = false) {
   const latest = all.read(agent);
   try {
     const tools = agentToolsOf(await readAgent(agent));

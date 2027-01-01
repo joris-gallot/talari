@@ -1,5 +1,6 @@
 // The conversations the window follows: the open one and those opened earlier, whose events the gateway keeps sending
 // here until the connection drops, and what each asks of the user.
+import type { Agent } from "../gateway/agent";
 import { type Attention, attentionFor } from "../gateway/attention";
 import type { GatewayEvent } from "../gateway/events";
 import type { ConversationRef } from "../gateway/sessions";
@@ -10,8 +11,8 @@ import { emitter } from "./emitter";
 /** An event of a conversation the window follows, the open one or one opened earlier, and what it asks of the user. */
 export interface ConversationEvent {
   sessionId: string;
-  /** The conversation's profile. */
-  profile: string | null;
+  /** The conversation's agent. */
+  agent: Agent;
   event: GatewayEvent;
   /** The agent waits on the user (an approval, a question), or a turn ended: `null` otherwise. */
   attention: Attention | null;
@@ -65,7 +66,7 @@ export function unfollow(id: string, keep?: string) {
 
 /** Tells the listeners about an event of the open conversation, `items` as they stand after it. */
 export function emitOpenEvent(conversation: ConversationRef, event: GatewayEvent, items: readonly ChatItem[]) {
-  emit({ sessionId: conversation.id, profile: conversation.profile, event, attention: attentionFor(event, items) });
+  emit({ sessionId: conversation.id, agent: conversation.agent, event, attention: attentionFor(event, items) });
 }
 
 /** An event of a conversation the window opened earlier: no items to show, only what it asks for. */
@@ -82,7 +83,7 @@ export function onBackgroundEvent(event: GatewayEvent, live: string) {
   const seen = event.type === "message.start" ? [] : backgroundItems.get(live) ?? [];
   const next = applyEvent(seen, event);
   backgroundItems.set(live, event.type === "message.complete" ? [] : next);
-  emit({ sessionId: conversation.id, profile: conversation.profile, event, attention: attentionFor(event, next) });
+  emit({ sessionId: conversation.id, agent: conversation.agent, event, attention: attentionFor(event, next) });
 }
 
 function emit(event: ConversationEvent) {

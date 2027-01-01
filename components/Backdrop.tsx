@@ -6,9 +6,8 @@ import { hex, parseColor } from "../gateway/color";
 import { declaredUniforms, type SkinBackground } from "../gateway/skin-format";
 import { shownTalariSkin } from "../store/appearance";
 import { backdropDotted, backdropFailed, backdropSource, refuseSkinGround, skinGround, veilPercent, windowGlass } from "../store/backdrop";
-import { chatProfile } from "../store/chat";
-import { agentOf } from "../store/connection";
-import { defaultProfile, profileTone } from "../store/profiles";
+import { chatAgent } from "../store/chat";
+import { profileTone } from "../store/profiles";
 import { shaderClock } from "../store/skins";
 import { shaderStir } from "../store/stir";
 import { inFront } from "../store/workspace";
@@ -100,7 +99,7 @@ function refuseSkin() {
 
 /** The open conversation's agent's color, which a skin's shader reads as `accent` (tracked where it is read). */
 function accent(): string {
-  const tone = profileTone(agentOf(chatProfile() ?? defaultProfile()));
+  const tone = profileTone(chatAgent());
   return shaderColor(token(`profile-${tone}` as Parameters<typeof token>[0]) as string, "#7f7f7f");
 }
 

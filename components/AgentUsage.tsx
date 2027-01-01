@@ -1,5 +1,6 @@
 // Agent Settings' Usage section: what an agent spent over 7, 30 or 90 days, by day, by model and by tool, as the
 // gateway sums its stored conversations.
+import type { Agent } from "../gateway/agent";
 import { signal, Text, untracked, View } from "nsh";
 import { dollars, modelName, tokens } from "../gateway/models";
 import { type AgentUsage, chartedMeasure, dayLabel, type UsageDay, type UsagePeriod, usagePeriods } from "../gateway/usage";
@@ -10,7 +11,7 @@ const count = new Intl.NumberFormat("en-US");
 const periodOptions = usagePeriods.map((days) => ({ value: String(days) as `${UsagePeriod}`, label: `${days} days` }));
 const shownTools = 8;
 
-export function AgentUsageSection(props: { name: string }) {
+export function AgentUsageSection(props: { name: Agent }) {
   const read = () => agentUsage(props.name, usagePeriod());
   const usageShown = () => {
     const now = read();

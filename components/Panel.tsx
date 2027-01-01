@@ -10,7 +10,7 @@ import { type BackgroundProcess, runtimeOf } from "../gateway/processes";
 import { momentLabel } from "../gateway/schedules";
 import { folderName, folderPath } from "../gateway/workdir";
 import { changesFailure, changesOf, diffOf, panelRepository, readChanges, readDiff, readPanelRepository } from "../store/changes";
-import { chatLiveId, chatProfile, createdHere, currentSessionId, turnRunning } from "../store/chat";
+import { chatLiveId, chatAgent, createdHere, currentSessionId, turnRunning } from "../store/chat";
 import { agentCheckpoints, conversationChanges, conversationChangesFailure, readConversationChanges } from "../store/checkpoints";
 import { referInDraft } from "../store/composer";
 import {
@@ -187,7 +187,7 @@ function Launcher() {
   return (
     <View class="gap-6 px-6 py-6">
       <View>
-        <ContextRow leading={<ProfileAvatar item={itemOf(chatProfile())} size="xs" />} label={agentName(chatProfile())} />
+        <ContextRow leading={<ProfileAvatar item={itemOf(chatAgent())} size="xs" />} label={agentName(chatAgent())} />
         <If when={folder()}>
           {(read) => (
             <>
@@ -604,15 +604,15 @@ function ConversationChanges() {
   rereadAfterTurns(() => void readConversationChanges(true));
   // Whether the agent's new conversations keep checkpoints: a new one's first message fixes it.
   effect(() => {
-    const agent = chatProfile();
+    const agent = chatAgent();
     if (agent) untracked(() => void agentCheckpoints.load(agent));
   });
   const agentKeeps = (): boolean | null => {
-    const agent = chatProfile();
+    const agent = chatAgent();
     const setting = agent ? agentCheckpoints.of(agent) : null;
     return setting?.state === "ready" ? setting.on : null;
   };
-  const name = () => agentName(chatProfile());
+  const name = () => agentName(chatAgent());
   const turnFailure = signal<string | null>(null);
   const read = () => conversationChanges();
   const changes = () => {
@@ -627,7 +627,7 @@ function ConversationChanges() {
   const unstarted = () => !currentSessionId();
   const loading = () => {
     if (!unstarted()) return !read() || read()?.state === "loading" || !folderCwd();
-    const agent = chatProfile();
+    const agent = chatAgent();
     const setting = agent ? agentCheckpoints.of(agent) : null;
     return !!agent && (!setting || setting.state === "loading");
   };
@@ -704,7 +704,7 @@ function ConversationChanges() {
  */
 function TurnOnCheckpoints(props: { failure: string | null; onDone: (failure: string | null) => void }) {
   const turnOn = async () => {
-    const agent = chatProfile();
+    const agent = chatAgent();
     if (!agent) return;
     props.onDone(null);
     props.onDone(await agentCheckpoints.set(agent, true));

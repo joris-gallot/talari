@@ -1,4 +1,5 @@
 // The window's Updates: Talari and each agent's skills with a newer version, updated from one popover.
+import { type Agent, profileOf } from "../gateway/agent";
 import { cleanup, Clipboard, computed, Image, type JSX, signal, Text, View } from "nsh";
 import appIcon from "../brand/talari-icon-small.svg";
 import { hermesLine, waitingLine } from "../gateway/hermes-update";
@@ -207,7 +208,7 @@ function HermesRow(props: { check: () => HermesCheck; work: () => HermesWork | n
 const rowState: Record<AgentUpdateWork["state"] | "offered", UpdateRowState> = { offered: "offered", updating: "updating", failed: "offered", updated: "done" };
 
 // `agent` is the row's key: it never changes under it.
-function AgentRow(props: { agent: string; skills: () => string[]; work: () => AgentUpdateWork | null }) {
+function AgentRow(props: { agent: Agent; skills: () => string[]; work: () => AgentUpdateWork | null }) {
   const line = () => {
     const work = props.work();
     if (work?.state === "updating") return "Updating…";
@@ -223,7 +224,7 @@ function AgentRow(props: { agent: string; skills: () => string[]; work: () => Ag
       tone={props.work()?.state === "failed" ? "destructive" : "muted"}
       state={rowState[props.work()?.state ?? "offered"]}
       action={props.skills().length ? { label: props.work()?.state === "failed" ? "Retry" : "Update", onPress: () => void updateAgent(props.agent) } : null}
-      testID={`update-${props.agent}`}
+      testID={`update-${profileOf(props.agent)}`}
     />
   );
 }

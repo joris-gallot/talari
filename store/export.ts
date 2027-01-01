@@ -4,7 +4,7 @@ import { signal } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import { conversationMarkdown, exportFileName } from "../gateway/export";
 import { sessionTitle } from "../gateway/sessions";
-import { chatItems, chatProfile, chatShowsMessages, chatTitle, currentSessionId } from "./chat";
+import { chatItems, chatAgent, chatShowsMessages, chatTitle, currentSessionId } from "./chat";
 import { agentName } from "./profiles";
 import { findSession } from "./sessions";
 
@@ -27,7 +27,7 @@ export async function exportConversation(): Promise<void> {
   const listed = findSession(session);
   const title = chatTitle() ?? (listed ? sessionTitle(listed) : "Conversation");
   // The conversation as asked for: another one may open while the dialog shows.
-  const markdown = conversationMarkdown(chatItems(), { title, agent: agentName(chatProfile()), at: new Date() });
+  const markdown = conversationMarkdown(chatItems(), { title, agent: agentName(chatAgent()), at: new Date() });
   failure.set(null);
   let path: string | null;
   try {

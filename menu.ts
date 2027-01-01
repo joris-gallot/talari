@@ -3,12 +3,12 @@ import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
 import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
 import { profileLabel } from "./gateway/profiles";
-import type { ProfileRow } from "./gateway/protocol";
+import type { Agent } from "./gateway/agent";
 import { connectionSettings } from "./store/connection";
 import { exportable, exportConversation } from "./store/export";
 import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
-import { profileList } from "./store/profiles";
+import { type AgentRow, profileList } from "./store/profiles";
 import { profileFilter, setProfileFilter } from "./store/sessions";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
@@ -40,9 +40,9 @@ export function setAppMenu(): void {
  * The Agent menu: the sidebar's filter, every profile (⌃⌘0) or one of the gateway's (⌃⌘1 to ⌃⌘9), with more than one;
  * then Agent Settings. None on a gateway that lists no profiles.
  */
-function profileMenu(profiles: readonly ProfileRow[], filter: string | null): MenuItem[] {
+function profileMenu(profiles: readonly AgentRow[], filter: Agent | null): MenuItem[] {
   if (!profiles.length) return [];
-  const current = profiles.some((row) => row.name === filter) ? filter : null;
+  const current = profiles.some((row) => row.agent === filter) ? filter : null;
   const edit: MenuItem = { label: "Agent Settings", shortcut: menuShortcut("agentSettings"), onSelect: () => openAgents() };
   if (profiles.length < 2) return [{ label: "Agent", submenu: [edit] }];
   const submenu: MenuItem[] = [
@@ -50,9 +50,9 @@ function profileMenu(profiles: readonly ProfileRow[], filter: string | null): Me
     separator,
     ...profiles.map((row, index) => ({
       label: profileLabel(row),
-      checked: row.name === current,
+      checked: row.agent === current,
       shortcut: index < 9 ? `ctrl+mod+${index + 1}` : undefined,
-      onSelect: inWindow(() => setProfileFilter(row.name)),
+      onSelect: inWindow(() => setProfileFilter(row.agent)),
     })),
     separator,
     edit,

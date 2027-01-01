@@ -1,5 +1,6 @@
 // Hermes' skills hub for each agent, as Agent Settings' Skills section shows it: what it offers, a search of its
 // sources, a skill's details and scan, and the skills being installed or removed, followed until Hermes is done.
+import type { Agent } from "../gateway/agent";
 import {
   type ActionOutcome,
   type ActionStatus,
@@ -18,7 +19,7 @@ import {
 import { codeOf, refusalText } from "../gateway/errors";
 import type { GatewayRest } from "../gateway/rest";
 import { agentScoped } from "./agent-scoped";
-import { gatewayApi, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, onGatewayForgotten, onGatewayReady } from "./connection";
 import { agentKey, keyed, load, type Loaded, type LoadPhase } from "./keyed";
 import { onAgentDeleted } from "./profiles";
 import { rereadTools } from "./tools";
@@ -64,31 +65,31 @@ const searchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** What the hub offers an agent, `null` before it was asked for (tracked where it is read). */
-export function hubShelf(agent: string): HubState | null {
+export function hubShelf(agent: Agent): HubState | null {
   const shelf = shelves.get(agent);
   return shelf && (shelf.state === "ready" ? shelf : { ...emptyShelf, state: shelf.state });
 }
 
 /** The text typed in the agent's hub search (tracked where it is read). */
-export const hubQuery = (agent: string) => queries.get(agent) ?? "";
+export const hubQuery = (agent: Agent) => queries.get(agent) ?? "";
 
 /** The search of the sources for the text typed, `null` before one ran or under two letters (tracked where it is read). */
-export const hubSearch = (agent: string) => searches.get(agent);
+export const hubSearch = (agent: Agent) => searches.get(agent);
 
 /** The install or removal of a skill on an agent, `null` when none ran or it went through (tracked where it is read). */
-export const hubJob = (agent: string, identifier: string) => jobs.get(agentKey(agent, identifier));
+export const hubJob = (agent: Agent, identifier: string) => jobs.get(agentKey(agent, identifier));
 
 /** A skill's details and scan, `null` before they were asked for (tracked where it is read). */
-export const hubDetail = (agent: string, identifier: string) => details.get(agentKey(agent, identifier));
+export const hubDetail = (agent: Agent, identifier: string) => details.get(agentKey(agent, identifier));
 
 /** Reads what the hub offers an agent, unless known; `again` reads it after a failure too. */
-export function loadHub(agent: string, again = false) {
-  return load(shelves, agent, gatewayApi(agent) && (async () => (await readShelf(agent)) ?? Promise.reject(new Error("The hub did not load."))), again);
+export function loadHub(agent: Agent, again = false) {
+  return load(shelves, agent, agentApi(agent) && (async () => (await readShelf(agent)) ?? Promise.reject(new Error("The hub did not load."))), again);
 }
 
 // Sources does network work and can fail alone: the official catalog still shows, nothing marked installed.
-async function readShelf(agent: string): Promise<HubShelf | null> {
-  const api = gatewayApi(agent);
+async function readShelf(agent: Agent): Promise<HubShelf | null> {
+  const api = agentApi(agent);
   if (!api) return null;
   const [sources, official] = await Promise.allSettled([api.hubSources(), api.hubOfficial()]);
   if (sources.status === "rejected" && official.status === "rejected") return null;
@@ -96,7 +97,7 @@ async function readShelf(agent: string): Promise<HubShelf | null> {
 }
 
 /** Types in the agent's hub search: the sources are searched once the typing pauses, with two letters at least. */
-export function typeHubQuery(agent: string, query: string) {
+export function typeHubQuery(agent: Agent, query: string) {
   queries.put(agent, query);
   clearTimeout(searchTimers.get(agent));
   if (query.trim().length < 2) {
@@ -110,9 +111,9 @@ export function typeHubQuery(agent: string, query: string) {
 }
 
 /** Searches the hub's sources for the text typed now. */
-export async function searchHub(agent: string) {
+export async function searchHub(agent: Agent) {
   const query = hubQuery(agent).trim();
-  const api = gatewayApi(agent);
+  const api = agentApi(agent);
   if (!api || query.length < 2) return;
   searches.put(agent, { query, state: "searching", results: [], timedOut: [] });
   const latest = searches.read(agent);
@@ -127,8 +128,8 @@ export async function searchHub(agent: string) {
 }
 
 /** Installs a hub skill on an agent, followed until Hermes is done; the agent's skills are read again after. */
-export async function installHubSkill(agent: string, identifier: string, name: string) {
-  const api = gatewayApi(agent);
+export async function installHubSkill(agent: Agent, identifier: string, name: string) {
+  const api = agentApi(agent);
   if (!api || hubJob(agent, identifier)?.running) return;
   jobs.put(agentKey(agent, identifier), { kind: "install", running: true, error: null, blocked: false });
   const latest = jobs.read(agentKey(agent, identifier));
@@ -139,8 +140,8 @@ export async function installHubSkill(agent: string, identifier: string, name: s
 }
 
 /** Removes a skill the agent took from the hub, by the name it was installed under. */
-export async function removeHubSkill(agent: string, identifier: string) {
-  const api = gatewayApi(agent);
+export async function removeHubSkill(agent: Agent, identifier: string) {
+  const api = agentApi(agent);
   const name = hubShelf(agent)?.installed[identifier];
   if (!api || !name || hubJob(agent, identifier)?.running) return;
   jobs.put(agentKey(agent, identifier), { kind: "remove", running: true, error: null, blocked: false });
@@ -157,12 +158,12 @@ export async function removeHubSkill(agent: string, identifier: string) {
 }
 
 /** Reads a hub skill's details and SKILL.md, unless known; `again` reads them after a failure too. */
-export async function loadHubDetail(agent: string, identifier: string, again = false) {
+export async function loadHubDetail(agent: Agent, identifier: string, again = false) {
   const key = agentKey(agent, identifier);
   const known = details.get(key);
   const stale = details.isStale(key);
   if (known && (known.preview.state === "loading" || (known.preview.state === "ready" && !again && !stale))) return;
-  const api = gatewayApi(agent);
+  const api = agentApi(agent);
   if (!api) return;
   // A preview shown stays while it is read again after a reconnection.
   if (!(known?.preview.state === "ready" && stale)) details.put(key, { preview: { state: "loading", value: null, error: null }, scan: known?.scan ?? { state: "idle", value: null, error: null } });
@@ -179,9 +180,9 @@ export async function loadHubDetail(agent: string, identifier: string, again = f
 }
 
 /** Runs Hermes' security scan of a hub skill, without installing it. */
-export async function scanHubSkill(agent: string, identifier: string) {
+export async function scanHubSkill(agent: Agent, identifier: string) {
   const key = agentKey(agent, identifier);
-  const api = gatewayApi(agent);
+  const api = agentApi(agent);
   if (!api || details.get(key)?.scan.state === "scanning") return;
   if (!details.get(key)) details.put(key, { preview: { state: "loading", value: null, error: null }, scan: { state: "idle", value: null, error: null } });
   details.update(key, (detail) => ({ ...detail, scan: { state: "scanning", value: null, error: null } }));
@@ -199,7 +200,7 @@ export async function scanHubSkill(agent: string, identifier: string) {
  * Starts an action, then reads its status until it ends; a refusal is its failure. An action the gateway lost (it
  * restarted: it keeps them in memory) is judged by what the agent has now, `done` saying whether that is the change.
  */
-async function run(agent: string, api: GatewayRest, start: () => Promise<string>, fallback: string, done: (installed: HubInstalled) => boolean): Promise<ActionOutcome> {
+async function run(agent: Agent, api: GatewayRest, start: () => Promise<string>, fallback: string, done: (installed: HubInstalled) => boolean): Promise<ActionOutcome> {
   let name: string;
   try {
     name = await start();
@@ -232,7 +233,7 @@ export async function followAction(api: GatewayRest, name: string): Promise<Acti
   throw new Error("Hermes did not finish in five minutes.");
 }
 
-async function settle(agent: string, identifier: string, kind: HubJob["kind"], ended: ReturnType<typeof actionOutcome>) {
+async function settle(agent: Agent, identifier: string, kind: HubJob["kind"], ended: ReturnType<typeof actionOutcome>) {
   const key = agentKey(agent, identifier);
   if (ended.ok) jobs.remove(key);
   else jobs.put(key, { kind, running: false, error: ended.message, blocked: ended.blocked });
@@ -242,12 +243,12 @@ async function settle(agent: string, identifier: string, kind: HubJob["kind"], e
   if (shelf) installedOn(agent, () => shelf.installed);
 }
 
-function markInstalled(agent: string, installed: HubInstalled) {
+function markInstalled(agent: Agent, installed: HubInstalled) {
   installedOn(agent, (now) => ({ ...now, ...installed }));
 }
 
 // Changes what a read hub says is installed; one not read yet learns it as it loads.
-function installedOn(agent: string, change: (installed: HubInstalled) => HubInstalled) {
+function installedOn(agent: Agent, change: (installed: HubInstalled) => HubInstalled) {
   shelves.update(agent, (shelf) => (shelf.state === "ready" ? { ...shelf, installed: change(shelf.installed) } : shelf));
 }
 

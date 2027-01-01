@@ -1,9 +1,10 @@
 // Each agent's scheduled tasks, as Agent Settings edits them: read from the gateway, paused, run, made, changed and
 // removed there, and read again whenever Hermes' list of them moves.
+import type { Agent } from "../gateway/agent";
 import { codeOf, refusalText } from "../gateway/errors";
 import { createBody, refusesWhen, type Schedule, type ScheduleDraft, schedulesOf, updateBody } from "../gateway/schedules";
 import { agentScoped } from "./agent-scoped";
-import { gatewayApi, offlineLine, onGatewayEvent } from "./connection";
+import { agentApi, offlineLine, onGatewayEvent } from "./connection";
 import { refreshInbox } from "./inbox";
 import { agentKey, keyed, load, type Loaded, type Note } from "./keyed";
 
@@ -19,30 +20,30 @@ const notes = keyed<Note>();
 const starting = keyed<true>();
 
 /** An agent's tasks, `null` before they were asked for (tracked where it is read). */
-export const agentSchedules = (agent: string) => reads.get(agent);
+export const agentSchedules = (agent: Agent) => reads.get(agent);
 
 /** Whether a task is being started from here (tracked where it is read). */
-export const scheduleStarting = (agent: string, id: string) => !!starting.get(agentKey(agent, id));
+export const scheduleStarting = (agent: Agent, id: string) => !!starting.get(agentKey(agent, id));
 
 /** The line under an agent's tasks, `null` for none (tracked where it is read). */
-export const schedulesNote = (agent: string) => notes.get(agent);
+export const schedulesNote = (agent: Agent) => notes.get(agent);
 
 /** Reads an agent's tasks, unless they are known; `again` reads them over what is shown, without a spinner. */
-export function loadSchedules(agent: string, again = false) {
-  const api = gatewayApi(agent);
+export function loadSchedules(agent: Agent, again = false) {
+  const api = agentApi(agent);
   return load(reads, agent, api && (async () => ({ schedules: schedulesOf(await api.schedules()) })), again);
 }
 
 
-function change(agent: string, id: string, edit: (schedule: Schedule) => Schedule) {
+function change(agent: Agent, id: string, edit: (schedule: Schedule) => Schedule) {
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.map((s) => (s.id === id ? edit(s) : s)) } : now));
 }
 
 const refused = (error: unknown, fallback: string): Note => ({ text: refusalText(error, fallback), tone: "destructive" });
 
 /** Pauses a task, or lets it run on its schedule again: at once here, then on the gateway. */
-export async function setScheduleEnabled(agent: string, schedule: Schedule, on: boolean) {
-  const api = gatewayApi(agent);
+export async function setScheduleEnabled(agent: Agent, schedule: Schedule, on: boolean) {
+  const api = agentApi(agent);
   if (!api) return;
   change(agent, schedule.id, (s) => ({ ...s, state: on ? "scheduled" : "paused" }));
   notes.set(agent, null);
@@ -56,8 +57,8 @@ export async function setScheduleEnabled(agent: string, schedule: Schedule, on: 
 }
 
 /** Runs a task now, outside its schedule; its run lands in the Inbox. */
-export async function runScheduleNow(agent: string, schedule: Schedule) {
-  const api = gatewayApi(agent);
+export async function runScheduleNow(agent: Agent, schedule: Schedule) {
+  const api = agentApi(agent);
   const key = agentKey(agent, schedule.id);
   if (!api || starting.get(key)) return;
   starting.put(key, true);
@@ -76,8 +77,8 @@ export async function runScheduleNow(agent: string, schedule: Schedule) {
 }
 
 /** Makes a task (`before` `null`) or changes one. */
-export async function saveSchedule(agent: string, before: Schedule | null, draft: ScheduleDraft): Promise<ScheduleSave> {
-  const api = gatewayApi(agent);
+export async function saveSchedule(agent: Agent, before: Schedule | null, draft: ScheduleDraft): Promise<ScheduleSave> {
+  const api = agentApi(agent);
   if (!api) return { kind: "failed", message: offlineLine, field: null };
   try {
     if (before) await api.updateSchedule(before.id, updateBody(before, draft));
@@ -92,8 +93,8 @@ export async function saveSchedule(agent: string, before: Schedule | null, draft
 }
 
 /** Removes a task: it leaves at once, and comes back with the refusal when the gateway keeps it. */
-export async function deleteSchedule(agent: string, schedule: Schedule) {
-  const api = gatewayApi(agent);
+export async function deleteSchedule(agent: Agent, schedule: Schedule) {
+  const api = agentApi(agent);
   if (!api) return;
   reads.update(agent, (now) => (now.state === "ready" ? { ...now, schedules: now.schedules.filter((s) => s.id !== schedule.id) } : now));
   notes.set(agent, null);
@@ -113,7 +114,7 @@ agentScoped([reads, notes, starting], [reads]);
 // Hermes' list moved (the agent made one in a conversation, a run ended): the agents shown read theirs again.
 onGatewayEvent((event) => {
   if (event.type !== "cron.changed") return;
-  for (const [agent, read] of Object.entries(reads.all())) if (read.state === "ready") void loadSchedules(agent, true);
+  for (const [agent, read] of Object.entries(reads.all())) if (read.state === "ready") void loadSchedules(agent as Agent, true);
 });
 
 

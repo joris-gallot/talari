@@ -41,9 +41,9 @@ export function defaultProfileOf(rows: readonly ProfileRow[], served: string | n
  * The profile a new conversation starts on, as Zeron picks a new chat's project: the sidebar's filter, else the
  * conversation opened last, else the default. A profile the gateway no longer lists is skipped.
  */
-export function newConversationProfile(rows: readonly ProfileRow[], filter: string | null, lastOpened: string | null, fallback: string | null): string | null {
-  const listed = (name: string | null) => (name && (rows.length === 0 || rows.some((row) => row.name === name)) ? name : null);
-  return listed(filter) ?? listed(lastOpened) ?? fallback;
+export function newConversationProfile<T extends string>(listed: readonly T[], filter: T | null, lastOpened: T | null, fallback: T | null): T | null {
+  const kept = (name: T | null) => (name && (listed.length === 0 || listed.includes(name)) ? name : null);
+  return kept(filter) ?? kept(lastOpened) ?? fallback;
 }
 
 /**

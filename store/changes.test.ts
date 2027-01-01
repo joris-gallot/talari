@@ -40,6 +40,6 @@ test("the conversation's folder leads to its repository, whose changes and a fil
   await readDiff("/opt/data/project", "src/app.py");
   expect(diffOf("/opt/data/project", "src/app.py")).toEqual({ state: "ready", patch: "diff --git a/src/app.py b/src/app.py\n" });
   expect(rest.sent.filter((r) => r.url.includes("/api/git/file-diff")).map((r) => r.url.replace("http://127.0.0.1:9", ""))).toEqual([
-    "/api/git/file-diff?path=%2Fopt%2Fdata%2Fproject&file=%2Fopt%2Fdata%2Fproject%2Fsrc%2Fapp.py",
+    "/api/git/file-diff?path=%2Fopt%2Fdata%2Fproject&file=%2Fopt%2Fdata%2Fproject%2Fsrc%2Fapp.py&profile=default",
   ]);
 });

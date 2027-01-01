@@ -1,4 +1,5 @@
 // JSON-RPC 2.0 over one WebSocket to a Hermes gateway: requests, events, the handshake and the heartbeat.
+import type { Profile } from "./agent";
 import { appInfo } from "nsh";
 import { connect } from "websocket";
 import { record } from "./decode";
@@ -133,7 +134,7 @@ export class GatewayClient {
   }
 
   /** The requests of `profile`'s conversations (`null`: a gateway without profiles, sent as they are). */
-  forProfile(profile: string | null): ProfileRequests {
+  forProfile(profile: Profile | null): ProfileRequests {
     return { request: (method, params, timeoutMs) => this.send(method, routedParams(method, params, profile), timeoutMs) };
   }
 

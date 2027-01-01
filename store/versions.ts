@@ -5,9 +5,9 @@ import { signal } from "nsh";
 import { fileHistory, type FileHistory, fileRestored } from "../gateway/checkpoints";
 import { refusalText } from "../gateway/errors";
 import { agentScoped } from "./agent-scoped";
-import { chatLiveId, chatProfile, chatRequests } from "./chat";
+import { chatLiveId, chatAgent, chatRequests } from "./chat";
 import { readConversationChanges } from "./checkpoints";
-import { agentOf } from "./connection";
+
 import { readPreview } from "./files";
 import { agentKey, failureOf, keyed, load, type Loaded } from "./keyed";
 
@@ -27,7 +27,7 @@ agentScoped([histories, comparisons], [histories, comparisons]);
 
 const keyOf = (path: string, hash?: string) => {
   const live = chatLiveId();
-  return live ? agentKey(agentOf(chatProfile()), [live, path, ...(hash ? [hash] : [])].join("\n")) : null;
+  return live ? agentKey(chatAgent(), [live, path, ...(hash ? [hash] : [])].join("\n")) : null;
 };
 
 /** A file's versions, once read (tracked where it is read); `null` before the conversation runs live. */

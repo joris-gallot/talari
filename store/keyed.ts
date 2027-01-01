@@ -1,5 +1,6 @@
 // Values kept by key in one signal (an agent's tools, a profile's models, a stored image...), and the reads that fill them.
 import { batch, type Signal, signal, untracked } from "nsh";
+import type { Agent } from "../gateway/agent";
 import { refusalText } from "../gateway/errors";
 
 /** A store's values by key, tracked where they are read, with a fence for the reads that fill them. */
@@ -59,10 +60,10 @@ export async function load<T extends object>(store: Keyed<Loaded<T>>, key: strin
 }
 
 /** The key of one of `agent`'s things (a period of its usage, a schedule, a hub skill...). */
-export const agentKey = (agent: string, thing: string | number) => `${agent}\n${thing}`;
+export const agentKey = (agent: Agent, thing: string | number) => `${agent}\n${thing}`;
 
 /** Whether `key` is `agent`'s: the agent itself, or one of its things (`agent\n…`, as usage, schedules and the hub key them). */
-export const keyOfAgent = (agent: string) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
+export const keyOfAgent = (agent: Agent) => (key: string) => key === agent || key.startsWith(`${agent}\n`);
 
 export function keyed<T>(): Keyed<T> {
   const values = signal<Record<string, T>>({});

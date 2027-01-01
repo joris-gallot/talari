@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { agentUsage, loadUsage } from "./usage";
 
 let down = true;
@@ -16,13 +16,13 @@ adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch
 const reads = () => rest.sent.filter((r) => r.url.includes("/api/analytics/")).map((r) => r.url.replace("http://127.0.0.1:9", ""));
 
 test("each period of an agent's usage is read once, a failed one again", async () => {
-  await loadUsage("work", 30);
-  expect(agentUsage("work", 30)?.state).toBe("failed");
+  await loadUsage(agentOf("work"), 30);
+  expect(agentUsage(agentOf("work"), 30)?.state).toBe("failed");
   down = false;
-  await loadUsage("work", 30);
-  await loadUsage("work", 7);
-  await loadUsage("work", 30);
-  expect(agentUsage("work", 7)?.state).toBe("ready");
-  expect(agentUsage("work", 30)?.state).toBe("ready");
+  await loadUsage(agentOf("work"), 30);
+  await loadUsage(agentOf("work"), 7);
+  await loadUsage(agentOf("work"), 30);
+  expect(agentUsage(agentOf("work"), 7)?.state).toBe("ready");
+  expect(agentUsage(agentOf("work"), 30)?.state).toBe("ready");
   expect(reads()).toEqual(["/api/analytics/usage?days=30&profile=work", "/api/analytics/usage?days=30&profile=work", "/api/analytics/usage?days=7&profile=work"]);
 });

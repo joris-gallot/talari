@@ -2,29 +2,28 @@
 // conversation's agent or a Talari skin laid over it, and the appearance it takes. The gateway gives each profile's
 // skin with its handshake and each change after it.
 import { colorScheme, computed, effect, setColorScheme, setTheme, signal, type Theme } from "nsh";
+import type { Agent } from "../gateway/agent";
 import type { HermesSkin } from "../gateway/protocol";
 import { type SkinTheme, themeFromPalettes, themeFromSkin } from "../gateway/skin";
 import { type SkinBackground, skinAt, type TalariSkin } from "../gateway/skin-format";
 import base from "../theme.json";
-import { chatProfile } from "./chat";
+import { chatAgent } from "./chat";
 import { agentOf, gateway, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { currentPreferences, type ThemeSource } from "./settings";
 import { findSkin, skinFile, skinMoment } from "./skins";
 
-const skins = signal<Record<string, HermesSkin>>({});
+// Each agent's skin; one the gateway gives without a profile is the socket's own.
+const skins = signal<Record<Agent, HermesSkin>>({});
 
-/** The profile a skin without one is of: the socket's own. */
-const ownProfile = () => agentOf(null);
-
-onGatewayReady(() => skins.set({ ...(gateway()?.skins ?? {}) }));
+onGatewayReady(() => skins.set(Object.fromEntries(Object.entries(gateway()?.skins ?? {}).map(([profile, skin]) => [agentOf(profile), skin]))));
 onGatewayEvent((event) => {
-  if (event.type === "skin.changed") skins.update((all) => ({ ...all, [event.profile ?? ownProfile()]: event.skin }));
+  if (event.type === "skin.changed") skins.update((all) => ({ ...all, [agentOf(event.profile)]: event.skin }));
 });
 onGatewayForgotten(() => skins.set({}));
 
 /** The open conversation's agent's skin and Talari's tokens for it; `null` on Hermes' stock skin (tracked where it is read). */
 export const agentSkin = computed((): { name: string; theme: SkinTheme } | null => {
-  const skin = skins()[chatProfile() ?? ownProfile()];
+  const skin = skins()[chatAgent()];
   const theme = skin ? themeFromSkin(skin) : null;
   return skin?.name && theme ? { name: skin.name, theme } : null;
 });

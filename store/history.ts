@@ -1,9 +1,10 @@
 // The messages sent before, brought back in the composer with Up and Down: the open conversation's, then the rest of
 // its agent's prompt history on the gateway, which every message sent here joins.
 import { signal, untracked } from "nsh";
+import type { Agent } from "../gateway/agent";
 import { canRecallNewer, canRecallOlder, historyEntries, notRecalling, type Recall, recallNewer, recallOlder, recallRing, sentTexts } from "../gateway/history";
-import { chatItems, chatProfile } from "./chat";
-import { agentOf, gateway, onGatewayForgotten } from "./connection";
+import { chatItems, chatAgent } from "./chat";
+import { agentRequests, onGatewayForgotten } from "./connection";
 import { keyed } from "./keyed";
 
 // Each agent's prompt history, newest first, and when it was read.
@@ -11,13 +12,11 @@ const histories = keyed<{ entries: string[]; readAt: number }>();
 const freshMs = 60_000;
 const recall = signal<Recall>(notRecalling);
 
-const keyOf = agentOf;
-
 /** Reads the agent's prompt history, unless it was read in the last minute. A gateway that does not serve it leaves it empty. */
-export async function readHistory(profile: string | null) {
-  const key = keyOf(profile);
+export async function readHistory(agent: Agent) {
+  const key = agent;
   const known = untracked(() => histories.get(key));
-  const client = gateway()?.forProfile(profile);
+  const client = agentRequests(agent);
   if (!client || (known && Date.now() - known.readAt < freshMs)) return;
   const latest = histories.read(key);
   try {
@@ -30,16 +29,16 @@ export async function readHistory(profile: string | null) {
 }
 
 /** Adds a message sent to the agent's history, here at once and on the gateway, unless Hermes leaves it out. */
-export async function rememberSent(profile: string | null, text: string) {
+export async function rememberSent(agent: Agent, text: string) {
   const sent = text.trim();
   recall.set(notRecalling);
   if (!sent) return;
-  const key = keyOf(profile);
+  const key = agent;
   const add = (entries: string[]) => [sent, ...entries.filter((entry) => entry !== sent)];
   const known = untracked(() => histories.get(key));
   // Read again at the next opening when it was never read: what the gateway holds besides comes then.
   histories.put(key, { entries: add(known?.entries ?? []), readAt: known?.readAt ?? 0 });
-  const client = gateway()?.forProfile(profile);
+  const client = agentRequests(agent);
   if (!client) return;
   try {
     const answer = await client.request("prompt.history.add", { text: sent });
@@ -50,7 +49,7 @@ export async function rememberSent(profile: string | null, text: string) {
   }
 }
 
-const ring = () => recallRing(sentTexts(chatItems()), histories.get(keyOf(chatProfile()))?.entries ?? []);
+const ring = () => recallRing(sentTexts(chatItems()), histories.get(chatAgent())?.entries ?? []);
 
 /** Whether Up brings back a message for `draft` rather than moving the caret (tracked where it is read). */
 export const canBringBackOlder = (draft: string) => canRecallOlder(recall(), draft, ring);

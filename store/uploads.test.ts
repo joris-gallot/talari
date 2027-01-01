@@ -1,9 +1,9 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { chatProfile, newConversation, sendMessage } from "./chat";
+import { chatAgent, newConversation, sendMessage } from "./chat";
 import { attachDropped, draftAttachments, removeAttachment, takeDraft } from "./composer";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { earlyState, earlyUpload, forgetEarly } from "./uploads";
 
 const gateway = new ScriptedGateway((method) => {
@@ -51,13 +51,13 @@ test("images and files go up as they are attached, one after the other", async (
   expect(uploaded()).toEqual(["a.png"]);
   await letThrough();
   expect([earlyState(idOf("a.png")), earlyState(idOf("b.png"))]).toEqual([null, "sending"]);
-  expect(await earlyUpload(idOf("a.png"), chatProfile())).toEqual({ kind: "image", image: { path: "/opt/data/cache/images/up1.png", mime: "image/png" } });
+  expect(await earlyUpload(idOf("a.png"), chatAgent())).toEqual({ kind: "image", image: { path: "/opt/data/cache/images/up1.png", mime: "image/png" } });
   // For another agent, it goes again with the message.
-  expect(earlyUpload(idOf("a.png"), "work")).toBe(null);
+  expect(earlyUpload(idOf("a.png"), agentOf("work"))).toBe(null);
   await letThrough();
   await letThrough();
   expect(uploaded()).toEqual(["a.png", "b.png", "notes.txt"]);
-  expect(await earlyUpload(idOf("notes.txt"), chatProfile())).toEqual({ kind: "file", receipt: { path: "/opt/data/uploads/web-0000000000000003-notes.txt" } });
+  expect(await earlyUpload(idOf("notes.txt"), chatAgent())).toEqual({ kind: "file", receipt: { path: "/opt/data/uploads/web-0000000000000003-notes.txt" } });
   forgetEarly(takeDraft().attachments.map((a) => a.id));
 });
 

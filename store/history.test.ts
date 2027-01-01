@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { bringBackNewer, bringBackOlder, canBringBackOlder, readHistory, rememberSent } from "./history";
 
 let list: { result?: unknown; error?: unknown } = { result: { entries: ["Check host2", "Summarize the logs"] } };
@@ -31,30 +31,30 @@ gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://gw", scriptedRest(() => [404, { detail: "Not Found" }]).fetch);
 const sent = (method: string) => gateway.sent.filter((m) => m.method === method).map((m) => m.params);
 
-await openConversation({ id: "s1", profile: null });
+await openConversation({ id: "s1", agent: agentOf(null) });
 
 test("Up brings back the conversation's messages, then the rest of its agent's", async () => {
-  await readHistory(null);
-  expect(sent("prompt.history.list")).toEqual([{}]);
+  await readHistory(agentOf(null));
+  expect(sent("prompt.history.list")).toEqual([{ profile: "default" }]);
   expect(bringBackOlder("")).toBe("Check host2");
   expect(bringBackOlder("Check host2")).toBe("Why is the timer failing?");
   expect(bringBackOlder("Why is the timer failing?")).toBe("Summarize the logs");
   expect(canBringBackOlder("Summarize the logs")).toBe(false);
   expect(bringBackNewer("Summarize the logs")).toBe("Why is the timer failing?");
   // Read once a minute at most.
-  await readHistory(null);
+  await readHistory(agentOf(null));
   expect(sent("prompt.history.list").length).toBe(1);
 });
 
 test("a message sent joins the agent's history first; one Hermes leaves out does not stay", async () => {
-  await rememberSent(null, " Restart the timer ");
-  expect(sent("prompt.history.add")).toEqual([{ text: "Restart the timer" }]);
+  await rememberSent(agentOf(null), " Restart the timer ");
+  expect(sent("prompt.history.add")).toEqual([{ text: "Restart the timer", profile: "default" }]);
   expect(bringBackOlder("")).toBe("Check host2");
   expect(bringBackOlder("Check host2")).toBe("Why is the timer failing?");
   expect(bringBackOlder("Why is the timer failing?")).toBe("Restart the timer");
 
   add = { result: { ok: true, remembered: false } };
-  await rememberSent(null, "token sk-123");
+  await rememberSent(agentOf(null), "token sk-123");
   expect(bringBackOlder("")).toBe("Check host2");
   expect(bringBackOlder("Check host2")).toBe("Why is the timer failing?");
   expect(bringBackOlder("Why is the timer failing?")).toBe("Restart the timer");
@@ -62,6 +62,6 @@ test("a message sent joins the agent's history first; one Hermes leaves out does
 
 test("an agent whose history the gateway refuses still brings back its conversation's messages", async () => {
   list = { error: { code: 4003, message: "permission_denied" } };
-  await readHistory("juniper");
+  await readHistory(agentOf("juniper"));
   expect(sent("prompt.history.list").at(-1)).toEqual({ profile: "juniper" });
 });

@@ -1,5 +1,6 @@
 // The gateway's stored conversations as the sidebar lists them: titles, pages merged, search results, ages and date
 // groups. Pure functions.
+import { type Agent, profileOf } from "./agent";
 import { previewText } from "./attachments";
 import { type InboxRun, inboxShown } from "./inbox";
 import { isRecord, text } from "./decode";
@@ -10,9 +11,12 @@ import { defaultProfileId } from "./profiles";
  * A stored conversation and the profile it lives on, fixed once created: what opens it again, as its id alone does not
  * say whom to ask. `profile` is `null` on a gateway without profiles.
  */
+/** A conversation of the sidebar's list, with the agent it is with. */
+export type ListedSession = SessionSummary & { agent: Agent };
+
 export interface ConversationRef {
   id: string;
-  profile: string | null;
+  agent: Agent;
 }
 
 /** A search hit's text without the gateway's match markers. */
@@ -22,7 +26,7 @@ export function plainSnippet(snippet: string): string {
 
 /** A row of search results: the conversation, and the text that matched when the gateway found it by content. */
 export interface SearchResult {
-  session: SessionSummary;
+  session: ListedSession;
   snippet: string | null;
 }
 
@@ -46,11 +50,11 @@ export function unreadProfiles(result: SessionListResult): Set<string> {
  * (`unread`) stays in its place.
  */
 export function mergeFirstPage(
-  page: readonly SessionSummary[],
-  previous: readonly SessionSummary[],
+  page: readonly ListedSession[],
+  previous: readonly ListedSession[],
   pageSize: number,
   unread: ReadonlySet<string> = new Set(),
-): SessionSummary[] {
+): ListedSession[] {
   const complete = page.length < pageSize;
   const ids = new Set(page.map((s) => s.id));
   const boundary = complete ? 0 : lastActive(page[page.length - 1]);
@@ -61,7 +65,7 @@ export function mergeFirstPage(
 }
 
 /** The list with a later page after it; a row that moved up between the two loads stays where it is. */
-export function appendPage(current: readonly SessionSummary[], page: readonly SessionSummary[]): SessionSummary[] {
+export function appendPage(current: readonly ListedSession[], page: readonly ListedSession[]): ListedSession[] {
   const ids = new Set(current.map((s) => s.id));
   return [...current, ...page.filter((s) => !ids.has(s.id))];
 }
@@ -70,7 +74,7 @@ export function appendPage(current: readonly SessionSummary[], page: readonly Se
  * The list with a conversation in its place by last activity, most recent first. Past the last loaded row of a list with
  * more pages it is left to the page that holds it: listing it early would shift the next page's offset.
  */
-export function insertByActivity(list: readonly SessionSummary[], session: SessionSummary, complete: boolean): SessionSummary[] {
+export function insertByActivity(list: readonly ListedSession[], session: ListedSession, complete: boolean): ListedSession[] {
   const rest = list.filter((s) => s.id !== session.id);
   const at = rest.findIndex((s) => lastActive(s) < lastActive(session));
   if (at < 0 && !complete) return rest;
@@ -78,7 +82,7 @@ export function insertByActivity(list: readonly SessionSummary[], session: Sessi
 }
 
 /** Ranked hits first (a listed conversation stands for its hit: its title is the freshest), then listed matches. */
-export function mergeSearchResults(listed: readonly SessionSummary[], text: string, ranked: readonly SearchResult[] | null): SearchResult[] {
+export function mergeSearchResults(listed: readonly ListedSession[], text: string, ranked: readonly SearchResult[] | null): SearchResult[] {
   const needle = text.toLowerCase();
   const local = listed.filter((s) => sessionTitle(s).toLowerCase().includes(needle) || !!s.preview?.toLowerCase().includes(needle));
   if (!ranked) return local.map((session) => ({ session, snippet: null }));
@@ -106,13 +110,14 @@ export function interleave(rankings: readonly (readonly SearchResult[])[]): Sear
   return out;
 }
 
-/** A search hit of `profile` as a row of results; its snippet when it says more than the preview. */
-export function searchResultOf(hit: SessionSearchHit, profile: string | null): SearchResult {
+/** A search hit of `agent`'s as a row of results; its snippet when it says more than the preview. */
+export function searchResultOf(hit: SessionSearchHit, agent: Agent): SearchResult {
   const snippet = plainSnippet(hit.snippet ?? "");
   return {
     session: {
       id: hit.session_id,
-      profile,
+      profile: profileOf(agent),
+      agent,
       title: hit.title,
       preview: hit.preview,
       last_active: hit.last_active ?? hit.session_started,
@@ -170,19 +175,19 @@ export type SidebarRow =
   | { kind: "run"; id: string; run: InboxRun }
   | { kind: "inbox-more"; id: string; count: number }
   | { kind: "group"; id: string; group: SessionGroup }
-  | { kind: "session"; id: string; session: SessionSummary; snippet: string | null; markArchived: boolean }
+  | { kind: "session"; id: string; session: ListedSession; snippet: string | null; markArchived: boolean }
   | { kind: "archived"; id: string }
   | { kind: "archived-status"; id: string; failed: boolean };
 
 /** What the sidebar lists outside a search. */
 export interface SidebarState {
   /** The listed conversations, most recently active first. */
-  sessions: readonly SessionSummary[];
+  sessions: readonly ListedSession[];
   now: number;
   /** The scheduled tasks' runs, newest first; `only` is the agent filter. */
-  inbox: { runs: readonly InboxRun[]; only: string | null; open: boolean; all: boolean };
+  inbox: { runs: readonly InboxRun[]; only: Agent | null; open: boolean; all: boolean };
   /** The Archived section, `null` until every listed conversation is loaded and some are archived. */
-  archived: { open: boolean; state: "idle" | "loading" | "ready" | "failed"; sessions: readonly SessionSummary[] } | null;
+  archived: { open: boolean; state: "idle" | "loading" | "ready" | "failed"; sessions: readonly ListedSession[] } | null;
 }
 
 /** The list's rows: the Inbox, a header before each date group, then its conversations, then the Archived section. */
@@ -200,7 +205,7 @@ export function sidebarRows(state: SidebarState): SidebarRow[] {
 
 // The Inbox section, once the filter's agents have runs: its header, and while open, the newest runs or all of them.
 function inboxRows(inbox: SidebarState["inbox"]): SidebarRow[] {
-  const runs = inbox.runs.filter((run) => !inbox.only || run.profile === inbox.only);
+  const runs = inbox.runs.filter((run) => !inbox.only || run.agent === inbox.only);
   if (!runs.length) return [];
   const out: SidebarRow[] = [{ kind: "inbox", id: "section:inbox", count: runs.length, unread: runs.filter((run) => run.unread).length }];
   if (!inbox.open) return out;
@@ -211,7 +216,7 @@ function inboxRows(inbox: SidebarState["inbox"]): SidebarRow[] {
 }
 
 // The Archived section: its header, and its rows while open, without those the listed ones already show.
-function archivedRows(archived: SidebarState["archived"], listed: readonly SessionSummary[]): SidebarRow[] {
+function archivedRows(archived: SidebarState["archived"], listed: readonly ListedSession[]): SidebarRow[] {
   if (!archived) return [];
   const out: SidebarRow[] = [{ kind: "archived", id: "section:archived" }];
   if (!archived.open) return out;

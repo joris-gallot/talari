@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
 import { agentCheckpoints, conversationChanges, conversationChangesFailure, readConversationChanges } from "./checkpoints";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 
 let diff: { result?: unknown; error?: unknown } = { result: { enabled: false } };
 const gateway = new ScriptedGateway((method) => {
@@ -25,10 +25,10 @@ const changes = () => {
 
 test("what the open conversation's agent changed is read for its live session: off, its files, and what shows stays when a read over it fails", async () => {
   expect(conversationChanges()).toBeNull();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   await readConversationChanges();
   expect(changes()).toEqual({ state: "off" });
-  expect(gateway.sent.filter((m) => m.method === "rollback.session_diff").map((m) => m.params)).toEqual([{ session_id: "live-s1" }]);
+  expect(gateway.sent.filter((m) => m.method === "rollback.session_diff").map((m) => m.params)).toEqual([{ session_id: "live-s1", profile: "default" }]);
 
   diff = { result: { enabled: true, success: true, diff: "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n@@ -1 +1 @@\n-x\n+y", diff_lines: 6 } };
   await readConversationChanges(true);
@@ -43,9 +43,9 @@ test("what the open conversation's agent changed is read for its live session: o
 });
 
 test("an agent's checkpoints switch reads its config and writes `checkpoints.enabled`", async () => {
-  await agentCheckpoints.load("work");
-  expect(agentCheckpoints.of("work")).toEqual({ state: "ready", on: false });
-  expect(await agentCheckpoints.set("work", true)).toBeNull();
+  await agentCheckpoints.load(agentOf("work"));
+  expect(agentCheckpoints.of(agentOf("work"))).toEqual({ state: "ready", on: false });
+  expect(await agentCheckpoints.set(agentOf("work"), true)).toBeNull();
   expect(rest.sent.at(-1)).toMatchObject({ method: "PUT", url: "http://127.0.0.1:9/api/config?profile=work", body: { config: { checkpoints: { enabled: true } } } });
-  expect(agentCheckpoints.of("work")).toEqual({ state: "ready", on: true });
+  expect(agentCheckpoints.of(agentOf("work"))).toEqual({ state: "ready", on: true });
 });

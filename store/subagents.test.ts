@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import {
   changeSubagentDraft,
   steerSubagent,
@@ -45,7 +45,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const subagent = (type: string, payload: Record<string, unknown> = {}) =>
   gateway.event(type, "live-s1", { goal: "Audit host1", task_index: 0, task_count: 1, depth: 0, subagent_id: "sa-1", ...payload });
 
-await openConversation({ id: "s1", profile: null });
+await openConversation({ id: "s1", agent: agentOf(null) });
 gateway.event("message.start", "live-s1", { turn_id: "t1" });
 gateway.event("tool.start", "live-s1", { tool_id: "d1", name: "delegate_task", args: { goal: "Audit host1" } });
 subagent("subagent.start");
@@ -55,7 +55,7 @@ test("a subagent's transcript is read only while its card is open", async () => 
   expect(sent("subagent.tail")).toEqual([]);
   setOpen("tool:d1", true);
   await settle();
-  expect(sent("subagent.tail")).toEqual([{ session_id: "live-s1", subagent_id: "sa-1" }]);
+  expect(sent("subagent.tail")).toEqual([{ session_id: "live-s1", subagent_id: "sa-1", profile: "default" }]);
   expect(subagentTranscript("sa-1")?.lines).toEqual(["10:00:01 user     | kickoff: Audit host1", "10:00:02 tool     | -> terminal(df -h)"]);
   setOpen("tool:d1", false);
 });
@@ -63,7 +63,7 @@ test("a subagent's transcript is read only while its card is open", async () => 
 test("a message is handed to the subagent; one refused stays in the field", async () => {
   changeSubagentDraft("sa-1", " Check /var too ");
   await steerSubagent("sa-1");
-  expect(sent("subagent.steer")).toEqual([{ session_id: "live-s1", subagent_id: "sa-1", text: "Check /var too" }]);
+  expect(sent("subagent.steer")).toEqual([{ session_id: "live-s1", subagent_id: "sa-1", text: "Check /var too", profile: "default" }]);
   expect(subagentNote("sa-1")).toEqual({ text: "It reads it after its current step.", tone: "muted" });
   expect(subagentDraft("sa-1")).toBe("");
 
@@ -86,7 +86,7 @@ test("a stop holds until the subagent ends, and one that found nothing says so",
 
   interrupt = { result: { found: true, subagent_id: "sa-1" } };
   await stopSubagent("sa-1");
-  expect(sent("subagent.interrupt").at(-1)).toEqual({ session_id: "live-s1", subagent_id: "sa-1" });
+  expect(sent("subagent.interrupt").at(-1)).toEqual({ session_id: "live-s1", subagent_id: "sa-1", profile: "default" });
   expect(subagentStopping("sa-1")).toBe(true);
   expect(subagentStopFailure("sa-1")).toBe("");
   subagent("subagent.complete", { status: "interrupted" });

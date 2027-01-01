@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import type { ChatItem } from "../gateway/transcript";
 import { chatError, chatItems, openConversation, reactionOffered, reactToMessage } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { agentReactions } from "./reactions";
 
 type Reply = { result?: unknown; error?: unknown };
@@ -48,7 +48,7 @@ adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch
 const message = (id: string) => chatItems().find((item) => item.id === id) as Extract<ChatItem, { kind: "user" | "assistant" }>;
 
 test("a reaction shows at once, is sent for the message's row, and the gateway's list settles it", async () => {
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   expect(reactionOffered(message("row:2"))).toBe(true);
   const leaving = reactToMessage("row:2", "❤️");
   expect(message("row:2").reactions).toEqual([{ emoji: "❤️", author: "user" }, { emoji: "👍", author: "agent" }]);
@@ -72,16 +72,16 @@ test("a refused reaction goes back as it was and says why", async () => {
 
 test("an agent's reactions switch shows at once, is merged into its config, and comes back if refused", async () => {
   const on = () => {
-    const now = agentReactions.of("work");
+    const now = agentReactions.of(agentOf("work"));
     return now?.state === "ready" ? now.on : now?.state;
   };
-  await agentReactions.load("work");
+  await agentReactions.load(agentOf("work"));
   expect(on()).toBe(true);
-  const saving = agentReactions.set("work", false);
+  const saving = agentReactions.set(agentOf("work"), false);
   expect(on()).toBe(false);
   expect(await saving).toBe(null);
   expect(rest.sent.at(-1)).toMatchObject({ method: "PUT", url: "http://127.0.0.1:9/api/config?profile=work", body: { config: { display: { message_reactions: false } } } });
   refusal = "Config is read-only.";
-  expect(await agentReactions.set("work", true)).toBe("Reactions were not turned on: config is read-only.");
+  expect(await agentReactions.set(agentOf("work"), true)).toBe("Reactions were not turned on: config is read-only.");
   expect(on()).toBe(false);
 });

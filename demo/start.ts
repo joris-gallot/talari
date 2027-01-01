@@ -3,7 +3,7 @@
 import { host } from "nsh";
 import { GatewayClient } from "../gateway/client";
 import { openConversation } from "../store/chat";
-import { adoptGateway } from "../store/connection";
+import { adoptGateway, agentOf } from "../store/connection";
 import { DemoGateway, type DemoOptions } from "./gateway";
 import { conversations, openingConversation } from "./scenario";
 
@@ -19,6 +19,6 @@ export async function startDemo(options: DemoOptions = {}): Promise<DemoGateway>
   adoptGateway(await GatewayClient.over(demo), demoOrigin, demo.fetch);
   const asked = typeof host.params.conversation === "string" ? host.params.conversation : null;
   const opening = asked === "new" ? null : (conversations.find((c) => c.id === asked) ?? conversations.find((c) => c.id === openingConversation));
-  if (opening) await openConversation({ id: opening.id, profile: opening.profile });
+  if (opening) await openConversation({ id: opening.id, agent: agentOf(opening.profile) });
   return demo;
 }

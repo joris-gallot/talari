@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { compareVersion, fileVersions, readFileVersions, restoreNotice, restoreVersion, versionComparison } from "./versions";
 
 const path = "/work/notes.md";
@@ -19,7 +19,7 @@ const gateway = new ScriptedGateway((method, params) => {
 });
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", scriptedRest(() => [200, { sessions: [], total: 0 }]).fetch);
-await openConversation({ id: "s1", profile: null });
+await openConversation({ id: "s1", agent: agentOf(null) });
 
 const history = () => {
   const read = fileVersions(path);
@@ -42,14 +42,14 @@ test("a file's versions are read for the conversation's live session, in words, 
   const compared = versionComparison(path, "v1");
   expect(compared?.state === "ready" && compared.history.state === "read" ? compared.history.preview : compared).toMatchObject({ kind: "diff" });
   expect(gateway.sent.filter((m) => m.method === "rollback.file_history").map((m) => m.params)).toEqual([
-    { session_id: "live-s1", path },
-    { session_id: "live-s1", path, hash: "v1" },
+    { session_id: "live-s1", path, profile: "default" },
+    { session_id: "live-s1", path, hash: "v1", profile: "default" },
   ]);
 });
 
 test("a restore sends the digest compared, and says whether the file was restored, changed since, or refused", async () => {
   await restoreVersion(path, "v1", "h-now", "Today at 9:00:00 AM");
-  expect(gateway.sent.filter((m) => m.method === "rollback.file_restore").at(-1)?.params).toEqual({ session_id: "live-s1", path, hash: "v1", current_hash: "h-now" });
+  expect(gateway.sent.filter((m) => m.method === "rollback.file_restore").at(-1)?.params).toEqual({ session_id: "live-s1", path, hash: "v1", current_hash: "h-now", profile: "default" });
   expect(restoreNotice(path)?.kind).toBe("restored");
   // Its comparisons are read again: a restore can rename every version.
   expect(versionComparison(path, "v1")).toBeNull();

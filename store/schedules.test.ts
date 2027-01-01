@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { agentSchedules, deleteSchedule, loadSchedules, runScheduleNow, schedulesNote, setScheduleEnabled } from "./schedules";
 
 const job = (id: string, name: string, more: Record<string, unknown> = {}) => ({
@@ -27,11 +27,11 @@ adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch
 
 const lists = () => rest.sent.filter((r) => r.method === "GET" && r.url.includes("/api/cron/jobs")).length;
 const names = () => {
-  const now = agentSchedules("work");
+  const now = agentSchedules(agentOf("work"));
   return now?.state === "ready" ? now.schedules.map((s) => `${s.name} ${s.state}`) : now?.state;
 };
 const schedule = (id: string) => {
-  const now = agentSchedules("work");
+  const now = agentSchedules(agentOf("work"));
   const found = now?.state === "ready" ? now.schedules.find((s) => s.id === id) : null;
   if (!found) throw new Error(`no ${id}`);
   return found;
@@ -45,8 +45,8 @@ async function waitFor(condition: () => boolean) {
 }
 
 test("an agent's tasks are read once, and again whenever Hermes' list moves", async () => {
-  await loadSchedules("work");
-  await loadSchedules("work");
+  await loadSchedules(agentOf("work"));
+  await loadSchedules(agentOf("work"));
   expect(names()).toEqual(["Morning brief scheduled", "Backup check scheduled"]);
   expect(lists()).toBe(1);
   jobs = [...jobs, job("digest", "Inbox digest")];
@@ -55,24 +55,24 @@ test("an agent's tasks are read once, and again whenever Hermes' list moves", as
 });
 
 test("a run started here says where it went; a pause the gateway refuses comes back as it was, with why", async () => {
-  await runScheduleNow("work", schedule("brief"));
-  expect(schedulesNote("work")).toEqual({ text: "“Morning brief” ran: its run is in the Inbox.", tone: "muted" });
+  await runScheduleNow(agentOf("work"), schedule("brief"));
+  expect(schedulesNote(agentOf("work"))).toEqual({ text: "“Morning brief” ran: its run is in the Inbox.", tone: "muted" });
   refusal = "Job is locked.";
-  await setScheduleEnabled("work", schedule("backup"), false);
+  await setScheduleEnabled(agentOf("work"), schedule("backup"), false);
   expect(schedule("backup").state).toBe("scheduled");
-  expect(schedulesNote("work")).toEqual({ text: "Job is locked.", tone: "destructive" });
+  expect(schedulesNote(agentOf("work"))).toEqual({ text: "Job is locked.", tone: "destructive" });
 });
 
 test("a removal leaves at once and clears the line; refused, the task comes back", async () => {
   refusal = null;
   const digest = schedule("digest");
   jobs = jobs.filter((j) => j.id !== "digest");
-  await deleteSchedule("work", digest);
-  expect(schedulesNote("work")).toBe(null);
+  await deleteSchedule(agentOf("work"), digest);
+  expect(schedulesNote(agentOf("work"))).toBe(null);
   refusal = "Job is running.";
-  const removing = deleteSchedule("work", schedule("brief"));
+  const removing = deleteSchedule(agentOf("work"), schedule("brief"));
   expect(names()).toEqual(["Backup check scheduled"]);
   await removing;
   expect(names()).toEqual(["Morning brief scheduled", "Backup check scheduled"]);
-  expect(schedulesNote("work")).toEqual({ text: "Job is running.", tone: "destructive" });
+  expect(schedulesNote(agentOf("work"))).toEqual({ text: "Job is running.", tone: "destructive" });
 });

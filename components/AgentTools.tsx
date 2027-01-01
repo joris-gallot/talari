@@ -1,5 +1,6 @@
 // Agent Settings' Skills, Tools and MCP Servers sections (DESIGN.md, Agent Settings): what an agent can use, each a
 // switch, a toolset's with the provider it uses under it.
+import type { Agent } from "../gateway/agent";
 import { computed, effect, type JSX, signal, untracked, View } from "nsh";
 import { essentialSkills, matchingMcpServers, matchingSkills, matchingToolsets, mcpReach, toolsetLabel } from "../gateway/tools";
 import {
@@ -60,7 +61,7 @@ const toolsetIcons: Record<string, IconName> = {
 };
 
 /** The agent's Skills section: Installed (the talari-skins skill, then its skills, each switched on or off at once) or Hermes' hub. */
-export function AgentSkills(props: { name: string }) {
+export function AgentSkills(props: { name: Agent }) {
   return (
     <>
       <View class="items-center">
@@ -85,7 +86,7 @@ const skillsTabs: readonly { value: SkillsTab; label: string }[] = [
 ];
 
 /** The talari-skins skill the app ships: Install when the agent lacks it, Update when its copy is older. */
-function SkinSkillCard(props: { name: string }) {
+function SkinSkillCard(props: { name: Agent }) {
   const skill = () => skinSkill(props.name);
   void checkSkinSkill(untracked(() => props.name));
   const detail = () => {
@@ -120,7 +121,7 @@ function SkinSkillCard(props: { name: string }) {
 }
 
 /** The skills installed for the agent, found by name and each switched on or off at once. */
-function InstalledSkills(props: { name: string }) {
+function InstalledSkills(props: { name: Agent }) {
   const tools = () => agentTools(props.name);
   const skillsToolOff = () => tools()?.toolsets.find((toolset) => toolset.name === "skills")?.enabled === false;
   const note = () => {
@@ -150,7 +151,7 @@ function InstalledSkills(props: { name: string }) {
 }
 
 /** The agent's Tools section: its toolsets, found by name or tool and each switched on or off at once. */
-export function AgentTools(props: { name: string }) {
+export function AgentTools(props: { name: Agent }) {
   const tools = () => agentTools(props.name);
   const resetting = signal(false);
   // The toolset whose provider dialog is open.
@@ -210,7 +211,7 @@ export function AgentTools(props: { name: string }) {
 }
 
 /** The agent's MCP Servers section: the servers in its config, found by name and each switched on or off at once. */
-export function AgentMcp(props: { name: string }) {
+export function AgentMcp(props: { name: Agent }) {
   const tools = () => agentTools(props.name);
   return (
     <SwitchSection
@@ -236,7 +237,7 @@ export function AgentMcp(props: { name: string }) {
  * switches with its note; a skeleton while they load, Retry when they could not be read.
  */
 function SwitchSection<T extends { name: string; enabled: boolean }>(props: {
-  agent: string;
+  agent: Agent;
   /** What the section lists, as its search and its states say it ("MCP servers"), and one of them ("MCP server"). */
   what: string;
   one: string;

@@ -1,12 +1,13 @@
 // Hermes' inbox: the runs of its scheduled tasks (cron jobs), each delivered as a conversation of its own.
 // Shapes: hermes-agent's gateway/session_inbox.py (`inbox.list`, `inbox.read`).
+import type { Agent } from "./agent";
 import { record, text } from "./decode";
 
 /** A scheduled task's run, as the sidebar's Inbox lists it. */
 export interface InboxRun {
   sessionId: string;
-  /** The agent it ran on; `null` on a gateway without profiles. */
-  profile: string | null;
+  /** The agent it ran on. */
+  agent: Agent;
   jobId: string;
   jobName: string;
   /** When the run was delivered, in ms. */
@@ -23,8 +24,8 @@ export const inboxLimit = 200;
 /** How many runs the Inbox shows before its "Show more" row. */
 export const inboxShown = 5;
 
-/** An `inbox.list` answer's runs, on `profile`; an item without a session is left out. */
-export function inboxRunsOf(raw: unknown, profile: string | null): InboxRun[] {
+/** An `inbox.list` answer's runs, on `agent`; an item without a session is left out. */
+export function inboxRunsOf(raw: unknown, agent: Agent): InboxRun[] {
   const items = record(raw).items;
   if (!Array.isArray(items)) return [];
   return items.flatMap((value) => {
@@ -36,7 +37,7 @@ export function inboxRunsOf(raw: unknown, profile: string | null): InboxRun[] {
     return [
       {
         sessionId,
-        profile,
+        agent,
         jobId,
         jobName: text(item.job_name).trim() || jobId || "Scheduled task",
         deliveredAt: delivered * 1000,

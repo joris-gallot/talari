@@ -1,5 +1,6 @@
 // Agent Settings' Schedules section: the tasks an agent runs on its own (Hermes' cron jobs), each paused or resumed
 // with a switch, run now, changed or removed, and new ones made, delivering their runs to the Inbox.
+import type { Agent } from "../gateway/agent";
 import { cleanup, effect, signal, untracked, View } from "nsh";
 import { draftProblems, type Schedule, scheduleLine } from "../gateway/schedules";
 import { agentSchedules, deleteSchedule, loadSchedules, runScheduleNow, saveSchedule, scheduleStarting, schedulesNote, setScheduleEnabled } from "../store/schedules";
@@ -7,7 +8,7 @@ import { Button, ConfirmDialog, Dialog, Field, LoadState, MenuButton, MenuItem, 
 
 const intro = "Tasks this agent runs on its own. Each run lands in the Inbox.";
 
-export function AgentSchedules(props: { name: string }) {
+export function AgentSchedules(props: { name: Agent }) {
   // Next runs are relative to the day: read the clock again every minute.
   const now = signal(Date.now());
   const tick = setInterval(() => now.set(Date.now()), 60_000);
@@ -71,7 +72,7 @@ export function AgentSchedules(props: { name: string }) {
   );
 }
 
-function ScheduleRow(props: { agent: string; schedule: () => Schedule; now: () => number; onEdit: () => void; onRemove: () => void }) {
+function ScheduleRow(props: { agent: Agent; schedule: () => Schedule; now: () => number; onEdit: () => void; onRemove: () => void }) {
   const starting = () => scheduleStarting(props.agent, props.schedule().id);
   const detail = () => {
     const schedule = props.schedule();
@@ -105,7 +106,7 @@ function ScheduleRow(props: { agent: string; schedule: () => Schedule; now: () =
 const whenHelp = "Like “every day at 8am”, “weekdays at 9am”, “every 2h”, “in 30m”, or a cron line such as “0 9 * * 1”.";
 
 /** New Schedule, or Edit: a name, what the agent does, and when. */
-function ScheduleDialog(props: { agent: string; editing: Schedule | null | undefined; onClose: () => void }) {
+function ScheduleDialog(props: { agent: Agent; editing: Schedule | null | undefined; onClose: () => void }) {
   const name = signal("");
   const prompt = signal("");
   const when = signal("");

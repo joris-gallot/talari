@@ -1,5 +1,6 @@
-// Images of stored messages, read back from the gateway once each and kept by profile and path for the app's run.
-import { agentOf, gatewayApi, onGatewayForgotten } from "./connection";
+// Images of stored messages, read back from the gateway once each and kept by agent and path for the app's run.
+import type { Agent } from "../gateway/agent";
+import { agentApi, onGatewayForgotten } from "./connection";
 import { keyed, load, type Loaded } from "./keyed";
 
 /** A stored image: loading, a URL an `Image` shows, or failed. */
@@ -9,16 +10,16 @@ const images = keyed<StoredImage>();
 // The images whose read is queued for after the binding that asked: one each.
 const queued = new Set<string>();
 
-/** The image `profile` stored at `path`, reading it the first time it is asked for (tracked where it is read). */
-export function storedImage(profile: string | null, path: string): StoredImage {
-  const key = `${agentOf(profile)}\n${path}`;
+/** The image `agent` stored at `path`, reading it the first time it is asked for (tracked where it is read). */
+export function storedImage(agent: Agent, path: string): StoredImage {
+  const key = `${agent}\n${path}`;
   const known = images.get(key);
   if (known || queued.has(key)) return known ?? { state: "loading" };
   queued.add(key);
   queueMicrotask(() => {
     queued.delete(key);
     if (images.get(key)) return;
-    const api = gatewayApi(profile);
+    const api = agentApi(agent);
     if (!api) return images.put(key, { state: "failed" });
     void load(images, key, async () => ({ url: objectUrlOf(await api.media(path)) }));
   });

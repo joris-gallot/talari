@@ -1,5 +1,6 @@
 // Agent Settings' General section (DESIGN.md, Agent Settings): an agent's picture, color, name, description and default model,
 // its voice, its reactions, its checkpoints, and deleting it.
+import { type Agent, profileOf } from "../gateway/agent";
 import { signal, untracked, View } from "nsh";
 import { findChoice, type ModelChoice, modelName } from "../gateway/models";
 import { edgeVoices, edgeVoiceTitle, providerName } from "../gateway/voice";
@@ -67,7 +68,7 @@ function savedField(saved: () => string | null, save: (next: string) => Promise<
 }
 
 /** The agent's General tab: its picture, name, description and default model, each saved as it changes. */
-export function AgentGeneral(props: { name: string }) {
+export function AgentGeneral(props: { name: Agent }) {
   const row = () => profileRow(props.name);
   const avatarError = signal<string | null>(null);
   const modelError = signal<string | null>(null);
@@ -134,8 +135,8 @@ export function AgentGeneral(props: { name: string }) {
               label="Name"
               value={title.value()}
               onChange={title.change}
-              placeholder={row()?.display_name?.trim() || props.name}
-              help={`Empty, the agent goes by its id, ${props.name}.`}
+              placeholder={row()?.display_name?.trim() || profileOf(props.name)}
+              help={`Empty, the agent goes by its id, ${profileOf(props.name)}.`}
               error={title.error()}
               saved={title.flash.shown()}
               maxLength={64}
@@ -192,7 +193,7 @@ export function AgentGeneral(props: { name: string }) {
 }
 
 /** The agent's color among the theme's: shown picked at once, and back as it was if the gateway refuses it. */
-function AgentColor(props: { name: string; onError: (message: string | null) => void }) {
+function AgentColor(props: { name: Agent; onError: (message: string | null) => void }) {
   // `undefined` while nothing is being written.
   const picking = signal<number | null | undefined>(undefined);
   const pick = async (tone: number | null) => {
@@ -218,7 +219,7 @@ function AgentColor(props: { name: string; onError: (message: string | null) => 
 const voiceOptions = edgeVoices.map((voice) => ({ value: voice.id, title: voice.name, group: voice.language, keywords: [voice.language] }));
 
 /** The voice its replies are read aloud with: an Edge voice picked here, another provider's only named. */
-function AgentVoice(props: { name: string }) {
+function AgentVoice(props: { name: Agent }) {
   const error = signal<string | null>(null);
   untracked(() => void loadVoice(props.name));
   const read = () => agentVoice(props.name);
@@ -296,7 +297,7 @@ function AgentVoice(props: { name: string }) {
 
 /** A yes or no of the agent's config, as a switch: written to its config, and back as it was if the gateway refuses it. */
 function AgentSwitch(props: {
-  name: string;
+  name: Agent;
   setting: ConfigSwitch;
   label: string;
   detail: string;
@@ -351,7 +352,7 @@ function AgentSwitch(props: {
 }
 
 /** Delete Agent, at the end of General: asks first, then deletes the agent and all it holds on the gateway. */
-function DeleteAgent(props: { name: string }) {
+function DeleteAgent(props: { name: Agent }) {
   const asking = signal(false);
   const deleting = signal(false);
   const error = signal<string | null>(null);
@@ -384,7 +385,7 @@ function DeleteAgent(props: { name: string }) {
 }
 
 /** The model an agent's new conversations start on: the composer's menu, opening downward, without the effort. */
-function DefaultModelMenu(props: { name: string; onError: (message: string | null) => void }) {
+function DefaultModelMenu(props: { name: Agent; onError: (message: string | null) => void }) {
   const choices = () => profileModelList(props.name);
   const row = () => profileRow(props.name);
   // Shown while the gateway writes it, so the button follows the pick at once.

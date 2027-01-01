@@ -1,6 +1,7 @@
 // Replies read aloud by their agent's voice: one at a time, piece by piece, each piece asked of the gateway while the
 // one before plays, played from a file in the app's data. As a preference, each reply of the open conversation is read
 // as its turn ends.
+import type { Agent } from "../gateway/agent";
 import fs from "fs/promises";
 import { AudioPlayer, signal, untracked } from "nsh";
 import process from "process";
@@ -8,8 +9,8 @@ import { pathToFileURL } from "url";
 import { lastReply } from "../gateway/attention";
 import { refusalClause } from "../gateway/errors";
 import { spokenAudioOf, speechPieces, spokenText } from "../gateway/speech";
-import { chatItems, chatProfile, currentSessionId } from "./chat";
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { chatItems, chatAgent, currentSessionId } from "./chat";
+import { agentApi, onGatewayForgotten } from "./connection";
 import { onConversationEvent } from "./following";
 import { currentPreferences } from "./settings";
 
@@ -44,23 +45,23 @@ export const readingErrorOf = (id: string) => {
   return now?.id === id ? now.message : null;
 };
 
-/** Reads reply `id` aloud with `profile`'s voice, or stops it when it is the one being read; a `failure` of its own opens
+/** Reads reply `id` aloud with `agent`'s voice, or stops it when it is the one being read; a `failure` of its own opens
  * a refusal its caller shows. */
-export function toggleReading(profile: string | null, id: string, markdown: string, failure?: string) {
+export function toggleReading(agent: Agent, id: string, markdown: string, failure?: string) {
   if (reading()?.id === id) {
     stopReading();
     return;
   }
-  startReading(profile, id, markdown, failure);
+  startReading(agent, id, markdown, failure);
 }
 
-function startReading(profile: string | null, id: string, markdown: string, failure?: string) {
+function startReading(agent: Agent, id: string, markdown: string, failure?: string) {
   stopReading();
   const pieces = speechPieces(spokenText(markdown));
   if (!pieces.length) return;
   refused.set(null);
   reading.set({ id, state: "loading" });
-  void read(profile, ++token, pieces, id, failure);
+  void read(agent, ++token, pieces, id, failure);
 }
 
 /** Stops the reading, if one plays. */
@@ -73,8 +74,8 @@ export function stopReading() {
   reading.set(null);
 }
 
-async function read(profile: string | null, mine: number, pieces: string[], id: string, failure?: string) {
-  const api = gatewayApi(profile);
+async function read(agent: Agent, mine: number, pieces: string[], id: string, failure?: string) {
+  const api = agentApi(agent);
   const dir = folder();
   const refuse = (message: string) => fail(mine, { id, message, shown: failure === undefined });
   if (!api || !dir) return refuse("Talari cannot play audio here.");
@@ -136,7 +137,7 @@ export function watchReplies(): void {
     untracked(() => {
       if (!currentPreferences().readReplies || sessionId !== currentSessionId()) return;
       const reply = lastReply(chatItems());
-      if (reply && reading()?.id !== reply.id) startReading(chatProfile(), reply.id, reply.text);
+      if (reply && reading()?.id !== reply.id) startReading(chatAgent(), reply.id, reply.text);
     });
   });
 }

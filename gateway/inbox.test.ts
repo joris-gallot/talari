@@ -1,9 +1,12 @@
 import { expect, test } from "nsh/test";
+import { agentAt } from "./agent";
 import { endedRuns, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "./inbox";
+
+const work = agentAt("g", "work");
 
 const run = (sessionId: string, deliveredAt: number, more: Partial<InboxRun> = {}): InboxRun => ({
   sessionId,
-  profile: null,
+  agent: agentAt("g", "default"),
   jobId: "j",
   jobName: "Job",
   deliveredAt,
@@ -24,13 +27,13 @@ test("an inbox.list answer reads as runs, in ms, with a name and one-line previe
     ],
     unread_count: 1,
   };
-  expect(inboxRunsOf(raw, "work")).toEqual([
-    { sessionId: "c1", profile: "work", jobId: "brief", jobName: "Morning brief", deliveredAt: 1_700_000_000_000, preview: "Three things", unread: true, running: false },
-    { sessionId: "c2", profile: "work", jobId: "disks", jobName: "disks", deliveredAt: 0, preview: "", unread: false, running: true },
-    { sessionId: "c3", profile: "work", jobId: "", jobName: "Scheduled task", deliveredAt: 0, preview: "", unread: false, running: false },
+  expect(inboxRunsOf(raw, work)).toEqual([
+    { sessionId: "c1", agent: work, jobId: "brief", jobName: "Morning brief", deliveredAt: 1_700_000_000_000, preview: "Three things", unread: true, running: false },
+    { sessionId: "c2", agent: work, jobId: "disks", jobName: "disks", deliveredAt: 0, preview: "", unread: false, running: true },
+    { sessionId: "c3", agent: work, jobId: "", jobName: "Scheduled task", deliveredAt: 0, preview: "", unread: false, running: false },
   ]);
-  expect(inboxRunsOf({ items: "none" }, null)).toEqual([]);
-  expect(inboxRunsOf(null, null)).toEqual([]);
+  expect(inboxRunsOf({ items: "none" }, work)).toEqual([]);
+  expect(inboxRunsOf(null, work)).toEqual([]);
 });
 
 test("every agent's runs merge newest first", () => {

@@ -1,7 +1,10 @@
 import { expect, test } from "nsh/test";
+import { type Agent, agentAt } from "./agent";
 import type { SessionSummary } from "./protocol";
 import type { InboxRun } from "./inbox";
-import { ageLabel, appendPage, insertByActivity, interleave, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows, unreadProfiles } from "./sessions";
+import { ageLabel, appendPage, insertByActivity, interleave, type ListedSession, mergeFirstPage, mergeSearchResults, plainSnippet, searchResultOf, sessionGroup, type SidebarState, sessionTitle, sidebarRows, unreadProfiles } from "./sessions";
+
+const agent = (profile: string): Agent => agentAt("g", profile);
 
 test("a row's age reads like the Hermes sidebar's", () => {
   const now = Date.UTC(2026, 11, 24, 12);
@@ -21,7 +24,7 @@ test("a row's age reads like the Hermes sidebar's", () => {
 });
 
 /** Conversations named by id, each one older than the one before. */
-const rows = (...ids: string[]): SessionSummary[] => ids.map((id) => ({ id, title: id, last_active: 1000 - Number(id.slice(1)) }));
+const rows = (...ids: string[]): ListedSession[] => ids.map((id) => ({ id, title: id, last_active: 1000 - Number(id.slice(1)), agent: agent("default") }));
 const ids = (list: readonly { id: string }[]) => list.map((s) => s.id);
 
 test("refreshing the first page keeps the older pages already loaded", () => {
@@ -36,7 +39,7 @@ test("a first page shorter than a page is the whole list", () => {
 });
 
 test("an agent the list could not read keeps its conversations in their place", () => {
-  const atlas = (id: string) => ({ ...rows(id)[0], profile: "atlas" });
+  const atlas = (id: string) => ({ ...rows(id)[0], profile: "atlas", agent: agent("atlas") });
   const previous = [rows("s1")[0], atlas("s2"), rows("s3")[0], atlas("s4")];
   const unread = unreadProfiles({ sessions: [], total: 2, errors: [{ profile: "atlas", error: "database is locked" }, { profile: "" }, null as never] });
   expect([...unread]).toEqual(["atlas", "default"]);
@@ -52,15 +55,15 @@ test("a later page skips rows already listed", () => {
 
 test("search shows the listed matches at once, then the gateway's ranked hits before them", () => {
   const listed = [
-    { id: "a", title: "Deploy checklist", last_active: 3 },
-    { id: "b", title: "Vacuum settings", preview: "how to deploy the db", last_active: 2 },
-    { id: "c", title: "Other", last_active: 1 },
+    { id: "a", title: "Deploy checklist", last_active: 3, agent: agent("default") },
+    { id: "b", title: "Vacuum settings", preview: "how to deploy the db", last_active: 2, agent: agent("default") },
+    { id: "c", title: "Other", last_active: 1, agent: agent("default") },
   ];
   expect(ids(mergeSearchResults(listed, "DEPLOY", null).map((r) => r.session))).toEqual(["a", "b"]);
 
   const ranked = [
-    { session: { id: "z", title: "Old deploy runbook", archived: true }, snippet: "the deploy runbook" },
-    { session: { id: "a", title: "stale title" }, snippet: "deploy" },
+    { session: { id: "z", title: "Old deploy runbook", archived: true, agent: agent("default") }, snippet: "the deploy runbook" },
+    { session: { id: "a", title: "stale title", agent: agent("default") }, snippet: "deploy" },
   ];
   const merged = mergeSearchResults(listed, "deploy", ranked);
   expect(ids(merged.map((r) => r.session))).toEqual(["z", "a", "b"]);
@@ -78,7 +81,7 @@ test("an unarchived or archived conversation takes its place by activity, unless
 });
 
 test("searches of several profiles interleave by rank, each conversation once", () => {
-  const hit = (id: string, profile: string) => ({ session: { id, profile }, snippet: null });
+  const hit = (id: string, profile: string) => ({ session: { id, profile, agent: agent(profile) }, snippet: null });
   const work = [hit("w1", "work"), hit("w2", "work"), hit("w3", "work")];
   const home = [hit("h1", "default"), hit("w2", "default")];
   expect(interleave([work, home]).map((r) => r.session.id)).toEqual(["w1", "h1", "w2", "w3"]);
@@ -104,11 +107,11 @@ test("a conversation falls in today, yesterday, the previous 7 days or older, by
 
 test("a search hit keeps its snippet, without the gateway's marks, only when it says more than the preview", () => {
   const hit = { session_id: "s1", title: "Backup", preview: "The timer fires", snippet: "the >>>timer<<< fires\n at 3am", last_active: 10 };
-  expect(searchResultOf(hit, "work")).toEqual({
-    session: { id: "s1", profile: "work", title: "Backup", preview: "The timer fires", last_active: 10, archived: undefined },
+  expect(searchResultOf(hit, agent("work"))).toEqual({
+    session: { id: "s1", profile: "work", agent: agent("work"), title: "Backup", preview: "The timer fires", last_active: 10, archived: undefined },
     snippet: "the timer fires at 3am",
   });
-  expect(searchResultOf({ ...hit, snippet: ">>>The timer fires<<<" }, null).snippet).toBe(null);
+  expect(searchResultOf({ ...hit, snippet: ">>>The timer fires<<<" }, agent("work")).snippet).toBe(null);
 });
 
 test("a hit's text loses the match markers", () => {
@@ -116,9 +119,9 @@ test("a hit's text loses the match markers", () => {
 });
 
 const sidebarNow = new Date(2026, 11, 24, 12).getTime();
-const listed = (id: string, hoursAgo: number) => ({ id, title: id, last_active: (sidebarNow - hoursAgo * 3_600_000) / 1000 }) as SessionSummary;
+const listed = (id: string, hoursAgo: number): ListedSession => ({ id, title: id, last_active: (sidebarNow - hoursAgo * 3_600_000) / 1000, agent: agent("default") });
 const run = (sessionId: string, profile: string, unread = false): InboxRun =>
-  ({ sessionId, profile, jobId: "j", jobName: "Brief", deliveredAt: 0, preview: "", unread, running: false });
+  ({ sessionId, agent: agent(profile), jobId: "j", jobName: "Brief", deliveredAt: 0, preview: "", unread, running: false });
 const sidebar = (change: Partial<SidebarState> = {}): SidebarState => ({
   sessions: [listed("a", 1), listed("b", 2), listed("c", 30)],
   now: sidebarNow,
@@ -134,12 +137,12 @@ test("the sidebar groups its conversations by day, a header before each group", 
 
 test("the Inbox shows the filter's runs, the newest five until all are asked for, its header counting the unread", () => {
   const runs = ["r1", "r2", "r3", "r4", "r5", "r6"].map((id) => run(id, "work", id === "r2")).concat(run("x", "home", true));
-  const rows = sidebarRows(sidebar({ inbox: { runs, only: "work", open: true, all: false }, sessions: [] }));
+  const rows = sidebarRows(sidebar({ inbox: { runs, only: agent("work"), open: true, all: false }, sessions: [] }));
   expect(rows[0]).toEqual({ kind: "inbox", id: "section:inbox", count: 6, unread: 1 });
   expect(rows.map((row) => row.id).slice(1)).toEqual(["run:r1", "run:r2", "run:r3", "run:r4", "run:r5", "section:inbox-more"]);
-  expect(rowIds(sidebar({ inbox: { runs, only: "work", open: true, all: true }, sessions: [] })).length).toBe(7);
+  expect(rowIds(sidebar({ inbox: { runs, only: agent("work"), open: true, all: true }, sessions: [] })).length).toBe(7);
   expect(rowIds(sidebar({ inbox: { runs, only: null, open: false, all: false }, sessions: [] }))).toEqual(["section:inbox"]);
-  expect(rowIds(sidebar({ inbox: { runs, only: "travel", open: true, all: false }, sessions: [] }))).toEqual([]);
+  expect(rowIds(sidebar({ inbox: { runs, only: agent("travel"), open: true, all: false }, sessions: [] }))).toEqual([]);
 });
 
 test("the Archived section comes last, its rows once read and without the listed ones", () => {

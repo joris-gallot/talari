@@ -1,7 +1,7 @@
 // The conversations of the gateway, grouped by when they were last active, the runs of its scheduled tasks above
 // them, and the search over all of them.
+import type { ListedSession } from "../gateway/sessions";
 import { cleanup, computed, List, signal, Text, untracked, View } from "nsh";
-import type { SessionSummary } from "../gateway/protocol";
 import { ageLabel, lastActive, resultRows, sessionGroupLabel, sessionTitle, sidebarRows } from "../gateway/sessions";
 import type { InboxRun } from "../gateway/inbox";
 import { type Activity, conversationActivity } from "../store/activity";
@@ -214,7 +214,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
 }
 
 function SessionRow(props: {
-  session: () => SessionSummary;
+  session: () => ListedSession;
   snippet: () => string | null;
   markArchived: () => boolean;
   now: () => number;
@@ -226,7 +226,7 @@ function SessionRow(props: {
       trigger={
         <ListItem
           title={sessionTitle(props.session())}
-          leading={<RowAvatar profile={props.session().profile} />}
+          leading={<RowAvatar agent={props.session().agent} />}
           subtitle={[props.markArchived() ? "Archived" : null, props.snippet()].filter(Boolean).join(" · ") || undefined}
           trailing={ageLabel(lastActive(props.session()), props.now())}
           status={rowStatus[shownActivity(props.session())]}
@@ -238,7 +238,7 @@ function SessionRow(props: {
           }
           selected={currentSessionId() === props.session().id}
           selectionEntry={props.selectionEntry()?.to === props.session().id ? props.selectionEntry() : null}
-          onPress={() => void openConversation({ id: props.session().id, profile: props.session().profile ?? null })}
+          onPress={() => void openConversation({ id: props.session().id, agent: props.session().agent })}
           testID={`session-${props.session().id}`}
         />
       }
@@ -256,13 +256,13 @@ function RunRow(props: { run: () => InboxRun; now: () => number }) {
       trigger={
         <ListItem
           title={props.run().jobName}
-          leading={<RowAvatar profile={props.run().profile} />}
+          leading={<RowAvatar agent={props.run().agent} />}
           subtitle={props.run().preview || undefined}
           trailing={ageLabel(props.run().deliveredAt, props.now())}
           status={runStatus[state()]}
           statusLabel={runLabel[state()]}
           selected={currentSessionId() === props.run().sessionId}
-          onPress={() => void openConversation({ id: props.run().sessionId, profile: props.run().profile })}
+          onPress={() => void openConversation({ id: props.run().sessionId, agent: props.run().agent })}
           testID={`run-${props.run().sessionId}`}
         />
       }
@@ -284,7 +284,7 @@ const runStatus: Record<RunState, RowStatus | null> = { running: "busy", unread:
 const runLabel: Record<RunState, string | undefined> = { running: "running", unread: "unread", read: undefined };
 
 /** What a row shows: what its conversation does here, else whether the gateway holds it unread. */
-const shownActivity = (session: SessionSummary): Activity | "unread" | "none" => conversationActivity(session.id) ?? (session.unread ? "unread" : "none");
+const shownActivity = (session: ListedSession): Activity | "unread" | "none" => conversationActivity(session.id) ?? (session.unread ? "unread" : "none");
 
 const rowStatus: Record<Activity | "unread" | "none", RowStatus | null> = {
   running: "busy",

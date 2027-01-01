@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { hubJob, hubShelf, installHubSkill, loadHub } from "./hub";
 
 const docker = "official/devops/docker";
@@ -20,13 +20,13 @@ gateway.push(gatewayReady(false));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9", rest.fetch);
 
 test("an install the gateway lost is judged by what the agent has now", async () => {
-  await loadHub("work");
-  expect(hubShelf("work")?.state).toBe("ready");
-  await installHubSkill("work", docker, "docker");
-  expect(hubJob("work", docker)).toMatchObject({ running: false, error: "The gateway restarted meanwhile. Hermes did not install it." });
+  await loadHub(agentOf("work"));
+  expect(hubShelf(agentOf("work"))?.state).toBe("ready");
+  await installHubSkill(agentOf("work"), docker, "docker");
+  expect(hubJob(agentOf("work"), docker)).toMatchObject({ running: false, error: "The gateway restarted meanwhile. Hermes did not install it." });
 
   installed = { [docker]: { name: "docker" } };
-  await installHubSkill("work", docker, "docker");
-  expect(hubJob("work", docker)).toBe(null);
-  expect(hubShelf("work")?.installed).toEqual({ [docker]: "docker" });
+  await installHubSkill(agentOf("work"), docker, "docker");
+  expect(hubJob(agentOf("work"), docker)).toBe(null);
+  expect(hubShelf(agentOf("work"))?.installed).toEqual({ [docker]: "docker" });
 });

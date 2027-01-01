@@ -1,7 +1,7 @@
 import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway, scriptedRest } from "../gateway/scripted";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { profileList } from "./profiles";
 import { checkAgent, checkUpdates, setUpdatesOpen, updateAgent, updateCount, updateHermes, updateItems } from "./updates";
 
@@ -49,29 +49,29 @@ async function waitFor(condition: () => boolean) {
   }
 }
 
-const agentItem = (agent: string) => updateItems().find((item) => item.kind === "agent" && item.agent === agent);
+const agentItem = (profile: string) => updateItems().find((item) => item.kind === "agent" && item.agent === agentOf(profile));
 
 test("an agent's hub skills update, and those Hermes kept as edited are not offered again", async () => {
   await waitFor(() => profileList().length === 2);
-  await checkAgent("default");
-  expect(agentItem("default")).toEqual({ kind: "agent", agent: "default", skills: ["weather", "arxiv"], work: null });
+  await checkAgent(agentOf("default"));
+  expect(agentItem("default")).toEqual({ kind: "agent", agent: agentOf("default"), skills: ["weather", "arxiv"], work: null });
 
-  await updateAgent("default");
-  expect(agentItem("default")).toEqual({ kind: "agent", agent: "default", skills: [], work: { state: "updated", kept: ["arxiv"] } });
+  await updateAgent(agentOf("default"));
+  expect(agentItem("default")).toEqual({ kind: "agent", agent: agentOf("default"), skills: [], work: { state: "updated", kept: ["arxiv"] } });
   expect(updateCount()).toBe(0);
 
   // Closing the popover takes the done row away; arxiv stays left out at the next check.
   setUpdatesOpen(true);
   setUpdatesOpen(false);
   expect(agentItem("default")).toBe(undefined);
-  await checkAgent("default");
+  await checkAgent(agentOf("default"));
   expect(agentItem("default")).toBe(undefined);
 });
 
 test("an update the gateway lost as it restarted fails when the skills are still behind", async () => {
   outdated = ["weather"];
-  await checkAgent("default");
-  await updateAgent("default");
+  await checkAgent(agentOf("default"));
+  await updateAgent(agentOf("default"));
   expect(agentItem("default")?.kind === "agent" && agentItem("default")).toMatchObject({
     skills: ["weather"],
     work: { state: "failed", message: "The gateway restarted meanwhile. Hermes did not update the skills." },
@@ -80,8 +80,8 @@ test("an update the gateway lost as it restarted fails when the skills are still
 });
 
 test("an old talari-skins is offered even when the hub could not be checked", async () => {
-  await checkAgent("work");
-  expect(agentItem("work")).toEqual({ kind: "agent", agent: "work", skills: ["talari-skins"], work: null });
+  await checkAgent(agentOf("work"));
+  expect(agentItem("work")).toEqual({ kind: "agent", agent: agentOf("work"), skills: ["talari-skins"], work: null });
 });
 
 const hermesItem = () => updateItems().find((item) => item.kind === "hermes");

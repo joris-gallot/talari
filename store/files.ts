@@ -7,9 +7,8 @@ import { refusalText } from "../gateway/errors";
 import { type FilePreview, type FolderEntry, nameOf } from "../gateway/files";
 import { isDefaultFolder } from "../gateway/workdir";
 import { agentScoped } from "./agent-scoped";
-import { chatApi, chatProfile, chatWorkdir } from "./chat";
+import { chatApi, chatAgent, chatWorkdir } from "./chat";
 import { agentKey, failureOf as failureOfRead, keyed, load, type Loaded } from "./keyed";
-import { agentOf } from "./connection";
 
 /** A folder on the gateway's machine, and its git branch when it is in a repository. */
 export interface PanelFolder {
@@ -25,7 +24,7 @@ const downloadFailures = signal<Record<string, string>>({});
 
 agentScoped([defaults, folders, previews], [folders, previews]);
 
-const key = (path: string) => agentKey(agentOf(chatProfile()), path);
+const key = (path: string) => agentKey(chatAgent(), path);
 const api = chatApi;
 
 /**
@@ -35,7 +34,7 @@ const api = chatApi;
 export function panelFolder(): Loaded<PanelFolder> | null {
   const workdir = chatWorkdir();
   if (workdir && !isDefaultFolder(workdir.cwd)) return { state: "ready", ...workdir };
-  return defaults.get(agentOf(chatProfile()));
+  return defaults.get(chatAgent());
 }
 
 /** Reads the open conversation's agent's default folder, when the conversation names none. */
@@ -43,7 +42,7 @@ export function readPanelFolder(again = false) {
   const workdir = chatWorkdir();
   if (workdir && !isDefaultFolder(workdir.cwd)) return;
   const rest = api();
-  void load(defaults, agentOf(chatProfile()), rest ? () => rest.defaultFolder() : null, again);
+  void load(defaults, chatAgent(), rest ? () => rest.defaultFolder() : null, again);
 }
 
 /** A folder's entries in the open conversation's agent's view, once read (tracked where it is read). */

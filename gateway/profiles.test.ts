@@ -20,10 +20,11 @@ test("the default profile is the one the gateway marks, else the socket's, else 
 });
 
 test("a new conversation starts on the filter's profile, else the last one opened, else the default", () => {
-  expect(newConversationProfile(rows, "work", "default", "default")).toBe("work");
-  expect(newConversationProfile(rows, null, "work", "default")).toBe("work");
-  expect(newConversationProfile(rows, null, null, "default")).toBe("default");
-  expect(newConversationProfile(rows, "gone", "gone", "default")).toBe("default");
+  const names = rows.map((row) => row.name);
+  expect(newConversationProfile(names, "work", "default", "default")).toBe("work");
+  expect(newConversationProfile(names, null, "work", "default")).toBe("work");
+  expect(newConversationProfile(names, null, null, "default")).toBe("default");
+  expect(newConversationProfile(names, "gone", "gone", "default")).toBe("default");
 });
 
 test("a profile reads by its title, else its display name, else its id, its initial from that", () => {

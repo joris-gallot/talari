@@ -104,11 +104,12 @@ store/           connection (the gateways kept, one connected at a time, each to
                  gateway, and after a reconnection still shown but read again when next asked for),
                  emitter (a store's listeners: `on` to hear its news, `emit` to tell them),
                  bridge (the page around the web demo, its `host`: the theme shown, posted as it changes, and the page's asks)
-gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
+gateway/         agent.ts (`Agent`, a profile of one gateway, and `Profile`, a profile's bare name),
+                 protocol.ts (types, address parsing, `RpcMethods`: each request's params and result),
                  hermes-contract.ts (generated: the part of Hermes' own contract Talari speaks, at the version tested,
                  which hermes-contract.test.ts checks protocol.ts against),
                  events.ts (the gateway's events, decoded once as they arrive), client.ts (JSON-RPC over WebSocket), transcript.ts (pure reducer),
-                 rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `gatewayApi(profile)` in the stores),
+                 rest.ts (`GatewayRest`: the Webapp's REST routes for one profile, `agentApi(agent)` in the stores),
                  decode.ts (reading what the gateway sends: each value checked for its shape, else a neutral one),
                  results.ts (each request's result, decoded once as it arrives: a field of another type left out, an
                  answer without what the request is for refused as `malformed`; also the snapshot, info, usage and skins
@@ -234,12 +235,18 @@ website/         talari.dev, an Astro page with its own pnpm lockfile: it reads 
   from the snapshot, lists and resumes the stored one. Interrupts and approvals carry the latest
   `execution_generation`. Nothing the gateway sends is trusted for its type: a method added to `RpcMethods` needs its
 decoder in `gateway/results.ts` (the type check says so), and a REST route reads its answer, `unknown`, through
-`decode.ts`. One token socket serves every profile: each conversation has its profile, fixed once created,
-  and every session request names it in `profile` (`client.forProfile`, `routedParams`), `default` included; REST
-  routes take it as `?profile=` (`gatewayApi(profile)`). The sidebar lists `GET /api/profiles/sessions`, whose rows name
-  their profile; search is per profile, so it fans out. A profile `null` means "send no route" (a gateway without
-  profiles, or before it lists them), never a key: what Talari keeps by agent is keyed by `agentOf(profile)`
-  (store/connection.ts), the profile the socket serves standing for `null`, and Hermes' default is `defaultProfileId`.
+`decode.ts`. One token socket serves every profile: each conversation has its agent, fixed once created,
+  and every session request names its profile in `profile` (`routedParams`), `default` included; REST routes take it
+  as `?profile=`. The sidebar lists `GET /api/profiles/sessions`, whose rows name their profile; search is per profile,
+  so it fans out.
+- An agent is a profile of one gateway: `Agent` (gateway/agent.ts), `profile@gateway`, the gateway a kept one's id.
+  What Talari keeps by agent is keyed by it, a conversation (`ConversationRef`), a sidebar row (`ListedSession`) and an
+  Inbox run carry it, and its requests go by it: `agentRequests(agent)` and `agentApi(agent)` (store/connection.ts),
+  `null` while its gateway is not the one connected; `gatewayApi()` serves the routes of no agent. What the gateway
+  sends names a bare profile: `agentOf(profile)` makes it an agent of the gateway connected, the profile the socket
+  serves standing for a missing one (Hermes' default is `defaultProfileId`), and `profileOf(agent)` gives it back. A
+  field holding a bare profile is a `Profile`, which an `Agent` does not type-check as, so one cannot take the other's
+  place; an `Agent` and a profile name still compare without a type error, so compare agents with agents.
 - Declaring `capabilities` in `nsh.json` restricts everything else: a new capability (files, notifications...) must
   be added there, and checked on a real target since headless tests do not enforce all of them.
 - The gateway token lives only in the system's credential store (`Secrets` from `talari-native`), under the app id and

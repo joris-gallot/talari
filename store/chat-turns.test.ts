@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { branchConversation, chatError, chatItems, chatPolicy, currentSessionId, onDraftReturned, onPickToConfirm, openConversation, setChatEffort, setChatModel, undoLastTurn } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 
 type Mutate = { operation: string; expected_revision: number; expected_generation: number; payload: Record<string, unknown> };
 
@@ -54,7 +54,7 @@ function reset() {
 
 test("a model pick is fenced on the revision read, shown at once, and kept as picked while the gateway defers it", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.model = () => ({ result: { status: "deferred" } });
   expect(await setChatModel("opus", "anthropic")).toEqual({ kind: "applied" });
   expect(mutations()[0]).toMatchObject({ operation: "model", expected_revision: 4, expected_generation: 2, payload: { model: "opus", provider: "anthropic" } });
@@ -63,7 +63,7 @@ test("a model pick is fenced on the revision read, shown at once, and kept as pi
 
 test("a pick the gateway asks to confirm goes back to what was shown, with its token", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.model = () => ({ result: { status: "confirmation_required", confirm: "tok", confirm_message: "It costs more." } });
   expect(await setChatModel("opus", "anthropic")).toEqual({ kind: "confirm", token: "tok", message: "It costs more." });
   expect(chatPolicy().model).toBe("sonnet");
@@ -74,7 +74,7 @@ const deferredOutcome = (payload: Record<string, unknown>) => gateway.event("ses
 
 test("a model deferred to the turn's end that Hermes refuses goes back to the model kept, and says why", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.model = () => ({ result: { status: "deferred" } });
   await setChatModel("opus", "anthropic");
   deferredOutcome({ operation: "model", status: "refused", reason: "model_resolution_failed", detail: "No API key for anthropic.", target_model: "opus", model: "sonnet", provider: "anthropic" });
@@ -84,7 +84,7 @@ test("a model deferred to the turn's end that Hermes refuses goes back to the mo
 
 test("a level deferred to the turn's end that Hermes refuses no longer shows, and says why in words", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.reasoning = () => ({ result: { status: "deferred" } });
   await setChatEffort("high");
   expect(chatPolicy().effort).toBe("high");
@@ -95,7 +95,7 @@ test("a level deferred to the turn's end that Hermes refuses no longer shows, an
 
 test("a guarded model deferred to the turn's end is asked to confirm, with Hermes' token, the model kept showing", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.model = () => ({ result: { status: "deferred" } });
   await setChatModel("opus", "anthropic");
   const asked: unknown[] = [];
@@ -110,7 +110,7 @@ test("a guarded model deferred to the turn's end is asked to confirm, with Herme
 
 test("a change refused for a moved revision is sent again once on the revision the refusal names", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.reasoning = (count) =>
     count === 1
       ? { error: { code: 4009, message: "revision conflict", data: { reason: "revision_conflict", revision: 9, execution_generation: 3 } } }
@@ -125,7 +125,7 @@ test("a change refused for a moved revision is sent again once on the revision t
 
 test("a refused pick says why and leaves the policy as it was", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.reasoning = () => ({ error: { code: 4000, message: "unknown effort" } });
   expect(await setChatEffort("extreme")).toEqual({ kind: "failed" });
   expect(chatError()).toBe("The reasoning effort was not changed: unknown effort");
@@ -140,7 +140,7 @@ test("undoing the last turn rewinds to its stored row and gives its text back to
     { role: "user", text: "Second", row_id: 3 },
     { role: "assistant", text: "Two", row_id: 4 },
   ];
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   const returned: string[] = [];
   const stop = onDraftReturned((text) => returned.push(text));
   answers.rewind = () => {
@@ -156,7 +156,7 @@ test("undoing the last turn rewinds to its stored row and gives its text back to
 
 test("a branch opens the conversation the gateway made, and a busy one says to wait for the turn", async () => {
   reset();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   answers.branch = () => ({ result: { branched_session_id: "s2" } });
   expect(await branchConversation(null)).toBe(true);
   expect(currentSessionId()).toBe("s2");

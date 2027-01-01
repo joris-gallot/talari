@@ -9,8 +9,8 @@ import { openAsks } from "../store/asks";
 import {
   chatError,
   chatLostTurn,
-  chatProfile,
-  chatProfileOpen,
+  chatAgent,
+  chatAgentOpen,
   chatQueue,
   chatSuggestion,
   createdHere,
@@ -120,7 +120,7 @@ export function Composer(props: { onSend: () => void }) {
       const line = takeDraft().text.trim();
       found.set([]);
       props.onSend();
-      void rememberSent(chatProfile(), line);
+      void rememberSent(chatAgent(), line);
       await runSlashLine(line);
       return;
     }
@@ -131,7 +131,7 @@ export function Composer(props: { onSend: () => void }) {
       return;
     }
     forgetEarly(draft.attachments.map((a) => a.id));
-    void rememberSent(chatProfile(), draft.text);
+    void rememberSent(chatAgent(), draft.text);
     // The first message is when the user waits on the agent: the system asks once whether Talari may notify.
     void allowNotifications();
   };
@@ -146,7 +146,7 @@ export function Composer(props: { onSend: () => void }) {
       return;
     }
     forgetEarly(draft.attachments.map((a) => a.id));
-    void rememberSent(chatProfile(), draft.text);
+    void rememberSent(chatAgent(), draft.text);
   };
 
   // A queued message taken out to be edited joins what is written.
@@ -183,7 +183,7 @@ export function Composer(props: { onSend: () => void }) {
   // The agent's messages sent before, for Up: read as its conversations open, and as a new one changes agent.
   effect(() => {
     void currentSessionId();
-    const profile = chatProfile();
+    const profile = chatAgent();
     if (online()) untracked(() => void readHistory(profile));
   });
 
@@ -325,7 +325,7 @@ export function Composer(props: { onSend: () => void }) {
       }
       footer={
         <>
-          <If when={profilesShown() && chatProfileOpen()}>
+          <If when={profilesShown() && chatAgentOpen()}>
             <ComposerProfilePicker />
           </If>
           <Workdir />

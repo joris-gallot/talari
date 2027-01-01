@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { dismissNotice, openNotices } from "./notices";
 
 const gateway = new ScriptedGateway((method) => {
@@ -11,7 +11,7 @@ const gateway = new ScriptedGateway((method) => {
 });
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
-await openConversation({ id: "n1", profile: null });
+await openConversation({ id: "n1", agent: agentOf(null) });
 
 const shown = () => openNotices().map((notice) => notice.text);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));

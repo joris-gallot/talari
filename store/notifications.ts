@@ -2,6 +2,7 @@
 // notification too while Talari is not in front. One notification per conversation, the next replacing it, gone once
 // the window is back on that conversation. A scheduled task's run that ends tells the same way. The preferences choose
 // which of them chime and notify, and whether chimes play at all.
+import type { Agent } from "../gateway/agent";
 import { effect, type NotificationPermission, Notifications, platform, Sound, untracked } from "nsh";
 import type { Attention } from "../gateway/attention";
 import attentionSound from "../sounds/attention.wav";
@@ -9,7 +10,7 @@ import doneSound from "../sounds/done.wav";
 import requestSound from "../sounds/request.wav";
 import { chatTitle, currentConversation, currentSessionId, openConversation } from "./chat";
 import { onConversationEvent } from "./following";
-import { gateway, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentOf, gateway, onGatewayForgotten, onGatewayReady } from "./connection";
 import { conversationActivity } from "./activity";
 import { onInboxRunEnded } from "./inbox";
 import { type ConversationRef, sessionTitle } from "../gateway/sessions";
@@ -49,25 +50,29 @@ function chime(src: string) {
   void loaded.get(src)!.then((sound) => sound?.play({ volume }));
 }
 
-/** A conversation's notification id, which names its profile too: pressed at launch, nothing else knows it yet. */
-export const notificationId = ({ id, profile }: ConversationRef) => `${prefix}${profile ?? ""}/${id}`;
+/** A conversation's notification id, which names its agent too: pressed at launch, nothing else knows it yet. */
+export const notificationId = ({ id, agent }: ConversationRef) => `${prefix}${agent}/${id}`;
 
 /** The conversation a pressed notification's id names, `null` for another of the app's notifications. */
 export function notifiedConversation(notification: string): ConversationRef | null {
   if (!notification.startsWith(prefix)) return null;
   const named = notification.slice(prefix.length);
-  const slash = named.indexOf("/");
+  // An agent's gateway can be an origin, with slashes of its own; a conversation's id has none.
+  const slash = named.lastIndexOf("/");
   // Shown by a version that named no profile: the sidebar's row, when listed, knows it.
-  if (slash < 0) return { id: named, profile: untracked(() => findSession(named)?.profile) ?? null };
-  return { id: named.slice(slash + 1), profile: named.slice(0, slash) || null };
+  if (slash < 0) return { id: named, agent: untracked(() => findSession(named)?.agent) ?? agentOf(null) };
+  const id = named.slice(slash + 1);
+  const agent = named.slice(0, slash);
+  // A version before several gateways named a bare profile, of the gateway connected.
+  return { id, agent: agent.includes("@") ? (agent as Agent) : agentOf(agent || null) };
 }
 
-function titleOf({ id, profile }: ConversationRef): string {
+function titleOf({ id, agent }: ConversationRef): string {
   if (id === currentSessionId() && chatTitle()) return chatTitle()!;
   const listed = findSession(id);
   if (listed) return sessionTitle(listed);
   // Not titled yet: whom it talks to.
-  return agentName(profile);
+  return agentName(agent);
 }
 
 function show(conversation: ConversationRef, title: string, body: string) {
@@ -93,7 +98,7 @@ export async function allowNotifications(): Promise<NotificationPermission> {
 
 /** Chimes and notifies for the conversations the window follows, and opens a pressed notification's. Call it once, from a component. */
 export function watchAttention(): void {
-  onConversationEvent(({ sessionId, profile, attention }) => {
+  onConversationEvent(({ sessionId, agent, attention }) => {
     if (!attention) return;
     untracked(() => {
       const front = inFront();
@@ -102,7 +107,7 @@ export function watchAttention(): void {
       if (!preferences[wantedBy[attention.kind]]) return;
       if (preferences.sounds) chime(chimes[attention.kind]);
       if (front || !systemNotifies) return;
-      const conversation = { id: sessionId, profile };
+      const conversation = { id: sessionId, agent };
       show(conversation, titleOf(conversation), attention.body);
     });
   });
@@ -116,7 +121,7 @@ export function watchAttention(): void {
       if (!preferences.replies) return;
       if (preferences.sounds) chime(doneSound);
       if (front || !systemNotifies) return;
-      show({ id: run.sessionId, profile: run.profile }, run.jobName, run.preview || "Finished.");
+      show({ id: run.sessionId, agent: run.agent }, run.jobName, run.preview || "Finished.");
     });
   });
 

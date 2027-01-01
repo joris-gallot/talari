@@ -1,7 +1,8 @@
 import { computed } from "nsh";
 import { expect, test } from "nsh/test";
+import { agentAt } from "../gateway/agent";
 import { GatewayError } from "../gateway/errors";
-import { failureOf, keyed, keyOfAgent, load, type Loaded } from "./keyed";
+import { agentKey, failureOf, keyed, keyOfAgent, load, type Loaded } from "./keyed";
 
 test("values are put, changed, kept and removed by key", () => {
   const tools = keyed<number>();
@@ -45,13 +46,15 @@ test("a read started before its key was removed or everything cleared lands nowh
 
 test("an agent's values go with it, and its reads still in flight land nowhere", () => {
   const usage = keyed<number>();
-  const going = usage.read("work\n30");
-  usage.put("work\n30", 1);
-  usage.put("work-2\n30", 2);
-  const pending = usage.read("work\n90");
-  const kept = usage.read("work-2\n90");
-  usage.drop(keyOfAgent("work"));
-  expect(usage.all()).toEqual({ "work-2\n30": 2 });
+  const work = agentAt("g", "work");
+  const other = agentAt("g", "work-2");
+  const going = usage.read(agentKey(work, 30));
+  usage.put(agentKey(work, 30), 1);
+  usage.put(agentKey(other, 30), 2);
+  const pending = usage.read(agentKey(work, 90));
+  const kept = usage.read(agentKey(other, 90));
+  usage.drop(keyOfAgent(work));
+  expect(usage.all()).toEqual({ [agentKey(other, 30)]: 2 });
   expect([going(), pending(), kept()]).toEqual([false, false, true]);
   const late = usage.read("research");
   usage.put("research", 3);

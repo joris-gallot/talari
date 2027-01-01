@@ -1,23 +1,23 @@
 // The commands on one conversation, shared by its row's context menu and the header's menu, and their dialogs.
-import type { SessionSummary } from "../gateway/protocol";
+import type { ListedSession } from "../gateway/sessions";
 import { sessionTitle } from "../gateway/sessions";
 import { archiveSession, deleteSession, renameSession, setSessionRead, unarchiveSession } from "../store/sessions";
 import { Button, ConfirmDialog, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
 
 /** A rename being typed: the conversation, and the title so far. */
 export interface RenameDraft {
-  session: SessionSummary;
+  session: ListedSession;
   title: string;
 }
 
 /** What the page hosting the dialogs does when a menu asks to rename or delete a conversation. */
 export interface ConversationCommands {
-  onRename: (session: SessionSummary) => void;
-  onDelete: (session: SessionSummary) => void;
+  onRename: (session: ListedSession) => void;
+  onDelete: (session: ListedSession) => void;
 }
 
 /** `onExport`: the open conversation's header offers Export as Markdown; a sidebar row has not loaded its messages. */
-export function ConversationMenuItems(props: { session: () => SessionSummary; commands: ConversationCommands; onExport?: () => void }) {
+export function ConversationMenuItems(props: { session: () => ListedSession; commands: ConversationCommands; onExport?: () => void }) {
   return (
     <>
       <MenuItem icon="pencil" label="Rename" onSelect={() => props.commands.onRename(props.session())} />
@@ -38,7 +38,7 @@ export function ConversationMenuItems(props: { session: () => SessionSummary; co
 }
 
 /** Asks before deleting `session`, then deletes it on Delete. */
-export function DeleteDialog(props: { session: SessionSummary | null; onClose: () => void }) {
+export function DeleteDialog(props: { session: ListedSession | null; onClose: () => void }) {
   return (
     <ConfirmDialog
       open={!!props.session}

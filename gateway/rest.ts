@@ -2,6 +2,7 @@
 // list, stored images, a profile's skills (read and written, and Hermes' hub: searched, installed, removed), its
 // toolsets' providers (picked, their keys and models), usage,
 // scheduled tasks and memory, its voice, deleting a profile, and the files of a conversation's folder.
+import type { Profile } from "./agent";
 import { type ChangedFile, changedFiles } from "./changes";
 import { compact, integer, isRecord, nullableBoolean, nullableNumber, nullableText, optionalBoolean, optionalInteger, optionalStrings, optionalText, record, records, text } from "./decode";
 import { codeOf, GatewayError, malformed } from "./errors";
@@ -165,7 +166,7 @@ export class GatewayRest {
     private readonly origin: string,
     private readonly token: string,
     /** The profile whose conversations, models and files these are; `null` for a gateway without profiles. */
-    private readonly profile: string | null = null,
+    private readonly profile: Profile | null = null,
     private readonly fetchFn: Fetch = fetch as unknown as Fetch,
     private readonly wait = restWait,
     /** Hears each request as it ends, for the request log: what it was and how long it took. */

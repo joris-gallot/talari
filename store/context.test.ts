@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { contextBreakdown, contextEstimate, readContextBreakdown } from "./context";
 
 let answer: { result?: unknown; error?: unknown } = {
@@ -18,10 +18,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test("the open conversation's context is read by part as its details open", async () => {
   expect(contextBreakdown()).toBeNull();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   readContextBreakdown();
   await settle();
-  expect(gateway.sent.filter((m) => m.method === "session.context_breakdown").map((m) => m.params)).toEqual([{ session_id: "live-s1" }]);
+  expect(gateway.sent.filter((m) => m.method === "session.context_breakdown").map((m) => m.params)).toEqual([{ session_id: "live-s1", profile: "default" }]);
   const read = contextBreakdown();
   expect(read?.state === "ready" ? read.parts.map((part) => [part.name, part.tokens]) : read).toEqual([["Conversation", 9000], ["Skills", 2000]]);
   expect(contextEstimate()).toEqual({ used: 11_000, max: 200_000, percent: 6, estimated: true });

@@ -1,17 +1,18 @@
 // The runs of Hermes' scheduled tasks, every agent's, for the sidebar's Inbox: read again as the gateway's
 // conversations move and as the window comes back to the front, and marked read as the user opens them.
 import { computed, effect, signal, Storage, untracked } from "nsh";
+import type { Agent } from "../gateway/agent";
 import { codeOf } from "../gateway/errors";
 import { endedRuns, inboxLimit, type InboxRun, inboxRunsOf, mergeInbox, withRead } from "../gateway/inbox";
 import { currentSessionId } from "./chat";
-import { agentOf, gateway, onGatewayEvent, onGatewayForgotten } from "./connection";
+import { agentOf, agentRequests, onGatewayEvent, onGatewayForgotten } from "./connection";
 import { emitter } from "./emitter";
 import { keyed } from "./keyed";
 import { onProfilesLoaded, profileList } from "./profiles";
 import { animateLayout } from "../ui/motion";
 import { inFront } from "./workspace";
 
-// Each agent's runs, by profile ("" on a gateway without profiles).
+// Each agent's runs, by agent.
 const runsOf = keyed<InboxRun[]>();
 const open = signal(true);
 const showingAll = signal(false);
@@ -22,7 +23,7 @@ const pendingReads = new Map<string, boolean>();
 let unsupported = false;
 let refreshTimer: number | undefined;
 let lastRefresh = 0;
-const waitingProfiles = new Set<string | null>();
+const waitingProfiles = new Set<Agent>();
 let waitingAll = false;
 
 // A burst of moves (a turn writing its rows) is read once, after it settles.
@@ -30,7 +31,6 @@ const settleMs = 1_500;
 // Back in front, the runs are read again unless they just were.
 const frontGapMs = 5_000;
 const openKey = "talari.inbox-open";
-const keyOf = agentOf;
 
 /** Every agent's runs, newest first (tracked where it is read). */
 export const inboxRuns = computed(() => mergeInbox(runsOf.all()));
@@ -72,15 +72,15 @@ export function showAllInbox() {
   showingAll.set(true);
 }
 
-async function load(profile: string | null) {
-  const client = gateway()?.forProfile(profile);
+async function load(agent: Agent) {
+  const client = agentRequests(agent);
   if (!client || unsupported) return;
-  const key = keyOf(profile);
+  const key = agent;
   const latest = runsOf.read(key);
   try {
     const raw = await client.request("inbox.list", { limit: inboxLimit });
     if (!latest()) return;
-    let runs = inboxRunsOf(raw, profile);
+    let runs = inboxRunsOf(raw, agent);
     for (const [id, read] of pendingReads) runs = withRead(runs, id, read);
     const before = runsOf.get(key);
     if (before && runs.length !== before.length) animateLayout();
@@ -92,18 +92,18 @@ async function load(profile: string | null) {
   }
 }
 
-/** Reads every agent's runs again, or only `profiles`'. */
-export function refreshInbox(profiles?: readonly (string | null)[]) {
+/** Reads every agent's runs again, or only `agents`'. */
+export function refreshInbox(agents?: readonly Agent[]) {
   lastRefresh = Date.now();
   const rows = untracked(profileList);
-  const all = rows.length ? rows.map((row) => row.name) : [null];
-  const asked = profiles ? all.filter((name) => profiles.includes(name)) : all;
-  for (const profile of asked) void load(profile);
+  const all = rows.length ? rows.map((row) => row.agent) : [agentOf(null)];
+  const asked = agents ? all.filter((agent) => agents.includes(agent)) : all;
+  for (const agent of asked) void load(agent);
 }
 
-/** Reads the runs of `profiles` (`null`: every agent) once the gateway's moves settle. */
-function refreshSoon(profiles: readonly string[] | null) {
-  if (profiles) for (const name of profiles) waitingProfiles.add(name);
+/** Reads the runs of `agents` (`null`: every agent) once the gateway's moves settle. */
+function refreshSoon(agents: readonly Agent[] | null) {
+  if (agents) for (const agent of agents) waitingProfiles.add(agent);
   else waitingAll = true;
   clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
@@ -116,9 +116,9 @@ function refreshSoon(profiles: readonly string[] | null) {
 
 /** Marks a run read or unread: at once here, then on the gateway, which every client reads from. */
 export async function setInboxRead(run: InboxRun, read: boolean) {
-  const client = gateway()?.forProfile(run.profile);
+  const client = agentRequests(run.agent);
   if (!client) return;
-  const key = keyOf(run.profile);
+  const key = run.agent;
   pendingReads.set(run.sessionId, read);
   runsOf.update(key, (runs) => withRead(runs, run.sessionId, read));
   try {
@@ -150,12 +150,12 @@ export function watchInbox(): void {
 }
 
 onProfilesLoaded((rows) => {
-  runsOf.keep((_, key) => key === "" ? !rows.length : rows.some((row) => row.name === key));
+  runsOf.keep((_, key) => (rows.length ? rows.some((row) => row.agent === key) : key === agentOf(null)));
   refreshInbox();
 });
 
 onGatewayEvent((event) => {
-  if (event.type === "sessions.changed") refreshSoon(event.profiles);
+  if (event.type === "sessions.changed") refreshSoon(event.profiles && event.profiles.map((profile) => agentOf(profile)));
 });
 
 onGatewayForgotten(() => {

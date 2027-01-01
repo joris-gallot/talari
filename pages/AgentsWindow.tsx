@@ -1,4 +1,5 @@
 // The Agents window (DESIGN.md, Agent Settings): the gateway's agents in a sidebar, the picked one's settings beside it.
+import type { Agent } from "../gateway/agent";
 import { effect, type JSX, platform, type ScrollRef, Scroll, signal, Text, View } from "nsh";
 import { Window } from "nsh/desktop";
 import { AgentGeneral } from "../components/AgentGeneral";
@@ -29,7 +30,7 @@ import { Button, Icon, PageColumn, ProfileAvatar, SettingsNavRow, SettingsNavSub
 type ScrolledSection = Exclude<AgentSection, "personality">;
 
 // The sections shown in the page's column; Personality fills the page with its editor.
-const sectionView: Record<ScrolledSection, (agent: string) => JSX.Element> = {
+const sectionView: Record<ScrolledSection, (agent: Agent) => JSX.Element> = {
   general: (agent) => <AgentGeneral name={agent} />,
   memory: (agent) => <AgentMemory name={agent} />,
   skills: (agent) => <AgentSkills name={agent} />,
@@ -79,26 +80,26 @@ export function AgentsWindow() {
         <WindowBar surface="sidebar" />
         <Scroll class="flex-1" contentClass="gap-0.5 px-2 pb-2 pt-1">
           <View role="list" class="gap-0.5">
-            <Each of={profileList()} key={(row) => row.name}>
+            <Each of={profileList()} key={(row) => row.agent}>
               {(row) => (
                 <View class="gap-0.5">
                   <SettingsNavRow
-                    leading={<ProfileAvatar item={itemOf(row().name)} size="md" />}
+                    leading={<ProfileAvatar item={itemOf(row().agent)} size="md" />}
                     label={profileLabel(row())}
                     detail={row().model ? modelName(row().model!) : null}
                     provider={row().provider}
-                    selected={row().name === shownAgent() && !agentUnfolded(row().name)}
-                    expanded={agentUnfolded(row().name)}
-                    onPress={() => pressAgent(row().name)}
+                    selected={row().agent === shownAgent() && !agentUnfolded(row().agent)}
+                    expanded={agentUnfolded(row().agent)}
+                    onPress={() => pressAgent(row().agent)}
                     testID={`agent-${row().name}`}
                   />
-                  <If when={agentUnfolded(row().name)}>
+                  <If when={agentUnfolded(row().agent)}>
                     <Each of={sections}>
                       {(section) => (
                         <SettingsNavSubRow
                           label={section().label}
-                          selected={row().name === shownAgent() && agentSection() === section().id}
-                          onPress={() => showAgentSection(row().name, section().id)}
+                          selected={row().agent === shownAgent() && agentSection() === section().id}
+                          onPress={() => showAgentSection(row().agent, section().id)}
                           testID={`agent-${row().name}-${section().id}`}
                         />
                       )}

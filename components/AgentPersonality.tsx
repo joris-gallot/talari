@@ -1,4 +1,5 @@
 // Agent Settings' Personality section (DESIGN.md, Agent Settings): the agent's SOUL.md in an editor.
+import type { Agent } from "../gateway/agent";
 import { keymap, signal, untracked, View } from "nsh";
 import { findChoice } from "../gateway/models";
 import { soulCharLimit } from "../gateway/profiles";
@@ -10,7 +11,7 @@ import { Button, ConfirmDialog, Dialog, LoadFailed, LoadingSpinner, SettingsNote
 const count = new Intl.NumberFormat("en-US");
 
 /** The agent's Personality tab: its SOUL.md in an editor, saved with Save or ⌘S once the gateway's text is checked. */
-export function AgentPersonality(props: { name: string }) {
+export function AgentPersonality(props: { name: Agent }) {
   const edit = () => agentSoul(props.name);
   const edited = () => {
     const now = edit();

@@ -1,4 +1,5 @@
 // The connected app: the conversations beside the open one, under the window's bar, on the window's one ground.
+import type { ListedSession } from "../gateway/sessions";
 import { signal, Text, View, windowSize } from "nsh";
 import { Backdrop } from "../components/Backdrop";
 import { ConnectionStatus } from "../components/ConnectionStatus";
@@ -7,9 +8,8 @@ import { Conversation } from "../components/Conversation";
 import { type ConversationCommands, ConversationMenuItems, DeleteDialog, type RenameDraft, RenameDialog } from "../components/ConversationActions";
 import { ConversationAgent, conversationAgent } from "../components/ProfilePickers";
 import { Sidebar } from "../components/Sidebar";
-import type { SessionSummary } from "../gateway/protocol";
 import { chromePercent, glassMaterial, groundReads, windowGlass } from "../store/backdrop";
-import { chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
+import { chatAgent, chatTitle, currentSessionId, newConversation, turnRunning } from "../store/chat";
 import { sessionTitle } from "../gateway/sessions";
 import { exportable, exportConversation } from "../store/export";
 import { findSession } from "../store/sessions";
@@ -48,7 +48,7 @@ export function WorkspacePage() {
   // The bar floats across the window: the sidebar starts under it, the conversation keeps its height clear above the
   // first message.
   const barHeight = signal(0);
-  const deleting = signal<SessionSummary | null>(null);
+  const deleting = signal<ListedSession | null>(null);
   const commands: ConversationCommands = {
     onRename: (session) => rename.set({ session, title: sessionTitle(session) }),
     onDelete: (session) => deleting.set(session),
@@ -164,8 +164,8 @@ function headerTitle(): string {
 }
 
 /** The open conversation as the lists know it, else as far as the conversation knows it. */
-function openSession(): SessionSummary | null {
+function openSession(): ListedSession | null {
   const id = currentSessionId();
   if (!id) return null;
-  return findSession(id) ?? { id, title: chatTitle() };
+  return findSession(id) ?? { id, title: chatTitle(), agent: chatAgent() };
 }

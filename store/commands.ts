@@ -1,20 +1,20 @@
 // A `/` line in the composer: the completions offered as it is typed, and running it, by Talari itself (the commands a
 // window runs: new, model, stop, retry, branch, title) or on the gateway, shown in the conversation either way.
 import { isLocalCommand, type LocalCommand, type SlashChoice, slashChoicesOf, slashCommandOf, unavailableCommands } from "../gateway/slash";
-import { branchConversation, chatLiveId, chatProfile, chatRequests, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
-import { agentOf, onGatewayEvent, onGatewayReady } from "./connection";
+import { branchConversation, chatLiveId, chatAgent, chatRequests, currentSessionId, newConversation, noteCommand, retryLastTurn, runCommand, stopTurn, turnRunning } from "./chat";
+import { onGatewayEvent, onGatewayReady } from "./connection";
 import { askModelPicker } from "./models";
 import { agentName } from "./profiles";
 import { findSession, renameSession } from "./sessions";
 
-// The commands a window cannot run, by profile, from `commands.catalog`: read once per connection, and again as skills move.
+// The commands a window cannot run, by agent, from `commands.catalog`: read once per connection, and again as skills move.
 const unavailableByProfile = new Map<string, Promise<Set<string>>>();
 
 /** The completions of the `/` line `line`, for the open conversation's agent: the ones a window cannot run left out. */
 export async function slashChoices(line: string): Promise<SlashChoice[]> {
   const client = chatRequests();
   if (!client) return [];
-  const key = agentOf(chatProfile());
+  const key = chatAgent();
   let unavailable = unavailableByProfile.get(key);
   if (!unavailable) {
     unavailable = client.request("commands.catalog", {}).then(unavailableCommands, () => new Set<string>());
@@ -29,7 +29,7 @@ export async function slashChoices(line: string): Promise<SlashChoice[]> {
 const localRuns: Record<LocalCommand, (arg: string, line: string) => unknown> = {
   new: () => newConversation(),
   model: () => askModelPicker(),
-  stop: (_, line) => (turnRunning() ? stopTurn() : noteCommand(line, `${agentName(chatProfile())} is not working.`, true)),
+  stop: (_, line) => (turnRunning() ? stopTurn() : noteCommand(line, `${agentName(chatAgent())} is not working.`, true)),
   retry: async (_, line) => (await retryLastTurn()) || noteCommand(line, "There is no reply to ask again for.", true),
   branch: async (_, line) => (await branchConversation(null)) || noteCommand(line, "Only a conversation with messages can be copied.", true),
   title: (arg, line) => {
@@ -49,7 +49,7 @@ export async function runSlashLine(line: string) {
 }
 
 onGatewayReady(() => unavailableByProfile.clear());
-// The event names no profile: every list is read again.
+// The event names no agent: every list is read again.
 onGatewayEvent((event) => {
   if (event.type === "skills.changed") unavailableByProfile.clear();
 });

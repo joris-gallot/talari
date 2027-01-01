@@ -1,6 +1,7 @@
 // What has a newer version, gathered in the window's Updates: the app, from its GitHub releases (NSH's update window
 // installs it), Hermes on the gateway's machine (it waits for the running work, then restarts the gateway), and each
 // agent's skills, the talari-skins skill the app ships and those it took from Hermes' skills hub.
+import type { Agent } from "../gateway/agent";
 import fs from "fs/promises";
 import { batch, signal, untracked } from "nsh";
 import { checkForUpdate, promptForUpdate, shellInfo } from "nsh/updater";
@@ -18,10 +19,10 @@ import { type ActionOutcome, actionOutcome, hubUpdatesOf } from "../gateway/hub"
 import { skinSkillName } from "../gateway/tools";
 import { promptChoicesOf } from "../gateway/updates";
 import { agentScoped } from "./agent-scoped";
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { agentApi, gatewayApi, onGatewayForgotten } from "./connection";
 import { followAction } from "./hub";
 import { keyed } from "./keyed";
-import { onProfilesLoaded, profileList } from "./profiles";
+import { agentLabel, onProfilesLoaded, profileList } from "./profiles";
 import { checkSkinSkill, installSkinSkill, rereadTools, skinSkill } from "./tools";
 
 const hour = 60 * 60 * 1000;
@@ -51,7 +52,7 @@ export type HermesConfirm = { kind: "update" } | { kind: "stop"; activeWork: num
 export type UpdateItem =
   | { kind: "app"; version: AppVersion }
   | { kind: "hermes"; check: HermesCheck; work: HermesWork | null }
-  | { kind: "agent"; agent: string; skills: string[]; work: AgentUpdateWork | null };
+  | { kind: "agent"; agent: Agent; skills: string[]; work: AgentUpdateWork | null };
 
 const app = signal<AppVersion | null>(null);
 const appUnchecked = signal(false);
@@ -60,7 +61,7 @@ const hubOutdated = keyed<string[]>();
 // The hub skills Hermes kept on an update as they were edited on the gateway: not offered again until the next launch.
 const kept = keyed<string[]>();
 const work = keyed<AgentUpdateWork>();
-const unchecked = signal<string[]>([]);
+const unchecked = signal<Agent[]>([]);
 const checking = signal(false);
 const checkedAt = signal<number | null>(null);
 const open = signal(false);
@@ -76,7 +77,7 @@ let inWorkspace = 0;
 let hubTurn: Promise<unknown> = Promise.resolve();
 
 /** The skills of an agent with a newer version: talari-skins first, then its hub skills (tracked where it is read). */
-function agentSkills(agent: string): string[] {
+function agentSkills(agent: Agent): string[] {
   const left = kept.get(agent) ?? [];
   const hub = (hubOutdated.get(agent) ?? []).filter((name) => name !== skinSkillName && !left.includes(name));
   return [...(skinSkill(agent)?.standing === "outdated" ? [skinSkillName] : []), ...hub];
@@ -86,9 +87,9 @@ function agentSkills(agent: string): string[] {
 export function updateItems(): UpdateItem[] {
   const version = app();
   const agents = profileList().flatMap((row): UpdateItem[] => {
-    const skills = agentSkills(row.name);
-    const now = work.get(row.name);
-    return skills.length || now ? [{ kind: "agent", agent: row.name, skills, work: now }] : [];
+    const skills = agentSkills(row.agent);
+    const now = work.get(row.agent);
+    return skills.length || now ? [{ kind: "agent", agent: row.agent, skills, work: now }] : [];
   });
   const check = hermes();
   const running = hermesWork();
@@ -117,8 +118,8 @@ export const updatesCheckedAt = () => checkedAt();
 
 /** The names of what the last check could not reach: Talari, then agents (tracked where it is read). */
 export function updatesUnchecked(): string[] {
-  const agents = new Set(profileList().map((row) => row.name));
-  return [...(appUnchecked() ? ["Talari"] : []), ...(hermesUnchecked() ? ["Hermes"] : []), ...unchecked().filter((agent) => agents.has(agent))];
+  const agents = new Set(profileList().map((row) => row.agent));
+  return [...(appUnchecked() ? ["Talari"] : []), ...(hermesUnchecked() ? ["Hermes"] : []), ...unchecked().filter((agent) => agents.has(agent)).map(agentLabel)];
 }
 
 /** Whether the Updates popover shows (tracked where it is read). */
@@ -161,7 +162,7 @@ export function watchForUpdates(): void {
 export async function checkUpdates(asked = false): Promise<void> {
   if (untracked(checking)) return;
   checking.set(true);
-  await Promise.all([checkApp(), checkHermes(asked), ...untracked(profileList).map((row) => checkAgent(row.name))]);
+  await Promise.all([checkApp(), checkHermes(asked), ...untracked(profileList).map((row) => checkAgent(row.agent))]);
   batch(() => {
     checking.set(false);
     checkedAt.set(Date.now());
@@ -169,8 +170,8 @@ export async function checkUpdates(asked = false): Promise<void> {
 }
 
 /** Checks an agent's skills: its hub skills over the network, and its copy of talari-skins. */
-export async function checkAgent(agent: string): Promise<void> {
-  const api = gatewayApi(agent);
+export async function checkAgent(agent: Agent): Promise<void> {
+  const api = agentApi(agent);
   if (!api) return;
   if (work.get(agent)?.state !== "updating") work.remove(agent);
   const latest = hubOutdated.read(agent);
@@ -184,7 +185,7 @@ export async function checkAgent(agent: string): Promise<void> {
 }
 
 /** Updates an agent's skills: Hermes updates its hub skills, the app writes its talari-skins over the old copy. */
-export async function updateAgent(agent: string): Promise<void> {
+export async function updateAgent(agent: Agent): Promise<void> {
   const hub = untracked(() => agentSkills(agent)).filter((name) => name !== skinSkillName);
   const skin = untracked(() => skinSkill(agent))?.standing === "outdated";
   if ((!hub.length && !skin) || work.get(agent)?.state === "updating") return;
@@ -401,8 +402,8 @@ async function promptChoices() {
 }
 
 // An agent's hub skills with a newer version; `null` when the gateway could not say. A gateway without the route has none.
-async function readHub(agent: string): Promise<string[] | null> {
-  const api = gatewayApi(agent);
+async function readHub(agent: Agent): Promise<string[] | null> {
+  const api = agentApi(agent);
   if (!api) return null;
   try {
     return hubUpdatesOf(await api.hubUpdates());
@@ -412,8 +413,8 @@ async function readHub(agent: string): Promise<string[] | null> {
 }
 
 // Hermes' update of an agent's hub skills, followed until it ends; `null` when the gateway lost it as it restarted.
-async function runHubUpdate(agent: string): Promise<ActionOutcome | null> {
-  const api = gatewayApi(agent);
+async function runHubUpdate(agent: Agent): Promise<ActionOutcome | null> {
+  const api = agentApi(agent);
   if (!api) return { ok: false, message: "Talari is not connected to the gateway.", blocked: false };
   let name: string;
   try {

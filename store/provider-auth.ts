@@ -4,7 +4,7 @@ import { effect, signal, untracked } from "nsh";
 import { type SignIn, signInOf, signInsOf } from "../gateway/provider-auth";
 import { record } from "../gateway/decode";
 import { refusalText } from "../gateway/errors";
-import { chatProfile, chatRequests } from "./chat";
+import { chatAgent, chatRequests } from "./chat";
 import { agentOf, onGatewayEvent, onGatewayForgotten } from "./connection";
 
 // By agent: the sign-ins Hermes checks for it, absent ones left out.
@@ -21,7 +21,7 @@ const dismissKey = (agent: string, signIn: SignIn) => [agent, signIn.provider, s
 
 /** The open conversation's agent's stale sign-ins, not dismissed (tracked where it is read). */
 export function openSignIns(): SignIn[] {
-  const agent = agentOf(chatProfile());
+  const agent = chatAgent();
   return (signIns()[agent] ?? []).filter((signIn) => signIn.status === "stale" && !dismissed().has(dismissKey(agent, signIn)));
 }
 
@@ -40,7 +40,7 @@ function take(agent: string, signIn: SignIn) {
 
 async function read() {
   const rpc = chatRequests();
-  const agent = agentOf(chatProfile());
+  const agent = chatAgent();
   if (!rpc) return;
   const mine = (reads.get(agent) ?? 0) + 1;
   reads.set(agent, mine);
@@ -56,21 +56,21 @@ async function read() {
 export function watchSignIns(): void {
   effect(() => {
     if (!chatRequests()) return;
-    void agentOf(chatProfile());
+    void chatAgent();
     untracked(() => void read());
   });
 }
 
 /** The user closed a sign-in's card: it stays closed until the sign-in changes. */
 export function dismissSignIn(signIn: SignIn) {
-  const key = dismissKey(agentOf(untracked(chatProfile)), signIn);
+  const key = dismissKey(untracked(chatAgent), signIn);
   dismissed.update((keys) => new Set([...keys, key]));
 }
 
 /** Asks Hermes to check a sign-in again, once the user signed in on the gateway's machine. */
 export async function checkSignIn(provider: string) {
   const rpc = untracked(chatRequests);
-  const agent = agentOf(untracked(chatProfile));
+  const agent = untracked(chatAgent);
   if (!rpc || untracked(checking)) return;
   checking.set(provider);
   failure.set(null);

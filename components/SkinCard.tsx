@@ -4,7 +4,7 @@ import { computed, signal, Text, untracked, View } from "nsh";
 import { readReplySkin } from "../gateway/skin-blocks";
 import type { TalariSkin } from "../gateway/skin-format";
 import { skinTokens, talariSkinNow } from "../store/appearance";
-import { chatProfile } from "../store/chat";
+import { chatAgent } from "../store/chat";
 import { writeIntoDraft } from "../store/composer";
 import { currentPreferences } from "../store/settings";
 import { addReplySkin, keptSkinSource, shaderRefusal } from "../store/skins";
@@ -89,7 +89,7 @@ function SkinFound(props: { card: string; code: string; reading: { skin: TalariS
   };
   const keep = async (pick: boolean) => {
     keeping.set(props.card, pick ? "apply" : "save");
-    failures.set(props.card, await addReplySkin(props.code, pick, untracked(chatProfile)));
+    failures.set(props.card, await addReplySkin(props.code, pick, untracked(chatAgent)));
     keeping.set(props.card, null);
   };
   const toggleJson = () => {

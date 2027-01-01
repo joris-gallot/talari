@@ -3,7 +3,7 @@ import { GatewayClient } from "../gateway/client";
 import type { SessionSnapshot } from "../gateway/protocol";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { chatError, chatItems, chatLoad, openConversation, queueMessage, sendMessage, steerQueued, turnRunning } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 
 type Reply = { result?: unknown; error?: unknown };
 
@@ -75,7 +75,7 @@ async function opened(state: { running: boolean }) {
   running = state.running;
   submissions.length = 0;
   asked.length = 0;
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
 }
 
 await connect();
@@ -97,7 +97,7 @@ test("a reconnection reads the open conversation again in place: it stays on scr
 test("a conversation still loading as the socket dropped is opened again once it is back", async () => {
   await opened({ running: false });
   holding.add("session.resume");
-  const opening = openConversation({ id: "s1", profile: null });
+  const opening = openConversation({ id: "s1", agent: agentOf(null) });
   await waitFor(() => held.has("session.resume"));
   drop();
   await opening;

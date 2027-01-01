@@ -1,6 +1,7 @@
 // Talari's own skins (DESIGN.md, Foundations): the ones it ships, the ones the user added (each a folder in the app's
 // data, its JSON and the pictures and videos it shows), and the moment they show (the time of day, the season, what the
 // open conversation's agent is doing, the appearance), with the values their shaders read.
+import type { Agent } from "../gateway/agent";
 import fs from "fs/promises";
 import { colorScheme, computed, Picker, platform, signal } from "nsh";
 import process from "process";
@@ -36,8 +37,8 @@ import {
 import { Picture, Wgsl } from "talari-native";
 import { shippedSkins } from "../skins";
 import { conversationActivity } from "./activity";
-import { chatProfile, currentSessionId, turnRunning } from "./chat";
-import { gatewayApi } from "./connection";
+import { chatAgent, currentSessionId, turnRunning } from "./chat";
+import { agentApi } from "./connection";
 import { storedImage } from "./media";
 import { currentPreferences, setPreference } from "./settings";
 
@@ -85,7 +86,7 @@ export function skinFile(id: string, src: string | null): string | null {
   if (!src) return null;
   if (src.startsWith("https://")) return src;
   if (agentPicturePattern.test(src)) {
-    const image = storedImage(chatProfile(), src);
+    const image = storedImage(chatAgent(), src);
     return image.state === "ready" ? image.url : null;
   }
   const bundled = shippedFiles.get(id)?.[src];
@@ -175,10 +176,10 @@ export async function addSkinFromLink(link: string): Promise<string | null> {
 }
 
 /**
- * Adds the skin of a reply's block of `profile`'s conversation, its pictures and videos fetched to keep with it, and
+ * Adds the skin of a reply's block of `agent`'s conversation, its pictures and videos fetched to keep with it, and
  * picks it with `pick`; the refusal to show, `null` when added.
  */
-export async function addReplySkin(code: string, pick: boolean, profile: string | null): Promise<string | null> {
+export async function addReplySkin(code: string, pick: boolean, agent: Agent): Promise<string | null> {
   const reading = readReplySkin(code);
   if ("error" in reading) return reading.error;
   // Kept as it is already: picking it is all that is left.
@@ -186,7 +187,7 @@ export async function addReplySkin(code: string, pick: boolean, profile: string 
     if (pick) setPreference("theme", `skin:${reading.skin.id}`);
     return null;
   }
-  const fetched = await fetchAll(reading.skin, profile);
+  const fetched = await fetchAll(reading.skin, agent);
   if (typeof fetched === "string") return fetched;
   return keep(fetched.size ? withFetched(reading.json, fetched) : reading, pick, reading.json);
 }
@@ -195,12 +196,12 @@ export async function addReplySkin(code: string, pick: boolean, profile: string 
  * The files a reply's skin shows from elsewhere, by src: the pictures on the agent's machine, read through the gateway,
  * and its https links, downloaded; a link that does not download stays a link. The refusal to show, when one is not read.
  */
-async function fetchAll(skin: TalariSkin, profile: string | null): Promise<Map<string, SkinAsset> | string> {
+async function fetchAll(skin: TalariSkin, agent: Agent): Promise<Map<string, SkinAsset> | string> {
   const fetched = new Map<string, SkinAsset>();
   let total = 0;
   for (const [index, src] of fetchedSources(skin).entries()) {
     const agents = agentPicturePattern.test(src);
-    const file = agents ? await agentPicture(src, profile) : await download(src);
+    const file = agents ? await agentPicture(src, agent) : await download(src);
     const path = file && fetchedAssetPath(index, file.type, src);
     if (file && path && total + file.bytes.length <= maxPackageBytes) {
       total += file.bytes.length;
@@ -213,8 +214,8 @@ async function fetchAll(skin: TalariSkin, profile: string | null): Promise<Map<s
   return fetched;
 }
 
-async function agentPicture(path: string, profile: string | null): Promise<{ type: string; bytes: Uint8Array } | null> {
-  const api = gatewayApi(profile);
+async function agentPicture(path: string, agent: Agent): Promise<{ type: string; bytes: Uint8Array } | null> {
+  const api = agentApi(agent);
   if (!api) return null;
   try {
     const data = await api.media(path);

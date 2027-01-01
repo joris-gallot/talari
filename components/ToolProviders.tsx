@@ -1,5 +1,6 @@
 // The provider each toolset of an agent uses (DESIGN.md, Agent Settings, Tools): the line under its switch, and the
 // dialog that picks it, saves its keys, runs its setup and picks its model.
+import type { Agent } from "../gateway/agent";
 import { effect, Scroll, signal, Text, untracked, View } from "nsh";
 import type { ProfileToolset } from "../gateway/protocol";
 import { type ProviderStatus, type SetupNeed, setupNeed, type ToolProvider, toolsCommand, toolsetLabel } from "../gateway/tools";
@@ -24,7 +25,7 @@ const states: Record<ProviderStatus, string> = {
 const priceOf = (provider: ToolProvider) => (provider.price ? provider.price[0].toUpperCase() + provider.price.slice(1) : null);
 
 /** Under a toolset's switch: the provider it uses, or why it cannot work while it is on; Provider… opens its dialog. */
-export function ProviderLine(props: { agent: string; toolset: ProfileToolset; onOpen: () => void }) {
+export function ProviderLine(props: { agent: Agent; toolset: ProfileToolset; onOpen: () => void }) {
   const setup = () => {
     const read = toolsetProviders(props.agent, props.toolset.name);
     return read?.state === "ready" ? read.setup : null;
@@ -58,7 +59,7 @@ export function ProviderLine(props: { agent: string; toolset: ProfileToolset; on
 }
 
 /** A toolset's providers: the one in use picked at once, then its keys, sign-in or setup, and its model. */
-export function ProviderDialog(props: { agent: string; toolset: ProfileToolset | null; onClose: () => void }) {
+export function ProviderDialog(props: { agent: Agent; toolset: ProfileToolset | null; onClose: () => void }) {
   const name = () => props.toolset?.name ?? "";
   const read = () => {
     const value = props.toolset ? toolsetProviders(props.agent, props.toolset.name) : null;
@@ -106,7 +107,7 @@ export function ProviderDialog(props: { agent: string; toolset: ProfileToolset |
 }
 
 /** What the provider in use still needs (its keys, a sign-in, its setup), and its model. */
-function InUse(props: { agent: string; toolset: string; provider: ToolProvider }) {
+function InUse(props: { agent: Agent; toolset: string; provider: ToolProvider }) {
   const read = () => {
     const value = toolsetProviders(props.agent, props.toolset);
     return value?.state === "ready" ? value : null;

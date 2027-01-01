@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { agentSoul, editSoul, loadSoul } from "./agents";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { hubDetail, loadHubDetail } from "./hub";
 import { agentTools, loadTools } from "./tools";
 
@@ -36,31 +36,31 @@ async function connect() {
 await connect();
 
 test("Agent Settings keeps what it shows through a reconnection, and reads it again when next shown", async () => {
-  await loadTools("work");
-  await loadSoul("work");
-  await loadHubDetail("work", docker.identifier);
-  expect([agentTools("work")?.state, agentSoul("work")?.state, hubDetail("work", docker.identifier)?.preview.state]).toEqual(["ready", "ready", "ready"]);
+  await loadTools(agentOf("work"));
+  await loadSoul(agentOf("work"));
+  await loadHubDetail(agentOf("work"), docker.identifier);
+  expect([agentTools(agentOf("work"))?.state, agentSoul(agentOf("work"))?.state, hubDetail(agentOf("work"), docker.identifier)?.preview.state]).toEqual(["ready", "ready", "ready"]);
 
   soul = "Be thorough.";
   await connect();
   // Still on screen: the views read once, as they open, and would show their placeholder until opened again.
-  expect([agentTools("work")?.state, agentSoul("work")?.state, hubDetail("work", docker.identifier)?.preview.state]).toEqual(["ready", "ready", "ready"]);
-  expect(agentSoul("work")?.draft).toBe("Be brief.");
+  expect([agentTools(agentOf("work"))?.state, agentSoul(agentOf("work"))?.state, hubDetail(agentOf("work"), docker.identifier)?.preview.state]).toEqual(["ready", "ready", "ready"]);
+  expect(agentSoul(agentOf("work"))?.draft).toBe("Be brief.");
 
   const [reads, shown] = [describes, previews];
-  await loadTools("work");
-  await loadSoul("work");
-  await loadHubDetail("work", docker.identifier);
+  await loadTools(agentOf("work"));
+  await loadSoul(agentOf("work"));
+  await loadHubDetail(agentOf("work"), docker.identifier);
   expect([describes - reads, previews - shown]).toEqual([2, 1]);
-  expect(agentSoul("work")?.draft).toBe("Be thorough.");
+  expect(agentSoul(agentOf("work"))?.draft).toBe("Be thorough.");
 });
 
 test("a personality typed into as it is read again keeps the edit, and offers the gateway's text", async () => {
-  await loadSoul("work");
+  await loadSoul(agentOf("work"));
   soul = "Be curious.";
   await connect();
-  const reading = loadSoul("work");
-  editSoul("work", "Be kind.");
+  const reading = loadSoul(agentOf("work"));
+  editSoul(agentOf("work"), "Be kind.");
   await reading;
-  expect(agentSoul("work")).toMatchObject({ draft: "Be kind.", theirs: "Be curious." });
+  expect(agentSoul(agentOf("work"))).toMatchObject({ draft: "Be kind.", theirs: "Be curious." });
 });

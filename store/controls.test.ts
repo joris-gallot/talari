@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { controlFailure, openControls, runControl, watchControls } from "./controls";
 
 const snapshot = (status: string) => ({ goal: { title: "Ship the release", status, turns_used: 1, max_turns: 20, subgoals: [], gates: [], contract: {} }, loop: null, heartbeat: null, revision: status, updated_at: 0 });
@@ -28,7 +28,7 @@ const gateway = new ScriptedGateway(async (method, params) => {
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
 watchControls();
-await openConversation({ id: "c1", profile: null });
+await openConversation({ id: "c1", agent: agentOf(null) });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 

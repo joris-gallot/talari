@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { chatWait, openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 
 const gateway = new ScriptedGateway((method) => {
   if (method === "session.resume") return { result: { session_id: "live-w1", stored_session_id: "w1", running: true, info: { title: "Wait" }, messages: [] } };
@@ -10,7 +10,7 @@ const gateway = new ScriptedGateway((method) => {
 });
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
-await openConversation({ id: "w1", profile: null });
+await openConversation({ id: "w1", agent: agentOf(null) });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 

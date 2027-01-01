@@ -1,9 +1,10 @@
 // The gateway's models, and the composer's model and effort picks on the open conversation.
+import type { Agent } from "../gateway/agent";
 import { signal } from "nsh";
 import { findChoice, type ModelChoice, modelChoices } from "../gateway/models";
 import { agentScoped } from "./agent-scoped";
-import { chatPolicy, chatProfile, currentSessionId, onPickToConfirm, setChatModel } from "./chat";
-import { agentOf, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { chatPolicy, chatAgent, currentSessionId, onPickToConfirm, setChatModel } from "./chat";
+import { agentApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { keyed, type LoadPhase } from "./keyed";
 
 export type CatalogState = "idle" | LoadPhase;
@@ -37,36 +38,35 @@ export const askModelPicker = () => pickerAsks.update((n) => n + 1);
 /** How many times the model popup was asked for: it opens as this moves (tracked where it is read). */
 export const modelPickerAsks = () => pickerAsks();
 
-const keyOf = agentOf;
 const queued = new Set<string>();
 
-/** A profile's catalog, loading it the first time it is asked for (tracked where it is read). */
-function catalogOf(profile: string | null): Catalog {
-  const key = keyOf(profile);
+/** An agent's catalog, loading it the first time it is asked for (tracked where it is read). */
+function catalogOf(agent: Agent): Catalog {
+  const key = agent;
   const known = catalogs.get(key);
   // Queued once per key until it lands; with no gateway yet, the read comes back as one connects.
-  if (!known && gatewayApi(profile) && !queued.has(key)) {
+  if (!known && agentApi(agent) && !queued.has(key)) {
     queued.add(key);
     queueMicrotask(() => {
       queued.delete(key);
-      void loadFor(profile, true);
+      void loadFor(agent, true);
     });
   }
   return known ?? emptyCatalog;
 }
 
 /** The open conversation's profile's catalog (tracked where it is read). */
-const catalog = () => catalogOf(chatProfile());
+const catalog = () => catalogOf(chatAgent());
 
 /** Every model a profile can start its conversations on, for the Agents settings (tracked where it is read). */
-export const profileModelList = (profile: string) => catalogOf(profile).choices;
+export const profileModelList = (agent: Agent) => catalogOf(agent).choices;
 
 /** Whether a profile's model list loaded (tracked where it is read). */
-export const profileModelListState = (profile: string) => catalogOf(profile).state;
+export const profileModelListState = (agent: Agent) => catalogOf(agent).state;
 
 /** Loads a profile's model list again, as after its default model changed. */
-export function loadProfileModels(profile: string) {
-  return loadFor(profile, false);
+export function loadProfileModels(agent: Agent) {
+  return loadFor(agent, false);
 }
 
 /** Every model the open conversation's profile can switch to (tracked where it is read). */
@@ -98,13 +98,13 @@ export const currentCanTurnOff = () => currentModel().choice?.canTurnOff ?? fals
 
 /** Loads the open conversation's profile's model list again; a slower, older load never replaces a newer one. */
 export function loadModels() {
-  return loadFor(chatProfile(), false);
+  return loadFor(chatAgent(), false);
 }
 
-async function loadFor(profile: string | null, once: boolean) {
-  const key = keyOf(profile);
+async function loadFor(agent: Agent, once: boolean) {
+  const key = agent;
   if (once && catalogs.get(key)) return;
-  const api = gatewayApi(profile);
+  const api = agentApi(agent);
   if (!api) return;
   const latest = catalogs.read(key);
   const before = catalogs.get(key) ?? emptyCatalog;
@@ -153,5 +153,5 @@ onPickToConfirm((model, provider, ask) => {
 });
 onGatewayEvent((event) => {
   if (event.type !== "model_catalog.changed") return;
-  for (const key of Object.keys(catalogs.all())) void loadFor(key || null, false);
+  for (const key of Object.keys(catalogs.all())) void loadFor(key as Agent, false);
 });

@@ -1,5 +1,6 @@
 // The Agent Settings window: whether it shows, the agent and section it shows, its tree, and each agent's personality being edited.
 import { batch, signal } from "nsh";
+import type { Agent } from "../gateway/agent";
 import { Window } from "nsh/desktop";
 import { agentScoped } from "./agent-scoped";
 import { onGatewayForgotten } from "./connection";
@@ -27,11 +28,11 @@ export interface SoulEdit {
 }
 
 const shown = signal(false);
-const picked = signal<string | null>(null);
+const picked = signal<Agent | null>(null);
 const section = signal<AgentSection>("general");
 const skillsTab = signal<SkillsTab>("installed");
 // Folded or unfolded in the tree, by agent, as the user left it; an agent never touched is unfolded while shown.
-const unfolded = signal<Record<string, boolean>>({});
+const unfolded = signal<Record<Agent, boolean>>({});
 const souls = keyed<SoulEdit>();
 
 /** Whether the Agent Settings window is open (tracked where it is read). */
@@ -49,10 +50,10 @@ export const shownSkillsTab = () => skillsTab();
 export const showSkillsTab = (tab: SkillsTab) => skillsTab.set(tab);
 
 /** Whether an agent's sections show under it in the tree (tracked where it is read). */
-export const agentUnfolded = (agent: string) => unfolded()[agent] ?? agent === shownAgent();
+export const agentUnfolded = (agent: Agent) => unfolded()[agent] ?? agent === shownAgent();
 
 /** Opens the Agent Settings window, or brings it to the front; on `agent` when given, else on the one it shows. */
-export function openAgents(agent?: string | null) {
+export function openAgents(agent?: Agent | null) {
   if (agent) picked.set(agent);
   if (shown()) Window.get(agentsWindowId)?.focus();
   else {
@@ -62,7 +63,7 @@ export function openAgents(agent?: string | null) {
 }
 
 /** An agent's row pressed: another agent shows, on the same section, and unfolds; the one shown folds or unfolds. */
-export function pressAgent(agent: string) {
+export function pressAgent(agent: Agent) {
   const next = agent === shownAgent() ? !agentUnfolded(agent) : true;
   animateLayout(next ? layoutUnfold : layoutFold);
   keepShownUnfolded();
@@ -71,7 +72,7 @@ export function pressAgent(agent: string) {
 }
 
 /** Shows one of an agent's sections. */
-export function showAgentSection(agent: string, next: AgentSection) {
+export function showAgentSection(agent: Agent, next: AgentSection) {
   keepShownUnfolded();
   picked.set(agent);
   section.set(next);
@@ -82,15 +83,15 @@ export async function newAgent(id: string, title: string, description: string): 
   const made = await createAgent(id, title, description);
   if (made.kind === "created") {
     keepShownUnfolded();
-    picked.set(made.name);
+    picked.set(made.agent);
     section.set("general");
-    unfolded.update((all) => ({ ...all, [made.name]: true }));
+    unfolded.update((all) => ({ ...all, [made.agent]: true }));
   }
   return made;
 }
 
 /** Deletes an agent; once deleted, the window shows the default one on General and the sidebar drops its conversations. */
-export async function removeAgent(agent: string): Promise<AgentChange> {
+export async function removeAgent(agent: Agent): Promise<AgentChange> {
   const done = await deleteAgent(agent);
   if (done.kind === "saved") {
     if (picked() === agent) {
@@ -113,13 +114,13 @@ function keepShownUnfolded() {
 export const closeAgents = () => shown.set(false);
 
 /** An agent's personality in the editor, `null` before it was asked for (tracked where it is read). */
-export const agentSoul = (agent: string) => souls.get(agent);
+export const agentSoul = (agent: Agent) => souls.get(agent);
 
 /** Whether the editor's text differs from the gateway's. */
 export const soulEdited = (edit: SoulEdit) => edit.state === "ready" && edit.draft !== edit.base;
 
 /** Reads an agent's personality from the gateway, unless it is being edited; `again` reads it after a failure too. */
-export async function loadSoul(agent: string, again = false) {
+export async function loadSoul(agent: Agent, again = false) {
   const known = souls.get(agent);
   if (known && (known.state === "loading" || soulEdited(known) || (known.state === "ready" && !again && !souls.isStale(agent)))) return;
   if (known?.state !== "ready") souls.put(agent, { state: "loading", base: "", draft: "", saving: false, error: null, theirs: null });
@@ -137,12 +138,12 @@ export async function loadSoul(agent: string, again = false) {
 }
 
 /** The user typed in the editor. */
-export function editSoul(agent: string, draft: string) {
+export function editSoul(agent: Agent, draft: string) {
   souls.update(agent, (edit) => ({ ...edit, draft, error: null }));
 }
 
 /** Drops the edit: the editor shows the gateway's text again. */
-export function revertSoul(agent: string) {
+export function revertSoul(agent: Agent) {
   souls.update(agent, (edit) => ({ ...edit, draft: edit.base, error: null }));
 }
 
@@ -150,7 +151,7 @@ export function revertSoul(agent: string) {
  * Writes the edit, true once the gateway took it. The gateway's text is read again first: changed since the editor took it, nothing is written and
  * `theirs` holds it, until `replace` (write over it) or `keepTheirs`.
  */
-export async function saveSoul(agent: string, replace = false): Promise<boolean> {
+export async function saveSoul(agent: Agent, replace = false): Promise<boolean> {
   const edit = souls.get(agent);
   if (!edit || edit.saving || !soulEdited(edit)) return false;
   const draft = edit.draft;
@@ -178,12 +179,12 @@ export async function saveSoul(agent: string, replace = false): Promise<boolean>
 }
 
 /** Takes the gateway's text that changed meanwhile, over the edit. */
-export function keepTheirs(agent: string) {
+export function keepTheirs(agent: Agent) {
   souls.update(agent, (edit) => (edit.theirs === null ? edit : { ...edit, base: edit.theirs, draft: edit.theirs, theirs: null }));
 }
 
 /** Leaves the question of the text that changed meanwhile, the edit kept. */
-export function dismissTheirs(agent: string) {
+export function dismissTheirs(agent: Agent) {
   souls.update(agent, (edit) => ({ ...edit, theirs: null }));
 }
 

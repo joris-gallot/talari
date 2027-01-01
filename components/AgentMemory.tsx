@@ -1,5 +1,6 @@
 // Agent Settings' Memory section: what an agent remembers between conversations, about the user and in its notes, each
 // entry changed or removed, or all of it forgotten.
+import type { Agent } from "../gateway/agent";
 import { effect, type JSX, signal, Text, untracked, View } from "nsh";
 import { type AgentMemory as Memory, type MemoryEntry, memoryCount, memoryProblem } from "../gateway/memory";
 import { agentMemory, deleteMemory, eraseMemory, loadMemory, memoryNote, memoryText, saveMemory } from "../store/memory";
@@ -8,7 +9,7 @@ import { Button, ConfirmDialog, Dialog, Field, LoadState, MenuButton, MenuItem, 
 const intro = "What this agent remembers between conversations. It writes these itself: change or remove one that is wrong.";
 const footnote = "New conversations start with these; the open ones keep what they started with.";
 
-export function AgentMemory(props: { name: string }) {
+export function AgentMemory(props: { name: Agent }) {
   const editing = signal<MemoryEntry | null>(null);
   const removing = signal<MemoryEntry | null>(null);
   const erasing = signal(false);
@@ -117,7 +118,7 @@ const opening = (text: string) => {
 };
 
 /** Edit Memory: the entry's whole text in one field. */
-function MemoryDialog(props: { agent: string; entry: MemoryEntry | null; onClose: () => void }) {
+function MemoryDialog(props: { agent: Agent; entry: MemoryEntry | null; onClose: () => void }) {
   const text = signal("");
   const tried = signal(false);
   const saving = signal(false);

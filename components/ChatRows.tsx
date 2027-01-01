@@ -9,9 +9,8 @@ import { reviewedSection } from "../gateway/notices";
 import { ownReaction, quickReactions, type Reaction } from "../gateway/reactions";
 import { type Subagent, subagentLine, subagentsProgress } from "../gateway/subagents";
 import { bareChoice, clarifyReply, recommendedLabel, type ShownItem, workDuration } from "../gateway/transcript";
-import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatWait, chatProfile, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
+import { answerApproval, answerClarify, branchConversation, branchPoint, chatBranching, chatCompacting, chatLastTurn, chatWait, chatAgent, chatUpload, reactionOffered, reactToMessage, retryLastTurn, undoLastTurn } from "../store/chat";
 import { openAgents, showAgentSection } from "../store/agents";
-import { agentOf } from "../store/connection";
 import { replyBubbles } from "../store/settings";
 import { readingOf, toggleReading } from "../store/speech";
 import { changeSubagentDraft, steerSubagent, stopSubagent, subagentDraft, subagentNote, subagentSending, subagentStopFailure, subagentStopping, subagentTranscript, transcriptsOffered } from "../store/subagents";
@@ -157,7 +156,7 @@ function SentAttachment(props: { attachment: () => ShownAttachment }) {
     if (kind !== "image") return null;
     if (preview) return preview;
     if (!path) return null;
-    const stored = storedImage(chatProfile(), path);
+    const stored = storedImage(chatAgent(), path);
     return stored.state === "ready" ? stored.url : null;
   };
   return (
@@ -299,7 +298,7 @@ function ReplyActions(props: { item: Of<"assistant"> }) {
         loading={reading() === "loading"}
         label={reading() ? "Stop reading" : "Read aloud"}
         size="sm"
-        onPress={() => toggleReading(chatProfile(), props.item().id, props.item().text)}
+        onPress={() => toggleReading(chatAgent(), props.item().id, props.item().text)}
       />
       <If when={retryable()}>
         <IconButton icon="rotate-ccw" label="Retry" size="sm" onPress={() => void retryLastTurn()} />
@@ -584,7 +583,7 @@ export function ReviewRow(props: { item: Of<"review"> }) {
         size="sm"
         variant="ghost"
         onPress={() => {
-          const agent = agentOf(chatProfile());
+          const agent = chatAgent();
           showAgentSection(agent, section());
           openAgents(agent);
         }}

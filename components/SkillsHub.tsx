@@ -1,5 +1,6 @@
 // Agent Settings' Skills, Hub tab (DESIGN.md, Agent Settings): Hermes' skills hub for the agent shown, browsed,
 // searched, a skill's details and scan, installed and removed.
+import type { Agent } from "../gateway/agent";
 import { computed, Scroll, signal, Text, untracked, View } from "nsh";
 import { byCategory, categoryTitle, hubOrigin, type HubScan, type HubSkill, matchingHubSkills } from "../gateway/hub";
 import {
@@ -48,7 +49,7 @@ const policies: Record<HubScan["policy"], string> = {
 };
 
 /** The Hub tab: a search, then the hub's skills for the agent, by category, or those matching the search. */
-export function SkillsHub(props: { name: string }) {
+export function SkillsHub(props: { name: Agent }) {
   const shelf = () => hubShelf(props.name);
   const query = () => hubQuery(props.name);
   const searching = () => !!query().trim();
@@ -100,7 +101,7 @@ export function SkillsHub(props: { name: string }) {
 }
 
 /** The hub before a search: what the agent took from it, the Hermes Index's picks, then the official catalog by category. */
-function Shelf(props: { agent: string; onOpen: (skill: HubSkill) => void; onRemove: (identifier: string) => void }) {
+function Shelf(props: { agent: Agent; onOpen: (skill: HubSkill) => void; onRemove: (identifier: string) => void }) {
   const shelf = () => hubShelf(props.agent);
   const installed = () => Object.entries(shelf()?.installed ?? {}).sort(([, a], [, b]) => a.localeCompare(b, "en", { sensitivity: "base" }));
   const categories = computed(() => byCategory(shelf()?.official ?? []));
@@ -149,7 +150,7 @@ function Shelf(props: { agent: string; onOpen: (skill: HubSkill) => void; onRemo
 }
 
 /** The hub searched: the official skills matching at once, then what the other sources found once the typing paused. */
-function Found(props: { agent: string; onOpen: (skill: HubSkill) => void }) {
+function Found(props: { agent: Agent; onOpen: (skill: HubSkill) => void }) {
   const query = () => hubQuery(props.agent).trim();
   const official = computed(() => matchingHubSkills(hubShelf(props.agent)?.official ?? [], query()));
   const search = () => hubSearch(props.agent);
@@ -208,7 +209,7 @@ function Found(props: { agent: string; onOpen: (skill: HubSkill) => void }) {
 }
 
 /** A card's rows of hub skills: each its name, description and origin, Details, and Install or Installed. */
-function SkillRows(props: { agent: string; skills: readonly HubSkill[]; onOpen: (skill: HubSkill) => void }) {
+function SkillRows(props: { agent: Agent; skills: readonly HubSkill[]; onOpen: (skill: HubSkill) => void }) {
   return (
     <Each of={props.skills} key={(skill) => skill.identifier}>
       {(skill, index) => (
@@ -233,7 +234,7 @@ function SkillRows(props: { agent: string; skills: readonly HubSkill[]; onOpen: 
 }
 
 /** Install, a spinner while Hermes installs it, or Installed once the agent has it. */
-function InstallButton(props: { agent: string; skill: HubSkill; primary?: boolean }) {
+function InstallButton(props: { agent: Agent; skill: HubSkill; primary?: boolean }) {
   const installed = () => !!hubShelf(props.agent)?.installed[props.skill.identifier];
   const job = () => hubJob(props.agent, props.skill.identifier);
   // Hermes refuses it again: its scan blocked it.
@@ -260,7 +261,7 @@ function InstallButton(props: { agent: string; skill: HubSkill; primary?: boolea
 }
 
 /** A hub skill's details: where it comes from, Hermes' scan on demand, and its SKILL.md. */
-function SkillDetails(props: { agent: string; skill: HubSkill | null; onClose: () => void }) {
+function SkillDetails(props: { agent: Agent; skill: HubSkill | null; onClose: () => void }) {
   const detail = () => (props.skill ? hubDetail(props.agent, props.skill.identifier) : null);
   const origin = () => (props.skill ? (hubOrigin(props.skill) ?? "Official, Official catalog") : "");
   return (
@@ -301,7 +302,7 @@ function SkillDetails(props: { agent: string; skill: HubSkill | null; onClose: (
 }
 
 /** Hermes' security scan of a hub skill: Check Safety, then its verdict, whether Hermes installs it, and its findings. */
-function Safety(props: { agent: string; skill: HubSkill }) {
+function Safety(props: { agent: Agent; skill: HubSkill }) {
   const scan = () => hubDetail(props.agent, props.skill.identifier)?.scan;
   const findings = () => scan()?.value?.findings.slice(0, 8) ?? [];
   const policy = (value: HubScan): string => (value.policy === "block" && value.reason ? `${policies.block} ${value.reason}` : policies[value.policy]);

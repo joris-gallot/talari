@@ -1,4 +1,5 @@
 // The open conversation: its items, its running turn, and the commands on it.
+import { type Agent, profileOf } from "../gateway/agent";
 import { batch, computed, effect, signal, untracked } from "nsh";
 import { type LostTurn, lostTurnOf } from "../gateway/admissions";
 import { messageImageLimit, promptText } from "../gateway/attachments";
@@ -19,7 +20,7 @@ import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
 import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
-import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, agentRequests, gateway, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
 import { endPlan, resetPlan, takePlan } from "./plan";
@@ -73,10 +74,10 @@ const suggestion = signal(noSuggestion);
 // A turn being taken back: no other one, and no Retry or Edit, until it is.
 const rewinding = signal(false);
 const branching = signal(false);
-// The open conversation's profile: its own once it exists, else the one picked for it, `null` while none is.
-const chosenProfile = signal<string | null>(null);
-// The profile of the conversation opened last, which a new one starts on when the sidebar is not filtered.
-const lastProfile = signal<string | null>(null);
+// The open conversation's agent: its own once it exists, else the one picked for it, `null` while none is.
+const chosenAgent = signal<Agent | null>(null);
+// The agent of the conversation opened last, which a new one starts on when the sidebar is not filtered.
+const lastAgent = signal<Agent | null>(null);
 /** The message whose turn the gateway lost as it restarted, holding the later ones back. */
 const lostTurn = signal<LostTurn | null>(null);
 /** The messages Hermes queued on the conversation, to run after the running turn. */
@@ -103,7 +104,7 @@ let submitting = false;
 interface Outgoing {
   item: ChatItem;
   live: string;
-  profile: string | null;
+  agent: Agent;
   fresh: boolean;
   view: number;
   policy: ChatPolicy;
@@ -121,21 +122,23 @@ const slashTimeoutMs = 300_000;
 export const chatItems = () => items();
 
 /**
- * The profile the open conversation is on: its own once it exists; a new one's as picked, else the sidebar's filter, the
- * last conversation's or the default (`null` on a gateway without profiles; tracked where it is read).
+ * The agent the open conversation is on: its own once it exists; a new one's as picked, else the sidebar's filter, the
+ * last conversation's or the default, else the one the socket serves (tracked where it is read).
  */
-export const chatProfile = computed(() =>
-  storedId() || chosenProfile() ? chosenProfile() : newConversationProfile(profileList(), profileFilter(), lastProfile(), defaultProfile()),
-);
+export const chatAgent = computed((): Agent => {
+  const chosen = chosenAgent();
+  if (storedId() || chosen) return chosen ?? agentOf(null);
+  return newConversationProfile(profileList().map((row) => row.agent), profileFilter(), lastAgent(), defaultProfile()) ?? agentOf(null);
+});
 
-/** Whether the open conversation can still move to another profile: it has no message yet (tracked where it is read). */
-export const chatProfileOpen = () => !storedId() && !liveId() && !running();
+/** Whether the open conversation can still move to another agent: it has no message yet (tracked where it is read). */
+export const chatAgentOpen = () => !storedId() && !liveId() && !running();
 
-/** Moves the new conversation to another profile before its first message; its model becomes that profile's default. */
-export function setChatProfile(name: string) {
-  if (!chatProfileOpen() || !profileRow(name) || name === chatProfile()) return;
+/** Moves the new conversation to another agent before its first message; its model becomes that agent's default. */
+export function setChatAgent(agent: Agent) {
+  if (!chatAgentOpen() || !profileRow(agent) || agent === chatAgent()) return;
   batch(() => {
-    chosenProfile.set(name);
+    chosenAgent.set(agent);
     picked.set({});
     policy.set(noPolicy);
     // The new agent's default folder is read again; a folder the user picked stays.
@@ -144,17 +147,17 @@ export function setChatProfile(name: string) {
 }
 
 /** The open conversation's requests over the socket, on its agent; `null` while offline. */
-export const chatRequests = (): ProfileRequests | null => gateway()?.forProfile(chatProfile()) ?? null;
+export const chatRequests = (): ProfileRequests | null => agentRequests(chatAgent());
 /** The open conversation's agent's REST routes; `null` while offline. */
-export const chatApi = (): GatewayRest | null => gatewayApi(chatProfile());
+export const chatApi = (): GatewayRest | null => agentApi(chatAgent());
 
 /** The stored id of the open conversation, `null` for a new one (tracked where it is read). */
 export const currentSessionId = () => storedId();
 
-/** The open conversation once stored, with its profile; `null` for a new one (tracked where it is read). */
+/** The open conversation once stored, with its agent; `null` for a new one (tracked where it is read). */
 export function currentConversation(): ConversationRef | null {
   const id = storedId();
-  return id ? { id, profile: chosenProfile() } : null;
+  return id ? { id, agent: chatAgent() } : null;
 }
 
 /** The open conversation's live session on the gateway, once it is resumed or created (tracked where it is read). */
@@ -241,19 +244,19 @@ export const chatUsage = () => usage();
 export const chatWorkdir = () => workdir();
 
 /** Whether the open conversation's folder can change now: not during a turn, nor while it opens (tracked where it is read). */
-export const chatWorkdirChangeable = () => !running() && (!!liveId() || chatProfileOpen());
+export const chatWorkdirChangeable = () => !running() && (!!liveId() || chatAgentOpen());
 
 /** Reads the folder a new conversation will run in, its agent's default, for the line under the composer. Call it once, from a component. */
 export function watchDraftWorkdir(): void {
   effect(() => {
     const client = chatRequests();
-    if (!client || !chatProfileOpen() || workdirPicked() || workdir()) return;
-    const on = chatProfile();
+    if (!client || !chatAgentOpen() || workdirPicked() || workdir()) return;
+    const on = chatAgent();
     const mine = untracked(() => opening);
     void client
       .request("config.get", { key: "project" })
       .then((project) => {
-        if (mine !== opening || on !== chatProfile() || !chatProfileOpen() || workdirPicked() || !project.cwd) return;
+        if (mine !== opening || on !== chatAgent() || !chatAgentOpen() || workdirPicked() || !project.cwd) return;
         workdir.set({ cwd: project.cwd, branch: project.branch || null });
       })
       .catch(() => {});
@@ -278,7 +281,7 @@ export async function workdirFolders(query: string): Promise<FolderChoice[]> {
 export async function changeWorkdir(cwd: string): Promise<string | null> {
   const client = chatRequests();
   if (!client) return offlineLine;
-  if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"), agentName(chatProfile()));
+  if (!chatWorkdirChangeable()) return workdirFailure(new GatewayError("session busy", 4009, "session_busy"), agentName(chatAgent()));
   const mine = opening;
   const live = liveId();
   try {
@@ -287,7 +290,7 @@ export async function changeWorkdir(cwd: string): Promise<string | null> {
       await mutate("workspace", { cwd });
     } else {
       const project = await client.request("config.get", { key: "project", cwd });
-      if (mine !== opening || !chatProfileOpen()) return null;
+      if (mine !== opening || !chatAgentOpen()) return null;
       batch(() => {
         workdirPicked.set(true);
         workdir.set({ cwd: project.cwd || cwd, branch: project.branch || null });
@@ -295,7 +298,7 @@ export async function changeWorkdir(cwd: string): Promise<string | null> {
     }
     return null;
   } catch (error) {
-    return workdirFailure(error, agentName(chatProfile()));
+    return workdirFailure(error, agentName(chatAgent()));
   }
 }
 
@@ -317,8 +320,8 @@ function switchConversation(next: ConversationRef | null): number {
   awaited = null;
   generation = 0;
   batch(() => {
-    chosenProfile.set(next?.profile ?? null);
-    if (next) lastProfile.set(next.profile);
+    chosenAgent.set(next?.agent ?? null);
+    if (next) lastAgent.set(next.agent);
     storedId.set(next?.id ?? null);
     liveId.set(null);
     items.set([]);
@@ -369,14 +372,14 @@ export function newConversation() {
   switchConversation(null);
 }
 
-/** Opens a stored conversation on its profile; opening another one first drops this load. */
+/** Opens a stored conversation on its agent; opening another one first drops this load. */
 export async function openConversation(conversation: ConversationRef) {
-  const { id: sessionId, profile } = conversation;
-  const client = gateway()?.forProfile(profile);
+  const { id: sessionId, agent } = conversation;
+  const client = agentRequests(agent);
   if (!client) return;
   const sending = outgoing.get(sessionId);
   if (sending?.fresh) return showOutgoing(sessionId, sending);
-  const mine = switchConversation({ id: sessionId, profile });
+  const mine = switchConversation({ id: sessionId, agent });
   try {
     const snapshot = await client.request("session.resume", { session_id: sessionId });
     if (mine !== opening) return;
@@ -405,7 +408,7 @@ function keepOutgoing(id: string, mine: number) {
 async function resync() {
   const id = storedId();
   if (!id) return;
-  if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation({ id, profile: chosenProfile() });
+  if (load() !== "ready" || outgoing.get(id)?.fresh) return openConversation({ id, agent: chatAgent() });
   const client = chatRequests();
   const mine = opening;
   if (!client) return;
@@ -424,7 +427,7 @@ async function resync() {
 
 /** Shows again a new conversation whose first message is on its way, as it was left: the gateway has nothing of it yet. */
 function showOutgoing(id: string, sending: Outgoing) {
-  sending.view = switchConversation({ id, profile: sending.profile });
+  sending.view = switchConversation({ id, agent: sending.agent });
   created = id;
   batch(() => {
     liveId.set(sending.live);
@@ -436,8 +439,8 @@ function showOutgoing(id: string, sending: Outgoing) {
   });
 }
 
-// The images of a message that went up as they were attached, for a conversation of `profile`.
-const earlyOf = (attachments: readonly DraftAttachment[], profile: string | null) => attachments.map((a) => earlyUpload(a.id, profile));
+// The images of a message that went up as they were attached, for a conversation of `agent`.
+const earlyOf = (attachments: readonly DraftAttachment[], agent: Agent) => attachments.map((a) => earlyUpload(a.id, agent));
 
 /** Refuses, before they go, more images than a message carries: the gateway would refuse it only once all had gone. */
 function tooManyImages(attachments: readonly DraftAttachment[]): boolean {
@@ -470,7 +473,7 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
     if ((!(await settled()) && !(await caughtUp())) || mine !== opening) return false;
   }
   if (running()) return false;
-  const on = chatProfile();
+  const on = chatAgent();
   const pendingId = sentPromptId(pendingIds++);
   const submission = crypto.randomUUID();
   batch(() => {
@@ -495,17 +498,17 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
       live = await createLive(client, mine, true);
       if (!live) return false;
       added = storedId();
-      if (added) addSession({ id: added, profile: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
+      if (added) addSession({ id: added, profile: profileOf(on), agent: on, title: null, preview: bubble || attachments[0].name, last_active: Date.now() / 1000 });
     } else live = await revived(client, live);
     let target = live;
     const id = storedId();
     const pending = items().find((entry) => entry.id === pendingId);
     if (id && pending && attachments.length && mine === opening) {
-      sending = { item: pending, live, profile: on, fresh: !!added, view: mine, policy: policy(), workdir: workdir() };
+      sending = { item: pending, live, agent: on, fresh: !!added, view: mine, policy: policy(), workdir: workdir() };
       outgoing.set(id, sending);
     }
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images, queued } = await stageAttachments(client, gatewayApi(on), target, attachments, { onStaged: upload.staged, early: earlyOf(attachments, on) }).finally(upload.done);
+    const { refs, images, queued } = await stageAttachments(client, agentApi(on), target, attachments, { onStaged: upload.staged, early: earlyOf(attachments, on) }).finally(upload.done);
     const submit = (named: readonly PromptAttachment[], via = client) =>
       via.request("prompt.submit", {
         session_id: target,
@@ -578,9 +581,9 @@ export async function sendMessage(text: string, attachments: readonly DraftAttac
  * message: until then the sidebar does not list it.
  */
 async function createLive(client: ProfileRequests, mine: number, turn: boolean): Promise<string | null> {
-  const on = chatProfile();
-  // Its profile is fixed from here: the one it is created on.
-  chosenProfile.set(on);
+  const on = chatAgent();
+  // Its agent is fixed from here: the one it is created on.
+  chosenAgent.set(on);
   const folder = workdirPicked() ? workdir() : null;
   const snapshot = await client.request("session.create", {
     request_id: crypto.randomUUID(),
@@ -593,12 +596,12 @@ async function createLive(client: ProfileRequests, mine: number, turn: boolean):
   created = stored;
   batch(() => {
     liveId.set(snapshot.session_id);
-    lastProfile.set(on);
+    lastAgent.set(on);
     storedId.set(stored);
     generation = snapshot.execution_generation ?? generation;
     load.set("ready");
   });
-  follow(snapshot.session_id, { id: stored, profile: on }, { running: turn, waiting: false });
+  follow(snapshot.session_id, { id: stored, agent: on }, { running: turn, waiting: false });
   adoptInfo(snapshot.info);
   await applyEarlyPicks();
   return snapshot.session_id;
@@ -706,7 +709,7 @@ async function revived(client: ProfileRequests, live: string): Promise<string> {
   reclaimed = null;
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
-  follow(snapshot.session_id, { id, profile: chosenProfile() }, standing(snapshot));
+  follow(snapshot.session_id, { id, agent: chatAgent() }, standing(snapshot));
   generation = snapshot.execution_generation ?? generation;
   liveId.set(snapshot.session_id);
   return snapshot.session_id;
@@ -736,7 +739,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
   const drop = () => items.update((list) => list.filter((item) => item.id !== pendingId));
   try {
     const upload = countUpload(pendingId, attachments.length);
-    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { onStaged: upload.staged, early: earlyOf(attachments, chatProfile()) }).finally(upload.done);
+    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { onStaged: upload.staged, early: earlyOf(attachments, chatAgent()) }).finally(upload.done);
     const result = await fenced(mine, (at) =>
       client.request("session.steer", {
         session_id: live,
@@ -749,7 +752,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
     drop();
     if (result.status === "rejected" && result.delivered !== false) {
       // Sent again as the next prompt, the agent could read it twice: the user decides, with the text back to send.
-      if (mine === opening) chatFailure.set(`${agentName(chatProfile())} may have read this message already: send it again once this turn ends if not.`);
+      if (mine === opening) chatFailure.set(`${agentName(chatAgent())} may have read this message already: send it again once this turn ends if not.`);
       return false;
     }
     return "ended";
@@ -763,7 +766,7 @@ async function steer(client: ProfileRequests, live: string, prompt: string, atta
       // The turn may have read it: what the conversation stores says so once the socket is back, else the user decides.
       drop();
       if ((await reconnected(socket)) && (await caughtUp().then(() => lastSaid(prompt)))) return true;
-      if (mine === opening) chatFailure.set(`The connection dropped as this message went: ${agentName(chatProfile())} may have read it. Send it again once this turn ends if not.`);
+      if (mine === opening) chatFailure.set(`The connection dropped as this message went: ${agentName(chatAgent())} may have read it. Send it again once this turn ends if not.`);
       return false;
     }
     batch(() => {
@@ -865,7 +868,7 @@ export async function stopTurn() {
     await fenced(mine, (at) => client.request("session.interrupt", { session_id: live, execution_generation: at }));
   } catch (error) {
     if (mine !== opening) return;
-    chatFailure.set(`${agentName(chatProfile())} did not stop: ${refusalClause(error, "the gateway did not answer", stopRefusal)}.`);
+    chatFailure.set(`${agentName(chatAgent())} did not stop: ${refusalClause(error, "the gateway did not answer", stopRefusal)}.`);
   }
 }
 
@@ -986,7 +989,7 @@ export async function queueMessage(text: string, attachments: readonly DraftAtta
   let submit: ((via: ProfileRequests, session: string) => Promise<AdmissionStatus>) | null = null;
   chatFailure.set(null);
   try {
-    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { early: earlyOf(attachments, chatProfile()) });
+    const { refs, images } = await stageAttachments(client, chatApi(), live, attachments, { early: earlyOf(attachments, chatAgent()) });
     submit = (via, session) =>
       via.request("prompt.submit", {
         session_id: session,
@@ -1254,13 +1257,13 @@ export async function branchConversation(row: number | null): Promise<boolean> {
     const receipt = await mutate("branch", row === null ? {} : { through_message_id: row });
     const child = receipt?.branched_session_id;
     if (!child) return false;
-    const on = chatProfile();
-    addSession({ id: child, profile: on, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
-    await openConversation({ id: child, profile: on });
+    const on = chatAgent();
+    addSession({ id: child, profile: profileOf(on), agent: on, title: null, preview: parent ?? "", last_active: Date.now() / 1000 });
+    await openConversation({ id: child, agent: on });
     void refreshSessions();
     return true;
   } catch (error) {
-    const reason = branchRefusal[refusalOf(error) ?? ""]?.(agentName(chatProfile()));
+    const reason = branchRefusal[refusalOf(error) ?? ""]?.(agentName(chatAgent()));
     chatFailure.set(reason ?? refusalText(error, "The conversation was not branched."));
     return false;
   } finally {
@@ -1390,7 +1393,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
   if (snapshot.subscription_id) subscriptions.set(snapshot.session_id, snapshot.subscription_id);
   deliverOpenRequests(snapshot);
   const id = storedId();
-  if (id) follow(snapshot.session_id, { id, profile: chosenProfile() }, standing(snapshot));
+  if (id) follow(snapshot.session_id, { id, agent: chatAgent() }, standing(snapshot));
   adoptInfo(snapshot.info);
   batch(() => {
     liveId.set(snapshot.session_id);
@@ -1511,14 +1514,14 @@ export const onDraftReturned = draftReturned.on;
 onGatewayEvent(onEvent);
 
 // Images attached to the open conversation's draft go up at once, for its agent.
-onAttachmentsAdded((attachments) => uploadEarly(attachments, chatProfile()));
+onAttachmentsAdded((attachments) => uploadEarly(attachments, chatAgent()));
 
 // The open conversation is archived or deleted: start a new one, and before a delete end its live session on the
 // gateway (it refuses to delete a session that is still live), stopping its turn first.
-// A conversation on a profile the gateway no longer has (deleted in Agent Settings) gives way to a new one.
+// A conversation on an agent the gateway no longer has (deleted in Agent Settings) gives way to a new one.
 onProfilesLoaded((rows) => {
-  const on = chosenProfile();
-  if (on && rows.length > 0 && !rows.some((row) => row.name === on)) newConversation();
+  const on = chosenAgent();
+  if (on && rows.length > 0 && !rows.some((row) => row.agent === on)) newConversation();
 });
 
 onSessionLeaving(async (id, reason) => {
@@ -1528,9 +1531,9 @@ onSessionLeaving(async (id, reason) => {
   const live = liveId();
   const wasRunning = running();
   const turn = generation;
-  const on = chosenProfile();
+  const on = chatAgent();
   newConversation();
-  if (reason === "archive") closedByArchive = { id, profile: on };
+  if (reason === "archive") closedByArchive = { id, agent: on };
   if (reason !== "delete" || !client || !live) return;
   // Neither is fatal: a turn still running makes the delete itself fail (`session_busy`), and the row comes back.
   if (wasRunning) await client.request("session.interrupt", { session_id: live, execution_generation: turn }).catch(() => {});
@@ -1555,8 +1558,8 @@ onFollowLost((conversations) => {
 });
 
 async function refollow(conversation: ConversationRef) {
-  const { id, profile } = conversation;
-  const client = gateway()?.forProfile(profile);
+  const client = agentRequests(conversation.agent);
+  const { id } = conversation;
   if (!client) return;
   try {
     const snapshot = await client.request("session.resume", { session_id: id, omit_messages: true });
@@ -1581,5 +1584,5 @@ onGatewayReady(() => {
 onGatewayForgotten(() => {
   subscriptions.clear();
   newConversation();
-  lastProfile.set(null);
+  lastAgent.set(null);
 });

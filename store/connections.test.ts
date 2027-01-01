@@ -4,7 +4,7 @@ import type { ConnectionOperation } from "../gateway/connections";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import type { ChatItem } from "../gateway/transcript";
 import { chatItems, openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { answerTarget, connectionRefusal, connectionValues, continueConnection, typeConnectionValue } from "./connections";
 
 const target = {
@@ -34,7 +34,7 @@ const gateway = new ScriptedGateway((method) => {
 });
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
-await openConversation({ id: "c1", profile: null });
+await openConversation({ id: "c1", agent: agentOf(null) });
 
 const card = () => (chatItems().find((item) => item.kind === "connection") as Extract<ChatItem, { kind: "connection" }> | undefined)?.operation as ConnectionOperation;
 const answers = () => gateway.sent.filter((m) => m.method === "connection.respond").map((m) => m.params);
@@ -48,6 +48,7 @@ test("a card still open as the conversation resumes shows again, and an approval
     owner: { type: "session", session_id: "live-c1" },
     op_id: "op1",
     result: { targets: [{ name: "echo-server", status: "approved", env: { ECHO_TOKEN: "s3cret" } }] },
+    profile: "default",
   });
   // Sent, the secret is not kept.
   expect(connectionValues(card(), row!)).toEqual({});

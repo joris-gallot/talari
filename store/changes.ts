@@ -2,10 +2,9 @@
 // repository holding its folder, the files changed, and each one's diff.
 import { type ChangedFile, changedPath } from "../gateway/changes";
 import { agentScoped } from "./agent-scoped";
-import { chatApi, chatProfile } from "./chat";
+import { chatApi, chatAgent } from "./chat";
 import { panelFolder } from "./files";
 import { agentKey, failureOf, keyed, load, type Loaded } from "./keyed";
-import { agentOf } from "./connection";
 
 const repositories = keyed<Loaded<{ root: string | null }>>();
 const changes = keyed<Loaded<{ files: ChangedFile[] }>>();
@@ -13,7 +12,7 @@ const diffs = keyed<Loaded<{ patch: string }>>();
 
 agentScoped([repositories, changes, diffs], [repositories, changes, diffs]);
 
-const key = (thing: string) => agentKey(agentOf(chatProfile()), thing);
+const key = (thing: string) => agentKey(chatAgent(), thing);
 const api = chatApi;
 
 const folder = () => {

@@ -1,5 +1,6 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
 // Shapes follow hermes-agent's contract; only the fields Talari reads are typed, and hermes-contract.test.ts checks them.
+import type { Profile } from "./agent";
 import type { ConnectionAnswer } from "./connections";
 import type { CommandsCatalog, SlashCompletions } from "./slash";
 import type { PathCompletions } from "./workdir";
@@ -115,7 +116,7 @@ export interface ProfileAsset {
 export interface SessionSummary {
   id: string;
   /** The profile that stores it; absent from a gateway that lists one profile only. */
-  profile?: string | null;
+  profile?: Profile | null;
   title?: string | null;
   preview?: string | null;
   started_at?: number | null;

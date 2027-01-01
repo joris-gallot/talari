@@ -1,15 +1,16 @@
 // The drafts' attachments, uploaded over HTTP as they are attached (`/api/chat/image-upload`, `/api/chat/file-upload`),
 // one after the other, while the message is still being written: the send uses those already up and waits for the rest.
+import type { Agent } from "../gateway/agent";
 import { signal } from "nsh";
 import { type Uploaded, uploadOverHttp } from "../gateway/staging";
-import { gatewayApi, onGatewayForgotten } from "./connection";
+import { agentApi, onGatewayForgotten } from "./connection";
 import { type DraftAttachment, onAttachmentRemoved } from "./composer";
 
 /** Where an attachment uploaded early stands: waiting its turn, or on its way. Once up, or failed, it has none. */
 export type EarlyState = "waiting" | "sending";
 
 interface Early {
-  profile: string | null;
+  agent: Agent;
   at: number;
   /** What the gateway gave back for it, `null` once it could not go. */
   upload: Promise<Uploaded | null>;
@@ -35,17 +36,17 @@ function setState(id: string, state: EarlyState | null) {
   });
 }
 
-const usable = (entry: Early | undefined, profile: string | null): entry is Early =>
-  !!entry && entry.profile === profile && Date.now() - entry.at < freshFor;
+const usable = (entry: Early | undefined, agent: Agent): entry is Early =>
+  !!entry && entry.agent === agent && Date.now() - entry.at < freshFor;
 
-/** Starts uploading what was just attached for a conversation of `profile`, after those already on their way. */
-export function uploadEarly(attachments: readonly DraftAttachment[], profile: string | null) {
-  const api = gatewayApi(profile);
+/** Starts uploading what was just attached for a conversation of `agent`, after those already on their way. */
+export function uploadEarly(attachments: readonly DraftAttachment[], agent: Agent) {
+  const api = agentApi(agent);
   if (!api) return;
   const mine = epoch;
   for (const attachment of attachments) {
-    if (usable(early.get(attachment.id), profile)) continue;
-    const entry: Early = { profile, at: Date.now(), upload: Promise.resolve(null) };
+    if (usable(early.get(attachment.id), agent)) continue;
+    const entry: Early = { agent, at: Date.now(), upload: Promise.resolve(null) };
     entry.upload = queue.then(async () => {
       // Removed from its draft, sent, or the gateway forgotten meanwhile.
       if (mine !== epoch || early.get(attachment.id) !== entry) return null;
@@ -70,12 +71,12 @@ export function uploadEarly(attachments: readonly DraftAttachment[], profile: st
 export const earlyState = (id: string): EarlyState | null => states()[id] ?? null;
 
 /**
- * The attachment's upload, for a message to `profile`'s conversation, when it went early for that agent not too long
+ * The attachment's upload, for a message to `agent`'s conversation, when it went early for that agent not too long
  * ago: what the gateway gave back, once there (`null` if it could not go). `null` when it has to go with the message.
  */
-export function earlyUpload(id: string, profile: string | null): Promise<Uploaded | null> | null {
+export function earlyUpload(id: string, agent: Agent): Promise<Uploaded | null> | null {
   const entry = early.get(id);
-  return usable(entry, profile) ? entry.upload : null;
+  return usable(entry, agent) ? entry.upload : null;
 }
 
 /** Lets go of the attachments of a message sent: they are the gateway's now. */

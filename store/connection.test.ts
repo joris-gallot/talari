@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { agentAt } from "../gateway/agent";
 import { GatewayClient } from "../gateway/client";
 import { GatewayError } from "../gateway/errors";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
@@ -37,17 +38,17 @@ test("a failed connection names the field to fix", () => {
   expect(connectFailure(new Error("socket")).message).toBe("Could not reach the gateway. Check the address and your tunnel or network.");
 });
 
-test("an agent is named by its profile, else by the profile the socket serves, else as Hermes names its default", async () => {
-  expect(agentOf("work")).toBe("work");
+test("an agent is a profile of the connected gateway: its own, else the one the socket serves, else Hermes' default", async () => {
   const gateway = new ScriptedGateway(() => ({ result: {} }));
   gateway.push({ jsonrpc: "2.0", method: "event", params: { type: "gateway.ready", payload: { heartbeat: false, skin_profile: "atlas" } } });
   adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
-  expect(agentOf(null)).toBe("atlas");
-  expect(agentOf("")).toBe("atlas");
+  expect(agentOf("work")).toBe(agentAt("http://127.0.0.1:9", "work"));
+  expect(agentOf(null)).toBe(agentAt("http://127.0.0.1:9", "atlas"));
+  expect(agentOf("")).toBe(agentAt("http://127.0.0.1:9", "atlas"));
   const plain = new ScriptedGateway(() => ({ result: {} }));
   plain.push(gatewayReady(false));
-  adoptGateway(await GatewayClient.over(plain), "http://127.0.0.1:9");
-  expect(agentOf(null)).toBe("default");
+  adoptGateway(await GatewayClient.over(plain), "http://127.0.0.1:8");
+  expect(agentOf(null)).toBe(agentAt("http://127.0.0.1:8", "default"));
 });
 
 test("gateways connected to are kept, one connected at a time, each token in the keychain under its address", async () => {

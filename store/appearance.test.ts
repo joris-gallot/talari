@@ -3,8 +3,8 @@ import { GatewayClient } from "../gateway/client";
 import { ScriptedGateway } from "../gateway/scripted";
 import { shownSkin, skinScheme, themeTokens } from "./appearance";
 import { chromePercent, groundPictured, setChrome, setVeil, skinEmblem, skinGround, veilPercent } from "./backdrop";
-import { chatProfile, setChatProfile } from "./chat";
-import { adoptGateway, disconnect } from "./connection";
+import { chatAgent, setChatAgent } from "./chat";
+import { adoptGateway, agentOf, disconnect } from "./connection";
 import { profileList } from "./profiles";
 import { setPreference } from "./settings";
 
@@ -32,10 +32,10 @@ test("Talari's own theme shows until Hermes Skin is picked, then the open conver
   await waitFor(() => profileList().length === 2);
   expect(shownSkin()).toBe(null);
   setPreference("theme", "hermes");
-  expect(chatProfile()).toBe("default");
+  expect(chatAgent()).toBe(agentOf("default"));
   expect(shownSkin()?.name).toBe("slate");
   expect(skinScheme()).toBe("dark");
-  setChatProfile("work");
+  setChatAgent(agentOf("work"));
   expect(shownSkin()?.name).toBe("warm-lightmode");
   expect(skinScheme()).toBe("light");
 });
@@ -84,7 +84,7 @@ test("a shipped skin's pictures come from the app", () => {
 });
 
 test("disconnecting forgets the skins", async () => {
-  setChatProfile("default");
+  setChatAgent(agentOf("default"));
   await waitFor(() => shownSkin()?.name === "slate");
   await disconnect();
   expect(shownSkin()).toBe(null);

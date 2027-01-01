@@ -1,7 +1,8 @@
 // The gateway connection: the gateways kept, the one connected, its state, and reconnecting after a loss.
 import { appInfo, platform, signal, Storage } from "nsh";
 import { Secrets, type SecretsModule } from "talari-native";
-import { causeOf, type CloseCause, GatewayClient } from "../gateway/client";
+import { type Agent, agentAt, gatewayOf, type Profile, profileOf } from "../gateway/agent";
+import { causeOf, type CloseCause, GatewayClient, type ProfileRequests } from "../gateway/client";
 import { codeOf, messageOf } from "../gateway/errors";
 import type { GatewayEvent, RawEvent } from "../gateway/events";
 import type { ParsedAddress } from "../gateway/protocol";
@@ -155,14 +156,32 @@ export const connectionState = () => state();
 /** The connected client, `null` while offline (tracked where it is read). */
 export const gateway = () => current();
 
-/** The gateway's REST routes for `profile`'s conversations (`null`: a gateway without profiles); `null` before the first connection. */
-/**
- * The agent `profile` routes to: itself, else the profile the socket serves (a gateway without profiles, or one whose
- * list is not read yet). What Talari keeps by agent is keyed by it.
- */
-export const agentOf = (profile: string | null | undefined): string => profile || gateway()?.profile || defaultProfileId;
+/** The connected gateway's id: the kept gateway's, else (a test's, the demo's) its origin; `null` before the first connection. */
+export function gatewayId(): string | null {
+  return currentGateway()?.id ?? settings()?.origin ?? null;
+}
 
-export function gatewayApi(profile: string | null = null): GatewayRest | null {
+/**
+ * The agent `profile` names on the connected gateway: itself, else the profile the socket serves (a gateway without
+ * profiles, or one whose list is not read yet), else Hermes' default.
+ */
+export const agentOf = (profile: Profile | null | undefined): Agent => agentAt(gatewayId() ?? "", profile || gateway()?.profile || defaultProfileId);
+
+/** Whether `agent` lives on the connected gateway (tracked where it is read). */
+export const agentHere = (agent: Agent): boolean => gatewayOf(agent) === gatewayId();
+
+/** The connected gateway's own REST routes, of no agent; `null` before the first connection. */
+export const gatewayApi = (): GatewayRest | null => restFor(null);
+
+/** `agent`'s REST routes; `null` while its gateway is not the one connected. */
+export const agentApi = (agent: Agent): GatewayRest | null => (agentHere(agent) ? restFor(profileOf(agent)) : null);
+
+/** `agent`'s requests over the socket; `null` while its gateway is not connected. */
+export function agentRequests(agent: Agent): ProfileRequests | null {
+  return agentHere(agent) ? (current()?.forProfile(profileOf(agent)) ?? null) : null;
+}
+
+function restFor(profile: string | null): GatewayRest | null {
   const saved = settings();
   return saved ? new GatewayRest(saved.origin, saved.token, profile, restFetch, undefined, requestsHeard ? gatewayRequests.emit : undefined) : null;
 }

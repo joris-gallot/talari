@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { checkSignIn, dismissSignIn, openSignIns, signInFailure, watchSignIns } from "./provider-auth";
 
 const stale = { provider: "openai-codex", provider_label: "ChatGPT or Codex Subscription", status: "stale", reason: "refresh_rejected", cli_command: "hermes auth add openai-codex --type oauth", checked_at: 1 };
@@ -17,7 +17,7 @@ const gateway = new ScriptedGateway((method) => {
 gateway.push(gatewayReady(true));
 adoptGateway(await GatewayClient.over(gateway), "http://127.0.0.1:9");
 watchSignIns();
-await openConversation({ id: "p1", profile: null });
+await openConversation({ id: "p1", agent: agentOf(null) });
 
 const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 const shown = () => openSignIns().map((signIn) => `${signIn.provider} ${signIn.status}`);

@@ -1,11 +1,13 @@
 // The gateway's stored conversations, for the sidebar: the list and its pages, search, and the commands on a row.
 import { batch, LayoutAnimation, signal, Storage } from "nsh";
+import { type Agent, profileOf } from "../gateway/agent";
 import type { SessionSummary } from "../gateway/protocol";
 import {
   appendPage,
   insertAt,
   insertByActivity,
   interleave,
+  type ListedSession,
   mergeFirstPage,
   mergeSearchResults,
   type SearchResult,
@@ -16,7 +18,7 @@ import {
 import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
-import { gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
+import { agentApi, agentOf, gatewayApi, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import type { LoadPhase } from "./keyed";
 import { onProfilesLoaded, profileList, profilesShown } from "./profiles";
 import { emitter } from "./emitter";
@@ -24,7 +26,7 @@ import { emitter } from "./emitter";
 export type ListState = "idle" | LoadPhase;
 export type SearchState = "idle" | "searching" | "done" | "failed";
 
-const sessions = signal<SessionSummary[]>([]);
+const sessions = signal<ListedSession[]>([]);
 const listState = signal<ListState>("idle");
 const total = signal(0);
 const loadingMore = signal(false);
@@ -32,19 +34,19 @@ const query = signal("");
 const hits = signal<SearchResult[] | null>(null);
 const searchState = signal<SearchState>("idle");
 const actionError = signal<string | null>(null);
-const archived = signal<SessionSummary[]>([]);
+const archived = signal<ListedSession[]>([]);
 const archivedTotal = signal(0);
 const archivedOpen = signal(false);
 // "idle" until the section is first opened: only the count loads before.
 const archivedState = signal<ListState>("idle");
 // The conversation archived last, while its Undo is offered.
-const undoable = signal<SessionSummary | null>(null);
+const undoable = signal<ListedSession | null>(null);
 // The one profile the sidebar shows, `null` for all of them.
-const filter = signal<string | null>(null);
+const filter = signal<Agent | null>(null);
 let undoTimer: number | undefined;
 
 // Started here and not listed yet: the list skips a conversation until its first message is stored.
-const unlisted = new Map<string, SessionSummary>();
+const unlisted = new Map<string, ListedSession>();
 // Writes in flight, applied over every list that loads meanwhile.
 const leaving = new Set<string>();
 const renaming = new Map<string, string>();
@@ -107,11 +109,11 @@ export const sessionActionError = () => actionError();
 /** The one profile the sidebar lists, `null` for all of them (tracked where it is read). */
 export const profileFilter = () => filter();
 
-/** Narrows the sidebar to one profile's conversations (`null`: every profile's), kept for the next launch. */
-export function setProfileFilter(name: string | null) {
-  if (name === filter()) return;
-  filter.set(name);
-  void Storage.setItem(filterKey, name ?? "").catch(() => {});
+/** Narrows the sidebar to one agent's conversations (`null`: every agent's), kept for the next launch. */
+export function setProfileFilter(agent: Agent | null) {
+  if (agent === filter()) return;
+  filter.set(agent);
+  void Storage.setItem(filterKey, agent ?? "").catch(() => {});
   restartLists();
   void refreshSessions();
   if (query().trim()) setSearchQuery(query());
@@ -209,11 +211,11 @@ export async function refreshArchived() {
 }
 
 /** The conversation with this id among those loaded: listed, archived or found by search. */
-export function findSession(id: string): SessionSummary | undefined {
+export function findSession(id: string): ListedSession | undefined {
   return sessions().find((s) => s.id === id) ?? archived().find((s) => s.id === id) ?? hits()?.find((hit) => hit.session.id === id)?.session;
 }
 
-const withRead = (session: SessionSummary, read: boolean): SessionSummary =>
+const withRead = (session: ListedSession, read: boolean): ListedSession =>
   read ? { ...session, unread: false, last_read_at: session.last_read_at || Date.now() / 1000 } : { ...session, unread: true, last_read_at: 0 };
 
 /**
@@ -223,11 +225,11 @@ const withRead = (session: SessionSummary, read: boolean): SessionSummary =>
  */
 export async function setSessionRead(id: string, read: boolean, asked = false): Promise<void> {
   const session = findSession(id);
-  const client = api(session?.profile);
+  const client = session && agentApi(session.agent);
   if (!session || !client || (reading.has(id) && !asked)) return;
   reading.add(id);
   readMarks.set(id, { read, at: revision });
-  const shown = (list: SessionSummary[]) => list.map((s) => (s.id === id ? withRead(s, read) : s));
+  const shown = (list: ListedSession[]) => list.map((s) => (s.id === id ? withRead(s, read) : s));
   batch(() => {
     sessions.update(shown);
     archived.update(shown);
@@ -238,7 +240,7 @@ export async function setSessionRead(id: string, read: boolean, asked = false): 
   } catch (error) {
     readMarks.delete(id);
     if (!asked) return;
-    const back = (list: SessionSummary[]) => list.map((s) => (s.id === id ? { ...s, unread: session.unread, last_read_at: session.last_read_at } : s));
+    const back = (list: ListedSession[]) => list.map((s) => (s.id === id ? { ...s, unread: session.unread, last_read_at: session.last_read_at } : s));
     batch(() => {
       sessions.update(back);
       archived.update(back);
@@ -250,9 +252,9 @@ export async function setSessionRead(id: string, read: boolean, asked = false): 
 }
 
 /** Puts a conversation the user just started at the top, before the list includes it. */
-export function addSession(session: SessionSummary) {
+export function addSession(session: ListedSession) {
   const only = filter();
-  if (only && session.profile && session.profile !== only) return;
+  if (only && session.agent !== only) return;
   unlisted.set(session.id, session);
   animateLayout();
   sessions.update((list) => [session, ...list.filter((s) => s.id !== session.id)]);
@@ -277,12 +279,15 @@ export function setSearchQuery(text: string) {
   });
   if (!trimmed || !api()) return;
   // Each profile has its own search: all of them are asked, their rankings interleaved.
-  const scopes = filter() ? [filter()] : profilesShown() ? profileList().map((row) => row.name) : [null];
+  const only = filter();
+  const scopes = only ? [only] : profilesShown() ? profileList().map((row) => row.agent) : [agentOf(null)];
   searchTimer = setTimeout(async () => {
     const answers = await Promise.allSettled(
-      scopes.map(async (profile) => {
-        const result = await api(profile)!.search(trimmed);
-        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => searchResultOf(hit, profile));
+      scopes.map(async (agent) => {
+        const client = agentApi(agent);
+        if (!client) throw new Error("offline");
+        const result = await client.search(trimmed);
+        return result.results.filter((hit) => !leaving.has(hit.session_id)).map((hit) => searchResultOf(hit, agent));
       }),
     );
     if (mine !== searchRevision) return;
@@ -303,8 +308,8 @@ export const onSessionLeaving = sessionLeaving.on;
 export const onSessionRenamed = sessionRenamed.on;
 
 /** Renames a conversation, showing the new title at once; it goes back if the gateway refuses it. */
-export async function renameSession(session: SessionSummary, title: string): Promise<void> {
-  const client = api(session.profile);
+export async function renameSession(session: ListedSession, title: string): Promise<void> {
+  const client = agentApi(session.agent);
   const next = title.trim();
   if (!client || !next || next === sessionTitle(session)) return;
   const previous = session.title ?? null;
@@ -323,12 +328,12 @@ export async function renameSession(session: SessionSummary, title: string): Pro
 }
 
 /** Archives a conversation: it leaves the list at once, and comes back if the gateway refuses. */
-export function archiveSession(session: SessionSummary): Promise<void> {
+export function archiveSession(session: ListedSession): Promise<void> {
   return removeSession(session, "archive", (client) => client.setArchived(session.id, true));
 }
 
 /** Deletes a conversation and its messages from the gateway. Ask the user first: it cannot be undone. */
-export function deleteSession(session: SessionSummary): Promise<void> {
+export function deleteSession(session: ListedSession): Promise<void> {
   return removeSession(session, "delete", (client) => client.remove(session.id));
 }
 
@@ -344,14 +349,14 @@ export function undoArchive() {
 }
 
 /** Brings an archived conversation back among the dated groups at once; it returns to the archive if the gateway refuses. */
-export async function unarchiveSession(session: SessionSummary): Promise<void> {
-  const client = api(session.profile);
+export async function unarchiveSession(session: ListedSession): Promise<void> {
+  const client = agentApi(session.agent);
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
   leaving.add(session.id);
   const index = archived().findIndex((s) => s.id === session.id);
-  const restored: SessionSummary = { ...session, archived: false };
+  const restored: ListedSession = { ...session, archived: false };
   animateLayout();
   batch(() => {
     archived.update((list) => list.filter((s) => s.id !== session.id));
@@ -385,8 +390,8 @@ export function dismissSessionError() {
   actionError.set(null);
 }
 
-async function removeSession(session: SessionSummary, reason: LeaveReason, write: (client: GatewayRest) => Promise<unknown>) {
-  const client = api(session.profile);
+async function removeSession(session: ListedSession, reason: LeaveReason, write: (client: GatewayRest) => Promise<unknown>) {
+  const client = agentApi(session.agent);
   if (!client || leaving.has(session.id)) return;
   actionError.set(null);
   if (undoable()?.id === session.id) dropUndo();
@@ -439,18 +444,27 @@ const refusalReason: Record<string, string> = {
   storage_unavailable: "the gateway's storage is busy",
 };
 
-function failure(action: Action, session: SessionSummary, error: unknown): string {
+function failure(action: Action, session: ListedSession, error: unknown): string {
   const detail = refusalClause(error, "", refusalReason);
   return `Could not ${action} “${sessionTitle(session)}”${detail ? `: ${detail}` : "."}`;
 }
 
-const api = (profile: string | null = null) => gatewayApi(profile ?? null);
+const api = () => gatewayApi();
+
+// A row as the sidebar keeps it: with its agent, its own profile's, else the one the socket serves.
+const listed = (session: SessionSummary): ListedSession => ({ ...session, agent: agentOf(session.profile) });
 
 /** A page of the sidebar's list: across profiles (or the filter's one) where the gateway lists them so. */
 async function listPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
+  const page = await listedPage(client, offset, shelf, limit);
+  return { ...page, sessions: page.sessions.map(listed) };
+}
+
+async function listedPage(client: GatewayRest, offset: number, shelf: SessionShelf, limit: number) {
   if (!acrossUnsupported) {
     try {
-      return await client.listAcross(offset, shelf, filter(), limit);
+      const only = filter();
+      return await client.listAcross(offset, shelf, only && profileOf(only), limit);
     } catch (error) {
       // An older gateway has no such route (FastAPI's bare "Not Found"); a 404 naming a profile is about the filter.
       const reason = refusalOf(error);
@@ -485,7 +499,7 @@ function markArchived(id: string, value: boolean) {
 }
 
 function retitle(id: string, title: string | null) {
-  const apply = (s: SessionSummary) => (s.id === id ? { ...s, title } : s);
+  const apply = (s: ListedSession) => (s.id === id ? { ...s, title } : s);
   batch(() => {
     sessions.update((list) => list.map(apply));
     archived.update((list) => list.map(apply));
@@ -494,24 +508,24 @@ function retitle(id: string, title: string | null) {
 }
 
 /** A loaded page, with the writes in flight applied over it. */
-function pending(page: readonly SessionSummary[]): SessionSummary[] {
+function pending(page: readonly ListedSession[]): ListedSession[] {
   return page.filter((s) => !leaving.has(s.id)).map((s) => (renaming.has(s.id) ? { ...s, title: renaming.get(s.id)! } : s));
 }
 
-function listedOnly(list: readonly SessionSummary[]) {
+function listedOnly(list: readonly ListedSession[]) {
   return list.filter((s) => !unlisted.has(s.id));
 }
 
-function listedCount(list: readonly SessionSummary[]) {
+function listedCount(list: readonly ListedSession[]) {
   return listedOnly(list).length;
 }
 
-function withUnlisted(listed: SessionSummary[]): SessionSummary[] {
+function withUnlisted(listed: ListedSession[]): ListedSession[] {
   for (const session of listed) unlisted.delete(session.id);
   return [...unlisted.values(), ...listed];
 }
 
-function offerUndo(session: SessionSummary) {
+function offerUndo(session: ListedSession) {
   clearTimeout(undoTimer);
   fadeNotice();
   undoable.set(session);
@@ -539,16 +553,19 @@ void Storage.getItem(archivedOpenKey)
   })
   .catch(() => {});
 
-// The sidebar shows the profile it was filtered to last.
-const savedFilter = Storage.getItem(filterKey)
-  .then((saved) => {
-    if (saved && filter() === null) filter.set(saved);
-  })
-  .catch(() => {});
+// The sidebar shows the agent it was filtered to last, once: versions before several gateways kept a bare profile,
+// the connected gateway's.
+let savedFilter: Promise<string | null> | null = Storage.getItem(filterKey).catch(() => null);
 
 onGatewayReady(() => {
   acrossUnsupported = false;
-  void savedFilter.then(() => refreshSessions());
+  const saved = savedFilter;
+  savedFilter = null;
+  if (!saved) return void refreshSessions();
+  void saved.then((name) => {
+    if (name && filter() === null) filter.set(name.includes("@") ? (name as Agent) : agentOf(name));
+    return refreshSessions();
+  });
 });
 // Another gateway's conversations and profiles are not this one's: the lists start over, on every profile.
 onGatewayForgotten(() => {
@@ -568,7 +585,7 @@ onGatewayForgotten(() => {
 // A filter on a profile the gateway no longer has shows them all again.
 onProfilesLoaded((rows) => {
   const only = filter();
-  if (only && !rows.some((row) => row.name === only)) setProfileFilter(null);
+  if (only && !rows.some((row) => row.agent === only)) setProfileFilter(null);
 });
 onGatewayEvent((event) => {
   if (event.type === "session.title" || event.type === "message.complete") void refreshSessions();

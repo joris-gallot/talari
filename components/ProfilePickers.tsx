@@ -1,26 +1,27 @@
 // The gateway's profiles in the window, called agents there: the sidebar's filter, the new conversation's pick, a row's avatar, and the window bar's.
+import type { Agent } from "../gateway/agent";
 import { computed } from "nsh";
 import { modelName } from "../gateway/models";
 import { profileInitial, profileLabel } from "../gateway/profiles";
 import { openAgents } from "../store/agents";
-import { chatProfile, chatProfileOpen, setChatProfile } from "../store/chat";
+import { chatAgent, chatAgentOpen, setChatAgent } from "../store/chat";
 import { agentName, loadProfiles, profileAvatar, profileList, profileRow, profilesShown, profileTone } from "../store/profiles";
 import { profileFilter, setProfileFilter } from "../store/sessions";
 import { Icon, ProfileAvatar, ProfileChip, ProfileMenu, type ProfileMenuItem } from "../ui";
 
 /** The roster as the menus show it (tracked where it is read). */
-const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.name)!));
+const menuItems = computed<ProfileMenuItem[]>(() => profileList().map((row) => itemOf(row.agent)!));
 
-/** A profile as the menus and avatars show it, `null` when the gateway does not list it (tracked where it is read). */
-export function itemOf(name: string | null): ProfileMenuItem | null {
-  const row = profileRow(name);
+/** An agent as the menus and avatars show it, `null` when its gateway does not list it (tracked where it is read). */
+export function itemOf(agent: Agent | null): ProfileMenuItem | null {
+  const row = profileRow(agent);
   if (!row) return null;
   return {
-    id: row.name,
+    id: row.agent,
     label: profileLabel(row),
     initial: profileInitial(row),
-    avatar: profileAvatar(row.name),
-    tone: profileTone(row.name),
+    avatar: profileAvatar(row.agent),
+    tone: profileTone(row.agent),
     model: row.model ? modelName(row.model) : null,
     provider: row.provider ?? null,
   };
@@ -33,7 +34,7 @@ export function ProfileFilter() {
       items={menuItems()}
       value={profileRow(profileFilter()) ? profileFilter() : null}
       allLabel="All agents"
-      onSelect={setProfileFilter}
+      onSelect={(id) => setProfileFilter(id as Agent | null)}
       onOpen={() => void loadProfiles()}
       onEdit={() => openAgents(profileFilter())}
       testID="profile-filter"
@@ -46,31 +47,31 @@ export function ComposerProfilePicker() {
   return (
     <ProfileMenu
       items={menuItems()}
-      value={chatProfile()}
+      value={chatAgent()}
       place="composer"
-      onSelect={(name) => name && setChatProfile(name)}
+      onSelect={(id) => id && setChatAgent(id as Agent)}
       onOpen={() => void loadProfiles()}
       testID="composer-profile"
     />
   );
 }
 
-/** The avatar leading a conversation's row: its profile's, when the gateway has several and lists it. */
-export function RowAvatar(props: { profile: string | null | undefined }) {
-  return <If when={profileList().length > 1 ? itemOf(props.profile ?? null) : null}>{(item) => <ProfileAvatar item={item()} size="xs" />}</If>;
+/** The avatar leading a conversation's row: its agent's, when the gateway has several and lists it. */
+export function RowAvatar(props: { agent: Agent }) {
+  return <If when={profileList().length > 1 ? itemOf(props.agent) : null}>{(item) => <ProfileAvatar item={item()} size="xs" />}</If>;
 }
 
 /** The open conversation's agent once its first message fixed it, when the gateway has several (tracked where it is read). */
-export const conversationAgent = () => (profilesShown() && !chatProfileOpen() ? itemOf(chatProfile()) : null);
+export const conversationAgent = () => (profilesShown() && !chatAgentOpen() ? itemOf(chatAgent()) : null);
 
 /** Whom the open conversation talks to, as the composer, the empty conversation and the thread name it (tracked where it is read). */
-export const chatAgentName = (): string => agentName(chatProfile());
+export const chatAgentName = (): string => agentName(chatAgent());
 
 /** The window bar's path to the open conversation: its agent (pressed, it opens Agent Settings on it), then a chevron, before the title. */
 export function ConversationAgent(props: { item: ProfileMenuItem }) {
   return (
     <>
-      <ProfileChip item={props.item} tooltip={`Settings for ${props.item.label}`} onPress={() => openAgents(props.item.id)} testID="conversation-agent" />
+      <ProfileChip item={props.item} tooltip={`Settings for ${props.item.label}`} onPress={() => openAgents(props.item.id as Agent)} testID="conversation-agent" />
       <Icon name="chevron-right" size="xs" tone="muted" />
     </>
   );

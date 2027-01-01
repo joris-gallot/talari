@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import { GatewayClient } from "../gateway/client";
 import { gatewayReady, ScriptedGateway, scriptedRest } from "../gateway/scripted";
 import { openConversation } from "./chat";
-import { adoptGateway } from "./connection";
+import { adoptGateway, agentOf } from "./connection";
 import { conversationProcesses, isProcessOpen, readProcesses, stopFailure, stopProcess, toggleProcess } from "./processes";
 
 let running = true;
@@ -26,7 +26,7 @@ adoptGateway(await GatewayClient.over(gateway), "http://gw", scriptedRest(() => 
 
 test("the open conversation's processes are read for its live session; one stopped reads stopped, a stop refused says why", async () => {
   expect(conversationProcesses()).toBeNull();
-  await openConversation({ id: "s1", profile: null });
+  await openConversation({ id: "s1", agent: agentOf(null) });
   await readProcesses();
   const listed = conversationProcesses();
   expect(listed?.state === "ready" ? listed.processes.map((p) => [p.id, p.running]) : listed).toEqual([["proc_a", true]]);
@@ -34,7 +34,7 @@ test("the open conversation's processes are read for its live session; one stopp
   expect(isProcessOpen("proc_a")).toBe(true);
 
   await stopProcess("proc_a");
-  expect(gateway.sent.filter((m) => m.method === "process.kill").map((m) => m.params)).toEqual([{ session_id: "live-s1", process_id: "proc_a" }]);
+  expect(gateway.sent.filter((m) => m.method === "process.kill").map((m) => m.params)).toEqual([{ session_id: "live-s1", process_id: "proc_a", profile: "default" }]);
   const after = conversationProcesses();
   expect(after?.state === "ready" ? after.processes[0]?.stopped : after).toBe(true);
   expect(stopFailure("proc_a")).toBeNull();
