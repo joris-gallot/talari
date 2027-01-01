@@ -56,3 +56,4 @@ export { PatchView } from "./PatchView";
 export { ProcessRow, type ProcessTone } from "./ProcessRow";
 export { VersionRow } from "./VersionRow";
 export { CommandRow } from "./CommandRow";
+export { type ControlButton, ControlCard, ControlRow, ControlSubrow } from "./ControlCard";

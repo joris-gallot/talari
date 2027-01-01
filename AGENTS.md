@@ -16,7 +16,7 @@ App.tsx          shell: one window, connect page or workspace
 menu.ts          the menu bar
 pages/           ConnectPage, WorkspacePage, SettingsWindow (the Settings window, ⌘,: its pages in settings/, one file each, Shortcuts among them),
                  AgentsWindow (Agent Settings, ⇧⌘A)
-components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
+components/      app-aware pieces: Sidebar, Conversation (its messages), Composer (what is written under them), ChatRows, AskCard (a secret or sudo password asked), ConnectionCard (what the agent asks to install or connect, a row per target), Notices (Hermes' notices above the composer), SessionControls (the conversation's goal, loop and heartbeat above the composer), SkinCard (a skin Hermes writes in a reply), ProfilePickers, NewAgentDialog,
                  Updates (the window bar's button and popover: Talari, Hermes and each agent's skills to update),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
                  Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
@@ -37,6 +37,8 @@ store/           connection (settings, reconnect), sessions (sidebar list, its p
                  typed, in memory only and dropped once sent, the answers on their way, and a refusal),
                  notices (Hermes' notices by the session that sent them, replaced by key, gone after their time,
                  withdrawn or dismissed),
+                 controls (the open conversation's goal, loop and heartbeat: read as it runs live, followed through
+                 their updates, paused, resumed, cleared or stopped),
                  subagents (the open conversation's subagents at work: stopped, handed a message, and the end of their live
                  transcripts read while their card is open),
                  asks (the sudo passwords and secrets the agents ask for, answered once),
@@ -126,6 +128,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  connections.ts (Hermes' manage_connections card: an operation's targets, their states and the credentials
                  they ask for, and what a row's answer sends),
                  notices.ts (what Hermes says outside the messages: its notices, and what its background review of a turn saved),
+                 controls.ts (Hermes' session controls: a conversation's goal, loop and heartbeat, where each stands,
+                 the actions offered on them and what an action answers),
                  asks.ts (what the gateway asks the window outside a turn's messages: a sudo password, a skill's secret),
                  desktop-ui.ts (Hermes Desktop's own tools, which Hermes offers Talari's conversations: the panes and files
                  they show, set_theme's values and what Talari answers them),
@@ -163,7 +167,8 @@ gateway/         protocol.ts (types, address parsing, `RpcMethods`: each request
                  scripted.ts (a scripted gateway for tests, and its REST routes: store tests adopt both with `adoptGateway`)
 ui/              styled controls over nsh/base: features import from ui/ only; classes.ts names the class strings they share;
                  FileTree, CodeView, ChangeList, PatchView, ProcessRow, VersionRow and PanelTabs, the panel's tree, read-only
-                 code, changed files, a file's diff, a background process, a file's version and tabs;
+                 code, changed files, a file's diff, a background process, a file's version and tabs; ControlCard, the
+                 session controls' card and rows;
                  keystroke.ts, a key press as a keystroke (`shift+mod+e`), read by ShortcutField, the field recording one
 theme.json       every color, radius and size token, light and dark
 skins/           the Talari skins shipped with the app: Ciel, Rivage and Plume, a folder each with its WebP pictures;

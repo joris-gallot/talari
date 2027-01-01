@@ -26,6 +26,7 @@ import cornerLeftUp from "./icons/corner-left-up.svg";
 import download from "./icons/download.svg";
 import ellipsis from "./icons/ellipsis.svg";
 import eye from "./icons/eye.svg";
+import fastForward from "./icons/fast-forward.svg";
 import file from "./icons/file.svg";
 import fileDiff from "./icons/file-diff.svg";
 import fileDown from "./icons/file-down.svg";
@@ -36,6 +37,7 @@ import gitBranch from "./icons/git-branch.svg";
 import gitCompare from "./icons/git-compare.svg";
 import globe from "./icons/globe.svg";
 import hand from "./icons/hand.svg";
+import heartPulse from "./icons/heart-pulse.svg";
 import history from "./icons/history.svg";
 import image from "./icons/image.svg";
 import info from "./icons/info.svg";
@@ -52,11 +54,13 @@ import palette from "./icons/palette.svg";
 import panelLeft from "./icons/panel-left.svg";
 import panelRight from "./icons/panel-right.svg";
 import paperclip from "./icons/paperclip.svg";
+import pause from "./icons/pause.svg";
 import pencil from "./icons/pencil.svg";
 import play from "./icons/play.svg";
 import plug from "./icons/plug.svg";
 import plus from "./icons/plus.svg";
 import refreshCw from "./icons/refresh-cw.svg";
+import repeat from "./icons/repeat.svg";
 import rotateCcw from "./icons/rotate-ccw.svg";
 import search from "./icons/search.svg";
 import server from "./icons/server.svg";
@@ -67,6 +71,7 @@ import smilePlus from "./icons/smile-plus.svg";
 import sparkles from "./icons/sparkles.svg";
 import square from "./icons/square.svg";
 import squareTerminal from "./icons/square-terminal.svg";
+import target from "./icons/target.svg";
 import textQuote from "./icons/text-quote.svg";
 import trash2 from "./icons/trash-2.svg";
 import users from "./icons/users.svg";
@@ -101,6 +106,7 @@ const icons = {
   "download": download,
   "ellipsis": ellipsis,
   "eye": eye,
+  "fast-forward": fastForward,
   "file": file,
   "file-diff": fileDiff,
   "file-down": fileDown,
@@ -111,6 +117,7 @@ const icons = {
   "git-compare": gitCompare,
   "globe": globe,
   "hand": hand,
+  "heart-pulse": heartPulse,
   "history": history,
   "image": image,
   "info": info,
@@ -127,11 +134,13 @@ const icons = {
   "panel-left": panelLeft,
   "panel-right": panelRight,
   "paperclip": paperclip,
+  "pause": pause,
   "pencil": pencil,
   "play": play,
   "plug": plug,
   "plus": plus,
   "refresh-cw": refreshCw,
+  "repeat": repeat,
   "rotate-ccw": rotateCcw,
   "search": search,
   "server": server,
@@ -142,6 +151,7 @@ const icons = {
   "sparkles": sparkles,
   "square": square,
   "square-terminal": squareTerminal,
+  "target": target,
   "text-quote": textQuote,
   "trash-2": trash2,
   "users": users,

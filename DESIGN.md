@@ -99,7 +99,7 @@ States: empty form, invalid URL, connecting, refused token, unreachable host.
 Task: talk to the agent and follow what it does. Object: a conversation. Always available: new conversation,
 composer, stop while running. States: no conversations, loading list, loading the next page, archived section closed
 or open (loading, failed), inbox absent, closed or open (some runs unread, one running, more than five), a scheduled run open while it runs, a conversation just archived (Undo offered), searching, no results,
-empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a notice from Hermes (info, warning, error, recovered), what a turn's review saved, a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
+empty conversation, history loading, streaming, tool running (with its progress), failed, opened, subagents at work or done, approval waiting (a command, or tasks to schedule, some kept), a connection card (waiting, installing, failed, settled), a notice from Hermes (info, warning, error, recovered), what a turn's review saved, a goal, loop or heartbeat (working, waiting, waiting on the user, paused, out of turns, done), a secret or sudo password asked, a message lost as the gateway restarted, question waiting (picked,
 answered, skipped, closed elsewhere), a finished turn's work folded or open, model list loading or failed, a
 model switch asking to be confirmed, no usage yet, attachments waiting, files dragged over, an attachment refused,
 turn failed, an action on a
@@ -473,6 +473,17 @@ when there is one) says what in Hermes' words, without its emoji ("Self-improvem
 muted and small beside a `brain` icon, with View memory (View skills, when it speaks of a skill), which opens Agent
 Settings on that section of the conversation's agent. Live only: history keeps no such line.
 
+The conversation's goal (`/goal`), loop (`/loop`) and heartbeat (`/heartbeat`) show in one card above the composer,
+over the plan, a row each: its icon (`target`, `repeat`, `heart-pulse`) in the tone of where it stands (a goal at work
+in `success`, waiting or paused in `warning`, judged unachievable in `destructive`, done muted; a loop or heartbeat
+muted, `warning` when paused), its text (two lines at most), a muted line under it ("Waiting until 2:10 PM: The build
+takes ten minutes.", "Waiting on you: ...", "Paused by you", "Out of turns: Resume gives it 20 more", "Every 5 min ·
+Next at 2:05 PM", "Every 30 min · Sent 3 times"), a goal's subgoals under that with an empty circle each, then at the
+row's end a goal's turns ("1 of 20 turns", tabular, muted) and its actions, small ghost icon buttons named by
+tooltip: Stop Waiting (`fast-forward`), Pause (`pause`) or Resume (`play`), and Clear or Stop (`x`). An action's button
+shows a spinner while it goes, the others disabled; a refusal shows in `destructive` under the rows. A goal resumed
+sends its prompt, as `/goal` does. The card goes once none is left.
+
 When the agent needs a secret only the user holds, a card shows above the composer (over the plan): a sudo password
 ("Atlas needs your sudo password", the command boxed in monospace, the agent keeping it for the conversation's next
 sudo commands), or a skill's setting ("Atlas needs GITHUB_TOKEN", its prompt muted, saved in the agent's settings
@@ -558,6 +569,7 @@ shows the check once its turn ended meanwhile.
 | Connection card asked or moved | The card appears in the flow at once, like an approval; a row's end, fields and buttons change in place, `instant`, as Hermes reports each step |
 | Hermes notice shown, replaced or withdrawn | Above the composer at once; replaced in place, and gone at once when closed, withdrawn or out of time |
 | Review line after a turn | Comes in under the turn at once |
+| Goal, loop or heartbeat changed | The card appears above the composer at once; a row's icon tone, line and buttons change in place, `instant`, as Hermes reports each change; gone at once when none is left |
 | Secret or sudo password asked | Its card shows above the composer at once, and goes at once once answered, skipped or withdrawn |
 | Message lost as the gateway restarted | Its card shows above the composer at once, and goes at once once retried, discarded or no longer listed |
 | Question asked | The card appears in the flow, at once like an approval; the list follows to the bottom |

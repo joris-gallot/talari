@@ -23,6 +23,8 @@ What a turn does follows the last message the user wrote:
   the next turn as a notification (notification.show);
 - "remember": a reply; then Hermes' background review (memory.nudge_interval is 1) saves the message to the user's
   memory, which Hermes reports as review.summary. Any other review saves nothing;
+- a goal (/goal) is judged after each turn by what it says: with "wait", wait ten minutes; with "finish", done; any
+  other needs the user, which pauses it;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
@@ -134,9 +136,19 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def aux_text(messages: list[dict[str, Any]]) -> str:
-    """An auxiliary answer: a title is the first words of the message it is asked about, so each conversation's
-    title is the start of its first message."""
+    """An auxiliary answer: a goal's verdict, else a title, the first words of the message it is asked about, so each
+    conversation's title is the start of its first message."""
     said = text_of(messages[-1].get("content")) if messages else ""
+    # A goal's judge: its verdict as JSON, by what the goal says.
+    if any(m.get("role") == "system" and "verdict" in text_of(m.get("content")) for m in messages):
+        goal = said.split("\n\n", 1)[0].lower()
+        if "wait" in goal:
+            verdict = {"verdict": "wait", "wait_for_seconds": 600, "reason": "The build takes ten minutes."}
+        elif "finish" in goal:
+            verdict = {"verdict": "done", "reason": "The release is out."}
+        else:
+            verdict = {"verdict": "needs_user", "reason": "Say which branch to ship."}
+        return json.dumps(verdict)
     words = said.split()[:6]
     return " ".join(words) if words else "Untitled"
 

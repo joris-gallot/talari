@@ -700,6 +700,45 @@ export interface FileAttachResult {
   ref_text: string
   uploaded: boolean
 }
+/** ``hermes_cli/goals/manager.py::GoalContract.to_dict``. */
+export interface GoalContractSnapshot {
+  outcome?: string
+  verification?: string
+  constraints?: string
+  boundaries?: string
+  stop_when?: string
+}
+export interface GoalGateSnapshot {
+  command: string
+  timeout_seconds: number
+  max_retries: number
+  attempts: number
+  last_exit_code?: number | null
+}
+/** ``methods_session_control.py::_safe_goal_snapshot`` — the frontend-safe GoalState subset. */
+export interface GoalSnapshot {
+  title: string
+  status: string
+  turns_used: number
+  max_turns: number
+  contract: GoalContractSnapshot
+  subgoals: string[]
+  gates: GoalGateSnapshot[]
+  created_at?: number | null
+  updated_at?: number | null
+  paused_reason?: string | null
+  last_verdict?: string | null
+  last_reason?: string | null
+  wait_barrier?: WaitBarrierUntil | WaitBarrierTarget | null
+}
+export interface HeartbeatSnapshot {
+  prompt: string
+  status: string
+  interval_seconds: number
+  created_at: number
+  last_fired_at: number
+  fire_count: number
+}
 /** ``content_base64`` (or the ``data`` alias) carries the bytes; ``filename`` / ``ext`` only hint the extension — magic bytes decide. */
 export interface ImageAttachBytesParams {
   session_id: string
@@ -761,6 +800,25 @@ export interface InflightTurn {
 }
 /** The slow steps of an install, as ids; the desktop catalog card words them in its own language. */
 export type InstallPhase = 'downloading' | 'python_packages' | 'loading_tools'
+/** ``_safe_loop_snapshot`` — persisted LoopState fields, never its route. */
+export interface LoopSnapshot {
+  prompt: string
+  status: string
+  mode: string
+  interval_seconds: number
+  current_delay: number
+  times: number
+  until: string
+  max_ticks: number
+  ticks_fired: number
+  created_at: number
+  last_fired_at: number
+  next_due_at: number
+  awaiting_response: boolean
+  deferred_by_goal: boolean
+  paused_reason?: string | null
+  last_stop_reason?: string | null
+}
 export interface McpServerEntry {
   name: string
   enabled?: boolean
@@ -1194,6 +1252,48 @@ export interface SessionContextBreakdownResult {
   prompt_cache?: PromptCacheWindow | null
   prompt_cache_miss?: PromptCacheMiss | null
 }
+/** Goal edits compare the original title before applying text; subgoal indices are 1-based. ``expected_created_at`` names the goal round (a goal set again with the same text is another). */
+export interface SessionControlArgs {
+  expected_title?: string | null
+  expected_created_at?: number | null
+  text?: string | null
+  index?: number | null
+}
+/** ``_dispatch_envelope`` — the command result's user-visible envelope, every key always present. */
+export interface SessionControlDispatch {
+  type: string | null
+  output: string | null
+  notice: string | null
+  message: string | null
+  display: string | null
+}
+/** ``action`` is validated by the handler (unknown / gate actions answer ``4004``), so it stays a string on the wire; ``SessionControlAction`` lists the accepted set. */
+export interface SessionControlParams {
+  profile?: string | null
+  session_id: string
+  action: string
+  args?: SessionControlArgs | null
+}
+export interface SessionControlReadParams {
+  profile?: string | null
+  session_id: string
+}
+export interface SessionControlReadResult {
+  control: SessionControlSnapshot
+}
+export interface SessionControlResult {
+  control: SessionControlSnapshot
+  dispatch: SessionControlDispatch
+  goal_resume?: string | null
+}
+/** ``_snapshot_control`` — ``revision`` is a hash of the visible state (``""`` when empty); ``updated_at`` is the newest persisted timestamp (``0`` when none). */
+export interface SessionControlSnapshot {
+  goal: GoalSnapshot | null
+  loop: LoopSnapshot | null
+  heartbeat: HeartbeatSnapshot | null
+  revision: string
+  updated_at: number
+}
 export interface SessionCreateResult {
   session_id: string
   stored_session_id: string
@@ -1500,6 +1600,16 @@ export interface VoiceAside {
   spoken: boolean
   mode?: 'live' | 'chained' | null
 }
+export interface WaitBarrierTarget {
+  type: 'session' | 'pid'
+  target: string | number
+  reason?: string
+}
+export interface WaitBarrierUntil {
+  type: 'until'
+  until_at: number
+  reason?: string
+}
 
 export interface HermesMethods {
   'approval.respond': { params: CanonicalApprovalParams; result: PromptResponseResult }
@@ -1571,6 +1681,10 @@ export interface HermesMethods {
   'rollback.session_diff': { params: RollbackSessionDiffParams; result: RollbackSessionDiffResult }
   /** Cursor-style split of the context window by category. */
   'session.context_breakdown': { params: SessionContextBreakdownParams; result: SessionContextBreakdownResult }
+  /** Run one allowlisted goal / loop / subgoal / heartbeat action and return the exact resulting snapshot. */
+  'session.control': { params: SessionControlParams; result: SessionControlResult }
+  /** Stable, allowlisted snapshot of one live session's goal / loop / heartbeat state. */
+  'session.control.read': { params: SessionControlReadParams; result: SessionControlReadResult }
   'session.create': { params: CanonicalCreateParams; result: CanonicalSnapshot | SessionCreateResult }
   /** Drop this connection's subscription; a stale subscription id answers detached=false. end_reason (snake_case): the viewer is closing the conversation; the last viewer leaving an idle local session ends its row with that reason. */
   'session.detach': { params: SessionDetachParams; result: SessionDetachResult }

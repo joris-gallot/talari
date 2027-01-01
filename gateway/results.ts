@@ -304,6 +304,8 @@ export const rpcResults: { [M in RpcMethod]: (raw: unknown) => RpcResult<M> } = 
   "session.context_breakdown": asSent,
   "process.list": asSent,
   "rollback.session_diff": asSent,
+  "session.control.read": asSent,
+  "session.control": asSent,
   "rollback.file_history": asSent,
   "rollback.file_restore": asSent,
   "process.kill": asSent,

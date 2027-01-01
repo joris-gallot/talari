@@ -48,6 +48,7 @@ import {
   takeDraft,
 } from "../store/composer";
 import { connectionState } from "../store/connection";
+import { watchControls } from "../store/controls";
 import { dictating, dictationAvailable, dictationError, forgetDictationError, stopDictation, toggleDictation } from "../store/dictation";
 import { exportError } from "../store/export";
 import { inboxRunGoing } from "../store/inbox";
@@ -64,6 +65,7 @@ import { queuedLine } from "../gateway/queue";
 import { AttachmentTile, Button, IconButton, type PromptCompletion, PromptInput, QueueCard, RequestCard, TaskCard, TaskRow } from "../ui";
 import { AskCard } from "./AskCard";
 import { Notices } from "./Notices";
+import { SessionControls } from "./SessionControls";
 import { ModelPicker, ModelSwitchDialog, UsageButton, Workdir } from "./ComposerControls";
 import { chatAgentName, ComposerProfilePicker } from "./ProfilePickers";
 
@@ -90,6 +92,7 @@ export function Composer(props: { onSend: () => void }) {
   const completionsClosed = linkedSignal(() => (void asking(), false));
   const found = signal<PromptCompletion[]>([]);
   const completions = () => (asking() && !completionsClosed() ? found() : []);
+  watchControls();
   let asked = 0;
   effect(() => {
     const line = draftText();
@@ -216,6 +219,7 @@ export function Composer(props: { onSend: () => void }) {
     <If when={chatQueue().messages.length}>
       <Queued />
     </If>
+    <SessionControls />
     <If when={chatPlan().length}>
       <Plan />
     </If>

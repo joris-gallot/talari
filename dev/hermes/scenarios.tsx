@@ -426,6 +426,24 @@ export function scenarios(gateway: GatewayUnderTest) {
     while (talari.count("id:hermes-notice")) await talari.press("label:Dismiss");
   }, 90000);
 
+  test("a goal set with /goal shows above the composer, waiting on what its judge said, then paused, resumed and cleared there", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await talari.waitFor("text:Connected", { timeout: 20000 });
+    await talari.press("label:New conversation");
+    await talari.type("label:Message", `/goal Ship the release ${stamp} once the build is green, wait for it`);
+    await talari.keyboard.press("enter");
+    await talari.waitFor(`text:Ship the release ${stamp} once the build is green, wait for it`, { timeout: 30000 });
+    await talari.waitFor("text:/^Waiting until .+: The build takes ten minutes\\.$/", { timeout: 30000 });
+    expect(talari.count("text:1 of 250 turns")).toBe(1);
+    await talari.press("label:Pause Goal");
+    await talari.waitFor("text:Paused by you", { timeout: 15000 });
+    await talari.press("label:Resume Goal");
+    await talari.waitFor("label:Pause Goal", { timeout: 15000 });
+    await talari.press("label:Clear Goal");
+    await talari.waitUntil(() => talari.count("id:session-controls") === 0, { timeout: 15000 });
+  }, 90000);
+
   test("Stop ends the turn as its reply streams, and the conversation takes the next message", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

@@ -3,6 +3,7 @@
 import { unbridged } from "./bridge";
 import type { HermesEventName } from "./hermes-contract";
 import { type ConnectionOperation, connectionOf } from "./connections";
+import { controlsOf, type SessionControls } from "./controls";
 import { compact, integer, isRecord, record, strings, text } from "./decode";
 import { type DesktopPane, paneOf } from "./desktop-ui";
 import { type Notice, noticeOf } from "./notices";
@@ -163,6 +164,8 @@ export type GatewayEvent = {
   | { type: "notification.clear"; key: string; scope: "session" | "all" }
   /** Hermes' background review of the last turn saved something (its memory, a skill): what, in its words. */
   | { type: "review.summary"; text: string }
+  /** The session's goal, loop or heartbeat changed: all three as they are now. */
+  | { type: "session.control.update"; controls: SessionControls }
   /** The gateway dropped this socket's subscription to the session (its backlog overflowed): nothing more comes of it. */
   | { type: "session.replay_gap" }
   /** Any other type: Talari reads none of its fields. */
@@ -377,6 +380,10 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
       return { ...envelope, type, key: text(p.key), scope: p.scope === "session" ? "session" : "all" };
     case "review.summary":
       return { ...envelope, type, text: text(p.text) };
+    case "session.control.update": {
+      const controls = controlsOf(p.control);
+      return controls ? { ...envelope, type, controls } : { ...envelope, type: "other", name: type };
+    }
     case "preview.open":
     case "preview.close":
       return { ...envelope, type, url: text(p.url) };

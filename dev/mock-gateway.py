@@ -35,6 +35,9 @@ A message with "install" in it asks to install GitHub's MCP server (manage_conne
 the card: a token starting with ghp_ installs it, another fails it, and Skip or Continue lets the turn end.
 A message with "remember" in it is answered, then its background review saves it (review.summary); with "notice" too,
 Hermes warns first that the memory provider is down (notification.show).
+`/goal <text>` sets a goal (session.control.update) and sends it; once its turn ends, its judge waits ten minutes for
+the deploy. `/loop 5m <prompt>` and `/heartbeat 30m <prompt>` set a loop and a heartbeat; session.control.read reads
+all three, and session.control pauses, resumes, clears and stops them.
 A message with "draw" in it writes a call first (tool.generating), runs image_generate through tool_call, pauses as a
 model thinking without sending its thoughts, then answers in two pieces 3 s apart.
 Each conversation keeps the turns run in it, read back by session.resume, a running one's reply so far as its
@@ -203,6 +206,8 @@ STRICT_PARAMS.update({
     "commands.catalog": {"profile", "session_id"},
     "slash.exec": {"profile", "session_id", "command", "ask_owner", "attachments"},
     "command.dispatch": {"profile", "name", "arg", "session_id"},
+    "session.control.read": {"profile", "session_id"},
+    "session.control": {"profile", "session_id", "action", "args"},
 })
 REQUIRED_PARAMS = {"session.detach": {"session_id", "subscription_id"},
                    "session.steer": {"session_id", "execution_generation", "text"},
@@ -907,13 +912,74 @@ def slash_exec(conn, params):
     if name == "goal":
         if not arg:
             return {"output": "No goal set."}
-        return {"type": "send", "message": arg, "notice": f"Goal set: {arg}"}
+        set_control(conn, params["session_id"], "goal", {"title": arg, "status": "active", "turns_used": 0, "max_turns": 20, "contract": {},
+                                                         "subgoals": ["Tag the release", "Deploy it"], "gates": [], "created_at": time.time()})
+        return {"type": "send", "message": arg, "notice": f"Goal set: {arg}", "goal_resume": "goal-token"}
+    if name in ("loop", "heartbeat"):
+        every, _, prompt = arg.partition(" ")
+        seconds = int(every[:-1]) * {"s": 1, "m": 60, "h": 3600}.get(every[-1:], 0) if every[:-1].isdigit() else 0
+        if not seconds or not prompt.strip():
+            return {"output": f"Usage: /{name} <interval> <prompt>"}
+        now = time.time()
+        if name == "loop":
+            set_control(conn, params["session_id"], "loop", {"prompt": prompt.strip(), "status": "active", "mode": "interval", "interval_seconds": seconds,
+                                                             "next_due_at": now + seconds, "awaiting_response": False, "deferred_by_goal": False})
+        else:
+            set_control(conn, params["session_id"], "heartbeat", {"prompt": prompt.strip(), "status": "active", "interval_seconds": seconds, "fire_count": 0})
+        return {"output": f"{name.capitalize()} set: every {every}, {prompt.strip()}"}
     if name == "undo":
         return {"type": "prefill", "message": "Draft a Renovate config for the monorepo."}
     dispatched = dispatch(name, arg)
     if dispatched is None:
         raise Refused(4018, "unknown_command", f"unknown command: /{name}")
     return dispatched
+
+
+# Each live session's goal, loop and heartbeat (hermes_cli/goals, loops, heartbeats), as session.control reads them.
+CONTROLS = {}
+
+
+def control_of(session):
+    kept = CONTROLS.get(session, {})
+    return {"goal": kept.get("goal"), "loop": kept.get("loop"), "heartbeat": kept.get("heartbeat"),
+            "revision": str(hash(json.dumps(kept, sort_keys=True))), "updated_at": time.time()}
+
+
+def set_control(conn, session, kind, state):
+    CONTROLS.setdefault(session, {})[kind] = state
+    event(conn, "session.control.update", {"control": control_of(session)}, session)
+
+
+def goal_judged(conn, session):
+    """A goal's turn ended: its judge waits ten minutes for the deploy."""
+    goal = CONTROLS.get(session, {}).get("goal")
+    if not goal or goal["status"] != "active":
+        return
+    reason = "The deploy takes ten minutes."
+    set_control(conn, session, "goal", {**goal, "turns_used": goal["turns_used"] + 1, "last_verdict": "wait", "last_reason": reason,
+                                        "wait_barrier": {"type": "until", "until_at": time.time() + 600, "reason": reason}})
+
+
+def session_control(conn, params):
+    """session.control (tui_gateway/methods_session_control.py): an action on the goal, loop or heartbeat."""
+    session, action = params["session_id"], params.get("action", "")
+    kind, _, verb = action.partition(".")
+    state = CONTROLS.get(session, {}).get(kind)
+    if state is None or verb not in ("pause", "resume", "clear", "stop", "unwait"):
+        raise Refused(4004, "unknown_action", f"No {kind} to {verb}." if state is None else f"unknown action: {action}")
+    output, message = f"{kind.capitalize()} {verb}d.", None
+    if verb in ("clear", "stop"):
+        state = None
+    elif verb == "unwait":
+        state = {k: v for k, v in state.items() if k != "wait_barrier"}
+    elif verb == "pause":
+        state = {k: v for k, v in state.items() if k != "wait_barrier"} | {"status": "paused", "paused_reason": "user-paused"}
+    else:
+        state = {k: v for k, v in state.items() if k != "paused_reason"} | {"status": "active"}
+        message = state["title"] if kind == "goal" else None
+    set_control(conn, session, kind, state)
+    dispatched = {"type": "send" if message else "exec", "output": None if message else output, "notice": None, "message": message, "display": None}
+    return {"control": control_of(session), "dispatch": dispatched, **({"goal_resume": "goal-token"} if message else {})}
 
 
 def dispatch(name, arg):
@@ -937,6 +1003,7 @@ def report_usage(conn):
     policy["turns"] += 1
     policy["uncounted"] = False
     event(conn, "session.usage", {"usage": usage_of(policy["turns"])})
+    goal_judged(conn, getattr(CURRENT, "session", "live1"))
     deferred = RUNNING.pop(conn, {})
     if deferred:
         policy.update(deferred)
@@ -3039,6 +3106,14 @@ def handle(conn):
             result = process_control(method, params)
         elif method == "rollback.session_diff":
             result = session_diff(params)
+        elif method == "session.control.read":
+            result = {"control": control_of(params["session_id"])}
+        elif method == "session.control":
+            try:
+                result = session_control(conn, params)
+            except Refused as refused:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": refused.code, "message": str(refused)}})))
+                continue
         elif method in ("rollback.file_history", "rollback.file_restore"):
             result = file_versions(method, params)
         elif method in ("subagent.interrupt", "subagent.steer", "subagent.tail"):
