@@ -140,7 +140,7 @@ export function ProfileMenu(props: {
                 <If
                   when={props.allLabel}
                   else={
-                    <MenuItem disabled role="header" accessibilityLabel={section().label} class="h-7 justify-end px-2 pt-1">
+                    <MenuItem disabled role="header" accessibilityLabel={section().label} class="mt-1 h-7 justify-center px-2">
                       <Text class="text-xs font-medium text-muted-foreground" style={{ numberOfLines: 1 }}>
                         {section().label}
                       </Text>
