@@ -21,8 +21,9 @@ components/      app-aware pieces: Sidebar, Conversation (its messages), Compose
                  MoreSkins (Appearance's More Skins: the skins shared on talari.dev, added in one press),
                  Palette (the command palette, ⌘K, over the main window),
                  ComposerControls (under the composer: its folder, model and usage), ConversationActions (a conversation's menu and dialogs),
-                 Panel (the panel beside the conversation: its tabs, the launcher, Files, a file's tab, Changes, a file's diff,
-                 Processes and a file's history),
+                 panel/ (the panel beside the conversation, a file each: Panel, its tabs and the view each shows; Launcher;
+                 Files, with a file's tab; Changes, with a file's diff; Versions, a file's history; Processes; and parts,
+                 the header, loading, failure and empty states they share),
                  ConnectFields (a gateway's address and token, or its server over SSH: the connect page's and Add Gateway's),
                  ConnectionStatus, ModelChooser, Backdrop, SkinSprites (a skin's sprites, standing on its background), SkinEmblem (a
                  skin's emblem in dots, over an empty conversation), and Agent Settings'

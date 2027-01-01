@@ -36,7 +36,7 @@ import {
   toggleSidebar,
 } from "../store/workspace";
 import { Palette } from "../components/Palette";
-import { Panel } from "../components/Panel";
+import { Panel } from "../components/panel/Panel";
 import { openPalette } from "../store/palette";
 import { IconButton, MenuButton, SidebarSplit, WindowBar } from "../ui";
 
