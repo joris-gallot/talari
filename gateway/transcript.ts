@@ -3,6 +3,7 @@
 import { type ShownAttachment, splitAttachments } from "./attachments";
 import { unbridged } from "./bridge";
 import { strings, text } from "./decode";
+import type { ConnectionOperation } from "./connections";
 import { decodeEvent, type GatewayEvent, type GatewayEventType, type TurnStatus } from "./events";
 import type { ApprovalChoice, ApprovalJob, PendingPrompt, SessionSnapshot, TranscriptRow } from "./protocol";
 import { type Reaction, storedMetadata, storedReactions } from "./reactions";
@@ -98,6 +99,8 @@ export type ChatItem =
       /** The answer as the reader sees it (choices joined), once answered. */
       answer: string;
     }
+  /** A manage_connections card: what the agent asks to install or connect, each target approved or skipped. */
+  | { id: string; kind: "connection"; operation: ConnectionOperation }
   | { id: string; kind: "notice"; text: string }
   /** A slash command run from the composer, and what it printed: Talari's alone, the gateway keeps no row of it. */
   | {
@@ -319,7 +322,7 @@ function steersDue(items: readonly ChatItem[]): ChatItem[] {
 }
 
 // What the agent does next, once its tools' results (and the messages read with them) are in.
-const goesOn = new Set<GatewayEventType>(["message.delta", "reasoning.delta", "reasoning.available", "tool.start", "approval.request", "clarify.request"]);
+const goesOn = new Set<GatewayEventType>(["message.delta", "reasoning.delta", "reasoning.available", "tool.start", "approval.request", "clarify.request", "connection.request"]);
 
 /** The user's message, shown before the gateway confirms it. */
 export function withPendingPrompt(
@@ -382,6 +385,7 @@ const showsLife: { [K in ChatItem["kind"]]: (item: Extract<ChatItem, { kind: K }
   tool: (item) => item.state === "running",
   approval: (item) => !item.settled,
   clarify: (item) => item.state === "open",
+  connection: (item) => !item.operation.settled,
   notice: () => false,
   command: (item) => item.state === "running",
 };
@@ -556,22 +560,28 @@ export function withClarifyState(items: readonly ChatItem[], promptId: string, s
 
 /** The items with the open approvals and questions `which` picks closed, unanswered. */
 function closePrompts(items: readonly ChatItem[], which: (item: ChatItem) => boolean): ChatItem[] {
-  if (!items.some((item) => which(item) && ((item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open")))) return items as ChatItem[];
+  if (!items.some((item) => which(item) && waitsOnUser(item))) return items as ChatItem[];
   return items.map((item) => {
     if (!which(item)) return item;
     if (item.kind === "approval" && !item.settled) return { ...item, settled: true, unanswered: true };
     if (item.kind === "clarify" && item.state === "open") return { ...item, state: "closed" as const };
+    if (item.kind === "connection" && !item.operation.settled) return { ...item, operation: { ...item.operation, settled: true, settledBy: item.operation.settledBy ?? "interrupt" } };
     return item;
   });
 }
 
-/** The approvals and questions a snapshot says are still waiting, after its history. */
-export function withPrompts(items: readonly ChatItem[], prompts: readonly PendingPrompt[], generation?: number): ChatItem[] {
-  return prompts.reduce<ChatItem[]>(
+/** Whether `item` is a card the agent waits on: an approval, a question, a connection card. */
+export const waitsOnUser = (item: ChatItem) =>
+  (item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open") || (item.kind === "connection" && !item.operation.settled);
+
+/** The approvals, questions and connection card a snapshot says are still waiting (`pending_connection`), after its history. */
+export function withPrompts(items: readonly ChatItem[], prompts: readonly PendingPrompt[], generation?: number, connection?: unknown): ChatItem[] {
+  const asked = prompts.reduce<ChatItem[]>(
     (list, prompt) =>
       applyEvent(list, decodeEvent({ type: `${prompt.kind}.request`, payload: prompt, execution_generation: generation })),
     items as ChatItem[],
   );
+  return connection ? applyEvent(asked, decodeEvent({ type: "connection.request", payload: connection })) : asked;
 }
 
 /** The conversation once the gateway admitted the message sent as `id`: it no longer shows as waiting. */
@@ -713,6 +723,18 @@ export function applyEvent(before: readonly ChatItem[], event: GatewayEvent, at?
       if (index >= 0) return replaceAt(items, index, { ...(items[index] as Extract<ChatItem, { kind: "command" }>), output: event.text, state: "done" });
       const command = event.side === "btw" ? `/btw ${event.question}`.trim() : "/background";
       return [...items, { id: `command:${event.side}:${event.taskId || items.length}`, kind: "command", command, output: event.text, state: "done", task: event.taskId }];
+    }
+    case "connection.request":
+    case "connection.update": {
+      const { operation } = event;
+      const index = items.findIndex((item) => item.kind === "connection" && item.operation.opId === operation.opId);
+      if (index >= 0) {
+        const shown = items[index] as Extract<ChatItem, { kind: "connection" }>;
+        return operation.seq < shown.operation.seq ? (items as ChatItem[]) : replaceAt(items, index, { ...shown, operation });
+      }
+      // A card this window never saw open shows from any of its news, unless it is over.
+      if (operation.settled) return items as ChatItem[];
+      return insertAtTail(closeStreaming(items, "complete"), { id: `connection:${operation.opId}`, kind: "connection", operation });
     }
     case "approval.cancelled":
       return closePrompts(items, (item) => item.kind === "approval" && event.requestIds.includes(item.promptId));

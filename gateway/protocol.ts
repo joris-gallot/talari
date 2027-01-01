@@ -1,5 +1,6 @@
 // The subset of the Hermes gateway protocol (`hermes-gateway-v1`, JSON-RPC 2.0 over a WebSocket) Talari speaks.
 // Shapes follow hermes-agent's contract; only the fields Talari reads are typed, and hermes-contract.test.ts checks them.
+import type { ConnectionAnswer } from "./connections";
 import type { CommandsCatalog, SlashCompletions } from "./slash";
 import type { PathCompletions } from "./workdir";
 
@@ -227,6 +228,8 @@ export interface SessionSnapshot {
   info?: Omit<SessionInfo, "running" | "pending" | "queue_held">;
   /** Approvals and questions still waiting for the user, as their `*.request` events carried them. */
   prompts?: PendingPrompt[];
+  /** The manage_connections card still open, as its `connection.request` carried it. */
+  pending_connection?: unknown;
   /** This connection's subscription to the session (canonical gateways), which `session.detach` drops. */
   subscription_id?: string;
   /** The last plan of the session's todo tool, `{todos, revision}` as `todo.updated` carries it (gateway/tasks.ts). */
@@ -522,6 +525,11 @@ export interface RpcMethods {
   /** `include`: the jobs kept, required by an allow of a card that lists `jobs`. */
   "approval.respond": { params: SessionTurn & { prompt_id: string; choice: ApprovalChoice; include?: number[] }; result: unknown };
   "clarify.respond": { params: SessionTurn & { prompt_id: string; answer: string }; result: { status?: string } | null };
+  /** A connection card's answer: rows approved or skipped, or Continue (`settled_by`). `settled`: the operation is over. */
+  "connection.respond": {
+    params: { owner: { type: "session"; session_id: string }; op_id: string; result: { targets?: ConnectionAnswer[]; settled_by?: "continue" } };
+    result: { settled: boolean };
+  };
   "image.attach_bytes": { params: { session_id: string; content_base64: string; filename: string }; result: AttachedImage };
   "image.detach": { params: { session_id: string; path: string }; result: unknown };
   /** A file's bytes as a `data_url`, or the receipt of its upload over HTTP (`staged_upload`). */

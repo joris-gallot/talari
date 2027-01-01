@@ -349,6 +349,25 @@ test("a turn's end closes the prompts left open, and a dropped approval closes u
   expect(decodeEvent({ type: "approval.cancelled", payload: { session_id: "s9", request_ids: [] } }).sessionId).toBe("s9");
 });
 
+test("a connection card opens, follows the operation's newest snapshot, closes as its turn ends, and comes back from a resume", () => {
+  const target = { name: "echo-server", kind: "mcp", action: "install", state: "pending" };
+  const opened = play([], [event("tool.start", { tool_id: "call_2", name: "manage_connections" }), event("connection.request", { op_id: "op1", seq: 0, deadline_at: 1, targets: [target] })]);
+  expect(opened.map((item) => item.kind)).toEqual(["tool", "connection"]);
+  expect(turnShowsLife(opened)).toBe(true);
+  const failed = applyEvent(opened, event("connection.update", { op_id: "op1", seq: 2, settled: false, targets: [{ ...target, state: "failed", detail: "Connection closed" }] }));
+  // A snapshot older than the one shown changes nothing.
+  expect(applyEvent(failed, event("connection.update", { op_id: "op1", seq: 1, settled: false, targets: [{ ...target, state: "initiated" }] }))).toBe(failed);
+  const card = (items: readonly ChatItem[]) => (items.find((item) => item.kind === "connection") as Extract<ChatItem, { kind: "connection" }>).operation;
+  expect(card(failed).targets[0]).toMatchObject({ state: "failed", detail: "Connection closed" });
+  const ended = applyEvent(failed, event("message.complete", { status: "interrupted" }));
+  expect(card(ended)).toMatchObject({ settled: true, settledBy: "interrupt" });
+  // News of a card never seen opens it, unless it is over.
+  expect(applyEvent([], event("connection.update", { op_id: "op2", seq: 3, settled: true, targets: [target] }))).toEqual([]);
+  expect(applyEvent([], event("connection.update", { op_id: "op2", seq: 3, settled: false, targets: [target] })).map((item) => item.kind)).toEqual(["connection"]);
+  const resumed = withPrompts([], [], 1, { op_id: "op3", seq: 4, deadline_at: 1, timeout_seconds: 600, targets: [target] });
+  expect(card(resumed)).toMatchObject({ opId: "op3", seq: 4, settled: false });
+});
+
 test("events change nothing they do not concern, and unchanged items are reused", () => {
   const items = withPendingPrompt([], "p1", "Hi");
   expect(applyEvent(items, event("status.update", { text: "x" }))).toBe(items);

@@ -125,6 +125,8 @@ export function snapshotOf(raw: unknown): SessionSnapshot {
     info: isRecord(s.info) ? info : undefined,
     // Kept whole: each is read as the `*.request` event it stands for (`withPrompts`).
     prompts: Array.isArray(s.prompts) ? records(s.prompts).filter(isPendingPrompt) : undefined,
+    // Read as the `connection.request` it stands for.
+    pending_connection: isRecord(s.pending_connection) ? s.pending_connection : undefined,
     subscription_id: optionalText(s.subscription_id),
     todo_state: s.todo_state,
     inflight:
@@ -319,6 +321,7 @@ export const rpcResults: { [M in RpcMethod]: (raw: unknown) => RpcResult<M> } = 
   "prompt.resume_queue": asSent,
   "approval.respond": asSent,
   "clarify.respond": (raw) => (isRecord(raw) ? { status: optionalText(raw.status) } : null),
+  "connection.respond": (raw) => ({ settled: record(raw).settled === true }),
   "image.attach_bytes": attachedImageOf,
   "image.detach": asSent,
   "file.attach": attachedFileOf,

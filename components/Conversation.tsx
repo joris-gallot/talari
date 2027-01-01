@@ -9,6 +9,7 @@ import { onConversationEvent } from "../store/following";
 import { dropQuoteOffer, isOpen, quoteOffer, quoteOffered } from "../store/thread";
 import { Icon, IconButton, keptOf, LoadFailed, LoadingSpinner, SelectionAction } from "../ui";
 import { Composer } from "./Composer";
+import { ConnectionCard } from "./ConnectionCard";
 import { SkinEmblem } from "./SkinEmblem";
 import { chatAgentName } from "./ProfilePickers";
 import { ApprovalRow, AssistantRow, ClarifyRow, CommandRow, DraftingRow, NoticeRow, ToolRow, UserRow, WorkingRow, WorkRow } from "./ChatRows";
@@ -53,7 +54,7 @@ export function Conversation(props: { topInset: number }) {
   });
 
   // What Hermes writes while the reader is scrolled up marks the jump button, until they are back at the end.
-  const written = /^(message|reasoning|tool)\.|^(approval|clarify)\.request$/;
+  const written = /^(message|reasoning|tool)\.|^(approval|clarify|connection)\.request$/;
   cleanup(
     onConversationEvent(({ sessionId, event }) => {
       if (!following() && sessionId === currentSessionId() && written.test(event.type)) unseen.set(true);
@@ -156,6 +157,11 @@ const rowViews: { [K in Row["kind"]]: (item: Of<K>) => JSX.Element } = {
   tool: (item) => <ToolRow item={item} />,
   approval: (item) => <ApprovalRow item={item} />,
   clarify: (item) => <ClarifyRow item={item} />,
+  connection: (item) => (
+    <View class="py-2">
+      <ConnectionCard operation={() => item().operation} />
+    </View>
+  ),
   work: (item) => <WorkRow item={item} />,
   command: (item) => <CommandRow item={item} />,
   working: () => <WorkingRow />,

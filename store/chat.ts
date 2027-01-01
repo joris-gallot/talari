@@ -18,7 +18,7 @@ import { dismissSuggestion, noSuggestion, offeredSuggestion, trackSuggestion } f
 import { parseTaskPlan } from "../gateway/tasks";
 import { sideAgentOf, sideAgentUsage, type SlashOutcome, slashCommandOf, slashOutcomeOf } from "../gateway/slash";
 import { completionWord, type FolderChoice, foldersOf, type Workdir, workdirFailure } from "../gateway/workdir";
-import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
+import { applyEvent, type ChatItem, fromRows, isWaitingSteer, lastTurn, lastUserRow, reactionTarget, resendText, sentPromptId, settlePrompt, takesReactions, turnShowsLife, withClarifyState, withFailedTurn, withInflight, waitsOnUser, withPendingPrompt, withPrompts, withReactions, withSteer } from "../gateway/transcript";
 import { gateway, gatewayApi, offlineLine, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
 import { type DraftAttachment, onAttachmentsAdded } from "./composer";
 import { emitOpenEvent, follow, type FollowedState, onBackgroundEvent, onFollowLost, unfollow } from "./following";
@@ -345,7 +345,7 @@ function detachLeft() {
   const id = storedId();
   const subscription = live ? subscriptions.get(live) : undefined;
   const client = chatRequests();
-  const waiting = items().some((item) => (item.kind === "approval" && !item.settled) || (item.kind === "clarify" && item.state === "open"));
+  const waiting = items().some(waitsOnUser);
   if (!live || !id || !subscription || !client || running() || submitting || awaited || waiting || lostTurn() || queue().messages.length) return;
   subscriptions.delete(live);
   unfollow(id);
@@ -1375,7 +1375,7 @@ function deliverOpenRequests(snapshot: SessionSnapshot) {
 /** Where a resumed conversation stands: its turn running, waiting on the user, or failed out of sight. */
 const standing = (snapshot: SessionSnapshot): FollowedState => ({
   running: !!snapshot.running,
-  waiting: !!snapshot.prompts?.length,
+  waiting: !!snapshot.prompts?.length || !!snapshot.pending_connection,
   failed: !snapshot.running && !!snapshot.inflight?.error,
 });
 
@@ -1392,7 +1392,7 @@ function adoptSnapshot(snapshot: SessionSnapshot) {
     adoptQueue(snapshot.pending, snapshot.queue_held);
     const stored = fromRows(snapshot.messages ?? []);
     const turn = snapshot.running ? withInflight(stored, snapshot.inflight) : withFailedTurn(stored, snapshot.inflight);
-    items.set(withPrompts(turn, snapshot.prompts ?? [], snapshot.execution_generation));
+    items.set(withPrompts(turn, snapshot.prompts ?? [], snapshot.execution_generation, snapshot.pending_connection));
     title.set(snapshot.info?.title ?? null);
     running.set(!!snapshot.running);
     drafting.set(null);

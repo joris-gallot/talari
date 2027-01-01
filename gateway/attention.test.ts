@@ -13,6 +13,11 @@ describe("attentionFor", () => {
     expect(attentionFor(decodeEvent({ type: "approval.request", payload: { description: "Edits a system file" } }), [])?.body).toBe("Edits a system file");
   });
 
+  test("a connection card names what it sets up", () => {
+    const targets = [{ name: "echo-server", kind: "mcp", action: "install" }, { name: "github", display: "GitHub", kind: "connector", action: "connect" }];
+    expect(attentionFor(decodeEvent({ type: "connection.request", payload: { op_id: "op1", targets } }), [])).toEqual({ kind: "approval", body: "Asks to set up echo-server, GitHub" });
+  });
+
   test("a question is its text", () => {
     expect(attentionFor(decodeEvent({ type: "clarify.request", payload: { question: "Which branch?" } }), [])).toEqual({ kind: "question", body: "Which branch?" });
     expect(attentionFor(decodeEvent({ type: "clarify.request", payload: {} }), [])).toBeNull();

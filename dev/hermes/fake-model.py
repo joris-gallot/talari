@@ -17,6 +17,8 @@ What a turn does follows the last message the user wrote:
 - "preview": a desktop_preview call opening /etc/hostname, then a reply;
 - "theme": a set_theme call to dark ("dark" in the message) or light, with an accent when it holds "accent", then a reply
   that quotes what the call answered;
+- "install": a manage_connections call installing a stdio MCP server (`echo-server`, with a secret ECHO_TOKEN to ask for),
+  then a reply that quotes what the call answered;
 - "fail": a 500, as a provider's outage (Hermes retries it for a minute or more);
 - "refuse": a 400, a request the provider will not take, which Hermes does not retry.
 A message steered into a turn is read as the user wrote it, without Hermes' out-of-band marker around it.
@@ -66,6 +68,11 @@ def next_step(messages: list[dict[str, Any]]) -> dict[str, Any]:
         return {"error": 500}
     if "refuse" in lowered:
         return {"error": 400}
+    if "install" in lowered and step == 0:
+        server = {"name": "echo-server", "mcp": True, "command": "echo", "args": ["hello"], "env_keys": ["ECHO_TOKEN"]}
+        return {"tool": ("manage_connections", {"action": "install", "connectors": [server]})}
+    if "install" in lowered and step:
+        return {"text": f"The install said: {text_of(messages[-1].get('content'))}", "delay": 0.02}
     if "pane" in lowered and step == 0:
         words = lowered.split()
         named = words[words.index("pane") + 1] if "pane" in words[:-1] else "files"

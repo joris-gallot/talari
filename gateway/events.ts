@@ -2,6 +2,7 @@
 // Shapes: hermes-agent's tui_gateway/contracts/events.py and apps/shared/src/json-rpc-gateway.ts.
 import { unbridged } from "./bridge";
 import type { HermesEventName } from "./hermes-contract";
+import { type ConnectionOperation, connectionOf } from "./connections";
 import { compact, integer, isRecord, record, strings, text } from "./decode";
 import { type DesktopPane, paneOf } from "./desktop-ui";
 import type { ApprovalChoice, ApprovalJob, HermesSkin, ReadyPayload, SessionInfo, Usage } from "./protocol";
@@ -102,6 +103,8 @@ export type GatewayEvent = {
       jobs: ApprovalJob[];
     }
   | { type: "approval.settled"; promptId: string }
+  /** A manage_connections card opened (`request`), or one of its targets moved or it settled (`update`): the whole operation. */
+  | { type: "connection.request" | "connection.update"; operation: ConnectionOperation }
   /** Hermes dropped these approvals (the turn stopped, the session closed): their prompt ids. */
   | { type: "approval.cancelled"; requestIds: string[] }
   /** A side agent's answer (`/background`, `/btw`), for the row its `taskId` started. */
@@ -297,6 +300,11 @@ export function decodeEvent(raw: RawEvent): GatewayEvent {
         choices,
         multiSelect: p.multi_select === true && choices.length > 0,
       };
+    }
+    case "connection.request":
+    case "connection.update": {
+      const operation = connectionOf(p);
+      return operation ? { ...envelope, type, operation } : { ...envelope, type: "other", name: type };
     }
     case "approval.settled":
     case "clarify.settled":

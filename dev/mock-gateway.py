@@ -31,6 +31,8 @@ the dunes with a fox walking across them, a bird floating and grass swaying (SPR
 A message with "what can you do" in it gets what an agent can do, ending on skins; one with "lighthouse" gets Rivage
 (skins/rivage) in a talari-skin block, its pictures on the agent's machine (RIVAGE_PICTURES). Both are
 scripts/demo-video.sh's, as is `--unread-inbox`, which lists only the runs unread as the mock starts.
+A message with "install" in it asks to install GitHub's MCP server (manage_connections, connection.request) and waits on
+the card: a token starting with ghp_ installs it, another fails it, and Skip or Continue lets the turn end.
 A message with "draw" in it writes a call first (tool.generating), runs image_generate through tool_call, pauses as a
 model thinking without sending its thoughts, then answers in two pieces 3 s apart.
 Each conversation keeps the turns run in it, read back by session.resume, a running one's reply so far as its
@@ -172,6 +174,7 @@ STRICT_PARAMS = {
     "session.detach": {"profile", "session_id", "subscription_id", "end_reason", "reset_to_session_id"},
     "inbox.list": {"profile", "limit"},
     "approval.respond": {"profile", "session_id", "execution_generation", "prompt_id", "choice", "include"},
+    "connection.respond": {"profile", "owner", "op_id", "result"},
     "inbox.read": {"profile", "session_id", "read"},
     "session.context_breakdown": {"profile", "session_id"},
     "process.list": {"profile", "session_id"},
@@ -1443,6 +1446,8 @@ def turn(conn, text, images=()):
         return schedule_turn(conn, text)
     if "sudo" in text.lower():
         return sudo_turn(conn, text)
+    if "install" in text.lower():
+        return connection_turn(conn, text)
     if "what can you do" in text.lower():
         return abilities_turn(conn, text)
     if "lighthouse" in text.lower():
@@ -2095,6 +2100,73 @@ def finish_schedule(conn, choice, include):
     kept = [job["name"] for job in SCHEDULE_JOBS if job["index"] in (include or [])]
     event(conn, "message.delta", {"turn_id": "t12", "text": f" Scheduled: {', '.join(kept)}." if choice != "deny" else " Nothing scheduled."})
     event(conn, "message.complete", {"turn_id": "t12", "status": "complete"})
+
+
+# The manage_connections card open, by op id: its targets, its seq, and the credentials sent for each target.
+CONNECTIONS = {}
+GITHUB_SERVER = {"name": "github", "kind": "mcp", "action": "install", "state": "pending", "resolved": False,
+                 "required_env": [{"name": "GITHUB_PERSONAL_ACCESS_TOKEN", "required": True, "secret": True, "default": "",
+                                   "prompt": "A GitHub token with the repo scope"}],
+                 "launch": {"kind": "stdio", "target": "npx -y @modelcontextprotocol/server-github", "env": ["GITHUB_PERSONAL_ACCESS_TOKEN"]}}
+
+
+def connection_turn(conn, text):
+    """A turn that asks to install GitHub's MCP server (manage_connections): it waits on the card until the server is
+    installed or skipped, or Continue. A token that does not start with ghp_ fails, as GitHub would refuse it."""
+    event(conn, "message.start", {"turn_id": "t16", "user_text": text})
+    event(conn, "message.delta", {"turn_id": "t16", "text": "I'll add GitHub's MCP server; it needs a token."})
+    args = {"action": "install", "connectors": [{"name": "github", "mcp": True, "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+                                                 "env_keys": ["GITHUB_PERSONAL_ACCESS_TOKEN"]}]}
+    event(conn, "tool.start", {"tool_id": "c40", "name": "manage_connections", "preview": "install github", "args": args})
+    op = {"op_id": f"op-{int(time.time() * 1000)}", "seq": 0, "deadline_at": time.time() + 600, "targets": [dict(GITHUB_SERVER)],
+          "env": {}, "session": CURRENT.session}
+    CONNECTIONS[op["op_id"]] = op
+    event(conn, "connection.request", {"op_id": op["op_id"], "seq": 0, "deadline_at": op["deadline_at"], "timeout_seconds": 600,
+                                       "targets": op["targets"], "tool_call_id": "c40"})
+
+
+def connection_moved(conn, op, target=None, **change):
+    op["seq"] += 1
+    if target is not None:
+        target.update(change)
+        target["resolved"] = target["state"] in ("connected", "skipped")
+    snapshot = {k: op[k] for k in ("op_id", "seq", "deadline_at", "targets")}
+    event(conn, "connection.update", {**snapshot, "settled": bool(op.get("settled_by")), "settled_by": op.get("settled_by"),
+                                      "owner": {"type": "session", "session_id": op["session"]},
+                                      **({"target": target["name"], "to": target["state"]} if target is not None else {})})
+
+
+def answer_connection(conn, op, result):
+    """The gateway's side of connection.respond: each row approved or skipped, then the turn goes on once it settles."""
+    for answer in result.get("targets") or []:
+        target = next((t for t in op["targets"] if t["name"] == answer.get("name")), None)
+        if target is None:
+            continue
+        if answer.get("status") == "skipped":
+            connection_moved(conn, op, target, state="skipped", detail="")
+            continue
+        op["env"].update(answer.get("env") or {})
+        connection_moved(conn, op, target, state="initiated", detail="")
+        time.sleep(0.8)
+        if op["env"].get("GITHUB_PERSONAL_ACCESS_TOKEN", "").startswith("ghp_"):
+            connection_moved(conn, op, target, state="connected", tool_count=26)
+        else:
+            connection_moved(conn, op, target, state="failed", detail="Bad credentials: GitHub refused the token (401).")
+    done = all(t["state"] in ("connected", "skipped") for t in op["targets"])
+    if not done and result.get("settled_by") != "continue":
+        return
+    op["settled_by"] = "all_resolved" if done else "continue"
+    for target in op["targets"]:
+        if target["state"] not in ("connected", "skipped"):
+            target["state"] = "not_connected"
+    connection_moved(conn, op)
+    CONNECTIONS.pop(op["op_id"], None)
+    event(conn, "tool.complete", {"tool_id": "c40", "name": "manage_connections", "duration_s": 4.2,
+                                  "result": json.dumps({"op_id": op["op_id"], "status": "settled", "targets": op["targets"]})})
+    installed = op["targets"][0]["state"] == "connected"
+    streamed(conn, "t16", "message.delta", " Done: GitHub's 26 tools are ready." if installed else " GitHub is not set up; ask again when you have a token.", 0.03)
+    event(conn, "message.complete", {"turn_id": "t16", "status": "complete"})
+    report_usage(conn)
 
 
 def sudo_turn(conn, text):
@@ -2981,6 +3053,14 @@ def handle(conn):
                     "code": 4001, "message": "invalid_params", "data": {"reason": "invalid_params"}}})))
                 continue
             threading.Thread(target=in_session, args=(params.get("session_id"), finish_schedule, conn, params.get("choice"), params.get("include")), daemon=True).start()
+        elif method == "connection.respond":
+            op = CONNECTIONS.get(params.get("op_id"))
+            if op is None:
+                conn.sendall(frame(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {
+                    "code": 4004, "message": "This connection request is no longer open.", "data": {"reason": "unknown_operation"}}})))
+                continue
+            result = {"status": "ok", "settled": False}
+            threading.Thread(target=in_session, args=(op["session"], answer_connection, conn, op, params.get("result") or {}), daemon=True).start()
         elif method == "approval.respond":
             threading.Thread(target=in_session, args=(params.get("session_id"), finish, conn, params.get("choice")), daemon=True).start()
         elif method == "image.attach_bytes":

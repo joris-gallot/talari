@@ -382,6 +382,22 @@ export function scenarios(gateway: GatewayUnderTest) {
     expect(talari.count("text:/asks to run a command$/")).toBe(0);
   }, 90000);
 
+  test("an MCP server the agent asks to install waits on its card: its secret typed there, installed, and Continue ends the wait", async () => {
+    const talari = await opened(gateway);
+    const stamp = Date.now();
+    await started(talari, `Please install the echo server ${stamp}`);
+    await talari.waitFor("text:/asks to install an MCP server$/", { timeout: 30000 });
+    await talari.type("label:ECHO_TOKEN", `token-${stamp}`);
+    await talari.press("label:Install echo-server");
+    // echo speaks no MCP: the install fails, and the card keeps it to try again until Continue lets the turn go on.
+    await talari.waitFor("label:Try again echo-server", { timeout: 30000 });
+    await talari.press("label:Continue");
+    await talari.waitFor("text:/^The install said:/", { timeout: 30000 });
+    // The secret reached Hermes, and is never shown.
+    expect(talari.count("text:/Missing required credential/")).toBe(0);
+    expect(talari.count(`text:/token-${stamp}/`)).toBe(0);
+  }, 90000);
+
   test("Stop ends the turn as its reply streams, and the conversation takes the next message", async () => {
     const talari = await opened(gateway);
     const stamp = Date.now();

@@ -2,6 +2,9 @@
 // The methods gateway/protocol.ts's RpcMethods names, as Hermes declares them, and the types they reach;
 // gateway/hermes-contract.test.ts checks what Talari sends and reads against them.
 /* eslint-disable */
+export interface AccountOwner {
+  type: 'account'
+}
 /** ``gateway/session_contract.py::AdmissionReceipt`` as ``dataclasses.asdict`` sends it. */
 export interface AdmissionStatus {
   admission_id: string
@@ -556,6 +559,21 @@ export interface ConfigProviderRef {
   authenticated?: boolean
   [key: string]: unknown
 }
+/** The card's answer: per-target outcomes and an optional Continue (``settled_by: "continue"``). Settlement is derived from target states afterwards. */
+export interface ConnectionAnswer {
+  targets?: ConnectionAnswerTarget[]
+  settled_by?: ConnectionSettleReason | null
+  said?: string | null
+}
+/** What the card says about one row: ``tools/connectors/mcp.py::apply_answer``. */
+export type ConnectionAnswerStatus = 'approved' | 'skipped'
+/** One row's answer from the card. ``env`` carries the credential values an install asked for through ``required_env``. */
+export interface ConnectionAnswerTarget {
+  name: string
+  status: ConnectionAnswerStatus
+  detail?: string | null
+  env?: Record<string, string> | null
+}
 /** ``manage_connections`` action ``display``: the directory card, with these slugs pinned as Suggested. */
 export interface ConnectionDisplay {
   suggested: string[]
@@ -615,6 +633,18 @@ export interface ConnectionRequestPayload {
   tool_call_id?: string | null
   display?: ConnectionDisplay | null
 }
+export interface ConnectionRespondParams {
+  profile?: string | null
+  owner: SessionOwner | AccountOwner
+  op_id: string
+  result: ConnectionAnswer
+}
+export interface ConnectionRespondResult {
+  status: 'ok'
+  settled: boolean
+}
+/** ``tools/connectors/contract.py::SettleReason``. */
+export type ConnectionSettleReason = 'all_resolved' | 'continue' | 'deadline' | 'interrupt'
 export type ConnectionTargetAction = 'authorize' | 'connect' | 'disable' | 'enable' | 'install' | 'reconnect' | 'remove'
 /** One credential an MCP install still needs; the card renders a field per entry and sends the values back with the approval. */
 export interface ConnectionTargetEnvField {
@@ -1232,6 +1262,10 @@ export interface SessionMutateResult {
   revision?: number | null
   [key: string]: unknown
 }
+export interface SessionOwner {
+  type: 'session'
+  session_id: string
+}
 /** One session's replay window: the ``session.events.since`` answer batched, plus the session it belongs to. ``open_requests`` stays None here — the answer carries the deduped union at the top level, so a reconnecting client's questions are re-delivered once. */
 export interface SessionReplaySnapshot {
   events: CanonicalReplayEvent[]
@@ -1484,6 +1518,8 @@ export interface HermesMethods {
   /** Ranked slash-command / skill completions for a ``/`` token. */
   'complete.slash': { params: CompleteSlashParams; result: CompleteSlashResult }
   'config.get': { params: ConfigGetParams; result: CanonicalConfigGetResult }
+  /** Per-target outcomes from the card, and an optional Continue. */
+  'connection.respond': { params: ConnectionRespondParams; result: ConnectionRespondResult }
   /** Stage a non-image file into the session workspace and hand back its @file: ref. */
   'file.attach': { params: FileAttachParams; result: FileAttachResult }
   'image.attach_bytes': { params: ImageAttachBytesParams; result: CanonicalAttachedImageResult }

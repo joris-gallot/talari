@@ -66,7 +66,11 @@ export function watchActivity(): void {
         break;
       case "approval.request":
       case "clarify.request":
+      case "connection.request":
         set(sessionId, "waiting");
+        break;
+      case "connection.update":
+        if (event.operation.settled && now === "waiting") set(sessionId, "running");
         break;
       // Answered, here or elsewhere, or the turn moved on without it.
       case "approval.settled":

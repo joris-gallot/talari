@@ -18,6 +18,10 @@ export function attentionFor(event: GatewayEvent, items: readonly ChatItem[]): A
       const command = event.command.trim();
       return { kind: "approval", body: command ? `Asks to run ${shorten(command)}` : shorten(event.description.trim()) || "Asks to run a command" };
     }
+    case "connection.request": {
+      const names = event.operation.targets.map((target) => target.title);
+      return { kind: "approval", body: shorten(names.length ? `Asks to set up ${names.join(", ")}` : "Asks to set up connections") };
+    }
     case "clarify.request": {
       const question = event.question.trim();
       return question ? { kind: "question", body: shorten(question) } : null;
