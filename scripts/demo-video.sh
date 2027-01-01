@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Films the app for a demo video, against dev/mock-gateway.py: scripts/demo-video.sh [output.mp4]
+# Films the app for a demo video, against dev/mock-gateway.py: scripts/demo-video.sh [--skin-first] [output.mp4]
 #
 # The real app plays a scene on this Mac, by day: under Ciel, the Inbox open on its two unread runs, a new conversation
 # asks Atlas what it can do, then for a skin by the sea; Atlas writes Rivage, and Apply puts the window under it.
+# --skin-first asks for the skin at once, for a shorter film.
 # The desktop follows: scripts/demo/backdrop.swift covers every screen with Ciel's day picture in dots
 # (scripts/demo/wallpaper.py), under the app and without touching the desktop itself, and fades to Rivage's as the skin
 # is applied. scripts/demo/record.py films the window's screen while the scene plays, and scripts/demo/cut.py frames
@@ -15,6 +16,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+skin_first=false
+if [[ "${1:-}" == "--skin-first" ]]; then
+  skin_first=true
+  shift
+fi
 readonly OUT=${1:-.nsh/demo-video/talari-demo.mp4}
 readonly PORT=19777
 readonly WORK=.nsh/demo-video
@@ -59,6 +65,17 @@ zone_at() {
   if (( ahead >= 0 )); then echo "Etc/GMT-$ahead"; else echo "Etc/GMT+$(( -ahead ))"; fi
 }
 
+if $skin_first; then
+  intro=""
+  ask="Make me a skin with a lighthouse by the sea"
+else
+  intro='await write("What can you do?");
+  await app.waitFor("I can also change how Talari looks: describe a place or a mood, and I will make you a skin for it.", { timeout: 30000 });
+  await app.hover("text:Connected");
+  await app.wait(300);'
+  ask="Make me one with a lighthouse by the sea"
+fi
+
 # The scene, written under .nsh so that `nsh test` and CI never find it. It prints the window's state once the window
 # is laid out (record.py starts filming then), the moments the scene starts and ends, the speeds the video plays it
 # at, and when the desktop changes.
@@ -97,12 +114,8 @@ test("demo video", async () => {
     console.log("SPEED 1 " + Date.now());
   };
 
-  await write("What can you do?");
-  await app.waitFor("I can also change how Talari looks: describe a place or a mood, and I will make you a skin for it.", { timeout: 30000 });
-  await app.hover("text:Connected");
-  await app.wait(300);
-
-  await write("Make me one with a lighthouse by the sea");
+  $intro
+  await write("$ask");
   // Applied as soon as the card is written: the driver's delay before the press and the skin's pictures being kept
   // sped up. The desktop changes as the window goes under the skin.
   await app.waitFor("label:Apply", { timeout: 30000 });
