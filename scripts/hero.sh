@@ -95,7 +95,7 @@ test("hero $1", async () => {
     colorScheme: "$1",
     width: 960,
     height: 680,
-$(storage '{ theme: "skin:ciel", replyStyle: "bubble" }')
+$(storage '{ theme: "skin:ciel" }')
   });
   await app.waitFor("id:session-s2", { timeout: 20000 });
   // Waits on an answer.
@@ -170,7 +170,7 @@ readme() {
 
   start_mock skins
   tile talari light '{ glass: true }' session-s2 >"$WORK/skin-talari.test.tsx"
-  tile rivage light '{ theme: "skin:rivage", replyStyle: "bubble" }' session-s2 >"$WORK/skin-rivage.test.tsx"
+  tile rivage light '{ theme: "skin:rivage" }' session-s2 >"$WORK/skin-rivage.test.tsx"
   tile plume dark '{ theme: "skin:plume" }' >"$WORK/skin-plume.test.tsx"
   for name in talari rivage plume; do
     TZ=$(zone_at 14) nsh test "$WORK/skin-$name.test.tsx" --target macos
@@ -197,7 +197,7 @@ for (const [id, theme] of [["talari", "talari"], ["ciel", "skin:ciel"], ["rivage
       colorScheme: "$1",
       width: 960,
       height: 680,
-$(storage '{ theme, replyStyle: "bubble" }' | sed 's/^/  /')
+$(storage '{ theme }' | sed 's/^/  /')
     });
     await app.waitFor("id:session-s2", { timeout: 20000 });
     await app.press("id:session-s2");
@@ -245,7 +245,7 @@ for (const [id, data] of Object.entries(files)) {
       colorScheme: "$1",
       width: 960,
       height: 680,
-$(storage '{ replyStyle: "bubble" }' | sed 's/^/  /')
+$(storage '{}' | sed 's/^/  /')
     });
     await app.waitFor("id:session-s2", { timeout: 20000 });
     app.onPick(() => [{ name: \`\${id}.talari-skin\`, data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)) }]);

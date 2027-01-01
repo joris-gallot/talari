@@ -74,7 +74,7 @@ test("demo video", async () => {
     height: 640,
     storage: {
       "talari.connection": JSON.stringify({ origin: "http://127.0.0.1:$PORT", token: "x" }),
-      "talari.preferences": JSON.stringify({ theme: "skin:ciel", replyStyle: "bubble" }),
+      "talari.preferences": JSON.stringify({ theme: "skin:ciel" }),
     },
   });
   await app.waitFor("id:session-s2", { timeout: 20000 });
