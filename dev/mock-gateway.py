@@ -2486,7 +2486,10 @@ def profile_sessions(conn, query):
                   for row in rows if shelf == "include" or row["archived"] == (shelf == "only")]
     merged.sort(key=lambda row: -row["last_active"])
     totals = {name: sum(1 for row in merged if row["profile"] == name) for name in PROFILE_SESSIONS if scope in ("all", name)}
-    return reply(conn, 200, {"sessions": merged[offset:offset + limit], "total": len(merged), "profile_totals": totals,
+    window = merged[offset:offset + limit]
+    # Hermes adds every pinned row past the window to each page (include_pinned).
+    window += [row for row in merged if row.get("pinned") and row not in window]
+    return reply(conn, 200, {"sessions": window, "total": len(merged), "profile_totals": totals,
                              "limit": limit, "offset": offset, "errors": [], "storage": {}})
 
 
@@ -2937,7 +2940,7 @@ def sessions_route(conn, method, url, body):
             refused = fenced(change, sid)
             if refused:
                 return reply(conn, *refused)
-            for key in ("title", "archived"):
+            for key in ("title", "archived", "pinned"):
                 if key in change:
                     row[key] = change[key]
             # Hermes' read mark: read now, or 0 once marked unread.

@@ -126,6 +126,8 @@ export interface SessionSummary {
   last_active?: number | null;
   message_count?: number;
   archived?: boolean;
+  /** Pinned above the dated groups, on every device: Hermes keeps one pin for them all. */
+  pinned?: boolean;
   /** Whether a reply came after it was last read, on any device: Hermes keeps one read mark for them all. */
   unread?: boolean;
   /** When it was last read (epoch seconds), `0` once marked unread, `null` when it never was: then it is never unread. */

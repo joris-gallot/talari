@@ -125,6 +125,7 @@ const run = (sessionId: string, profile: string, unread = false): InboxRun =>
 const sidebar = (change: Partial<SidebarState> = {}): SidebarState => ({
   sessions: [listed("a", 1), listed("b", 2), listed("c", 30)],
   now: sidebarNow,
+  pinned: [],
   inbox: { runs: [], only: null, open: true, all: false },
   archived: null,
   ...change,
@@ -133,6 +134,24 @@ const rowIds = (state: SidebarState) => sidebarRows(state).map((row) => row.id);
 
 test("the sidebar groups its conversations by day, a header before each group", () => {
   expect(rowIds(sidebar())).toEqual(["group:today", "a", "b", "group:yesterday", "c"]);
+});
+
+test("the pinned conversations come under the Inbox, before the dated groups, and leave their date group", () => {
+  const runs = [run("r1", "default")];
+  const pinned = [listed("b", 2), listed("old", 24 * 90)];
+  expect(rowIds(sidebar({ pinned, inbox: { runs, only: null, open: true, all: false } }))).toEqual([
+    "section:inbox",
+    "run:r1",
+    "group:pinned",
+    "b",
+    "old",
+    "group:today",
+    "a",
+    "group:yesterday",
+    "c",
+  ]);
+  // Every listed conversation pinned: no date group is left.
+  expect(rowIds(sidebar({ pinned: [listed("a", 1)], sessions: [listed("a", 1)] }))).toEqual(["group:pinned", "a"]);
 });
 
 test("the Inbox shows the filter's runs, the newest five until all are asked for, its header counting the unread", () => {

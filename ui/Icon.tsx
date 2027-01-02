@@ -58,6 +58,8 @@ import panelRight from "./icons/panel-right.svg";
 import paperclip from "./icons/paperclip.svg";
 import pause from "./icons/pause.svg";
 import pencil from "./icons/pencil.svg";
+import pin from "./icons/pin.svg";
+import pinOff from "./icons/pin-off.svg";
 import play from "./icons/play.svg";
 import plug from "./icons/plug.svg";
 import plus from "./icons/plus.svg";
@@ -140,6 +142,8 @@ const icons = {
   "paperclip": paperclip,
   "pause": pause,
   "pencil": pencil,
+  "pin": pin,
+  "pin-off": pinOff,
   "play": play,
   "plug": plug,
   "plus": plus,

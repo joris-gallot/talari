@@ -1,7 +1,7 @@
 // The commands on one conversation, shared by its row's context menu and the header's menu, and their dialogs.
 import type { ListedSession } from "../gateway/sessions";
 import { sessionTitle } from "../gateway/sessions";
-import { archiveSession, deleteSession, renameSession, setSessionRead, unarchiveSession } from "../store/sessions";
+import { archiveSession, deleteSession, renameSession, setSessionPinned, setSessionRead, unarchiveSession } from "../store/sessions";
 import { Button, ConfirmDialog, Dialog, Field, MenuItem, MenuSeparator } from "../ui";
 
 /** A rename being typed: the conversation, and the title so far. */
@@ -21,6 +21,12 @@ export function ConversationMenuItems(props: { session: () => ListedSession; com
   return (
     <>
       <MenuItem icon="pencil" label="Rename" onSelect={() => props.commands.onRename(props.session())} />
+      {/* An archived conversation has no pin: archiving unpins it. */}
+      <If when={!props.session().archived}>
+        <If when={props.session().pinned} else={<MenuItem icon="pin" label="Pin" onSelect={() => void setSessionPinned(props.session(), true)} />}>
+          <MenuItem icon="pin-off" label="Unpin" onSelect={() => void setSessionPinned(props.session(), false)} />
+        </If>
+      </If>
       <If when={props.session().unread} else={<MenuItem icon="mail" label="Mark as Unread" onSelect={() => void setSessionRead(props.session().id, false, true)} />}>
         <MenuItem icon="mail-open" label="Mark as Read" onSelect={() => void setSessionRead(props.session().id, true, true)} />
       </If>

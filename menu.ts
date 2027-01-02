@@ -1,15 +1,15 @@
 // The menu bar, laid out as a Mac app's (DESIGN.md, App menu and updates), its shortcuts the user's (store/shortcuts).
 import { effect, openUrl } from "nsh";
 import { Menu, type MenuItem } from "nsh/desktop";
-import { chatLastTurn, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
+import { chatLastTurn, currentSessionId, newConversation, retryLastTurn, undoLastTurn } from "./store/chat";
 import { gatewayOf } from "./gateway/agent";
-import { gatewayScope, type ListScope } from "./gateway/sessions";
+import { gatewayScope, type ListedSession, type ListScope } from "./gateway/sessions";
 import { gatewayLabel, hasGateways } from "./store/connection";
 import { exportable, exportConversation } from "./store/export";
 import { dictating, dictationAvailable, toggleDictation } from "./store/dictation";
 import { openAgents } from "./store/agents";
 import { type AgentRow, agentLabel, profileList } from "./store/profiles";
-import { listScope, setListScope } from "./store/sessions";
+import { listScope, pinnableSession, setListScope, setSessionPinned } from "./store/sessions";
 import { openPalette } from "./store/palette";
 import { openSettings } from "./store/settings";
 import { checkForUpdates } from "./store/updates";
@@ -32,7 +32,7 @@ export function setAppMenu(): void {
     const workspace = !!hasGateways();
     const profiles = workspace ? profileList() : [];
     const dictation = dictationAvailable() ? { on: dictating() } : null;
-    const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable() };
+    const last = { undo: !!turn, retry: !!turn?.resendable, export: exportable(), pin: pinnableSession(currentSessionId()) };
     Menu.setApplicationMenu(items(workspace, { sidebar: sidebarShown(), panel: panelShown() }, last, dictation, profileMenu(profiles, listScope())));
   });
 }
@@ -75,7 +75,7 @@ function profileMenu(profiles: readonly AgentRow[], scope: ListScope): MenuItem[
   return [{ label: "Agent", submenu }];
 }
 
-function items(workspace: boolean, { sidebar, panel }: { sidebar: boolean; panel: boolean }, last: { undo: boolean; retry: boolean; export: boolean }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
+function items(workspace: boolean, { sidebar, panel }: { sidebar: boolean; panel: boolean }, last: { undo: boolean; retry: boolean; export: boolean; pin: ListedSession | null }, dictation: { on: boolean } | null, profile: MenuItem[]): MenuItem[] {
   return [
     {
       label: "Talari",
@@ -97,6 +97,12 @@ function items(workspace: boolean, { sidebar, panel }: { sidebar: boolean; panel
         { label: "New Conversation", shortcut: menuShortcut("newConversation"), disabled: !workspace, onSelect: inWindow(newConversation) },
         separator,
         { label: "Export as Markdown", shortcut: menuShortcut("exportConversation"), disabled: !workspace || !last.export, onSelect: () => void exportConversation() },
+        {
+          label: last.pin?.pinned ? "Unpin Conversation" : "Pin Conversation",
+          shortcut: menuShortcut("pinConversation"),
+          disabled: !workspace || !last.pin,
+          onSelect: () => last.pin && void setSessionPinned(last.pin, !last.pin.pinned),
+        },
       ],
     },
     {

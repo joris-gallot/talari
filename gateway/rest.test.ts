@@ -27,6 +27,17 @@ test("archiving unpins, unarchiving leaves the pin alone", async () => {
   expect((gateway.sent[3].body as Record<string, unknown>).pinned).toBeUndefined();
 });
 
+test("a page keeps its window, and the pinned rows Hermes adds past it as the pins", async () => {
+  const rows = [{ id: "a", pinned: true }, { id: "b" }, { id: "old", pinned: true }, { id: "shelved", pinned: true, archived: true }];
+  const gateway = scripted((_, url) => (url.endsWith("/mutation-snapshot") ? [200, snapshot] : [200, { sessions: rows, total: 4 }]));
+  const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
+  const page = await api.list(0, "listed", 2);
+  expect(page.sessions.map((row) => row.id)).toEqual(["a", "b"]);
+  expect(page.pinned.map((row) => row.id)).toEqual(["a", "old"]);
+  await api.setPinned("s1", true);
+  expect(gateway.sent.at(-1)?.body).toMatchObject({ pinned: true, expected_revision: 7 });
+});
+
 test("a delete carries its fence in the query, having no body", async () => {
   const gateway = scripted((_, url) => (url.includes("/mutation-snapshot") ? [200, snapshot] : [200, { ok: true }]));
   await new GatewayRest("http://gw", "tok", null, gateway.fetch).remove("a b");
@@ -274,7 +285,7 @@ test("lists, searches and model options keep only the rows they can name, and a 
     return [200, { sessions: [{ id: "a" }, { id: "" }, null] }];
   });
   const api = new GatewayRest("http://gw", "tok", null, gateway.fetch);
-  expect(await api.list(0)).toEqual({ sessions: [{ id: "a" }], total: 1 });
+  expect(await api.list(0)).toEqual({ sessions: [{ id: "a" }], total: 1, pinned: [] });
   expect((await api.search("x")).results).toEqual([{ session_id: "s1", snippet: "" }]);
   expect((await api.modelOptions()).providers.map((p) => p.slug)).toEqual(["anthropic"]);
   const refused = await api.list(50).catch((e: unknown) => e);

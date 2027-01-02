@@ -155,7 +155,7 @@ attachments are on the gateway, at the top of Today with that message as its pre
 takes it back out. With one agent, no filter, no avatars, no agent button and no agent
 in the bar show.
 
-A conversation's commands (Rename, Mark as Unread or Mark as Read, Archive or Unarchive, Delete) are in its row's context menu and, for the open
+A conversation's commands (Rename, Pin or Unpin, Mark as Unread or Mark as Read, Archive or Unarchive, Delete) are in its row's context menu and, for the open
 one, in the header's menu (the visible path, and the one keyboard users reach on macOS). Rename opens a small
 dialog; Delete asks first in the app's confirmation dialog, Archive does not: archived conversations stay one click away in the
 Archived section under the dated groups (closed by default, with their count), whose rows offer Unarchive. For 8
@@ -163,8 +163,10 @@ seconds after an archive, a notice at the foot of the sidebar names the conversa
 back, and reopens it when it was the open one and nothing else was opened since. The section stays as the user left
 it, open or closed, across launches. A command the gateway refuses puts the row back and says why at the foot of the
 sidebar ("Could not rename “…”: it is running a turn", or the gateway's own reason, "title … is already in use");
-deleting a conversation already gone elsewhere is done. Conversations pinned in Hermes' own app take their place by
-date: Talari has no pins.
+deleting a conversation already gone elsewhere is done. A pinned conversation, pinned here or in Hermes' own app (the
+gateway keeps the pin, for every device), leaves its date group for a "Pinned" heading above the dated groups, under the
+Inbox, most recently active first, however old it is; Unpin puts it back by date. Archiving a conversation unpins it,
+as Hermes' app does, and an archived one offers no Pin. File offers Pin or Unpin Conversation for the open conversation, and the palette does too.
 
 The header's menu also offers Export as Markdown (after Archive, before the separator), and File does too (⇧⌘E), once the open
 conversation has its messages: the system's save dialog suggests its title as the file's name, and the file holds the
@@ -555,6 +557,7 @@ shows the check once its turn ended meanwhile.
 | Scheduled run open while it runs | The composer's placeholder says the run is still going and its send button stays disabled; when the run ends they come back at once |
 | Archived section opens or closes | Its chevron turns 90°, `fast`; its rows come in or leave with `LayoutAnimation`, `base`. The first opening shows a spinner row under the header, then the rows at once |
 | Conversation unarchived | Its row leaves the Archived section and takes its place among the dated groups: `LayoutAnimation`, `base` |
+| Conversation pinned or unpinned | Its row leaves its place for the Pinned group, or back to its date group, the rows between closing and opening the gap: `LayoutAnimation`, `base`; the Pinned heading comes and goes with its first and last row |
 | Search typed | The list becomes the results at once (flat, no date groups); a spinner replaces the field's search icon while the gateway searches, then the ranked results replace the local ones at once |
 | Search cleared | The clear button fades out `fast`; the grouped list comes back at once |
 | Context menu or header menu opens | Grows from 0.97 and fades in, sliding 4pt from its anchor, `fast` ease-out; leaves fading, `instant`, on a choice, Escape or a click outside (a right click on another row moves the context menu there) |
@@ -852,7 +855,7 @@ center; a list that cannot be read shows why and Try Again.
 ### App menu and updates
 
 The menu bar is the app's own, laid out as a Mac app's: Talari (About, Settings ⌘,, Check for Updates, Hide, Hide
-Others, Show All, Quit), File (New Conversation ⌘N, then Export as Markdown ⇧⌘E), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⇧⌘F),
+Others, Show All, Quit), File (New Conversation ⌘N, then Export as Markdown ⇧⌘E and Pin or Unpin Conversation), Edit (Undo, Redo, Cut, Copy, Paste, Select All, then Search Conversations ⇧⌘F),
 Conversation (Retry Last Message ⌘R, Undo Last Message, then, where the system recognizes speech, Dictate ⇧⌘D), Agent (with more than one agent, the sidebar's filter: All
 Agents ⌃⌘0, then the gateway's agents ⌃⌘1 to ⌃⌘9, the current choice checked; then Agent Settings ⇧⌘A; only on a
 gateway that lists agents), View
@@ -968,7 +971,7 @@ first time.
   switch is disabled and its footnote says so. A refusal of the system shows under the card, in `destructive`.
 
 - **Shortcuts.** The app's commands with a keyboard shortcut, a card for each menu of the menu bar that has some, in
-  its order (Talari: Settings, Check for Updates; File: New Conversation, Export as Markdown; Edit: Search
+  its order (Talari: Settings, Check for Updates; File: New Conversation, Export as Markdown, Pin Conversation; Edit: Search
   Conversations; Conversation: Retry Last Message, Undo Last Message, Dictate; Agent: Agent Settings; View: Show or
   Hide Sidebar; Window: Main Window). Each row: the command, and at its end its shortcut in a field 120 wide (the
   keys as the menu shows them, `⇧⌘E`, or "None", muted), then Reset (a rotating arrow, its tooltip "Reset to ⌘N")

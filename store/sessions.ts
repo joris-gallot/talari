@@ -23,6 +23,7 @@ import {
   unreadProfiles,
 } from "../gateway/sessions";
 import { codeOf, refusalClause, refusalOf } from "../gateway/errors";
+import type { SessionSummary } from "../gateway/protocol";
 import { type GatewayRest, type SessionShelf, sessionPageSize } from "../gateway/rest";
 import { animateLayout, duration } from "../ui/motion";
 import { agentApi, agentOn, connectionStateOf, firstConnecting, gatewayApi, gatewayIds, onDisconnected, onGatewayEvent, onGatewayForgotten, onGatewayReady } from "./connection";
@@ -43,6 +44,8 @@ type Parts = Record<string, Part>;
 const none: Part = { rows: [], total: 0, state: "idle" };
 
 const listed = signal<Parts>({});
+// The pinned conversations, by gateway, most recently active first: all of them, as the first page of its list holds them.
+const pins = signal<Record<string, ListedSession[]>>({});
 // The archived conversations, by gateway; a part's state stays "idle" until the section is first opened: only the
 // count loads before.
 const shelved = signal<Parts>({});
@@ -63,6 +66,7 @@ const unlisted = new Map<string, ListedSession>();
 // Writes in flight, applied over every list that loads meanwhile.
 const leaving = new Set<string>();
 const renaming = new Map<string, string>();
+const pinning = new Map<string, { session: ListedSession; pinned: boolean }>();
 const sessionLeaving = emitter<[id: string, reason: LeaveReason], Promise<void> | void>();
 const sessionRenamed = emitter<[id: string, title: string]>();
 const sessionRestored = emitter<[id: string]>();
@@ -136,22 +140,31 @@ function patch(list: Signal<Parts>, gateway: string, change: (part: Part) => Par
   });
 }
 
-/** Changes every row loaded, listed or archived. */
+/** Changes every row loaded, listed, pinned or archived. */
 function mapRows(change: (session: ListedSession) => ListedSession) {
   const apply = (parts: Parts) => Object.fromEntries(Object.entries(parts).map(([gateway, part]) => [gateway, { ...part, rows: part.rows.map(change) }]));
   batch(() => {
     listed.update(apply);
     shelved.update(apply);
+    pins.update((all) => Object.fromEntries(Object.entries(all).map(([gateway, rows]) => [gateway, rows.map(change)])));
   });
 }
 
 const loadedRows = (parts: Parts) => Object.values(parts).flatMap((part) => part.rows);
+const byActivity = (rows: readonly ListedSession[]) => [...rows].sort((a, b) => lastActive(b) - lastActive(a));
 
 const sessions = computed(() => merged(listed(), listedMore));
+const pinned = computed(() => {
+  const scope = filter();
+  return mergeLists(listedGateways().map((gateway) => pins()[gateway] ?? [])).filter((session) => inScope(scope, session.agent));
+});
 const archived = computed(() => merged(shelved(), archivedMore));
 
 /** The stored conversations, most recently active first (tracked where it is read). */
 export const allSessions = () => sessions();
+
+/** The pinned conversations, most recently active first, however old (tracked where it is read). */
+export const pinnedSessions = () => pinned();
 
 /** Whether the list loaded: `idle` while no gateway it lists is connected (tracked where it is read). */
 export const sessionListState = () => stateOf(listed());
@@ -224,15 +237,19 @@ export async function refreshSessions(gateway?: string): Promise<void> {
     const page = await listPage(client, gateway, 0, "listed");
     if (listLoads.get(gateway) !== mine) return;
     for (const [id, mark] of readMarks) if (mark.gateway === gateway && mark.at < mine) readMarks.delete(id);
-    const rows = page.sessions.map((row) => {
+    const marked = (row: ListedSession) => {
       const mark = readMarks.get(row.id);
       return mark ? withRead(row, mark.read) : row;
+    };
+    const rows = page.sessions.map(marked);
+    batch(() => {
+      patch(listed, gateway, (part) => ({
+        rows: withUnlisted(gateway, mergeFirstPage(pending(rows), listedOnly(part.rows), sessionPageSize, unreadProfiles(page))),
+        total: page.total,
+        state: "ready",
+      }));
+      pins.update((all) => ({ ...all, [gateway]: pinsOf(gateway, pending(page.pinned.map(marked))) }));
     });
-    patch(listed, gateway, (part) => ({
-      rows: withUnlisted(gateway, mergeFirstPage(pending(rows), listedOnly(part.rows), sessionPageSize, unreadProfiles(page))),
-      total: page.total,
-      state: "ready",
-    }));
   } catch {
     if (listLoads.get(gateway) === mine) patch(listed, gateway, () => ({ state: "failed" }));
   }
@@ -301,10 +318,11 @@ export async function refreshArchived(gateway?: string): Promise<void> {
   }
 }
 
-/** The conversation with this id among those loaded: listed, archived or found by search. */
+/** The conversation with this id among those loaded: listed, pinned, archived or found by search. */
 export function findSession(id: string): ListedSession | undefined {
   return (
     loadedRows(listed()).find((s) => s.id === id) ??
+    Object.values(pins()).flat().find((s) => s.id === id) ??
     loadedRows(shelved()).find((s) => s.id === id) ??
     hits()?.find((hit) => hit.session.id === id)?.session
   );
@@ -483,6 +501,54 @@ export async function unarchiveSession(session: ListedSession): Promise<void> {
   void refreshSessions(gateway);
 }
 
+/** Pins a conversation above the dated groups, or unpins it, for every device: shown so at once, put back if the gateway refuses. */
+export async function setSessionPinned(session: ListedSession, pin: boolean): Promise<void> {
+  const client = agentApi(session.agent);
+  if (!client || session.archived || pinning.has(session.id) || leaving.has(session.id)) return;
+  const gateway = gatewayOf(session.agent);
+  pinning.set(session.id, { session, pinned: pin });
+  animateLayout();
+  batch(() => {
+    actionError.set(null);
+    showPinned(gateway, session, pin);
+  });
+  try {
+    await client.setPinned(session.id, pin);
+  } catch (error) {
+    animateLayout();
+    batch(() => {
+      showPinned(gateway, session, !pin);
+      actionError.set(failure(pin ? "pin" : "unpin", session, error));
+    });
+  } finally {
+    pinning.delete(session.id);
+  }
+}
+
+/** The conversation with this id if it can be pinned or unpinned: loaded and not archived. */
+export function pinnableSession(id: string | null): ListedSession | null {
+  const session = id ? findSession(id) : undefined;
+  return session && !session.archived ? session : null;
+}
+
+function showPinned(gateway: string, session: ListedSession, pin: boolean) {
+  mapRows((s) => (s.id === session.id ? { ...s, pinned: pin } : s));
+  pins.update((all) => {
+    const rest = (all[gateway] ?? []).filter((s) => s.id !== session.id);
+    return { ...all, [gateway]: pin ? byActivity([...rest, { ...session, pinned: true }]) : rest };
+  });
+}
+
+/** A gateway's pins as its list's first page has them, with the pins and unpins on their way. */
+function pinsOf(gateway: string, rows: readonly ListedSession[]): ListedSession[] {
+  const kept = rows.filter((s) => pinning.get(s.id)?.pinned !== false);
+  const ids = new Set(kept.map((s) => s.id));
+  for (const { session, pinned: pin } of pinning.values()) {
+    if (pin && gatewayOf(session.agent) === gateway && !ids.has(session.id)) kept.push({ ...session, pinned: true });
+  }
+  return byActivity(kept);
+}
+
 /** Hides the last failure. */
 export function dismissSessionError() {
   actionError.set(null);
@@ -499,10 +565,12 @@ async function removeSession(session: ListedSession, reason: LeaveReason, write:
   const archivedIndex = partOf(shelved(), gateway).rows.findIndex((s) => s.id === session.id);
   const hitIndex = hits()?.findIndex((hit) => hit.session.id === session.id) ?? -1;
   const hit = hitIndex >= 0 ? hits()![hitIndex] : null;
+  const wasPinned = !!pins()[gateway]?.some((s) => s.id === session.id);
   animateLayout();
   batch(() => {
     patch(listed, gateway, (part) => ({ rows: part.rows.filter((s) => s.id !== session.id) }));
     patch(shelved, gateway, (part) => ({ rows: part.rows.filter((s) => s.id !== session.id) }));
+    if (wasPinned) showPinned(gateway, session, false);
     hits.update((list) => list?.filter((h) => h.session.id !== session.id) ?? null);
   });
   try {
@@ -516,17 +584,19 @@ async function removeSession(session: ListedSession, reason: LeaveReason, write:
       if (reason === "archive" && !session.archived) {
         patch(shelved, gateway, (part) => ({
           total: part.total + 1,
-          rows: part.state === "ready" ? insertByActivity(part.rows, { ...session, archived: true }, archiveComplete) : part.rows,
+          // Archiving unpins it (GatewayRest.setArchived).
+          rows: part.state === "ready" ? insertByActivity(part.rows, { ...session, archived: true, pinned: false }, archiveComplete) : part.rows,
         }));
       }
     });
-    if (reason === "archive" && !session.archived) offerUndo(session);
+    if (reason === "archive" && !session.archived) offerUndo({ ...session, pinned: false });
   } catch (error) {
     animateLayout();
     batch(() => {
       if (listIndex >= 0) patch(listed, gateway, (part) => ({ rows: insertAt(part.rows, listIndex, session) }));
       if (archivedIndex >= 0) patch(shelved, gateway, (part) => ({ rows: insertAt(part.rows, archivedIndex, session) }));
       if (hit) hits.update((list) => (list ? insertAt(list, hitIndex, hit) : list));
+      if (wasPinned) showPinned(gateway, session, true);
     });
     actionError.set(failure(reason, session, error));
   } finally {
@@ -534,7 +604,7 @@ async function removeSession(session: ListedSession, reason: LeaveReason, write:
   }
 }
 
-type Action = LeaveReason | "rename" | "unarchive" | "mark as read" | "mark as unread";
+type Action = LeaveReason | "rename" | "unarchive" | "pin" | "unpin" | "mark as read" | "mark as unread";
 
 // The gateway's refusals a user can act on; anything else reads as the plain failure.
 const refusalReason: Record<string, string> = {
@@ -554,7 +624,8 @@ function failure(action: Action, session: ListedSession, error: unknown): string
 async function listPage(client: GatewayRest, gateway: string, offset: number, shelf: SessionShelf, limit = sessionPageSize) {
   const page = await listedPage(client, gateway, offset, shelf, limit);
   // A row as the sidebar keeps it: with its agent, its own profile's, else the one the socket serves.
-  return { ...page, sessions: page.sessions.map((session): ListedSession => ({ ...session, agent: agentOn(gateway, session.profile) })) };
+  const kept = (session: SessionSummary): ListedSession => ({ ...session, agent: agentOn(gateway, session.profile) });
+  return { ...page, sessions: page.sessions.map(kept), pinned: page.pinned.map(kept) };
 }
 
 async function listedPage(client: GatewayRest, gateway: string, offset: number, shelf: SessionShelf, limit: number) {
@@ -582,6 +653,7 @@ function restartLists() {
   const loading = untracked(listedGateways).filter((gateway) => gatewayApi(gateway));
   batch(() => {
     listed.set(Object.fromEntries(loading.map((gateway) => [gateway, { ...none, state: "loading" }])));
+    pins.set({});
     shelved.set({});
     hits.set(null);
     searchState.set("idle");
@@ -602,7 +674,10 @@ function retitle(id: string, title: string | null) {
 
 /** A loaded page, with the writes in flight applied over it. */
 function pending(page: readonly ListedSession[]): ListedSession[] {
-  return page.filter((s) => !leaving.has(s.id)).map((s) => (renaming.has(s.id) ? { ...s, title: renaming.get(s.id)! } : s));
+  return page
+    .filter((s) => !leaving.has(s.id))
+    .map((s) => (renaming.has(s.id) ? { ...s, title: renaming.get(s.id)! } : s))
+    .map((s) => (pinning.has(s.id) ? { ...s, pinned: pinning.get(s.id)!.pinned } : s));
 }
 
 function listedOnly(list: readonly ListedSession[]): ListedSession[] {
@@ -675,6 +750,7 @@ onGatewayForgotten((gateway) => {
   batch(() => {
     listed.update(drop);
     shelved.update(drop);
+    pins.update(({ [gateway]: _gone, ...rest }) => rest);
     hits.update((list) => list?.filter((hit) => gatewayOf(hit.session.agent) !== gateway) ?? null);
     const undo = undoable();
     if (undo && gatewayOf(undo.agent) === gateway) undoable.set(null);
@@ -687,6 +763,7 @@ onDisconnected(() => {
   restartLists();
   leaving.clear();
   renaming.clear();
+  pinning.clear();
   readMarks.clear();
   clearTimeout(undoTimer);
   batch(() => {

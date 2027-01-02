@@ -20,6 +20,7 @@ import {
   loadMoreSessions,
   loadingMoreSessions,
   listScope,
+  pinnedSessions,
   refreshArchived,
   refreshSessions,
   searchQuery,
@@ -68,6 +69,7 @@ export function Sidebar(props: { commands: ConversationCommands }) {
       ? resultRows(searchResults())
       : sidebarRows({
           sessions: allSessions(),
+          pinned: pinnedSessions(),
           now: now(),
           inbox: { runs: inboxRuns(), only: listScope(), open: inboxOpen(), all: inboxShowingAll() },
           archived: hasMoreSessions() || !archivedCount() ? null : { open: archivedSectionOpen(), state: archivedListState(), sessions: archivedSessions() },

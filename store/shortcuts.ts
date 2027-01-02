@@ -10,6 +10,7 @@ export type Command =
   | "checkForUpdates"
   | "newConversation"
   | "exportConversation"
+  | "pinConversation"
   | "searchConversations"
   | "retryLastMessage"
   | "undoLastMessage"
@@ -29,6 +30,7 @@ export const commands: Record<Command, { label: string; menu: CommandMenu; keyst
   checkForUpdates: { label: "Check for Updates", menu: "Talari", keystroke: null },
   newConversation: { label: "New Conversation", menu: "File", keystroke: "mod+n" },
   exportConversation: { label: "Export as Markdown", menu: "File", keystroke: "shift+mod+e" },
+  pinConversation: { label: "Pin Conversation", menu: "File", keystroke: null },
   searchConversations: { label: "Search Conversations", menu: "Edit", keystroke: "shift+mod+f" },
   retryLastMessage: { label: "Retry Last Message", menu: "Conversation", keystroke: "mod+r" },
   undoLastMessage: { label: "Undo Last Message", menu: "Conversation", keystroke: null },

@@ -10,7 +10,7 @@ import { gatewayIds, gatewayLabel } from "./connection";
 import { dictating, dictationAvailable, toggleDictation } from "./dictation";
 import { exportable, exportConversation } from "./export";
 import { agentLabel, gatewayAgents, profileList } from "./profiles";
-import { allSessions, listScope, searchStored, setListScope } from "./sessions";
+import { allSessions, listScope, pinnableSession, searchStored, setListScope, setSessionPinned } from "./sessions";
 import { currentPreferences, openSettings, setPreference, settingsPageLabel, settingsPages, type ThemeSource } from "./settings";
 import { type Command, commands, shortcutOf } from "./shortcuts";
 import { skinList } from "./skins";
@@ -137,6 +137,14 @@ const commandRuns: Record<Command, { run: () => void; offered?: () => boolean; l
   checkForUpdates: { run: checkForUpdates, offered: () => platform.os !== "web" },
   newConversation: { run: newConversation },
   exportConversation: { run: () => void exportConversation(), offered: exportable },
+  pinConversation: {
+    run: () => {
+      const session = pinnableSession(currentSessionId());
+      if (session) void setSessionPinned(session, !session.pinned);
+    },
+    offered: () => !!pinnableSession(currentSessionId()),
+    label: () => (pinnableSession(currentSessionId())?.pinned ? "Unpin Conversation" : "Pin Conversation"),
+  },
   searchConversations: null,
   retryLastMessage: { run: () => void retryLastTurn(), offered: () => !!chatLastTurn()?.resendable },
   undoLastMessage: { run: () => void undoLastTurn(), offered: () => !!chatLastTurn() },

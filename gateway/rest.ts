@@ -93,6 +93,7 @@ const sessionOf = (row: Record<string, unknown>): SessionSummary => ({
   last_active: nullableNumber(row.last_active),
   message_count: optionalInteger(row.message_count),
   archived: optionalBoolean(row.archived),
+  pinned: optionalBoolean(row.pinned),
   unread: optionalBoolean(row.unread),
   last_read_at: nullableNumber(row.last_read_at),
 });
@@ -151,15 +152,19 @@ function withProfile(url: string, profile: string | null): string {
   return profile ? `${url}${url.includes("?") ? "&" : "?"}profile=${encodeURIComponent(profile)}` : url;
 }
 
+/** A page of a list, and the pinned conversations that are not archived, whatever their age. */
+export type SessionPage = SessionListResult & { pinned: SessionSummary[] };
+
 /**
  * A list's page as Talari pages it: Hermes adds pinned rows after the window for its desktop's pins, from further on and,
  * in the archived list, unarchived ones too. Counted, they would skip as many rows of the next page; they come back in
- * their own page, on their own side of the archive.
+ * their own page, on their own side of the archive. The first page of the list so holds every pin: `pinned`.
  */
-function pageOf(result: SessionListResult, limit: number, shelf: SessionShelf): SessionListResult {
+function pageOf(result: SessionListResult, limit: number, shelf: SessionShelf): SessionPage {
   const archived = shelf === "archived";
   const rows = result.sessions.filter((row) => typeof row.archived !== "boolean" || row.archived === archived).slice(0, limit);
-  return rows.length === result.sessions.length ? result : { ...result, sessions: rows };
+  const pinned = result.sessions.filter((row) => row.pinned && row.archived !== true);
+  return { ...result, sessions: rows, pinned };
 }
 
 /** A gateway's REST routes for one profile; a route that answers with an error status throws its reason. */
@@ -201,12 +206,12 @@ export class GatewayRest {
     return receipt;
   }
 
-  async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionListResult> {
+  async list(offset: number, shelf: SessionShelf = "listed", limit = sessionPageSize): Promise<SessionPage> {
     return pageOf(sessionList(await this.call("GET", `/api/sessions?${listQuery(offset, limit, shelf)}`)), limit, shelf);
   }
 
   /** A page across every profile (`profile` `null`) or of one, each row naming its profile; 404 on gateways without it. */
-  async listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionListResult> {
+  async listAcross(offset: number, shelf: SessionShelf, profile: string | null, limit = sessionPageSize): Promise<SessionPage> {
     const path = `/api/profiles/sessions?${listQuery(offset, limit, shelf)}&profile=${encodeURIComponent(profile ?? "all")}`;
     return pageOf(sessionList(await this.call("GET", path, { scoped: false })), limit, shelf);
   }
@@ -291,6 +296,11 @@ export class GatewayRest {
   /** Marks a conversation read now, or unread, for every device the gateway serves. */
   setRead(id: string, read: boolean): Promise<unknown> {
     return this.patch(id, { unread: !read });
+  }
+
+  /** Pins a conversation above the dated groups, or unpins it, for every device the gateway serves. */
+  setPinned(id: string, pinned: boolean): Promise<unknown> {
+    return this.patch(id, { pinned });
   }
 
   /** Archiving also unpins, as the Hermes desktop does: a pin keeps a conversation out of auto-archive. */

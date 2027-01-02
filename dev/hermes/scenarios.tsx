@@ -804,6 +804,28 @@ export function scenarios(gateway: GatewayUnderTest) {
     await there.waitUntil(() => !there.count(`label:/^${words}.*, unread$/`), { timeout: 10000 });
   }, 120000);
 
+  test("a conversation pinned here is pinned on another device too, under Pinned, and unpinned there leaves it here", async () => {
+    const here = await opened(gateway);
+    const words = `Pinned here ${Date.now()}`;
+    await here.waitFor("text:Connected", { timeout: 20000 });
+    await here.press("label:New conversation");
+    await here.type("label:Message", words);
+    await here.keyboard.press("enter");
+    await here.waitFor(`text:You said: ${words}`, { timeout: 30000 });
+    await here.rightClick(`label:/^${words}/`);
+    await here.press("text:Pin");
+    await here.waitFor("text:Pinned");
+    const there = await opened(gateway);
+    await there.waitFor(`label:/^${words}/`, { timeout: 20000 });
+    await there.waitFor("text:Pinned");
+    await there.rightClick(`label:/^${words}/`);
+    await there.press("text:Unpin");
+    await there.waitUntil(() => !there.count("text:Pinned"));
+    await here.press("label:New conversation");
+    await comeBack(here);
+    await here.waitUntil(() => !here.count("text:Pinned"), { timeout: 10000 });
+  }, 120000);
+
   test("a reply that came while the user was elsewhere, read on another device, no longer shows as new here", async () => {
     const here = await opened(gateway);
     const words = `Slow read elsewhere ${Date.now()}`;

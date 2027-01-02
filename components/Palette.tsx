@@ -34,6 +34,7 @@ const commandIcon: Record<Command, IconName> = {
   checkForUpdates: "circle-arrow-down",
   newConversation: "plus",
   exportConversation: "file-down",
+  pinConversation: "pin",
   searchConversations: "search",
   retryLastMessage: "refresh-cw",
   undoLastMessage: "rotate-ccw",

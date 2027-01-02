@@ -198,9 +198,11 @@ export function ageLabel(at: number, now: number): string {
   return `${Math.floor(elapsed / (365 * day))}y`;
 }
 
-export type SessionGroup = "today" | "yesterday" | "week" | "older";
+/** A heading of the sidebar's list: the pinned conversations, then the others by date. */
+export type SessionGroup = "pinned" | "today" | "yesterday" | "week" | "older";
 
 export const sessionGroupLabel: Record<SessionGroup, string> = {
+  pinned: "Pinned",
   today: "Today",
   yesterday: "Yesterday",
   week: "Previous 7 days",
@@ -208,7 +210,7 @@ export const sessionGroupLabel: Record<SessionGroup, string> = {
 };
 
 /** Which date group a conversation falls in, from `now`. */
-export function sessionGroup(session: SessionSummary, now: number): SessionGroup {
+export function sessionGroup(session: SessionSummary, now: number): Exclude<SessionGroup, "pinned"> {
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
   const at = lastActive(session);
@@ -238,6 +240,8 @@ export type SidebarRow =
 export interface SidebarState {
   /** The listed conversations, most recently active first. */
   sessions: readonly ListedSession[];
+  /** The pinned ones, most recently active first, however old: they show above the others, not in their date group. */
+  pinned: readonly ListedSession[];
   now: number;
   /** The scheduled tasks' runs, newest first; `only` is the filter. */
   inbox: { runs: readonly InboxRun[]; only: ListScope; open: boolean; all: boolean };
@@ -245,11 +249,15 @@ export interface SidebarState {
   archived: { open: boolean; state: "idle" | "loading" | "ready" | "failed"; sessions: readonly ListedSession[] } | null;
 }
 
-/** The list's rows: the Inbox, a header before each date group, then its conversations, then the Archived section. */
+/** The list's rows: the Inbox, the pinned conversations, a header before each date group, then its conversations, then the Archived section. */
 export function sidebarRows(state: SidebarState): SidebarRow[] {
   const out = inboxRows(state.inbox);
+  if (state.pinned.length) out.push({ kind: "group", id: "group:pinned", group: "pinned" });
+  for (const session of state.pinned) out.push({ kind: "session", id: session.id, session, snippet: null, markArchived: false });
+  const pinned = new Set(state.pinned.map((s) => s.id));
   let previous: SessionGroup | null = null;
   for (const session of state.sessions) {
+    if (pinned.has(session.id)) continue;
     const group = sessionGroup(session, state.now);
     if (group !== previous) out.push({ kind: "group", id: `group:${group}`, group });
     previous = group;
